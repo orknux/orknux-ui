@@ -14,6 +14,8 @@ import { AdminCertificatePage } from './pages/admin/AdminCertificatePage';
 import { AdminNetworkingPage } from './pages/admin/AdminNetworkingPage';
 import { AdminBoxPage } from './pages/admin/AdminBoxPage';
 import { AdminBoxesPage } from './pages/admin/AdminBoxesPage';
+import { AdminRecipePage } from './pages/admin/AdminRecipePage';
+import { AdminRecipesPage } from './pages/admin/AdminRecipesPage';
 import { AdminUpdatesPage } from './pages/admin/AdminUpdatesPage';
 import { AdminTemplatePage } from './pages/admin/AdminTemplatePage';
 import { AdminTemplatesPage } from './pages/admin/AdminTemplatesPage';
@@ -227,6 +229,8 @@ export const PAGE_ELEMENTS: Record<PagePath, PageElement> = {
   /* Before the one with an id in it: `new` is a page, not a box called new. */
   '/admin/boxes/new': (session, onSignOut) => <AdminBoxPage session={session} onSignOut={onSignOut} />,
   '/admin/boxes/:boxId': (session, onSignOut) => <AdminBoxPage session={session} onSignOut={onSignOut} />,
+  '/admin/recipes': (session, onSignOut) => <AdminRecipesPage session={session} onSignOut={onSignOut} />,
+  '/admin/recipes/:recipeId': (session, onSignOut) => <AdminRecipePage session={session} onSignOut={onSignOut} />,
   '/admin/roles': (session, onSignOut) => <AdminRolesPage session={session} onSignOut={onSignOut} />,
   '/admin/users': (session, onSignOut) => <AdminUsersPage session={session} onSignOut={onSignOut} />,
   /* Before the one with an id in it: `new` is a page, not a user called new. */

@@ -18,6 +18,7 @@ import styles from './Dialog.module.css';
 import runStyles from '../pages/workspace/FunctionEditorPage.module.css';
 import { t } from '../i18n';
 import { Select } from './Select';
+import { useInterruptible } from './useInterruptible';
 
 export interface TestRunDialogProps {
   open: boolean;
@@ -116,6 +117,7 @@ export function TestRunDialog({
    */
   const [instead, setInstead] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
+  const tests = useInterruptible();
   const [ran, setRan] = useState<FunctionRun | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -196,8 +198,18 @@ export function TestRunDialog({
     }
   }, [open]);
 
+  /*
+   * Run again while it runs stops waiting for it. The script itself runs on to
+   * the sandbox's own time limit - nothing here can reach into it - but the
+   * dialog is the person's again, which is what a run that hangs took from them.
+   */
   async function handleRun() {
-    if (running || creating || functionId === '') return;
+    if (running) {
+      tests.stop();
+      return;
+    }
+    if (creating || functionId === '') return;
+    const signal = tests.begin();
     setRunning(true);
     setRan(null);
     setFailed(null);
@@ -217,10 +229,10 @@ export function TestRunDialog({
         externals: handed
           .filter((one) => (instead[one.name] ?? '').trim() !== '')
           .map((one) => ({ name: one.name, json: argumentJson(asValueType(one.type), instead[one.name] ?? '') })),
-      });
-      setRan(answer);
+      }, signal);
+      if (tests.current(signal)) setRan(answer);
     } catch (cause) {
-      setFailed(cause instanceof Error ? cause.message : t('It could not be run.'));
+      if (!tests.stopped(signal)) setFailed(cause instanceof Error ? cause.message : t('It could not be run.'));
     } finally {
       setRunning(false);
     }
@@ -453,8 +465,8 @@ export function TestRunDialog({
             {t('Close')}
           </button>
           {!creating && (
-            <button type="button" className={styles.filled} onClick={() => void handleRun()} disabled={running}>
-              {running ? t('Running…') : t('Run')}
+            <button type="button" className={styles.filled} onClick={() => void handleRun()} aria-busy={running}>
+              {running ? t('Stop') : t('Run')}
             </button>
           )}
         </div>

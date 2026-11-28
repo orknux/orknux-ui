@@ -1399,6 +1399,35 @@
   white-space: nowrap;
 }
 
+/* The chip says which part of a session's life an event is: its setting-up, a command, how one ended, a port, a file. */
+.boxEventType[data-tone='session'] { color: var(--color-cyan); background: var(--color-cyan-soft); border-color: transparent; }
+.boxEventType[data-tone='run'] { color: var(--color-violet); background: var(--color-violet-soft); border-color: transparent; }
+.boxEventType[data-tone='ok'] { color: var(--color-success); background: var(--color-success-soft); border-color: transparent; }
+.boxEventType[data-tone='fail'] { color: var(--color-danger); background: var(--color-danger-soft); border-color: transparent; }
+.boxEventType[data-tone='port'] { color: var(--color-amber); background: var(--color-amber-soft); border-color: transparent; }
+.boxEventType[data-tone='file'] { color: var(--code-string); background: var(--color-surface-raised); }
+
+.boxSeparator { color: var(--color-text-muted); }
+.boxKey { color: var(--color-text-muted); }
+.boxValue[data-tone='ok'] { color: var(--color-success); }
+.boxValue[data-tone='fail'] { color: var(--color-danger); }
+.boxValue[data-tone='pending'] { color: var(--color-amber); }
+.boxValue[data-tone='string'] { color: var(--code-string); }
+.boxValue[data-tone='number'] { color: var(--code-number); }
+.boxPrompt { color: var(--color-accent-brand); font-weight: 600; }
+.boxCommand { font: inherit; background: none; padding: 0; }
+.boxCommand :global(.hljs-comment) { color: var(--code-comment); font-style: italic; }
+.boxCommand :global(.hljs-string),
+.boxCommand :global(.hljs-attr) { color: var(--code-string); }
+.boxCommand :global(.hljs-number),
+.boxCommand :global(.hljs-literal) { color: var(--code-number); }
+.boxCommand :global(.hljs-keyword),
+.boxCommand :global(.hljs-built_in),
+.boxCommand :global(.hljs-meta) { color: var(--code-keyword); }
+.boxCommand :global(.hljs-variable),
+.boxCommand :global(.hljs-template-variable),
+.boxCommand :global(.hljs-subst) { color: var(--code-type); }
+
 .boxEventJson {
   margin: 0;
   padding: var(--space-12);

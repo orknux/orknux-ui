@@ -361,8 +361,8 @@ export async function deleteConnection(id: string): Promise<boolean> {
 }
 
 /** Calls the service and stores what came back, which is what `status` reports. */
-export async function testWorkspaceConnection(id: string): Promise<WorkspaceConnection> {
-  const data = await graphql<{ testWorkspaceConnection: WorkspaceConnection }>(TEST_CONNECTION_MUTATION, { id });
+export async function testWorkspaceConnection(id: string, signal?: AbortSignal): Promise<WorkspaceConnection> {
+  const data = await graphql<{ testWorkspaceConnection: WorkspaceConnection }>(TEST_CONNECTION_MUTATION, { id }, signal);
   return data.testWorkspaceConnection;
 }
 
@@ -389,8 +389,8 @@ export interface ConnectionDraftCheck {
 }
 
 /** The Add dialog's Test: the connection as typed, checked by the server, and nothing stored. */
-export async function testNewWorkspaceConnection(input: NewWorkspaceConnectionInput): Promise<ConnectionDraftCheck> {
-  const data = await graphql<{ testNewWorkspaceConnection: ConnectionDraftCheck }>(TEST_NEW_CONNECTION_MUTATION, { input });
+export async function testNewWorkspaceConnection(input: NewWorkspaceConnectionInput, signal?: AbortSignal): Promise<ConnectionDraftCheck> {
+  const data = await graphql<{ testNewWorkspaceConnection: ConnectionDraftCheck }>(TEST_NEW_CONNECTION_MUTATION, { input }, signal);
   return data.testNewWorkspaceConnection;
 }
 
@@ -751,8 +751,8 @@ export async function fetchMcpServers(workspaceId: string): Promise<McpServer[]>
  * The same two calls an agent makes, so what comes back is what an agent would
  * find — which is the only reason a check is worth pressing.
  */
-export async function checkMcpServer(id: string): Promise<McpServerCheck> {
-  const data = await graphql<{ checkMcpServer: McpServerCheck }>(CHECK_MCP_SERVER_MUTATION, { id });
+export async function checkMcpServer(id: string, signal?: AbortSignal): Promise<McpServerCheck> {
+  const data = await graphql<{ checkMcpServer: McpServerCheck }>(CHECK_MCP_SERVER_MUTATION, { id }, signal);
   return data.checkMcpServer;
 }
 
@@ -772,8 +772,8 @@ const CHECK_MCP_SERVER_CHANGES_MUTATION = `
  * server as the form holds it, a credential left untouched being the stored
  * one. Nothing is saved or recorded.
  */
-export async function checkMcpServerChanges(id: string, input: Parameters<typeof updateMcpServer>[1]): Promise<McpServerCheck> {
-  const data = await graphql<{ checkMcpServerChanges: McpServerCheck }>(CHECK_MCP_SERVER_CHANGES_MUTATION, { id, input });
+export async function checkMcpServerChanges(id: string, input: Parameters<typeof updateMcpServer>[1], signal?: AbortSignal): Promise<McpServerCheck> {
+  const data = await graphql<{ checkMcpServerChanges: McpServerCheck }>(CHECK_MCP_SERVER_CHANGES_MUTATION, { id, input }, signal);
   return data.checkMcpServerChanges;
 }
 
@@ -784,8 +784,8 @@ const CHECK_MCP_SERVER_DRAFT_MUTATION = `
 `;
 
 /** The add dialog's Test: the same check on what the form holds, saving nothing. */
-export async function checkMcpServerDraft(input: Parameters<typeof createMcpServer>[0]): Promise<McpServerCheck> {
-  const data = await graphql<{ checkMcpServerDraft: McpServerCheck }>(CHECK_MCP_SERVER_DRAFT_MUTATION, { input });
+export async function checkMcpServerDraft(input: Parameters<typeof createMcpServer>[0], signal?: AbortSignal): Promise<McpServerCheck> {
+  const data = await graphql<{ checkMcpServerDraft: McpServerCheck }>(CHECK_MCP_SERVER_DRAFT_MUTATION, { input }, signal);
   return data.checkMcpServerDraft;
 }
 

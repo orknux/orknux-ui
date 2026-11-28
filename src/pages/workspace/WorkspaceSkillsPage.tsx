@@ -16,7 +16,9 @@ import {
   setSkillEnabled,
   updateSkill,
 } from '../../api/skills';
-import type { PluginSkill, PluginSkillCatalog, Skill, SkillCatalog } from '../../api/skills';
+import type { PluginSkill, PluginSkillCatalog, Skill, SkillCatalog, SkillOrder } from '../../api/skills';
+import { SortControl } from '../../components/SortControl';
+import { ordered, useTableSort } from '../../components/tableSort';
 import { timeAgo } from '../../api/tools';
 import folderOpenIcon from '../../assets/folder-open.svg';
 import folderIcon from '../../assets/folder.svg';
@@ -151,6 +153,44 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
   const [selected, setSelected] = useState<string | null>(null);
   const [skills, setSkills] = useState<PageOf<Skill> | null>(null);
   /**
+   * The order the cards are in: a catalog's by the server, since what arrives
+   * is a page of it, and a plugin's catalog and a search's matches here, since
+   * those arrive whole. Last modified reads newest first when it is first chosen.
+   */
+  const [order, ascending, sortBy] = useTableSort<SkillOrder>('skills', 'NAME', true, ['UPDATED']);
+  const orders = [
+    { label: t('Name'), order: 'NAME' as const },
+    { label: t('Key'), order: 'KEY' as const },
+    { label: t('Last modified'), order: 'UPDATED' as const },
+    { label: t('Enabled'), order: 'ENABLED' as const },
+  ];
+  /** A plugin's skill has no date and no switch, so those orders read it by name. */
+  const inOrder = <Row extends Skill | PluginSkill>(rows: Row[]): Row[] =>
+    ordered(
+      rows,
+      (row) => {
+        if (order === 'KEY') return row.key;
+        if ('enabled' in row && order === 'UPDATED') return row.lastModifiedAt;
+        if ('enabled' in row && order === 'ENABLED') return row.enabled;
+        return row.name;
+      },
+      ascending,
+      (row) => row.name,
+    );
+  const sortControl = (
+    <SortControl<SkillOrder>
+      id="skill-order"
+      options={orders}
+      order={order}
+      onOrderChange={sortBy}
+      ascending={ascending}
+      // Pressing the order already chosen is what turns it round.
+      onDirectionChange={(wanted) => {
+        if (wanted !== ascending) sortBy(order);
+      }}
+    />
+  );
+  /**
    * What the box at the top of the rail holds, and it reads every catalog.
    *
    * It sat inside the catalog's panel and searched only that one, so a skill
@@ -219,8 +259,8 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
       setSkills(null);
       return;
     }
-    setSkills(await fetchWorkspaceSkills(workspaceId, 0, PAGE_SIZE, selected));
-  }, [workspaceId, selected]);
+    setSkills(await fetchWorkspaceSkills(workspaceId, 0, PAGE_SIZE, selected, order, ascending));
+  }, [workspaceId, selected, order, ascending]);
 
   useEffect(() => {
     /*
@@ -331,7 +371,7 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
   // Filtered here rather than by the server, by the one rule both kinds share.
   const showing = (skills?.content ?? []).filter((skill) => matchesSearch(skill, search));
   // A plugin's catalog arrived whole with the rail, so it is filtered the same way.
-  const showingPlugin = (currentPlugin?.skills ?? []).filter((skill) => matchesSearch(skill, search));
+  const showingPlugin = inOrder((currentPlugin?.skills ?? []).filter((skill) => matchesSearch(skill, search)));
 
   /** What a search finds, catalog by catalog; null until every skill has been read. */
   const found =
@@ -339,7 +379,7 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
       ? new Map<string, Skill[]>(
           (catalogs ?? []).map((catalog) => [
             catalog.id,
-            everySkill.filter((skill) => skill.catalogId === catalog.id && matchesSearch(skill, search)),
+            inOrder(everySkill.filter((skill) => skill.catalogId === catalog.id && matchesSearch(skill, search))),
           ]),
         )
       : null;
@@ -347,7 +387,7 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
     ? new Map<string, PluginSkill[]>(
         (pluginCatalogs ?? []).map((catalog) => [
           catalog.name,
-          catalog.skills.filter((skill) => matchesSearch(skill, search)),
+          inOrder(catalog.skills.filter((skill) => matchesSearch(skill, search))),
         ]),
       )
     : null;
@@ -680,6 +720,7 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
             <>
               <header className={styles.catalogHeader}>
                 <h1 className={styles.catalogHeading}>{t('All catalogs')}</h1>
+                {sortControl}
               </header>
               <div className={styles.rule} />
 
@@ -743,6 +784,7 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
                 <p className={styles.statsText}>
                   {t('From the plugin')} {currentPlugin.plugin} — {t('granted by name, and not edited here.')}
                 </p>
+                {sortControl}
               </div>
 
               <div className={styles.cards}>
@@ -821,6 +863,7 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
                     ? `Nothing in ${current.name} yet`
                     : `Showing ${showing.length} ${showing.length === 1 ? 'skill' : 'skills'} in ${current.name}`}
                 </p>
+                {sortControl}
               </div>
 
               <div className={styles.cards}>

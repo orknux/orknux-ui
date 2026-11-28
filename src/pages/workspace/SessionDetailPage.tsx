@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import hljs from 'highlight.js/lib/core';
+import bashLanguage from 'highlight.js/lib/languages/bash';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { costAmount, readingShare, startChat, tokenCount, writingParts } from '../../api/chat';
@@ -123,9 +125,18 @@ const BOX_SUMMARY_KEYS = ['command', 'cmd', 'path', 'exitCode', 'exit_code', 'st
  * event a box writes, so it reads what is there rather than a list of types.
  */
 function boxSummary(data: string): string {
+  return oneLine(boxParts(data).map((part) => (part.key === null ? part.text : part.key === '$' ? `$ ${part.text}` : `${part.key}: ${part.text}`)).join(' · '));
+}
+
+/**
+ * The same line as [boxSummary], in its pieces, so each can be drawn in its own
+ * colour: a command as shell, a key quieter than its value, an outcome in the
+ * colour of how it went. `key` is `$` for a command and null for a bare value.
+ */
+function boxParts(data: string): { key: string | null; text: string }[] {
   const value = parsed(data);
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return oneLine(typeof value === 'string' ? value : JSON.stringify(value));
+    return [{ key: null, text: typeof value === 'string' ? value : JSON.stringify(value) }];
   }
   const held = value as Record<string, unknown>;
   const plain = (one: unknown) => typeof one === 'string' || typeof one === 'number' || typeof one === 'boolean';
@@ -137,10 +148,73 @@ function boxSummary(data: string): string {
   const parts = keys.map((key) => {
     const one = held[key];
     const text = Array.isArray(one) ? one.join(' ') : String(one);
-    if (key === 'command' || key === 'cmd') return `$ ${text}`;
-    return `${key}: ${text}`;
+    return { key: key === 'command' || key === 'cmd' ? '$' : key, text };
   });
-  return oneLine(parts.length === 0 ? JSON.stringify(held) : parts.join(' · '));
+  return parts.length === 0 ? [{ key: null, text: JSON.stringify(held) }] : parts;
+}
+
+// Shell only, and only the core: the rest of highlight.js stays out of this page's bundle.
+hljs.registerLanguage('bash', bashLanguage);
+
+/** How an event's chip is coloured: what part of a session's life it is, and for a finished command how it went. */
+function boxTone(type: string, data: string): string {
+  if (type === 'execution.finished') {
+    const value = parsed(data) as Record<string, unknown> | null;
+    const status = typeof value === 'object' && value !== null ? value.status : null;
+    return status === 'succeeded' ? 'ok' : 'fail';
+  }
+  if (type === 'session.failed') return 'fail';
+  if (type.startsWith('execution.')) return 'run';
+  if (type.startsWith('session.')) return 'session';
+  if (type.startsWith('port.')) return 'port';
+  if (type.startsWith('file.')) return 'file';
+  return 'other';
+}
+
+/** A value's colour, where it says how something went: an exit code, a status, an error. */
+function boxValueTone(key: string, text: string): string | undefined {
+  if (key === 'exitCode' || key === 'exit_code') return text === '0' ? 'ok' : 'fail';
+  if (key === 'status') {
+    if (['succeeded', 'ready', 'opened'].includes(text)) return 'ok';
+    if (['failed', 'timed_out', 'killed', 'error'].includes(text)) return 'fail';
+    return 'pending';
+  }
+  if (key === 'error' || key === 'stderr') return 'fail';
+  if (key === 'path' || key === 'image') return 'string';
+  return /^-?\d+(\.\d+)?$/.test(text) ? 'number' : undefined;
+}
+
+/** One event's line, coloured. The text is the summary's, so nothing drawn is missing from what is copied. */
+function BoxSummaryLine({ data }: { data: string }) {
+  const parts = boxParts(data);
+  return (
+    <>
+      {parts.map((part, index) => {
+        // Long values are cut as the plain line cuts them, so a row stays one row.
+        const text = part.text.replace(/\s+/g, ' ').trim();
+        const cut = text.length > 200 ? `${text.slice(0, 199)}…` : text;
+        return (
+          <span key={index}>
+            {index > 0 && <span className={styles.boxSeparator}> · </span>}
+            {part.key === '$' ? (
+              <>
+                <span className={styles.boxPrompt}>$ </span>
+                {/* highlight.js escapes what it is given, so this is markup it made, not the command's. */}
+                <code className={styles.boxCommand} dangerouslySetInnerHTML={{ __html: hljs.highlight(cut, { language: 'bash', ignoreIllegals: true }).value }} />
+              </>
+            ) : part.key === null ? (
+              <span>{cut}</span>
+            ) : (
+              <>
+                <span className={styles.boxKey}>{part.key}: </span>
+                <span className={styles.boxValue} data-tone={boxValueTone(part.key, cut)}>{cut}</span>
+              </>
+            )}
+          </span>
+        );
+      })}
+    </>
+  );
 }
 
 /** The execution an event is about, where it names one - what its output is read by. */
@@ -2061,9 +2135,9 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
                       <span className={styles.boxEventTime} title={moment(event.at)}>
                         {clockOf(event.at)}
                       </span>
-                      <span className={styles.boxEventType}>{event.type}</span>
-                      <span className={styles.boxEventSummary} data-box-event-summary="">
-                        {boxSummary(event.data)}
+                      <span className={styles.boxEventType} data-tone={boxTone(event.type, event.data)}>{event.type}</span>
+                      <span className={styles.boxEventSummary} data-box-event-summary="" title={boxSummary(event.data)}>
+                        <BoxSummaryLine data={event.data} />
                       </span>
                     </button>
                     {open && execution === null && <pre className={styles.boxEventJson}>{prettyJson(event.data)}</pre>}

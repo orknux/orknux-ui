@@ -35,6 +35,8 @@ import styles from './AdminBoxPage.module.css';
 import { t, tf } from '../../i18n';
 import { withScheme } from '../../components/address';
 import { moment, zoned } from '../../session/timeZone';
+import { useInterruptible } from '../../components/useInterruptible';
+import { BoxRecipesCard } from './BoxRecipesCard';
 
 /** How many of a box's sessions are shown at once: the sizes a person's sessions in Reports offer. */
 const SESSION_PAGE_SIZES = [5, 10, 25];
@@ -120,6 +122,7 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const [testing, setTesting] = useState(false);
+  const tests = useInterruptible();
   const [tested, setTested] = useState<BoxConnectionTest | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
 
@@ -287,7 +290,12 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
   }
 
   async function handleTest() {
-    if (testing || address.trim() === '') return;
+    if (testing) {
+      tests.stop();
+      return;
+    }
+    if (address.trim() === '') return;
+    const signal = tests.begin();
     setTesting(true);
     setTested(null);
     setTestError(null);
@@ -299,9 +307,10 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
        */
       const typed = clearToken ? null : token === '' ? null : token;
       const storedFor = !adding && typed === null && !clearToken ? (boxId ?? null) : null;
-      setTested(await testBoxConnection(address.trim(), typed, storedFor));
+      const answer = await testBoxConnection(address.trim(), typed, storedFor, signal);
+      if (tests.current(signal)) setTested(answer);
     } catch (cause) {
-      setTestError(cause instanceof Error ? cause.message : t('Could not test the connection.'));
+      if (!tests.stopped(signal)) setTestError(cause instanceof Error ? cause.message : t('Could not test the connection.'));
     } finally {
       setTesting(false);
     }
@@ -560,11 +569,12 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
                   type="button"
                   className={styles.secondaryButton}
                   onClick={() => void handleTest()}
-                  disabled={testing || address.trim() === ''}
+                  disabled={!testing && address.trim() === ''}
+                  aria-busy={testing}
                   data-box-test=""
                   data-status-action=""
                 >
-                  {testing ? t('Testing…') : t('Test connection')}
+                  {testing ? t('Stop testing') : t('Test connection')}
                 </button>
               )}
             </div>
@@ -605,6 +615,8 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
               </>
             )}
           </section>
+
+          <BoxRecipesCard boxId={box.id} styles={styles} />
 
           <section className={styles.card} data-box-sessions="">
             <h2 className={styles.cardTitle}>{t('Sessions')}</h2>

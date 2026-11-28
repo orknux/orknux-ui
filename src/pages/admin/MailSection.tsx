@@ -15,6 +15,7 @@ import { t, tf } from '../../i18n';
 import page from './AdminSettingsPage.module.css';
 import styles from './MailSection.module.css';
 import type { PendingWrite } from './LogLevelsSection';
+import { useInterruptible } from '../../components/useInterruptible';
 
 /** How the session with the mail server is secured, and the port each one listens on. */
 const SECURITY: { value: MailSecurity; label: string; port: number }[] = [
@@ -84,6 +85,7 @@ export function MailSection({ onPending, busy = false, ownAddress = null }: Mail
   const [clearing, setClearing] = useState(false);
   const [recipient, setRecipient] = useState(ownAddress ?? '');
   const [testing, setTesting] = useState(false);
+  const tests = useInterruptible();
   const [tested, setTested] = useState<InstallationMailTest | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
 
@@ -153,14 +155,24 @@ export function MailSection({ onPending, busy = false, ownAddress = null }: Mail
     }
   }
 
+  /*
+   * Stopping a test mail is giving up on hearing how it went, not unsending it:
+   * the server may still hand it to the mail server after the press.
+   */
   async function test() {
+    if (testing) {
+      tests.stop();
+      return;
+    }
+    const signal = tests.begin();
     setTesting(true);
     setTested(null);
     setTestError(null);
     try {
-      setTested(await sendInstallationTestMail(recipient.trim() === '' ? null : recipient.trim()));
+      const sent = await sendInstallationTestMail(recipient.trim() === '' ? null : recipient.trim(), signal);
+      if (tests.current(signal)) setTested(sent);
     } catch (cause: unknown) {
-      setTestError(cause instanceof Error ? cause.message : t('The test mail could not be sent.'));
+      if (!tests.stopped(signal)) setTestError(cause instanceof Error ? cause.message : t('The test mail could not be sent.'));
     } finally {
       setTesting(false);
     }
@@ -351,10 +363,11 @@ export function MailSection({ onPending, busy = false, ownAddress = null }: Mail
           type="button"
           className={styles.secondaryButton}
           onClick={() => void test()}
-          disabled={testing || locked || dirty || held?.source === 'NONE'}
+          disabled={!testing && (locked || dirty || held?.source === 'NONE')}
+          aria-busy={testing}
           data-mail-test=""
         >
-          {testing ? t('Sending…') : t('Send test mail')}
+          {testing ? t('Stop waiting') : t('Send test mail')}
         </button>
       </div>
     </>

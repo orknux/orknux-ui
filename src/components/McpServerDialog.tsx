@@ -12,6 +12,7 @@ import { useWorkspaceVariables } from '../pages/workspace/workspaceVariables';
 import { t } from '../i18n';
 import { withScheme } from './address';
 import { Select } from './Select';
+import { useInterruptible } from './useInterruptible';
 
 export interface McpServerDialogProps {
   open: boolean;
@@ -61,6 +62,7 @@ export function McpServerDialog({ open, workspaceId, onClose, onCreated }: McpSe
 
   const complete = name.trim() !== '' && address.trim() !== '' && !secret.unchosen;
   const [testing, setTesting] = useState(false);
+  const tests = useInterruptible();
   const [tested, setTested] = useState<McpServerCheck | null>(null);
 
   /**
@@ -113,12 +115,20 @@ export function McpServerDialog({ open, workspaceId, onClose, onCreated }: McpSe
 
   /** The same check the saved server's page makes, on what is typed here; nothing is saved. */
   async function handleTest() {
+    if (testing) {
+      tests.stop();
+      return;
+    }
+    const signal = tests.begin();
     setTesting(true);
     setTested(null);
     try {
-      setTested(await checkMcpServerDraft(asked(secret.sending)));
+      const answer = await checkMcpServerDraft(asked(secret.sending), signal);
+      if (tests.current(signal)) setTested(answer);
     } catch (cause) {
-      setTested({ reachable: false, detail: cause instanceof Error ? cause.message : t('The check could not be made.'), tools: null });
+      if (!tests.stopped(signal)) {
+        setTested({ reachable: false, detail: cause instanceof Error ? cause.message : t('The check could not be made.'), tools: null });
+      }
     } finally {
       setTesting(false);
     }
@@ -266,9 +276,10 @@ export function McpServerDialog({ open, workspaceId, onClose, onCreated }: McpSe
             type="button"
             className={styles.ghost}
             onClick={() => void handleTest()}
-            disabled={address.trim() === '' || testing || submitting}
+            disabled={(!testing && address.trim() === '') || submitting}
+            aria-busy={testing}
           >
-            {testing ? t('Testing…') : t('Test')}
+            {testing ? t('Stop testing') : t('Test')}
           </button>
           <button type="submit" className={styles.filled} disabled={!complete || submitting}>
             {submitting ? t('Adding…') : t('Add Server')}

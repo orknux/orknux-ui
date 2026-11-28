@@ -23,7 +23,7 @@ import {
   fetchSkillOffers,
   inSkillScope,
 } from '../api/skills';
-import { fetchBoxLabels } from '../api/boxes';
+import { fetchBoxLabels, fetchBoxes } from '../api/boxes';
 import { fetchWorkspaceTools } from '../api/tools';
 import chevronDownIcon from '../assets/chevron-down.svg';
 import { CatalogueNote, useCatalogue } from './Catalogue';
@@ -1696,6 +1696,37 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
   // The labels boxes carry: a box is shared by the installation, so the list is the installation's, not the workspace's.
   // The labels boxes carry: a label is a group of boxes, and the list is the installation's, not the workspace's.
   const boxCatalogue = useCatalogue<string>(t('box labels'), () => fetchBoxLabels(), []);
+  /**
+   * Which boxes carry each label, for the link on its row: one box opens that
+   * box, several open the list of boxes. Boxes are an administrator's pages, so
+   * for anybody else the query is refused and the rows simply carry no link -
+   * a link to a page that turns them away would be worse than none.
+   */
+  const [boxesByLabel, setBoxesByLabel] = useState<Map<string, string[]> | null>(null);
+  useEffect(() => {
+    let current = true;
+    fetchBoxes()
+      .then((found) => {
+        if (!current) return;
+        const grouped = new Map<string, string[]>();
+        for (const box of found) {
+          if (box.label === null) continue;
+          grouped.set(box.label, [...(grouped.get(box.label) ?? []), box.id]);
+        }
+        setBoxesByLabel(grouped);
+      })
+      .catch(() => {
+        if (current) setBoxesByLabel(null);
+      });
+    return () => {
+      current = false;
+    };
+  }, []);
+  const boxLinkOf = (label: string): string | null => {
+    const carrying = boxesByLabel?.get(label) ?? [];
+    if (carrying.length === 1) return `/admin/boxes/${encodeURIComponent(carrying[0])}`;
+    return carrying.length > 1 ? '/admin/boxes' : null;
+  };
   const connectionCatalogue = useCatalogue<WorkspaceConnection>(
     t('connections'),
     () => fetchWorkspaceConnections(workspaceId),
@@ -2738,6 +2769,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
             hint={t('The boxes this agent may open a session on, named by label: a label granted is every box that carries it. In one it has a filesystem and runs commands, so it can do whatever that box allows.')}
             keyOf={(label) => label}
             nameOf={(label) => label}
+            linkOf={boxLinkOf}
             granted={boxLabels}
             onChange={setBoxLabels}
           />

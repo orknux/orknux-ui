@@ -38,21 +38,26 @@ const SKILL_FIELDS =
 
 const CATALOG_FIELDS = 'id workspaceId name skillCount createdAt createdBy';
 
-/** The whole workspace, or one catalog when `catalogId` names one. */
+/** What the list can be put in the order of; see `SKILL_ORDERS` on the server. */
+export type SkillOrder = 'NAME' | 'KEY' | 'UPDATED' | 'ENABLED';
+
+/** The whole workspace, or one catalog when `catalogId` names one; by name unless `order` says otherwise. */
 export async function fetchWorkspaceSkills(
   workspaceId: string,
   page = 0,
   size = 20,
   catalogId?: string,
+  order: SkillOrder = 'NAME',
+  ascending = true,
 ): Promise<PageOf<Skill>> {
   const data = await graphql<{ workspaceSkills: PageOf<Skill> }>(
-    `query WorkspaceSkills($workspaceId: ID!, $catalogId: ID, $page: Int!, $size: Int!) {
-       workspaceSkills(workspaceId: $workspaceId, catalogId: $catalogId, page: $page, size: $size) {
+    `query WorkspaceSkills($workspaceId: ID!, $catalogId: ID, $page: Int!, $size: Int!, $order: String, $ascending: Boolean) {
+       workspaceSkills(workspaceId: $workspaceId, catalogId: $catalogId, page: $page, size: $size, order: $order, ascending: $ascending) {
          content { ${SKILL_FIELDS} }
          page size totalElements totalPages
        }
      }`,
-    { workspaceId, catalogId: catalogId ?? null, page, size },
+    { workspaceId, catalogId: catalogId ?? null, page, size, order, ascending },
   );
   return data.workspaceSkills;
 }

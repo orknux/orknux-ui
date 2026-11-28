@@ -68,12 +68,13 @@ export async function saveHttpToolPolicy(input: HttpToolPolicyInput): Promise<Ht
  * What a request would meet, answered by the matcher the tools ask. `draft` is
  * the policy as the page holds it, saved or not.
  */
-export async function checkHttpTool(url: string, method: string, draft: HttpToolPolicyInput): Promise<HttpToolCheck> {
+export async function checkHttpTool(url: string, method: string, draft: HttpToolPolicyInput, signal?: AbortSignal): Promise<HttpToolCheck> {
   const data = await graphql<{ httpToolCheck: HttpToolCheck }>(
     `query ($url: String!, $method: String!, $draft: HttpToolPolicyInput) {
       httpToolCheck(url: $url, method: $method, draft: $draft) { allowed outcome matchedRule urlMatches message }
     }`,
     { url, method, draft },
+    signal,
   );
   return data.httpToolCheck;
 }

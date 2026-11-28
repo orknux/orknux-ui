@@ -250,12 +250,15 @@ export async function testBoxConnection(
   address: string,
   token: string | null,
   id: string | null,
+  /** Given up on by the person waiting, from the button that started it. */
+  signal?: AbortSignal,
 ): Promise<BoxConnectionTest> {
   const data = await graphql<{ testBoxConnection: BoxConnectionTest }>(
     `mutation TestBoxConnection($address: String!, $token: String, $id: ID) {
        testBoxConnection(address: $address, token: $token, id: $id) { ok message version }
      }`,
     { address, token, id },
+    signal,
   );
   return data.testBoxConnection;
 }

@@ -53,6 +53,7 @@ import { withScheme } from '../../components/address';
 import { zoned } from '../../session/timeZone';
 import { ConnectionGuide } from '../../components/ConnectionGuide';
 import { Select } from '../../components/Select';
+import { useInterruptible } from '../../components/useInterruptible';
 
 export interface ConnectionSettingsPageProps {
   session: SessionUser;
@@ -188,6 +189,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const tests = useInterruptible();
 
   useEffect(() => {
     if (connectionId === '') return;
@@ -587,14 +589,19 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   }
 
   async function handleTest() {
-    if (testing) return;
+    if (testing) {
+      tests.stop();
+      return;
+    }
 
+    const signal = tests.begin();
     setTesting(true);
     setSaveError(null);
     try {
-      setConnection(await testWorkspaceConnection(connectionId));
+      const answer = await testWorkspaceConnection(connectionId, signal);
+      if (tests.current(signal)) setConnection(answer);
     } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : t('Could not check the connection.'));
+      if (!tests.stopped(signal)) setSaveError(cause instanceof Error ? cause.message : t('Could not check the connection.'));
     } finally {
       setTesting(false);
     }
@@ -1074,10 +1081,10 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
                 type="button"
                 className={`${styles.testButton} ${styles.statusAction}`}
                 onClick={handleTest}
-                disabled={testing}
+                aria-busy={testing}
                 data-status-action=""
               >
-                {testing ? 'Checking…' : t('Test Connection')}
+                {testing ? t('Stop testing') : t('Test Connection')}
               </button>
             </div>
 

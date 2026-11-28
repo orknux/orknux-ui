@@ -12,6 +12,7 @@ import page from './AdminSettingsPage.module.css';
 import type { PendingWrite } from './LogLevelsSection';
 import styles from './HttpToolsSection.module.css';
 import { Select } from '../../components/Select';
+import { useInterruptible } from '../../components/useInterruptible';
 
 export interface HttpToolsSectionProps {
   /** Told whether the policy on screen differs from the server's, so the page's Save can send it. */
@@ -46,6 +47,7 @@ export function HttpToolsSection({ onPending }: HttpToolsSectionProps) {
   const [testUrl, setTestUrl] = useState('');
   const [testMethod, setTestMethod] = useState('GET');
   const [testing, setTesting] = useState(false);
+  const tests = useInterruptible();
   const [answer, setAnswer] = useState<HttpToolCheck | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
   const next = useRef(0);
@@ -125,14 +127,20 @@ export function HttpToolsSection({ onPending }: HttpToolsSectionProps) {
 
   async function test(event: FormEvent) {
     event.preventDefault();
+    if (testing) {
+      tests.stop();
+      return;
+    }
     if (testUrl.trim() === '') return;
+    const signal = tests.begin();
     setTesting(true);
     setTestError(null);
     setAnswer(null);
     try {
-      setAnswer(await checkHttpTool(testUrl.trim(), testMethod, draft));
+      const found = await checkHttpTool(testUrl.trim(), testMethod, draft, signal);
+      if (tests.current(signal)) setAnswer(found);
     } catch (cause: unknown) {
-      setTestError(cause instanceof Error ? cause.message : t('Could not test that address.'));
+      if (!tests.stopped(signal)) setTestError(cause instanceof Error ? cause.message : t('Could not test that address.'));
     } finally {
       setTesting(false);
     }
@@ -333,9 +341,10 @@ export function HttpToolsSection({ onPending }: HttpToolsSectionProps) {
                 type="submit"
                 id="http-tools-test"
                 className={styles.testButton}
-                disabled={testing || testUrl.trim() === ''}
+                disabled={!testing && testUrl.trim() === ''}
+                aria-busy={testing}
               >
-                {testing ? t('Checking…') : t('Check')}
+                {testing ? t('Stop checking') : t('Check')}
               </button>
             </form>
 

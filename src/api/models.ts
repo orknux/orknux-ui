@@ -848,12 +848,13 @@ export interface ProviderCheck {
 }
 
 /** Test on the provider form: what it holds, checked without saving. With `id`, a blank key is the stored one. */
-export async function checkProviderDraft(workspaceId: string, input: ProviderInput, id?: string | null): Promise<ProviderCheck> {
+export async function checkProviderDraft(workspaceId: string, input: ProviderInput, id?: string | null, signal?: AbortSignal): Promise<ProviderCheck> {
   const data = await graphql<{ checkModelProviderDraft: ProviderCheck }>(
     `mutation CheckModelProviderDraft($input: CreateModelProviderInput!, $id: ID) {
        checkModelProviderDraft(input: $input, id: $id) { connected message }
      }`,
     { input: { workspaceId, ...input }, id: id ?? null },
+    signal,
   );
   return data.checkModelProviderDraft;
 }

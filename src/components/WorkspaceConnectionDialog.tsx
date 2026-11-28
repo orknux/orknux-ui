@@ -29,6 +29,7 @@ import { t } from '../i18n';
 import { withScheme } from './address';
 import { ConnectionGuide } from './ConnectionGuide';
 import { Select } from './Select';
+import { useInterruptible } from './useInterruptible';
 
 export interface WorkspaceConnectionDialogProps {
   open: boolean;
@@ -117,6 +118,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
+  const tests = useInterruptible();
   /** What the last Test found, cleared when what it tested changes. */
   const [tested, setTested] = useState<ConnectionDraftCheck | null>(null);
 
@@ -290,14 +292,20 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   }
 
   async function handleTest() {
-    if (!testable || testing) return;
+    if (testing) {
+      tests.stop();
+      return;
+    }
+    if (!testable) return;
+    const signal = tests.begin();
     setTesting(true);
     setError(null);
     setTested(null);
     try {
-      setTested(await testNewWorkspaceConnection(drafted()));
+      const answer = await testNewWorkspaceConnection(drafted(), signal);
+      if (tests.current(signal)) setTested(answer);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('Could not test the connection.'));
+      if (!tests.stopped(signal)) setError(cause instanceof Error ? cause.message : t('Could not test the connection.'));
     } finally {
       setTesting(false);
     }
@@ -679,9 +687,10 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
             type="button"
             className={`${styles.ghost} ${styles.actionsAside}`}
             onClick={handleTest}
-            disabled={!testable || testing || submitting}
+            disabled={(!testing && !testable) || submitting}
+            aria-busy={testing}
           >
-            {testing ? t('Testing…') : t('Test Connection')}
+            {testing ? t('Stop testing') : t('Test Connection')}
           </button>
           <button type="button" className={styles.ghost} onClick={onClose} disabled={submitting}>
             {t('Cancel')}

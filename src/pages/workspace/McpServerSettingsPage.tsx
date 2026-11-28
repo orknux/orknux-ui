@@ -31,6 +31,7 @@ import styles from './IntegrationSettings.module.css';
 import { t } from '../../i18n';
 import { withScheme } from '../../components/address';
 import { Select } from '../../components/Select';
+import { useInterruptible } from '../../components/useInterruptible';
 
 export interface McpServerSettingsPageProps {
   session: SessionUser;
@@ -74,6 +75,7 @@ function McpServerSettingsView({ session, onSignOut, onDiscard }: McpServerSetti
    */
   const [check, setCheck] = useState<McpServerCheck | null>(null);
   const [checking, setChecking] = useState(false);
+  const tests = useInterruptible();
 
   useEffect(() => {
     if (serverId === '') return;
@@ -214,15 +216,22 @@ function McpServerSettingsView({ session, onSignOut, onDiscard }: McpServerSetti
    * form is checked and nothing is saved.
    */
   async function handleCheck() {
+    if (checking) {
+      tests.stop();
+      return;
+    }
     if (changed && secret.unchosen) {
       setCheck({ reachable: false, detail: t('Choose the workspace secret this server reads its token from.'), tools: null });
       return;
     }
+    const signal = tests.begin();
     setChecking(true);
     setCheck(null);
     try {
-      setCheck(changed ? await checkMcpServerChanges(serverId, formInput()) : await checkMcpServer(serverId));
+      const answer = changed ? await checkMcpServerChanges(serverId, formInput(), signal) : await checkMcpServer(serverId, signal);
+      if (tests.current(signal)) setCheck(answer);
     } catch (cause) {
+      if (tests.stopped(signal)) return;
       // A check that could not be made is not a server that is unreachable, but
       // to the person waiting it fails the same way and must still say something.
       setCheck({
@@ -420,10 +429,10 @@ function McpServerSettingsView({ session, onSignOut, onDiscard }: McpServerSetti
                 type="button"
                 className={`${styles.testButton} ${styles.statusAction}`}
                 onClick={() => void handleCheck()}
-                disabled={checking}
+                aria-busy={checking}
                 data-status-action=""
               >
-                {checking ? t('Checking…') : t('Check')}
+                {checking ? t('Stop checking') : t('Check')}
               </button>
             </div>
 

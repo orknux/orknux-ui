@@ -6607,6 +6607,30 @@ export const TESTS = [
      */
   },
   {
+    name: 'box-recipes-check',
+    what: "recipes: a catalog's recipes drawn and found by their text, and a box given the catalog with each recipe marked Offer, Always or Hide",
+    needs: ['session'],
+    /* Makes a scratch recipe catalog and deletes it, which takes what the local box was given of it. */
+  },
+  {
+    name: 'agent-box-link-check',
+    what: "a box label on an agent's settings links to its box, or to the list of boxes where several carry it",
+    needs: ['workspace'],
+    /* Makes three scratch boxes under .invalid addresses and a scratch agent, and removes them. */
+  },
+  {
+    name: 'skills-sort-check',
+    what: 'the skills list in the order chosen - name, last modified, on or off - either way round, drawn on the cards and remembered',
+    needs: ['workspace'],
+    /* Makes a scratch catalog with three skills and deletes it. */
+  },
+  {
+    name: 'test-stop-check',
+    what: "a Test button that is waiting reads Stop testing, and pressed abandons the request with no error shown",
+    needs: ['session'],
+    /* The test's request is held unanswered by the browser, so nothing reaches the network; nothing is saved. */
+  },
+  {
     name: 'boxes-agent-grant-check',
     what: "an agent's Boxes grant: starts empty, offers the labels boxes carry as you type, chips added and removed, saved as boxLabels; an orkbox_ tool reads Hide without a label, and Offer with one, cycling Offer and Always",
     needs: ['workspace'],

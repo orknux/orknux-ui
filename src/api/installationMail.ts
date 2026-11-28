@@ -64,10 +64,11 @@ export async function clearInstallationMail(): Promise<InstallationMail> {
 }
 
 /** Null or empty sends it to the caller's own address. */
-export async function sendInstallationTestMail(to: string | null): Promise<InstallationMailTest> {
+export async function sendInstallationTestMail(to: string | null, signal?: AbortSignal): Promise<InstallationMailTest> {
   const data = await graphql<{ sendInstallationTestMail: InstallationMailTest }>(
     `mutation SendInstallationTestMail($to: String) { sendInstallationTestMail(to: $to) { sent to message } }`,
     { to },
+    signal,
   );
   return data.sendInstallationTestMail;
 }

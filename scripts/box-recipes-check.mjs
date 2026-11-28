@@ -1,0 +1,83 @@
+/**
+ * Recipes: a catalog written under Admin -> Recipes, given to a box on the
+ * box's page, and each recipe in it marked Offer, Always or Hide there.
+ *
+ * Drives the local box's page: the Recipes card lists the catalogs as ticks,
+ * a ticked catalog's recipes appear with a mark that cycles Offer -> Always ->
+ * Hide, and Save writes what the server then reports. The recipes page draws
+ * the catalog and finds a recipe by what its text says.
+ *
+ * Makes a scratch catalog with two recipes and deletes it, which also takes
+ * what the box was given of it.
+ */
+import { BASE, open, record, drawn, finish } from './suite/harness.mjs';
+
+const CATALOG = 'recipeCheckScratch';
+const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 1100 } });
+
+const sweep = async () => {
+  for (const one of (await graphql(`{ boxRecipeCatalogs { id name } }`)).boxRecipeCatalogs.filter((c) => c.name.startsWith(CATALOG))) {
+    await graphql(`mutation ($id: ID!) { deleteBoxRecipeCatalog(id: $id) }`, { id: one.id }).catch(() => {});
+  }
+};
+await sweep();
+
+const name = `${CATALOG}${Date.now()}`;
+const catalog = (await graphql(`mutation ($n: String!) { createBoxRecipeCatalog(name: $n) { id } }`, { n: name })).createBoxRecipeCatalog;
+const recipe = async (title, content) =>
+  (
+    await graphql(`mutation ($input: BoxRecipeInput!) { createBoxRecipe(input: $input) { id } }`, {
+      input: { catalogId: catalog.id, name: title, content },
+    })
+  ).createBoxRecipe;
+const docker = await recipe(`Start Docker ${name}`, 'Run wait-for-docker before the tests.');
+const mirror = await recipe(`Registry mirror ${name}`, 'Pull through the mirror at registry-check.invalid.');
+
+try {
+  /* The recipes page: the catalog in the rail, and a search by what a recipe says. */
+  await page.goto(`${BASE}/admin/recipes?catalog=${catalog.id}`, { waitUntil: 'domcontentloaded' });
+  record(await drawn(page, 'the recipes'), 'the recipes page opens');
+  const cards = page.locator('[data-recipe-card]');
+  await cards.first().waitFor({ timeout: 20_000 });
+  record((await cards.count()) === 2, `the catalog's two recipes are drawn (${await cards.count()})`);
+  await page.locator('[data-recipe-search]').fill('registry-check');
+  await page.waitForTimeout(300);
+  const found = await page.locator('[data-recipe-card]').evaluateAll((all) => all.map((one) => one.getAttribute('data-recipe-card')));
+  record(found.length === 1 && found[0].startsWith('Registry mirror'), `a search finds a recipe by its text (${found.join(', ')})`);
+  record((await page.locator('[data-recipe-excerpt]').count()) === 1, 'and shows the line it was found in');
+
+  /* The local box's page: the catalog ticked, one recipe Always, one Hide. */
+  await page.goto(`${BASE}/admin/boxes/local`, { waitUntil: 'domcontentloaded' });
+  record(await drawn(page, 'the local box'), "the local box's page opens");
+  const card = page.locator('[data-box-recipes]');
+  await card.waitFor({ timeout: 20_000 });
+  const tick = card.locator(`[data-recipe-catalog="${name}"] input[type="checkbox"]`);
+  record((await tick.count()) === 1 && !(await tick.isChecked()), 'the catalog is a tick, unticked');
+  await tick.check();
+  const row = (title) => card.locator(`[data-recipe-row^="${title}"] [data-recipe-state]`);
+  await row('Start Docker').waitFor({ timeout: 5_000 });
+  record((await row('Start Docker').getAttribute('data-recipe-state')) === 'offer', 'a recipe in a ticked catalog starts at Offer');
+  await row('Start Docker').click();
+  record((await row('Start Docker').getAttribute('data-recipe-state')) === 'always', 'a press marks it Always');
+  await row('Registry mirror').click();
+  await row('Registry mirror').click();
+  record((await row('Registry mirror').getAttribute('data-recipe-state')) === 'hide', 'and two press another to Hide');
+  await card.locator('[data-box-recipes-save]').click();
+  await page.waitForTimeout(1000);
+
+  const held = (
+    await graphql(`{ boxRecipeGrants(boxId: "local") { catalogIds recipes { recipe { id } visibility } } }`)
+  ).boxRecipeGrants;
+  const markOf = (id) => held.recipes.find((one) => one.recipe.id === id)?.visibility;
+  record(held.catalogIds.includes(catalog.id), 'saved, the box is given the catalog');
+  record(markOf(docker.id) === 'ALWAYS' && markOf(mirror.id) === 'HIDE', `and the marks are kept (${markOf(docker.id)}, ${markOf(mirror.id)})`);
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await card.waitFor({ timeout: 20_000 });
+  await row('Start Docker').waitFor({ timeout: 10_000 });
+  record((await row('Start Docker').getAttribute('data-recipe-state')) === 'always', 'and drawn again after a reload');
+} finally {
+  await sweep();
+}
+
+await finish(browser);

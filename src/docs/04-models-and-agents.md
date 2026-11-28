@@ -1611,6 +1611,30 @@ something answers on it, and **Allow** - or **Enable**, **Disable** and
 something should be reachable from outside a sandbox, which is not a decision to
 leave to it.
 
+### Recipes: what a box says about itself
+
+A skill says how a workspace goes about something, so it is an agent's. A
+**recipe** says how work is done on a particular box - where its JDK is, that
+Docker has to be waited for before a test run, which proxy its builds go
+through - so it belongs to the box, and every agent that may use the box meets
+it without being granted anything.
+
+Recipes are written under **Admin → Recipes**, in catalogs, the way skills are.
+A box shows none of them until its page gives it catalogs: the **Recipes** card
+lists them as ticks, and each recipe in a ticked catalog takes one of three
+marks, pressed in turn:
+
+- **Always** - an agent that may use the box is told the recipe's name and
+  description before it opens a session there, and `orkbox_open` hands it the
+  whole text with the session.
+- **Offer** - the default. The agent finds it with `orkbox_recipes`, which
+  searches titles and text and answers with the lines that matched, and reads
+  it with `orkbox_recipe`.
+- **Hide** - not shown on this box.
+
+A recipe added to a catalog later arrives at Offer on every box that shows the
+catalog.
+
 ### Watching it work
 
 A conversation's **Boxes** panel lists the box sessions its agents opened,

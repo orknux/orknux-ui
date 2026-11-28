@@ -15,6 +15,7 @@ import clipboardListIcon from './assets/clipboard-list.svg';
 import trash2Icon from './assets/trash-2.svg';
 import cloudDownloadIcon from './assets/cloud-download.svg';
 import codeIcon from './assets/code.svg';
+import bookOpenIcon from './assets/book-open.svg';
 import containerIcon from './assets/container.svg';
 import commandIcon from './assets/command.svg';
 import databaseIcon from './assets/database.svg';
@@ -668,6 +669,17 @@ export const PAGES = [
   /* Before the one with an id in it: `new` is a page, not a box called new. */
   { path: '/admin/boxes/new', access: 'admin', goTo: false },
   { path: '/admin/boxes/:boxId', access: 'admin', goTo: false },
+  {
+    path: '/admin/recipes',
+    access: 'admin',
+    goTo: {
+      label: t('Recipes'),
+      where: 'Admin',
+      icon: bookOpenIcon,
+      also: 'box recipes skills bound to boxes always offer hide orkbox_recipes',
+    },
+  },
+  { path: '/admin/recipes/:recipeId', access: 'admin', goTo: false },
   {
     path: '/admin/roles',
     access: 'admin',

@@ -976,8 +976,8 @@ export async function runFunction(input: {
    * the variable's name. Only sent for the ones somebody actually typed into.
    */
   externals?: FunctionArgument[];
-}): Promise<FunctionRun> {
-  const data = await graphql<{ runFunction: FunctionRun }>(RUN_FUNCTION_MUTATION, { input });
+}, signal?: AbortSignal): Promise<FunctionRun> {
+  const data = await graphql<{ runFunction: FunctionRun }>(RUN_FUNCTION_MUTATION, { input }, signal);
   return data.runFunction;
 }
 

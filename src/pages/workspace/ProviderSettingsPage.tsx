@@ -37,6 +37,7 @@ import styles from './ProviderSettingsPage.module.css';
 import { t } from '../../i18n';
 import { withScheme } from '../../components/address';
 import { Select } from '../../components/Select';
+import { useInterruptible } from '../../components/useInterruptible';
 
 export interface ProviderSettingsPageProps {
   session: SessionUser;
@@ -196,6 +197,7 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
    */
   const [loaded, setLoaded] = useState(0);
   const [testing, setTesting] = useState(false);
+  const tests = useInterruptible();
   /** What Test found on the form as it stands; cleared by a save, which the stored status then speaks for. */
   const [checked, setChecked] = useState<{ connected: boolean; message: string } | null>(null);
 
@@ -444,7 +446,10 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
 
   /** Checks what the form holds, without saving it: Test is not Save. */
   async function handleTest() {
-    if (testing) return;
+    if (testing) {
+      tests.stop();
+      return;
+    }
 
     const wrong = refused();
     if (wrong !== null) {
@@ -452,13 +457,15 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
       return;
     }
 
+    const signal = tests.begin();
     setTesting(true);
     setSaveError(null);
     setSaved(false);
     try {
-      setChecked(await checkProviderDraft(workspaceId, values(), adding ? null : providerId));
+      const answer = await checkProviderDraft(workspaceId, values(), adding ? null : providerId, signal);
+      if (tests.current(signal)) setChecked(answer);
     } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : t('Could not check the provider.'));
+      if (!tests.stopped(signal)) setSaveError(cause instanceof Error ? cause.message : t('Could not check the provider.'));
     } finally {
       setTesting(false);
     }
@@ -1173,10 +1180,11 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
               type="button"
               className={styles.secondaryButton}
               onClick={() => void handleTest()}
-              disabled={testing || name.trim() === '' || endpoint.trim() === ''}
+              disabled={!testing && (name.trim() === '' || endpoint.trim() === '')}
+              aria-busy={testing}
               data-status-action=""
             >
-              {testing ? 'Checking…' : t('Test Connection')}
+              {testing ? t('Stop testing') : t('Test Connection')}
             </button>
           </div>
         </form>
