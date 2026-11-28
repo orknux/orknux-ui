@@ -40,11 +40,22 @@ try {
   const cards = page.locator('[data-recipe-card]');
   await cards.first().waitFor({ timeout: 20_000 });
   record((await cards.count()) === 2, `the catalog's two recipes are drawn (${await cards.count()})`);
+  record((await page.getByRole('button', { name: `Delete ${name}`, exact: true }).count()) === 1, 'a catalog of our own can be deleted');
   await page.locator('[data-recipe-search]').fill('registry-check');
   await page.waitForTimeout(300);
   const found = await page.locator('[data-recipe-card]').evaluateAll((all) => all.map((one) => one.getAttribute('data-recipe-card')));
   record(found.length === 1 && found[0].startsWith('Registry mirror'), `a search finds a recipe by its text (${found.join(', ')})`);
   record((await page.locator('[data-recipe-excerpt]').count()) === 1, 'and shows the line it was found in');
+
+  /* The default catalog is always there, and draws no Delete. */
+  const general = (await graphql(`{ boxRecipeCatalogs { id name isDefault } }`)).boxRecipeCatalogs.filter((c) => c.isDefault);
+  record(general.length === 1, `there is exactly one default catalog (${general.map((c) => c.name).join(', ')})`);
+  if (general.length === 1) {
+    await page.goto(`${BASE}/admin/recipes?catalog=${general[0].id}`, { waitUntil: 'domcontentloaded' });
+    const rename = page.getByRole('button', { name: `Rename ${general[0].name}`, exact: true });
+    await rename.waitFor({ timeout: 20_000 });
+    record((await page.getByRole('button', { name: `Delete ${general[0].name}`, exact: true }).count()) === 0, 'the default catalog can be renamed and has no Delete');
+  }
 
   /* The local box's page: the catalog ticked, one recipe Always, one Hide. */
   await page.goto(`${BASE}/admin/boxes/local`, { waitUntil: 'domcontentloaded' });

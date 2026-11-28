@@ -13,6 +13,8 @@ export interface RecipeCatalog {
   grantedTo: string[];
   createdAt: string;
   createdBy: string;
+  /** The one every box starts with: renamed, never deleted. */
+  isDefault: boolean;
 }
 
 export interface Recipe {
@@ -45,7 +47,7 @@ export interface RecipeInput {
   content?: string;
 }
 
-const CATALOG_FIELDS = 'id name recipeCount grantedTo createdAt createdBy';
+const CATALOG_FIELDS = 'id name recipeCount grantedTo createdAt createdBy isDefault';
 const RECIPE_FIELDS = 'id catalogId catalogName name key description content enabled lastModifiedAt lastModifiedBy';
 const GRANT_FIELDS = `boxId catalogIds recipes { recipe { ${RECIPE_FIELDS} } visibility }`;
 

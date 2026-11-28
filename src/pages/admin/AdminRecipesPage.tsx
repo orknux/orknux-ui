@@ -286,15 +286,18 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
                   >
                     <img src={penIcon} alt="" width={14} height={14} />
                   </button>
-                  <button
-                    type="button"
-                    className={styles.iconButton}
-                    onClick={() => void handleDeleteCatalog()}
-                    aria-label={`Delete ${current.name}`}
-                    title={t('Delete')}
-                  >
-                    <img src={trashIcon} alt="" width={14} height={14} />
-                  </button>
+                  {/* The default catalog every box starts with has no Delete, as a workspace's default memory catalog has none; the server refuses it too. */}
+                  {!current.isDefault && (
+                    <button
+                      type="button"
+                      className={styles.iconButton}
+                      onClick={() => void handleDeleteCatalog()}
+                      aria-label={`Delete ${current.name}`}
+                      title={t('Delete')}
+                    >
+                      <img src={trashIcon} alt="" width={14} height={14} />
+                    </button>
+                  )}
                 </div>
               </header>
               <div className={styles.rule} />

@@ -1620,9 +1620,12 @@ through - so it belongs to the box, and every agent that may use the box meets
 it without being granted anything.
 
 Recipes are written under **Admin → Recipes**, in catalogs, the way skills are.
-A box shows none of them until its page gives it catalogs: the **Recipes** card
-lists them as ticks, and each recipe in a ticked catalog takes one of three
-marks, pressed in turn:
+One catalog, **General**, is always there: every box is given it, a box added
+later too, so a recipe written in it reaches every box with nothing else to
+set up. It can be renamed but not deleted, and a box's page can take it away
+from that box. Any other catalog reaches a box only when its page gives it:
+the **Recipes** card lists the catalogs as ticks, and each recipe in a ticked
+catalog takes one of three marks, pressed in turn:
 
 - **Always** - an agent that may use the box is told the recipe's name and
   description before it opens a session there, and `orkbox_open` hands it the
