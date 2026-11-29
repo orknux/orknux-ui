@@ -172,6 +172,7 @@ export const PL: Record<string, string> = {
   "Could not export the connection.": "Nie udało się wyeksportować połączenia.",
   "Could not import the connection.": "Nie udało się zaimportować połączenia.",
   "Add connections from an exported file": "Dodaj połączenia z wyeksportowanego pliku",
+  "Instructions agents follow on a box.": "Instrukcje, według których agenci pracują w skrzynce.",
   "Without credentials": "Bez danych uwierzytelniających",
   "The settings only. The workspace it is imported into is asked for the credentials.": "Tylko ustawienia. Obszar roboczy, do którego zostanie zaimportowane, poprosi o dane uwierzytelniające.",
   "With credentials, as plain text": "Z danymi uwierzytelniającymi, jawnym tekstem",

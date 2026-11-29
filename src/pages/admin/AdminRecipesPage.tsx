@@ -217,7 +217,7 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
         <BoxesTabs current="recipes" />
         {/* Said on the page rather than behind a (?): it is what the tab is, and the first thing to read on it. */}
         <p className={tabStyles.tabIntro} data-recipes-intro="">
-          {t('A recipe is how something is done on a box - start Docker, reach the registry mirror, run the tests - written once and handed to every agent that opens a session there. Recipes live in catalogs; a box is given catalogs on its own page, and marks each recipe Always (read before the session opens), Offer (found with orkbox_recipes when needed) or Hide. General is on every box and cannot be deleted.')}
+          {t('Instructions agents follow on a box.')}
         </p>
       </div>
       <div className={`${styles.split} ${tabStyles.splitUnder}`}>

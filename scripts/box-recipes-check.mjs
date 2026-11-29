@@ -103,7 +103,7 @@ try {
   record(rail.left === 0, `and starts where the tabs start (${rail.left}px off)`);
   record((await page.locator('aside button[aria-label="Recipes"], aside [aria-label*="Recipes"]').count()) === 0, 'the recipe catalogs title has no (?) beside it');
   const introText = (await page.locator('[data-recipes-intro]').innerText().catch(() => '')).trim();
-  record(introText.startsWith('A recipe is how something is done on a box'), `what a recipe is is said under the tabs (${introText.slice(0, 40)})`);
+  record(introText === 'Instructions agents follow on a box.', `what a recipe is is said under the tabs (${introText.slice(0, 40)})`);
   record(rail.titleUnder !== null && rail.titleUnder >= 12 && rail.titleUnder <= 40, `and "Recipe catalogs" starts below it (${rail.titleUnder}px)`);
   await page.locator('[data-boxes-tabs] [role="tab"]', { hasText: 'Boxes' }).click();
   await page.waitForURL(/\/admin\/boxes$/, { timeout: 10_000 }).catch(() => undefined);
