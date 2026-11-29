@@ -113,7 +113,7 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
   const changed = () => setSaved(false);
 
   return (
-    <AppShell scrollContent title={recipe?.name} user={shellUser(session)} onSignOut={onSignOut} sidebar={<AdminSidebar active="recipes" />}>
+    <AppShell scrollContent title={recipe?.name} user={shellUser(session)} onSignOut={onSignOut} sidebar={<AdminSidebar active="boxes" />}>
       <header className={styles.headerBlock}>
         <p className={styles.breadcrumbs}>
           <BackLink to="/admin/recipes" label={t('Recipes')} />

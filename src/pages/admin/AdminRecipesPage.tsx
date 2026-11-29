@@ -30,6 +30,10 @@ import { NameDialog } from '../../components/NameDialog';
 import { excerptAround, firstMatch, termsOf } from '../../components/searchMatches';
 import { shellUser } from '../../session/user';
 import styles from '../workspace/WorkspaceMemoryPage.module.css';
+import boxStyles from './AdminBoxesPage.module.css';
+import tabStyles from './BoxesTabs.module.css';
+import { BoxesTabs } from './BoxesTabs';
+import { FieldHint } from '../../components/FieldHint';
 import { t } from '../../i18n';
 
 export interface AdminRecipesPageProps {
@@ -194,8 +198,25 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
   }
 
   return (
-    <AppShell user={shellUser(session)} onSignOut={onSignOut} sidebar={<AdminSidebar active="recipes" />}>
-      <div className={styles.split}>
+    <AppShell user={shellUser(session)} onSignOut={onSignOut} sidebar={<AdminSidebar active="boxes" />}>
+      {/* The Boxes page's heading and tabs: Recipes is that page's second tab. */}
+      <div className={tabStyles.recipesHead}>
+        <header className={boxStyles.titleBar}>
+          <div className={boxStyles.titleBlock}>
+            <h1 className={boxStyles.title}>
+              <span className={boxStyles.titleWithHint}>
+                {t('Boxes')}
+                <FieldHint label={t('Boxes')}>
+                  {t('A box is a sandbox an agent opens a session in, with a filesystem and commands. The local box runs inside this server and is switched in Admin Settings; a remote box is another Orkbox reached by its address and API token. An agent is granted boxes by label on its page.')}
+                </FieldHint>
+              </span>
+            </h1>
+            <p className={boxStyles.subtitle}>{t('Sandboxes agents can run commands in.')}</p>
+          </div>
+        </header>
+        <BoxesTabs current="recipes" />
+      </div>
+      <div className={`${styles.split} ${tabStyles.splitUnder}`}>
         <aside className={styles.catalogs}>
           <header className={styles.catalogsHeader}>
             <p className={styles.catalogsTitle}>{t('RECIPE CATALOGS')}</p>
@@ -306,13 +327,14 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
                   {t('+ Add Recipe')}
                 </button>
               </div>
-              <div className={styles.stats}>
-                <p className={styles.statsText} data-recipe-granted="">
-                  {current.grantedTo.length === 0
-                    ? t('No box shows this catalog yet: give it to one on the box’s page.')
-                    : `${t('Shown on')} ${current.grantedTo.join(', ')}`}
-                </p>
-              </div>
+              {/* Only the case worth saying: which boxes show it is on each box's own page. */}
+              {current.grantedTo.length === 0 && (
+                <div className={styles.stats}>
+                  <p className={styles.statsText} data-recipe-granted="">
+                    {t('No box shows this catalog yet: give it to one on the box’s page.')}
+                  </p>
+                </div>
+              )}
               <div className={styles.cards}>
                 {recipes === null && <Loader />}
                 {recipes !== null && showing.length === 0 && <p className={styles.empty}>{t('No recipes in this catalog yet.')}</p>}

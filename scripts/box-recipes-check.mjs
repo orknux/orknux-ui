@@ -57,6 +57,38 @@ try {
     record((await page.getByRole('button', { name: `Delete ${general[0].name}`, exact: true }).count()) === 0, 'the default catalog can be renamed and has no Delete');
   }
 
+  /*
+   * Recipes is the Boxes page's second tab, not an entry of its own: the menu
+   * has Boxes only, lit on both tabs, and the strip says which tab is open.
+   */
+  const tabs = async () => page.locator('[data-boxes-tabs] [role="tab"]').evaluateAll((all) =>
+    all.map((one) => `${one.textContent.trim()}${one.getAttribute('aria-selected') === 'true' ? '*' : ''}`));
+  const menu = async () => page.locator('nav a[href="/admin/recipes"], aside a[href="/admin/recipes"]').evaluateAll((all) =>
+    all.filter((one) => !one.closest('[data-boxes-tabs]')).length);
+  await page.goto(`${BASE}/admin/recipes?catalog=${catalog.id}`, { waitUntil: 'domcontentloaded' });
+  await page.locator('[data-boxes-tabs]').waitFor({ timeout: 20_000 });
+  record(JSON.stringify(await tabs()) === JSON.stringify(['Boxes', 'Recipes*']), `the recipes are the Boxes page's Recipes tab (${await tabs()})`);
+  record((await menu()) === 0, 'the admin menu has no Recipes entry of its own');
+  // Read once the page has stopped moving: the heading's hint and the fonts land after the strip does.
+  const stripTop = async () => {
+    let last = null;
+    for (let tries = 0; tries < 20; tries += 1) {
+      const now = Math.round(await page.locator('[data-boxes-tabs]').evaluate((one) => one.getBoundingClientRect().top));
+      if (now === last) return now;
+      last = now;
+      await page.waitForTimeout(150);
+    }
+    return last;
+  };
+  const onRecipes = await stripTop();
+  record((await page.getByText('Shown on', { exact: false }).count()) === 0, "a catalog's page no longer lists the boxes it is shown on");
+  await page.locator('[data-boxes-tabs] [role="tab"]', { hasText: 'Boxes' }).click();
+  await page.waitForURL(/\/admin\/boxes$/, { timeout: 10_000 }).catch(() => undefined);
+  await page.locator('[data-boxes-tabs] [role="tab"][aria-selected="true"]', { hasText: 'Boxes' }).waitFor({ timeout: 20_000 }).catch(() => undefined);
+  record(page.url().endsWith('/admin/boxes') && JSON.stringify(await tabs()) === JSON.stringify(['Boxes*', 'Recipes']), `and the Boxes tab goes back to the boxes (${page.url()}, ${await tabs()})`);
+  const onBoxes = await stripTop();
+  record(Math.abs(onBoxes - onRecipes) <= 1, `the tab strip does not move between the two tabs (${onRecipes}px, ${onBoxes}px)`);
+
   /* The local box's page: the catalog ticked, one recipe Always, one Hide. */
   await page.goto(`${BASE}/admin/boxes/local`, { waitUntil: 'domcontentloaded' });
   record(await drawn(page, 'the local box'), "the local box's page opens");

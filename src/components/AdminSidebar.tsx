@@ -1,6 +1,5 @@
 import commandIcon from '../assets/command.svg';
 import containerIcon from '../assets/container.svg';
-import bookOpenIcon from '../assets/book-open.svg';
 import chartColumnIcon from '../assets/chart-column.svg';
 import chartLineIcon from '../assets/chart-line.svg';
 import monitorIcon from '../assets/monitor.svg';
@@ -32,7 +31,6 @@ export type AdminSection =
   | 'templates'
   | 'networking'
   | 'boxes'
-  | 'recipes'
   | 'monitoring'
   | 'reports'
   | 'clients'
@@ -110,13 +108,7 @@ export function AdminSidebar({ active }: { active: AdminSection }) {
         active={active === 'boxes'}
         to="/admin/boxes"
       />
-      {/* Under Boxes, because a recipe is a box's: each box says which catalogs it shows. */}
-      <SidebarNavItem
-        label={t('Recipes')}
-        icon={bookOpenIcon}
-        active={active === 'recipes'}
-        to="/admin/recipes"
-      />
+      {/* Recipes is a tab of Boxes rather than an entry of its own: a recipe is a box's. */}
       {/* Beside Monitoring: one says whether things work, this what they were used for. */}
       <SidebarNavItem
         label={t('Reports')}

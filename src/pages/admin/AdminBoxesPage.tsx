@@ -15,6 +15,7 @@ import { Loader } from '../../components/Loader';
 import { ordered, useTableSort } from '../../components/tableSort';
 import { shellUser } from '../../session/user';
 import styles from './AdminBoxesPage.module.css';
+import { BoxesTabs } from './BoxesTabs';
 import { t, tf } from '../../i18n';
 
 export interface AdminBoxesPageProps {
@@ -113,6 +114,7 @@ export function AdminBoxesPage({ session, onSignOut }: AdminBoxesPageProps) {
           </Link>
         </div>
       </header>
+      <BoxesTabs current="boxes" />
 
       <section className={styles.card}>
         <div className={styles.tableHeader}>

@@ -1,0 +1,47 @@
+/* The same strip the Plugins page draws for Installed and Catalog. */
+.tabs {
+  display: flex;
+  gap: var(--space-4);
+  width: 100%;
+  margin-top: var(--space-20);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  padding: var(--space-10) var(--space-14);
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--text-base);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tab:hover {
+  color: var(--color-text-primary);
+}
+
+.tabOn {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-text-primary);
+}
+
+/*
+ * The Recipes tab's heading and strip, above the catalog split. The split
+ * cancels the content's top padding to run edge to edge; under a heading it
+ * starts below it instead, so its top margin is given back here.
+ */
+.recipesHead {
+  display: flex;
+  flex-direction: column;
+  /* The gap the Boxes page's content puts between its heading and the strip, so the tabs do not move. */
+  gap: var(--space-24);
+  flex-shrink: 0;
+  width: 100%;
+  margin-bottom: var(--space-24);
+}
+
+.splitUnder {
+  margin-top: 0 !important;
+}
