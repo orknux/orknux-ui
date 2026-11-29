@@ -2,7 +2,9 @@
  * Workspace sharing: one workspace lends another a variable catalog, from the
  * Sharing card of its settings, and an agent in the other is offered it among
  * its own catalogs - under who lends it - and a grant of it saves. Stopping the
- * share takes it back.
+ * share takes it back. A share to every workspace is one row. A connection is
+ * lent the same way: listed on the borrower's Integrations page, offered to its
+ * agents under who lends it, and never with its credentials.
  *
  * Builds two workspaces of its own and removes them after, so it lends nothing
  * of anybody's.
@@ -48,17 +50,24 @@ try {
 
   /* ---- every workspace at once ---- */
 
-  const visible = (await graphql('query { workspaces(page: 0, size: 200) { content { id } } }')).workspaces.content.length - 1;
+  // Offered whatever this person can see: one share, which reaches workspaces made later too.
   await chooseOption(page, card.getByTestId('share-component'), { label: CATALOG });
-  await chooseOption(page, card.getByTestId('share-workspace'), { label: 'All workspaces' });
+  await chooseOption(page, card.getByTestId('share-workspace'), { label: 'Every workspace' });
   await card.getByRole('button', { name: 'Share', exact: true }).click();
-  await page.waitForFunction((n) => document.querySelectorAll('[data-testid="share-given"]').length === n, visible, { timeout: 20_000 }).catch(() => {});
-  const all = await card.getByTestId('share-given').count();
-  record(all === visible, `All workspaces shares with every other workspace, once each (${all} of ${visible})`);
-  const { workspaceSharesGiven: lentOut } = await graphql('query ($w: ID!) { workspaceSharesGiven(workspaceId: $w) { id granteeWorkspaceId } }', { w: lender });
-  for (const one of lentOut.filter((share) => share.granteeWorkspaceId !== borrower)) {
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="share-given"]')].some((one) => one.textContent.includes('Every workspace')), null, { timeout: 20_000 }).catch(() => {});
+  const rows = await card.getByTestId('share-given').evaluateAll((all) => all.map((one) => one.textContent.replace(/\s+/g, ' ')));
+  record(rows.length === 1 && rows[0].includes('Every workspace'), `Every workspace is one share, folding in the one to the borrower (${JSON.stringify(rows)})`);
+  // Back to the one share to the borrower, for the rest of the check.
+  const { workspaceSharesGiven: lentOut } = await graphql('query ($w: ID!) { workspaceSharesGiven(workspaceId: $w) { id everyWorkspace } }', { w: lender });
+  for (const one of lentOut.filter((share) => share.everyWorkspace)) {
     await graphql('mutation ($id: ID!) { removeWorkspaceShare(id: $id) }', { id: one.id });
   }
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await card.waitFor({ timeout: 15_000 });
+  await chooseOption(page, card.getByTestId('share-component'), { label: CATALOG });
+  await chooseOption(page, card.getByTestId('share-workspace'), { label: `zzBorrower ${stamp}` });
+  await card.getByRole('button', { name: 'Share', exact: true }).click();
+  await given.first().waitFor({ timeout: 10_000 });
 
   /* ---- using it, from the borrower's agent ---- */
 
@@ -86,6 +95,43 @@ try {
   record((await card.getByTestId('share-given').count()) === 0, 'Stop sharing takes the row away');
   const { agent: after } = await graphql('query ($id: ID!) { agent(id: $id) { secretCatalogs } }', { id: agent.id });
   record(after.secretCatalogs.length === 0, `and the grant from the borrower's agent (${after.secretCatalogs.join(', ')})`);
+
+  /* ---- a connection, lent without its credentials ---- */
+
+  const CONNECTION = `Billing API ${stamp}`;
+  const connection = (await graphql(
+    `mutation ($w: ID!, $n: String!) { createWorkspaceConnection(input: { workspaceId: $w, name: $n, type: HTTP, url: "http://billing.invalid",
+       authType: BEARER_TOKEN, secret: "tok-never-shown", headers: [{ name: "X-Api-Key", value: "key-never-shown" }] }) { id } }`,
+    { w: lender, n: CONNECTION },
+  )).createWorkspaceConnection;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await card.waitFor({ timeout: 15_000 });
+  await chooseOption(page, card.locator('[data-select]').first(), { label: 'Connection' });
+  await chooseOption(page, card.getByTestId('share-component'), { label: CONNECTION });
+  await chooseOption(page, card.getByTestId('share-workspace'), { label: `zzBorrower ${stamp}` });
+  await card.getByRole('button', { name: 'Share', exact: true }).click();
+  await page.waitForFunction((n) => [...document.querySelectorAll('[data-testid="share-given"]')].some((one) => one.textContent.includes(n)), CONNECTION, { timeout: 10_000 }).catch(() => {});
+  record((await card.getByTestId('share-given').filter({ hasText: CONNECTION }).count()) === 1, 'a connection can be shared from the same card');
+
+  await page.goto(`${BASE}/workspace/${borrower}/integrations`, { waitUntil: 'domcontentloaded' });
+  const sharedRow = page.locator(`[data-testid="shared-connections"] [data-shared-connection="${CONNECTION}"]`);
+  await sharedRow.waitFor({ timeout: 15_000 }).catch(() => {});
+  const sharedSaid = (await sharedRow.innerText().catch(() => '')).replace(/\s+/g, ' ');
+  record(sharedSaid.includes(`Shared by workspace zzLender ${stamp}`), `the borrower's Integrations page lists it, and who lends it (${sharedSaid})`);
+  record((await sharedRow.locator('a').count()) === 0, 'with nothing to open: its page is the owner\'s');
+
+  await page.goto(`${BASE}/workspace/${borrower}/agents/${agent.id}/settings`, { waitUntil: 'domcontentloaded' });
+  await drawn(page, "the agent's settings");
+  const offered = page.locator(`[data-grants="connections"] [data-grant-name="${CONNECTION}"]`);
+  await offered.waitFor({ timeout: 15_000 }).catch(() => {});
+  record((await offered.count()) === 1, "the borrower's agent is offered the lent connection");
+  await offered.locator('input[type="checkbox"]').click();
+  await page.getByRole('button', { name: /^Save/ }).first().click();
+  await page.waitForTimeout(1500);
+  const { agent: granted } = await graphql('query ($id: ID!) { agent(id: $id) { connectionIds } }', { id: agent.id });
+  record(granted.connectionIds.includes(connection.id), `and a grant of it saves (${granted.connectionIds.join(', ')})`);
+  const html = await page.content();
+  record(!html.includes('tok-never-shown') && !html.includes('key-never-shown'), "the borrower's pages never carry the connection's credentials");
 } finally {
   for (const id of [borrower, lender]) await graphql('mutation ($id: ID!) { deleteWorkspace(id: $id) }', { id }).catch(() => {});
 }

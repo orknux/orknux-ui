@@ -35,6 +35,7 @@ import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { shellUser } from '../../session/user';
 import styles from './WorkspaceIntegrationsPage.module.css';
 import { t, tf } from '../../i18n';
+import { fetchSharedConnections, fetchSharesReceived } from '../../api/sharing';
 
 export interface WorkspaceIntegrationsPageProps {
   session: SessionUser;
@@ -85,6 +86,8 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
 
   const [servers, setServers] = useState<McpServer[] | null>(null);
   const [connections, setConnections] = useState<WorkspaceConnection[] | null>(null);
+  /** The connections other workspaces lend this one, each with the workspace lending it. */
+  const [lent, setLent] = useState<{ connection: WorkspaceConnection; owner: string }[] | null>(null);
   /**
    * The kinds the loaded plugins declare, so a row labelled by one reads as the
    * plugin names it rather than as the HTTP endpoint it is underneath. #363.
@@ -246,11 +249,16 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
       // Labels only: a list that cannot read them still lists the connections,
       // with the labelled rows showing the id they store.
       fetchPluginConnectionTypes().catch((): PluginConnectionType[] => []),
+      // What other workspaces lend this one; a server that cannot lend connections answers none.
+      fetchSharedConnections(workspaceId).catch((): WorkspaceConnection[] => []),
+      fetchSharesReceived(workspaceId).catch(() => []),
     ])
-      .then(([loadedServers, loadedConnections, loadedKinds]) => {
+      .then(([loadedServers, loadedConnections, loadedKinds, loadedLent, received]) => {
         setServers(loadedServers);
         setConnections(loadedConnections);
         setKinds(loadedKinds);
+        const owners = new Map(received.filter((one) => one.kind === 'CONNECTION').map((one) => [one.componentId, one.ownerWorkspaceName]));
+        setLent(loadedLent.map((connection) => ({ connection, owner: owners.get(connection.id) ?? t('another workspace') })));
       })
       .catch((cause: unknown) => {
         setServers(null);
@@ -591,6 +599,39 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
           />
         )}
       </section>
+
+      {/*
+        What other workspaces lend this one. Read-only, and with nothing to
+        open: the page is the owner's, and the credentials stay with it. Its
+        agents are granted them on their settings like any connection.
+      */}
+      {lent !== null && lent.length > 0 && (
+        <section className={styles.card} data-testid="shared-connections">
+          <div className={styles.cardHeader}>
+            <div className={styles.cardTitles}>
+              <h2 id="shared-connections" className={styles.cardTitle}>{t('Connections shared with this workspace')}</h2>
+              <p className={styles.cardSubtitle}>
+                {t('Lent by other workspaces. Your agents can be granted them; the credentials stay with the workspace that owns them.')}
+              </p>
+            </div>
+          </div>
+          {lent.map(({ connection, owner }) => (
+            <div key={connection.id} className={styles.row} data-shared-connection={connection.name}>
+              <span className={`${styles.colName} ${styles.openName}`} title={connection.description ?? undefined}>
+                <ConnectionIcon type={connection.type} bare />
+                <span className={styles.connectionName}>{connection.name}</span>
+              </span>
+              <span className={`${styles.colGrow} ${styles.description}`}>{tf('Shared by workspace {workspace}', { workspace: owner })}</span>
+              <span className={`${styles.colMeta} ${styles.type}`}>{connectionKindLabel(connection, kinds)}</span>
+              <span className={`${styles.colMeta} ${styles.status}`} title={connection.lastCheckMessage ?? undefined}>
+                <span className={statusDot(connection.status)} aria-hidden="true" />
+                {statusLabel(connection.status)}
+              </span>
+              <span className={styles.colActions} />
+            </div>
+          ))}
+        </section>
+      )}
 
       <RecommendedIntegrations workspaceId={workspaceId} />
 

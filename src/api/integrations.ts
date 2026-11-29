@@ -158,7 +158,7 @@ export interface McpServerCheck {
 }
 
 const CONNECTION_FIELDS = 'id name type url description';
-const WORKSPACE_CONNECTION_FIELDS =
+export const WORKSPACE_CONNECTION_FIELDS =
   'id workspaceId name type pluginType url description urlOverride grantNewAgents effectiveUrl authType headers { name value } inherited secretSet ' +
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing ' +
   'appTokenSet appTokenVariableId appTokenVariableName appTokenVariableCatalog appTokenVariableMissing ' +

@@ -4,6 +4,7 @@ import { fetchProviders } from '../api/models';
 import { fetchSharesGiven, fetchSharesReceived, removeWorkspaceShare, shareWithWorkspace } from '../api/sharing';
 import type { ShareKind, WorkspaceShare } from '../api/sharing';
 import { fetchVariableCatalogs } from '../api/variables';
+import { fetchWorkspaceConnections } from '../api/integrations';
 import { fetchWorkspaces } from '../api/workspaces';
 import chevronDown12Icon from '../assets/chevron-down-12.svg';
 import { t } from '../i18n';
@@ -17,12 +18,13 @@ interface Choice {
   name: string;
 }
 
-const KINDS: ShareKind[] = ['VARIABLE_CATALOG', 'MODEL_PROVIDER'];
+const KINDS: ShareKind[] = ['VARIABLE_CATALOG', 'MODEL_PROVIDER', 'CONNECTION'];
 
-/** The picker's value for every workspace listed, as one press. */
+/** The picker's value for every workspace, those made later included: one share, not one per workspace. */
 const ALL = '*';
 
 function kindName(kind: ShareKind): string {
+  if (kind === 'CONNECTION') return t('Connection');
   return kind === 'VARIABLE_CATALOG' ? t('Variable catalog') : t('Model provider');
 }
 
@@ -42,6 +44,7 @@ export function WorkspaceSharing({ workspaceId }: { workspaceId: string }) {
   const [received, setReceived] = useState<WorkspaceShare[]>([]);
   const [catalogs, setCatalogs] = useState<Choice[]>([]);
   const [providers, setProviders] = useState<Choice[]>([]);
+  const [connections, setConnections] = useState<Choice[]>([]);
   const [workspaces, setWorkspaces] = useState<Choice[]>([]);
   const [kind, setKind] = useState<ShareKind>('VARIABLE_CATALOG');
   const [component, setComponent] = useState('');
@@ -64,13 +67,17 @@ export function WorkspaceSharing({ workspaceId }: { workspaceId: string }) {
     fetchProviders(workspaceId)
       .then((held) => setProviders(held.map((one) => ({ id: one.id, name: one.name }))))
       .catch(() => setProviders([]));
+    // Its own connections: an inherited one is the installation's default, not this workspace's to lend.
+    fetchWorkspaceConnections(workspaceId)
+      .then((held) => setConnections(held.filter((one) => !one.inherited && one.workspaceId === workspaceId).map((one) => ({ id: one.id, name: one.name }))))
+      .catch(() => setConnections([]));
     // Only the workspaces the person here can see: a picker is no way to learn another's name.
     fetchWorkspaces(0, 200)
       .then((held) => setWorkspaces(held.content.filter((one) => one.id !== workspaceId).map((one) => ({ id: one.id, name: one.name }))))
       .catch(() => setWorkspaces([]));
   }, [workspaceId, load]);
 
-  const choices = kind === 'VARIABLE_CATALOG' ? catalogs : providers;
+  const choices = kind === 'VARIABLE_CATALOG' ? catalogs : kind === 'CONNECTION' ? connections : providers;
 
   async function act(work: () => Promise<unknown>) {
     setBusy(true);
@@ -90,7 +97,7 @@ export function WorkspaceSharing({ workspaceId }: { workspaceId: string }) {
       <span className={table.heading}>
         <h2 id="sharing" className={table.title}>{t('Sharing')}</h2>
         <FieldHint label={t('Sharing')}>
-          {t("Lends this workspace's variable catalogs and model providers to other workspaces. Their agents use them as they are here; their people still cannot open this workspace. Taking a share back takes it from their agents at once.")}
+          {t("Lends this workspace's variable catalogs, model providers and connections to other workspaces, or to every workspace - those made later too. Their agents use them as they are here; their people still cannot open this workspace, and a lent connection's credentials stay here. Taking a share back takes it from their agents at once.")}
         </FieldHint>
       </span>
 
@@ -104,7 +111,7 @@ export function WorkspaceSharing({ workspaceId }: { workspaceId: string }) {
         </Picker>
         <Picker label={t('With workspace')} value={grantee} onChange={setGrantee} testId="share-workspace">
           <option value="">{t('Choose…')}</option>
-          {workspaces.length > 1 && <option value={ALL}>{t('All workspaces')}</option>}
+          <option value={ALL}>{t('Every workspace')}</option>
           {workspaces.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
         </Picker>
         <button
@@ -112,10 +119,9 @@ export function WorkspaceSharing({ workspaceId }: { workspaceId: string }) {
           className={styles.share}
           disabled={busy || component === '' || grantee === ''}
           onClick={() => void act(async () => {
-            // Every workspace listed now, one share each; one made later is shared with on its own.
-            const lent = new Set((given ?? []).filter((one) => one.kind === kind && one.componentId === component).map((one) => one.granteeWorkspaceId));
-            const to = grantee === ALL ? workspaces.map((one) => one.id).filter((id) => !lent.has(id)) : [grantee];
-            for (const one of to) await shareWithWorkspace(workspaceId, one, kind, component);
+            // Every workspace is one share, which reaches workspaces made later as well.
+            if (grantee === ALL) await shareWithWorkspace(workspaceId, null, kind, component, true);
+            else await shareWithWorkspace(workspaceId, grantee, kind, component);
             setComponent('');
           })}
         >
@@ -145,7 +151,7 @@ export function WorkspaceSharing({ workspaceId }: { workspaceId: string }) {
                       <span className={table.detail}>{kindName(share.kind)}</span>
                     </span>
                   </td>
-                  <td>{share.granteeWorkspaceName ?? t('Removed workspace')}</td>
+                  <td>{share.everyWorkspace ? t('Every workspace') : share.granteeWorkspaceName ?? t('Removed workspace')}</td>
                   <td className={table.through}>{share.createdBy}</td>
                   <td className={styles.actions}>
                     <button

@@ -9,7 +9,7 @@ import { fetchPluginTools } from '../api/plugins';
 import { fetchMcpServers, fetchWorkspaceConnections } from '../api/integrations';
 import type { McpServer, WorkspaceConnection } from '../api/integrations';
 import { fetchMemoryCatalogs } from '../api/memory';
-import { fetchSharedModels, fetchSharesReceived } from '../api/sharing';
+import { fetchSharedConnections, fetchSharedModels, fetchSharesReceived } from '../api/sharing';
 import { fetchVariableCatalogs, type VariableCatalog } from '../api/variables';
 import { fetchWorkspace } from '../api/workspaces';
 import type { MemoryCatalog } from '../api/memory';
@@ -49,6 +49,9 @@ import { Select } from './Select';
  * and the fields are identical in both, so there is one form and the look
  * belongs to whichever frame is holding it.
  */
+/** A connection the agent may be granted: the workspace's own, or one another workspace lends it. */
+type GrantableConnection = WorkspaceConnection & { sharedBy?: string | null };
+
 export interface AgentFormStyles {
   /** The form itself: a settings card, or a panel's body. */
   body: string;
@@ -1727,14 +1730,25 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
     if (carrying.length === 1) return `/admin/boxes/${encodeURIComponent(carrying[0])}`;
     return carrying.length > 1 ? '/admin/boxes' : null;
   };
-  const connectionCatalogue = useCatalogue<WorkspaceConnection>(
+  /*
+   * The workspace's own connections, and the ones other workspaces lend it -
+   * each of those with the workspace that lends it, so the list can say whose
+   * it is. A server too old to lend connections answers none, not an error.
+   */
+  const connectionCatalogue = useCatalogue<GrantableConnection>(
     t('connections'),
-    () => fetchWorkspaceConnections(workspaceId),
+    async () => {
+      const [own, lent, received] = await Promise.all([
+        fetchWorkspaceConnections(workspaceId),
+        fetchSharedConnections(workspaceId).catch(() => [] as WorkspaceConnection[]),
+        fetchSharesReceived(workspaceId).catch(() => []),
+      ]);
+      const owners = new Map(received.filter((one) => one.kind === 'CONNECTION').map((one) => [one.componentId, one.ownerWorkspaceName]));
+      return [...own, ...lent.map((one) => ({ ...one, sharedBy: owners.get(one.id) ?? t('another workspace') }))];
+    },
     [workspaceId],
     { skip: noWorkspace },
   );
-  const connectionName = (id: string) =>
-    connectionCatalogue.items.find((held) => held.id === id)?.name ?? `#${id}`;
 
   /*
    * And the workspace's other agents, for the one grant that points at the same
@@ -2574,7 +2588,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
           tick here widens what the agent *may* do without changing what it
           does unprompted.
         */}
-        <GrantList<WorkspaceConnection>
+        <GrantList<GrantableConnection>
           label={t('Connections')}
           what="connections"
           styles={styles}
@@ -2583,18 +2597,14 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
           hint={t('Connections the agent may name where a tool takes one. It is told to use one only when explicitly asked to, and to leave tools to their configured defaults otherwise.')}
           keyOf={(connection) => connection.id}
           nameOf={(connection) => connection.name}
+          // By id: an own connection and a lent one may share a name.
+          storedAs={(connection) => connection.id}
           metaOf={(connection) => connection.type.toLowerCase()}
-          linkOf={(connection) => `/workspace/${workspaceId}/integrations/connections/${connection.id}`}
-          granted={connectionIds.map(connectionName)}
-          onChange={(names) =>
-            setConnectionIds(
-              names.map(
-                (name) =>
-                  connectionCatalogue.items.find((held) => held.name === name)?.id ??
-                  name.replace(/^#/, ''),
-              ),
-            )
-          }
+          // A lent connection's page is its owner's, which nobody here may open.
+          linkOf={(connection) => (connection.sharedBy === undefined ? `/workspace/${workspaceId}/integrations/connections/${connection.id}` : null)}
+          groupOf={(connection) => (connection.sharedBy === undefined ? null : tf('Shared by workspace {workspace}', { workspace: connection.sharedBy }))}
+          granted={connectionIds}
+          onChange={setConnectionIds}
         />
 
         {/*
