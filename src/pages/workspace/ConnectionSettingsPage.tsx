@@ -1,3 +1,4 @@
+import { PluginFieldsEditor, pluginFieldMap, pluginFieldValues } from '../../components/PluginFieldsEditor';
 import { useEffect, useMemo, useState } from 'react';
 import { useReadsSecrets } from './readsSecrets';
 import type { FormEvent } from 'react';
@@ -180,6 +181,8 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const [urlOverride, setUrlOverride] = useState('');
   /** Whether a new agent starts with this connection granted. */
   const [grantNewAgents, setGrantNewAgents] = useState(false);
+  /** The values for the fields its plugin kind declares, by name. */
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   const [smtpUsername, setSmtpUsername] = useState('');
   const [smtpFrom, setSmtpFrom] = useState('');
   const [smtpSecurity, setSmtpSecurity] = useState<MailSecurity>('STARTTLS');
@@ -218,6 +221,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
         setAuthType(found.authType);
         setUrlOverride(found.urlOverride ?? '');
         setGrantNewAgents(found.grantNewAgents);
+        setFieldValues(pluginFieldMap(found.pluginFields));
         setSmtpUsername(found.smtpUsername ?? '');
         setSmtpFrom(found.smtpFrom ?? '');
         setSmtpSecurity(found.smtpSecurity);
@@ -253,6 +257,8 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const kind = type ?? connection?.type ?? null;
   /** The plugin label in force: the one chosen, else the one stored; empty for none. */
   const pluginType = pluginChoice ?? connection?.pluginType ?? '';
+  /** What the kind on the page asks for beyond the address and the credential. */
+  const declaredFields = kinds.find((one) => one.id === pluginType)?.fields ?? [];
   /**
    * What the Type menu stands on. A plugin kind's id where one is in force, so
    * the menu says "Prometheus server" and not the HTTP it is underneath.
@@ -568,6 +574,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
             : { userToken: sendingUserToken.value }),
         urlOverride: slack ? undefined : urlOverride.trim(),
         grantNewAgents,
+        ...(declaredFields.length > 0 ? { pluginFields: pluginFieldValues(declaredFields, fieldValues) } : {}),
         // Only for a mail connection: sending these for a Slack one would write
         // settings nothing reads and clear what somebody typed elsewhere.
         smtpPort: mail ? Number(smtpPort) : undefined,
@@ -576,6 +583,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
         smtpSecurity: mail ? smtpSecurity : undefined,
       });
       setConnection(updated);
+      setFieldValues(pluginFieldMap(updated.pluginFields));
       secret.reset({ stored: updated.secretSet, variable: updated.secretVariableId });
       appToken.reset({ stored: updated.appTokenSet, variable: updated.appTokenVariableId });
       userToken.reset({ stored: updated.userTokenSet, variable: updated.userTokenVariableId });
@@ -619,7 +627,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
    * what the page last agreed with the server. Save and Discard are off while
    * there is not.
    */
-  const changed = useDirty({ name, address, description, type, pluginChoice, authType, urlOverride, grantNewAgents, smtpPort, smtpUsername, smtpFrom, smtpSecurity, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending }, [connection === null, stores]);
+  const changed = useDirty({ name, address, description, type, pluginChoice, authType, urlOverride, grantNewAgents, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending }, [connection === null, stores]);
 
   return (
     <AppShell
@@ -1029,6 +1037,14 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               * inherited connection, whose URL follows the default's - and one
               * already set stays in view so it can be cleared.
               */}
+            <PluginFieldsEditor
+              fields={declaredFields}
+              values={fieldValues}
+              onChange={setFieldValues}
+              styles={{ field: styles.field, label: styles.label, inputWrapper: styles.inputWrapper, input: styles.input }}
+              idPrefix="connection-field"
+            />
+
             {!slack && !mail && (!addressEditable || urlOverride.trim() !== '') && (
             <div className={styles.field}>
               <label className={styles.label} htmlFor="connection-url-override">

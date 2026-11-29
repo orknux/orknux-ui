@@ -4,7 +4,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   authLabel,
   connectionKindLabel,
-  exportConnection,
   fetchMcpServers,
   fetchPluginConnectionTypes,
   fetchWorkspaceConnections,
@@ -17,6 +16,7 @@ import type { ConnectionStatus, IntegrationImport, IntegrationKind, McpServer, P
 import { DuplicateButton, SaveAsTemplateButton } from '../../components/ComponentTransfer';
 import { duplicateMcpServer } from '../../api/transfer';
 import { IntegrationTemplatesDialog } from '../../components/IntegrationTemplatesDialog';
+import { ConnectionExportDialog } from '../../components/ConnectionExportDialog';
 import { RecommendedIntegrations } from '../../components/RecommendedIntegrations';
 import type { SessionUser } from '../../api/session';
 import settingsIcon from '../../assets/settings-14.svg';
@@ -206,6 +206,8 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
   /** Why the last export or import of a connection failed, under the Connections heading. */
   const [connectionTransferError, setConnectionTransferError] = useState<string | null>(null);
   const connectionImportRef = useRef<HTMLInputElement>(null);
+  /** The connection whose Export dialog is open, which asks whether its credentials go too. */
+  const [exporting, setExporting] = useState<{ id: string; name: string } | null>(null);
 
   async function importConnectionFile(file: File) {
     setConnectionTransferError(null);
@@ -625,8 +627,7 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
                 onClick={(event) => {
                   event.stopPropagation();
                   setConnectionTransferError(null);
-                  exportConnection(workspaceId, connection).catch((cause: unknown) =>
-                    setConnectionTransferError(cause instanceof Error ? cause.message : t('Could not export the connection.')));
+                  setExporting({ id: connection.id, name: connection.name });
                 }}
               >
                 <img src={downloadIcon} alt="" width={14} height={14} />
@@ -701,6 +702,7 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
           load();
         }}
       />
+      <ConnectionExportDialog workspaceId={workspaceId} connection={exporting} onClose={() => setExporting(null)} />
       <IntegrationTemplatesDialog
         workspaceId={workspaceId}
         kind={templating ?? 'CONNECTION'}

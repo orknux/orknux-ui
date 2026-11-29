@@ -1,9 +1,9 @@
 /**
  * A connection goes out as a file and comes back in, from the Integrations page.
  *
- * Each connection row has an Export beside its settings, which saves that
- * connection's settings in a file named after it and leaves its credential
- * behind. The Connections card's Import reads such a file back: the connection
+ * Each connection row has an Export beside its settings, which asks whether
+ * the credentials go too and saves that connection in a file named after it:
+ * by default without them, and with them as plain text when chosen. The Connections card's Import reads such a file back: the connection
  * is added, and the line under the heading links it as needing a credential.
  *
  * Makes its own connection, and removes it.
@@ -42,15 +42,36 @@ try {
   record(placed !== null && placed.centres <= 1 && placed.height === placed.settingsHeight && placed.before,
     `a connection row offers Export beside its settings (${JSON.stringify(placed)})`);
 
-  const waiting = page.waitForEvent('download', { timeout: 10_000 }).catch(() => null);
-  await button.click().catch(() => undefined);
-  const download = await waiting;
-  let text = '';
-  if (download !== null) {
-    const chunks = [];
-    for await (const chunk of await download.createReadStream()) chunks.push(chunk);
-    text = Buffer.concat(chunks).toString('utf8');
+  /** Export through the row's dialog, with or without the credentials; the downloaded text, and the download. */
+  async function exportVia(choice) {
+    await button.click().catch(() => undefined);
+    const dialog = page.getByTestId('connection-export-dialog');
+    await dialog.waitFor({ timeout: 10_000 }).catch(() => undefined);
+    await page.getByTestId(choice).check().catch(() => undefined);
+    const waitingFor = page.waitForEvent('download', { timeout: 10_000 }).catch(() => null);
+    await page.getByTestId('connection-export-download').click().catch(() => undefined);
+    const got = await waitingFor;
+    let body = '';
+    if (got !== null) {
+      const chunks = [];
+      for await (const chunk of await got.createReadStream()) chunks.push(chunk);
+      body = Buffer.concat(chunks).toString('utf8');
+    }
+    return { got, body };
   }
+  const withKeys = await exportVia('connection-export-with');
+  record(withKeys.body.includes(SECRET) && JSON.parse(withKeys.body || '{}').connections?.[0]?.credentialNeeded === false,
+    'Export with credentials writes them into the file, and marks none as needed');
+  const defaultChoice = await (async () => {
+    await button.click().catch(() => undefined);
+    const checked = await page.getByTestId('connection-export-without').isChecked().catch(() => false);
+    await page.keyboard.press('Escape');
+    return checked;
+  })();
+  record(defaultChoice, 'the dialog starts at Without credentials');
+
+  const { got: download, body: exportedText } = await exportVia('connection-export-without');
+  const text = exportedText;
   const file = text ? JSON.parse(text) : null;
   record(file?.format === 'orknux-integrations' && file.connections?.length === 1 && file.connections[0].name === NAME
     && download?.suggestedFilename() === `${NAME.replace(/[^\w.-]+/g, '-')}.orkx.json`,

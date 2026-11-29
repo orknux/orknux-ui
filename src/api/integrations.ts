@@ -39,8 +39,24 @@ export interface PluginConnectionType {
   guide: string | null;
   /** Whether Test asks the plugin if this really is one, rather than only whether the address answers. */
   checks: boolean;
+  /** Plain values a connection of this kind holds beside its address and credential; older servers send none. */
+  fields?: PluginConnectionField[];
   pluginKey: string;
   pluginName: string;
+}
+
+/** One value a plugin's kind of connection asks for - GitHub's default organization. */
+export interface PluginConnectionField {
+  name: string;
+  label: string;
+  description: string | null;
+  placeholder: string | null;
+}
+
+/** A value of one of those fields, as a connection holds it. */
+export interface ConnectionFieldValue {
+  name: string;
+  value: string;
 }
 /** How the session with a mail server is secured; the port follows from it. */
 export type MailSecurity = 'NONE' | 'STARTTLS' | 'TLS';
@@ -82,6 +98,8 @@ export interface WorkspaceConnection {
   /** Whether a new agent starts with this connection granted. */
   grantNewAgents: boolean;
   effectiveUrl: string;
+  /** The values of the fields its plugin kind declares; absent from an older server. */
+  pluginFields?: ConnectionFieldValue[];
   authType: AuthType;
   headers: HttpHeader[];
   inherited: boolean;
@@ -159,7 +177,7 @@ export interface McpServerCheck {
 
 const CONNECTION_FIELDS = 'id name type url description';
 export const WORKSPACE_CONNECTION_FIELDS =
-  'id workspaceId name type pluginType url description urlOverride grantNewAgents effectiveUrl authType headers { name value } inherited secretSet ' +
+  'id workspaceId name type pluginType url description urlOverride grantNewAgents effectiveUrl authType headers { name value } pluginFields { name value } inherited secretSet ' +
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing ' +
   'appTokenSet appTokenVariableId appTokenVariableName appTokenVariableCatalog appTokenVariableMissing ' +
   'userTokenSet userTokenVariableId userTokenVariableName userTokenVariableCatalog userTokenVariableMissing ' +
@@ -299,7 +317,7 @@ const REVEAL_MCP_SECRET_MUTATION = `
 
 const PLUGIN_CONNECTION_TYPES_QUERY = `
   query PluginConnectionTypes {
-    pluginConnectionTypes { id name label description urlPlaceholder defaultUrl guide checks pluginKey pluginName }
+    pluginConnectionTypes { id name label description urlPlaceholder defaultUrl guide checks fields { name label description placeholder } pluginKey pluginName }
   }
 `;
 
@@ -432,6 +450,8 @@ export async function createWorkspaceConnection(input: {
   smtpFrom?: string;
   smtpSecurity?: MailSecurity;
   headers?: HttpHeader[];
+  /** Values for the fields its plugin kind declares. */
+  pluginFields?: ConnectionFieldValue[];
 }): Promise<WorkspaceConnection> {
   const data = await graphql<{ createWorkspaceConnection: WorkspaceConnection }>(CREATE_WORKSPACE_CONNECTION_MUTATION, { input });
   return data.createWorkspaceConnection;
@@ -467,6 +487,8 @@ export async function updateWorkspaceConnection(
     urlOverride?: string;
     grantNewAgents?: boolean;
     headers?: HttpHeader[];
+    /** Omitted leaves them alone; a list replaces them. */
+    pluginFields?: ConnectionFieldValue[];
   },
 ): Promise<WorkspaceConnection> {
   const data = await graphql<{ updateWorkspaceConnection: WorkspaceConnection }>(UPDATE_WORKSPACE_CONNECTION_MUTATION, {
@@ -922,9 +944,10 @@ export async function applyIntegrationTemplate(workspaceId: string, id: string):
   return data.useIntegrationTemplate;
 }
 
-/** Saves one connection - its settings, without its credentials - as an integrations file named after it. */
-export async function exportConnection(workspaceId: string, connection: { id: string; name: string }): Promise<void> {
-  const answer = await fetch(`/api/workspaces/${workspaceId}/connections/${connection.id}/export`, { credentials: 'same-origin' });
+/** Saves one connection's settings as an integrations file named after it - with its credentials, as plain text, only when asked. */
+export async function exportConnection(workspaceId: string, connection: { id: string; name: string }, withCredentials = false): Promise<void> {
+  const query = withCredentials ? '?credentials=true' : '';
+  const answer = await fetch(`/api/workspaces/${workspaceId}/connections/${connection.id}/export${query}`, { credentials: 'same-origin' });
   if (!answer.ok) throw new Error(t('Could not export the connection.'));
   const url = URL.createObjectURL(await answer.blob());
   const link = document.createElement('a');

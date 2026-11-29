@@ -1,3 +1,4 @@
+import { PluginFieldsEditor, pluginFieldValues } from './PluginFieldsEditor';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
@@ -115,6 +116,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   const [smtpSecurity, setSmtpSecurity] = useState<MailSecurity>('STARTTLS');
   const [smtpPort, setSmtpPort] = useState('587');
   const [headers, setHeaders] = useState<HttpHeader[]>([{ name: '', value: '' }]);
+  /** The values for the fields the chosen plugin kind declares, by name. */
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
@@ -140,6 +143,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
       setSmtpSecurity('STARTTLS');
       setSmtpPort('587');
       setHeaders([{ name: '', value: '' }]);
+      setFieldValues({});
       setError(null);
       setSubmitting(false);
       setTesting(false);
@@ -288,6 +292,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         smtpFrom: mail ? smtpFrom.trim() : undefined,
         smtpSecurity: mail ? smtpSecurity : undefined,
         headers: slack || mail ? [] : headers.filter((header) => header.name.trim() !== ''),
+        ...(pluginKind?.fields?.length ? { pluginFields: pluginFieldValues(pluginKind.fields, fieldValues) } : {}),
     };
   }
 
@@ -653,6 +658,16 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
               onSource={(next) => chooseSource(secret, next)}
               onValue={() => setError(null)}
               onVariable={() => setError(null)}
+            />
+          )}
+
+          {pluginKind !== null && (
+            <PluginFieldsEditor
+              fields={pluginKind.fields ?? []}
+              values={fieldValues}
+              onChange={setFieldValues}
+              styles={{ field: styles.field, label: styles.label, inputWrapper: styles.inputWrapper, input: styles.input }}
+              idPrefix="workspace-connection-field"
             />
           )}
 

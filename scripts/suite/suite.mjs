@@ -2406,6 +2406,12 @@ export const TESTS = [
     /* Imports its own provider and models, and removes them. */
   },
   {
+    name: 'connection-plugin-fields-check',
+    what: "a plugin kind's declared fields are drawn on the Add Connection dialog and the settings page, and sent on save",
+    needs: ['workspace'],
+    /* Canned: the kind, the create and the update are answered by the check; nothing is stored. */
+  },
+  {
     name: 'connection-transfer-check',
     what: 'a connection row exports that connection without its credential, and the Connections card imports it back',
     needs: ['workspace'],
