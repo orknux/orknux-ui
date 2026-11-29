@@ -574,33 +574,34 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
                 >{t('+ Add Memory')}</Link>
               </div>
 
-              <div className={styles.stats}>
-                <p className={styles.statsText}>
-                  {total === 0
-                    ? `Nothing in ${current.name} yet`
-                    : `Showing ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} in ${current.name}`}
-                </p>
-                <div className={styles.sortBy}>
-                  <span className={styles.statsText}>{t('Sort by:')}</span>
-                  <Select
-                    className={styles.sortSelect}
-                    value={sort}
-                    onChange={(picked) => {
-                      setSort(picked as MemorySort);
-                      setPage(0);
-                    }}
-                    aria-label={t('Sort memories')}
-                    chevron={false}
-                  >
-                    {SORTS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                  <img src={arrowDownIcon} alt="" width={10} height={10} />
+              {/* An empty catalog is said once, in the list below. */}
+              {total > 0 && (
+                <div className={styles.stats}>
+                  <p className={styles.statsText}>
+                    {`Showing ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} in ${current.name}`}
+                  </p>
+                  <div className={styles.sortBy}>
+                    <span className={styles.statsText}>{t('Sort by:')}</span>
+                    <Select
+                      className={styles.sortSelect}
+                      value={sort}
+                      onChange={(picked) => {
+                        setSort(picked as MemorySort);
+                        setPage(0);
+                      }}
+                      aria-label={t('Sort memories')}
+                      chevron={false}
+                    >
+                      {SORTS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
+                    <img src={arrowDownIcon} alt="" width={10} height={10} />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className={styles.cards}>
                 {memories.length === 0 && (
@@ -613,36 +614,38 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
                 {memories.map(memoryCard)}
               </div>
 
-              <div className={styles.pagination}>
-                <p className={styles.statsText}>
-                  {total === 0 ? t('No memories') : `Showing ${from}-${to} of ${total} memories`}
-                </p>
-                <div className={styles.pageControls}>
-                  <button
-                    type="button"
-                    className={styles.pageButton}
-                    onClick={() => setPage((present) => Math.max(0, present - 1))}
-                    disabled={page === 0}
-                  >{t('Previous')}</button>
-                  {Array.from({ length: totalPages }, (_, index) => index).map((index) => (
+              {total > 0 && (
+                <div className={styles.pagination}>
+                  <p className={styles.statsText}>
+                    {`Showing ${from}-${to} of ${total} memories`}
+                  </p>
+                  <div className={styles.pageControls}>
                     <button
-                      key={index}
                       type="button"
-                      className={index === page ? styles.pageCurrent : styles.pageButton}
-                      onClick={() => setPage(index)}
-                      aria-current={index === page ? 'page' : undefined}
-                    >
-                      {index + 1}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className={styles.pageButton}
-                    onClick={() => setPage((present) => Math.min(totalPages - 1, present + 1))}
-                    disabled={page >= totalPages - 1}
-                  >{t('Next')}</button>
+                      className={styles.pageButton}
+                      onClick={() => setPage((present) => Math.max(0, present - 1))}
+                      disabled={page === 0}
+                    >{t('Previous')}</button>
+                    {Array.from({ length: totalPages }, (_, index) => index).map((index) => (
+                      <button
+                        key={index}
+                        type="button"
+                        className={index === page ? styles.pageCurrent : styles.pageButton}
+                        onClick={() => setPage(index)}
+                        aria-current={index === page ? 'page' : undefined}
+                      >
+                        {index + 1}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className={styles.pageButton}
+                      onClick={() => setPage((present) => Math.min(totalPages - 1, present + 1))}
+                      disabled={page >= totalPages - 1}
+                    >{t('Next')}</button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/*
                 Which agents are granted this catalog, under what is in it. The

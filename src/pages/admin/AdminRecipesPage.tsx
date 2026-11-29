@@ -217,9 +217,14 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
         <BoxesTabs current="recipes" />
       </div>
       <div className={`${styles.split} ${tabStyles.splitUnder}`}>
-        <aside className={styles.catalogs}>
+        <aside className={`${styles.catalogs} ${tabStyles.railUnder}`}>
           <header className={styles.catalogsHeader}>
-            <p className={styles.catalogsTitle}>{t('RECIPE CATALOGS')}</p>
+            <span className={tabStyles.titleWithHint}>
+              <p className={styles.catalogsTitle}>{t('RECIPE CATALOGS')}</p>
+              <FieldHint label={t('Recipes')}>
+                {t('A recipe is how something is done on a box - start Docker, reach the registry mirror, run the tests - written once and handed to every agent that opens a session there. Recipes live in catalogs; a box is given catalogs on its own page, and marks each recipe Always (read before the session opens), Offer (found with orkbox_recipes when needed) or Hide. General is on every box and cannot be deleted.')}
+              </FieldHint>
+            </span>
             <button
               type="button"
               className={styles.newCatalog}
@@ -269,7 +274,7 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
           </div>
         </aside>
 
-        <section className={styles.panel}>
+        <section className={`${styles.panel} ${tabStyles.panelUnder}`}>
           {error !== null && (
             <p className={styles.error} role="alert">
               {error}

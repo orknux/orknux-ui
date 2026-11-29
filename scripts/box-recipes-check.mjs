@@ -82,12 +82,29 @@ try {
   };
   const onRecipes = await stripTop();
   record((await page.getByText('Shown on', { exact: false }).count()) === 0, "a catalog's page no longer lists the boxes it is shown on");
+  /* Under the tabs the rail is part of the page: no fill of its own, and its title as far below the strip as the boxes table is. */
+  const rail = await page.evaluate(() => {
+    const strip = document.querySelector('[data-boxes-tabs]').getBoundingClientRect();
+    const aside = document.querySelector('aside');
+    const title = [...aside.querySelectorAll('p')].find((one) => /recipe catalogs/i.test(one.textContent));
+    return { fill: getComputedStyle(aside).backgroundColor, below: Math.round(title.getBoundingClientRect().top - strip.bottom), left: Math.round(aside.getBoundingClientRect().left - strip.left) };
+  });
+  record(/rgba\(0, 0, 0, 0\)|transparent/.test(rail.fill), `the recipe catalogs rail has no background of its own (${rail.fill})`);
+  record(rail.left === 0, `and starts where the tabs start (${rail.left}px off)`);
+  record((await page.locator('aside button[aria-label="Recipes"], aside [aria-label*="Recipes"]').count()) >= 1, 'the recipe catalogs have a help hint');
   await page.locator('[data-boxes-tabs] [role="tab"]', { hasText: 'Boxes' }).click();
   await page.waitForURL(/\/admin\/boxes$/, { timeout: 10_000 }).catch(() => undefined);
   await page.locator('[data-boxes-tabs] [role="tab"][aria-selected="true"]', { hasText: 'Boxes' }).waitFor({ timeout: 20_000 }).catch(() => undefined);
   record(page.url().endsWith('/admin/boxes') && JSON.stringify(await tabs()) === JSON.stringify(['Boxes*', 'Recipes']), `and the Boxes tab goes back to the boxes (${page.url()}, ${await tabs()})`);
   const onBoxes = await stripTop();
   record(Math.abs(onBoxes - onRecipes) <= 1, `the tab strip does not move between the two tabs (${onRecipes}px, ${onBoxes}px)`);
+  const tableBelow = await page.evaluate(() => {
+    const strip = document.querySelector('[data-boxes-tabs]').getBoundingClientRect();
+    const table = document.querySelector('[data-boxes-tabs]').nextElementSibling;
+    return table ? Math.round(table.getBoundingClientRect().top - strip.bottom) : null;
+  });
+  record(tableBelow !== null && Math.abs(tableBelow - rail.below) <= 4,
+    `the rail's title sits about as far below the strip as the boxes table (${rail.below}px, ${tableBelow}px)`);
 
   /* The local box's page: the catalog ticked, one recipe Always, one Hide. */
   await page.goto(`${BASE}/admin/boxes/local`, { waitUntil: 'domcontentloaded' });

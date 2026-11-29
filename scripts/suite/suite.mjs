@@ -6607,6 +6607,12 @@ export const TESTS = [
      */
   },
   {
+    name: 'empty-catalog-check',
+    what: 'an empty skill or memory catalog says it is empty once, in its list, rather than two or three times',
+    needs: ['workspace'],
+    /* Makes an empty skill catalog and an empty memory catalog, and deletes both. */
+  },
+  {
     name: 'box-recipes-check',
     what: "recipes: a catalog's recipes drawn and found by their text, and a box given the catalog with each recipe marked Offer, Always or Hide",
     needs: ['session'],

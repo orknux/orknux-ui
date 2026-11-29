@@ -39,9 +39,33 @@
   gap: var(--space-24);
   flex-shrink: 0;
   width: 100%;
-  margin-bottom: var(--space-24);
+  /* No margin below: the page already spaces its blocks by the same 24 the Boxes tab has under its strip. */
 }
 
+/*
+ * Under the heading the split is part of the page rather than a panel of its
+ * own: no edge-to-edge margins, no background on the rail, and no padding above
+ * either column - so "Recipe catalogs" starts as far below the strip as the
+ * boxes table does, and the rail's left edge is the tabs' left edge.
+ */
 .splitUnder {
-  margin-top: 0 !important;
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+.railUnder {
+  padding: 0 var(--space-20) 0 0 !important;
+  background: none !important;
+}
+
+.panelUnder {
+  padding-top: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* The rail's title with its hint beside it. */
+.titleWithHint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
 }

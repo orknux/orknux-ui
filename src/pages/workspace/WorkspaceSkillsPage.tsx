@@ -856,15 +856,19 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
                 <button type="button" className={styles.addMemory} onClick={() => setCreating(true)}>{t('+ Add Skill')}</button>
               </div>
 
-              <div className={styles.stats}>
-                <p className={styles.statsText}>
-                  {/* Empty is the catalog's own count: a search that matches nothing has not emptied it. */}
-                  {(skills?.content.length ?? 0) === 0
-                    ? `Nothing in ${current.name} yet`
-                    : `Showing ${showing.length} ${showing.length === 1 ? 'skill' : 'skills'} in ${current.name}`}
-                </p>
-                {sortControl}
-              </div>
+              {/*
+                Only for a catalog with something in it: an empty one is said once,
+                in the list below, rather than here as well. Empty is the catalog's
+                own count - a search that matches nothing has not emptied it.
+              */}
+              {(skills?.content.length ?? 0) > 0 && (
+                <div className={styles.stats}>
+                  <p className={styles.statsText}>
+                    {`Showing ${showing.length} ${showing.length === 1 ? 'skill' : 'skills'} in ${current.name}`}
+                  </p>
+                  {sortControl}
+                </div>
+              )}
 
               <div className={styles.cards}>
                 {showing.length === 0 && (
