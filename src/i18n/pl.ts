@@ -178,6 +178,8 @@ export const PL: Record<string, string> = {
   "Search rounds": "Rundy wyszukiwania",
   "Export {name}": "Eksportuj {name}",
   "Could not import the models.": "Nie udało się zaimportować modeli.",
+  "{count} providers added": "Dodano dostawców: {count}",
+  "Add providers and their models from an exported file": "Dodaj dostawców i ich modele z wyeksportowanego pliku",
   "{count} models added": "Dodano modeli: {count}",
   "{count} already here": "Już tu były: {count}",
   "add a key to {providers}": "dodaj klucz do: {providers}",
@@ -3181,6 +3183,7 @@ export const PL: Record<string, string> = {
   "Every check calls the tool, so this bounds how hard a watcher may lean on whatever the tool reaches. Watchers are looked at on the tick of the scheduler, ten seconds unless the operator changed it, so an interval shorter than that is not kept exactly. Between 1 second and a day.": "Każde sprawdzenie wywołuje narzędzie, więc to ogranicza, jak mocno obserwator może obciążać to, do czego narzędzie sięga. Obserwatory są przeglądane w takt harmonogramu, co dziesięć sekund, jeśli operator tego nie zmienił, więc krótszy interwał nie jest dotrzymywany dokładnie. Od 1 sekundy do doby.",
   "Counted across every conversation of that agent. An agent at the limit is told to finish one first. Zero switches watchers off, and agents are then not offered the tools at all. Between 0 and 1000.": "Liczone we wszystkich rozmowach tego agenta. Agent, który osiągnął limit, dostaje polecenie, by najpierw jednego zakończyć. Zero wyłącza obserwatory i wtedy agentom w ogóle nie oferuje się tych narzędzi. Od 0 do 1000.",
   // Server updates downloaded in the background, #602.
+  "You have been signed out. Reload the page and sign in again.": "Wylogowano Cię. Odśwież stronę i zaloguj się ponownie.",
   "The server could not be reached, or the connection to it broke before it answered.": "Nie udało się połączyć z serwerem albo połączenie zerwało się, zanim odpowiedział.",
   "a jar": "plik jar",
   "Downloading": "Pobieranie",

@@ -388,6 +388,8 @@ export async function updateAgent(
     /** Which box labels it may open a session under; left out, the grant is unchanged. */
     boxLabels?: string[];
     maxTools?: number | null;
+    /** True clears maxTools: every granted tool, up to the provider's cap. A server before it ignores it. */
+    carryAllTools?: boolean;
     requiredTools?: string[];
     /** Which tools it holds only to hand on; left out, unchanged. A name here is taken out of `tools`. */
     delegatedTools?: string[];

@@ -4,7 +4,8 @@
  * Export saves the models the list shows - the search and type filter applied -
  * under their providers and without any key. Import reads such a file: a
  * provider and models this workspace lacks are added, and the line under the
- * heading says what was added and which provider needs a key.
+ * heading says what was added and which provider needs a key. The Providers
+ * card has an Import too, beside the row's own Export, and reads that file back.
  *
  * Makes its own provider and models through the import, and removes them.
  */
@@ -79,6 +80,28 @@ try {
     && one?.suggestedFilename() === `${PROVIDER.replace(/[^\w.-]+/g, '-')}.orkx.json`
     && JSON.stringify(oneFile).indexOf('sk-') < 0,
     `Export on a provider's row saves that provider with all its models (${JSON.stringify(shipped)}, ${one?.suggestedFilename()})`);
+
+  // And back in from the Providers card itself: the provider removed, its own file read through that card's Import.
+  const gone = await graphql('query($w: ID!) { modelProviders(workspaceId: $w) { id name } }', { w: WORKSPACE });
+  for (const provider of gone.modelProviders.filter((held) => held.name === PROVIDER)) {
+    await graphql('mutation($id: ID!) { removeModelProvider(id: $id) }', { id: provider.id });
+  }
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const importer = page.getByTestId('providers-import');
+  await importer.waitFor({ timeout: 20_000 });
+  const inHeader = await importer.evaluate((held) => held.closest('section')?.querySelector('h2')?.textContent ?? null);
+  record(inHeader === 'Providers', `the Providers card has an Import of its own (${inHeader})`);
+  const choosing = page.waitForEvent('filechooser', { timeout: 10_000 });
+  await importer.click();
+  await (await choosing).setFiles({ name: one?.suggestedFilename() ?? 'provider.orkx.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(oneFile)) });
+  const back = page.getByTestId('providers-transfer-note');
+  await back.waitFor({ timeout: 10_000 }).catch(() => undefined);
+  const backSaid = (await back.innerText().catch(() => '')).trim();
+  const after = await graphql('query($w: ID!) { modelProviders(workspaceId: $w) { name } }', { w: WORKSPACE });
+  record(backSaid.includes('1 providers added') && backSaid.includes('2 models added')
+    && after.modelProviders.some((held) => held.name === PROVIDER)
+    && await page.getByTestId('models-transfer-note').count() === 0,
+    `Import on the Providers card brings an exported provider back, and says so there (${backSaid})`);
 } finally {
   const { modelProviders } = await graphql('query($w: ID!) { modelProviders(workspaceId: $w) { id name } }', { w: WORKSPACE }).catch(() => ({ modelProviders: [] }));
   for (const provider of (modelProviders ?? []).filter((one) => one.name === PROVIDER)) {

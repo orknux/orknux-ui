@@ -200,8 +200,13 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
   const shownModels = slice<Model>(arrangedModels, modelPage, modelSize);
 
   const importRef = useRef<HTMLInputElement>(null);
-  /** What the last export or import said, in a line under the heading. */
-  const [transferNote, setTransferNote] = useState<{ error: boolean; text: string } | null>(null);
+  /**
+   * What the last export or import said, in a line under the heading of the
+   * card it was asked from: a provider's file is read from the Providers card
+   * as much as from the models one, and the answer belongs where the button was.
+   */
+  const [transferNote, setTransferNote] = useState<{ error: boolean; text: string; card: 'providers' | 'models' } | null>(null);
+  const [transferCard, setTransferCard] = useState<'providers' | 'models'>('models');
 
   /** The models the search and the type filter show - every page of them - as one file. */
   async function exportShown() {
@@ -209,7 +214,7 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
     try {
       await exportModels(workspaceId, (arrangedModels ?? []).map((model) => model.id));
     } catch (cause) {
-      setTransferNote({ error: true, text: cause instanceof Error ? cause.message : t('Could not export the models.') });
+      setTransferNote({ error: true, text: cause instanceof Error ? cause.message : t('Could not export the models.'), card: 'models' });
     }
   }
 
@@ -217,20 +222,21 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
   const [templating, setTemplating] = useState(false);
 
   /** What an import or a used template brought, in the line under the heading. */
-  function noteImported(done: ModelImport) {
+  function noteImported(done: ModelImport, card: 'providers' | 'models' = 'models') {
     const parts = [tf('{count} models added', { count: done.models.length })];
+    if (done.providers.length > 0) parts.unshift(tf('{count} providers added', { count: done.providers.length }));
     if (done.skipped.length > 0) parts.push(tf('{count} already here', { count: done.skipped.length }));
     if (done.needsKey.length > 0) parts.push(tf('add a key to {providers}', { providers: done.needsKey.join(', ') }));
-    setTransferNote({ error: false, text: parts.join(' · ') });
+    setTransferNote({ error: false, text: parts.join(' · '), card });
   }
 
   async function importFile(file: File) {
     setTransferNote(null);
     try {
-      noteImported(await importModels(workspaceId, await file.text()));
+      noteImported(await importModels(workspaceId, await file.text()), transferCard);
       load();
     } catch (cause) {
-      setTransferNote({ error: true, text: cause instanceof Error ? cause.message : t('Could not import the models.') });
+      setTransferNote({ error: true, text: cause instanceof Error ? cause.message : t('Could not import the models.'), card: transferCard });
     }
   }
 
@@ -312,10 +318,30 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
       <section className={styles.card}>
         <div className={styles.cardHeader}>
           <h2 id="providers" className={styles.cardTitle}>{t('Providers')}</h2>
+          {/* A provider's download button saves a models file; this reads one back, the same as the models card's Import. */}
+          <span className={styles.transferButtons}>
+            <button
+              type="button"
+              className={styles.ghostButton}
+              onClick={() => {
+                setTransferCard('providers');
+                importRef.current?.click();
+              }}
+              title={t('Add providers and their models from an exported file')}
+              data-testid="providers-import"
+            >
+              {t('Import')}
+            </button>
+          </span>
           <Link className={styles.addButton} to={`/workspace/${workspaceId}/models/providers/new`}>
             {t('+ Add Provider')}
           </Link>
         </div>
+        {transferNote?.card === 'providers' && (
+          <p className={transferNote.error ? styles.transferError : styles.transferNote} role="status" data-testid="providers-transfer-note">
+            {transferNote.text}
+          </p>
+        )}
         <SearchRow inset>
           <SearchBox
             value={providerTyped}
@@ -445,7 +471,7 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
                   event.stopPropagation();
                   setTransferNote(null);
                   exportProvider(workspaceId, provider).catch((cause: unknown) =>
-                    setTransferNote({ error: true, text: cause instanceof Error ? cause.message : t('Could not export the provider.') }));
+                    setTransferNote({ error: true, text: cause instanceof Error ? cause.message : t('Could not export the provider.'), card: 'providers' }));
                 }}
               >
                 <img src={downloadIcon} alt="" width={14} height={14} />
@@ -490,7 +516,10 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
             <button
               type="button"
               className={styles.ghostButton}
-              onClick={() => importRef.current?.click()}
+              onClick={() => {
+                setTransferCard('models');
+                importRef.current?.click();
+              }}
               title={t('Add models and their providers from a models file')}
               data-testid="models-import"
             >
@@ -546,7 +575,7 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
             load();
           }}
         />
-        {transferNote !== null && (
+        {transferNote?.card === 'models' && (
           <p className={transferNote.error ? styles.transferError : styles.transferNote} role="status" data-testid="models-transfer-note">
             {transferNote.text}
           </p>

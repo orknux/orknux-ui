@@ -86,6 +86,16 @@ export async function graphql<T>(
     throw new ApiError(t('The server could not be reached, or the connection to it broke before it answered.'), 0);
   }
 
+  /*
+   * A 401 here is this server saying the browser is no longer signed in - the
+   * session timed out, was ended, or its cookie was replaced. Said as a bare
+   * status it read as the far side's answer: a connection's Test showed
+   * "Request failed with status 401" and looked exactly like GitHub refusing
+   * the token, when GitHub was never asked.
+   */
+  if (response.status === 401) {
+    throw new ApiError(t('You have been signed out. Reload the page and sign in again.'), 401);
+  }
   if (!response.ok) {
     throw new ApiError(`Request failed with status ${response.status}`, response.status);
   }
