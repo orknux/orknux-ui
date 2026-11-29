@@ -96,6 +96,8 @@ export interface ChatMessage {
   attachments?: Attachment[];
   /** For a call, the page of the item it named - a run it started, an issue it filed; see `ItemLink`. */
   link?: ItemLink | null;
+  /** For a call read back from history, what it got back as the session recorded it; null where nothing was. */
+  result?: string | null;
   /**
    * Who said it, for a line carried into this chat from the session it
    * continues - the agent, the tool or the person, as the session recorded it.
@@ -284,7 +286,7 @@ export async function fetchChatReplySuggestions(chatId: string, signal?: AbortSi
 
 export async function fetchChatMessages(id: string): Promise<ChatMessage[]> {
   const data = await graphql<{ chatMessages: ChatMessage[] }>(
-    'query ChatMessages($id: ID!) { chatMessages(id: $id) { role content actor takes thinking thinkingMillis at attachments { id filename contentType sizeBytes } link { url name } } }',
+    'query ChatMessages($id: ID!) { chatMessages(id: $id) { role content actor takes thinking thinkingMillis at attachments { id filename contentType sizeBytes } link { url name } result } }',
     { id },
   );
   return data.chatMessages;

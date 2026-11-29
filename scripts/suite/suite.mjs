@@ -5978,6 +5978,12 @@ export const TESTS = [
     needs: ['workspace'],
   },
   {
+    name: 'chat-history-call-result-check',
+    what: 'a tool call read back out of a chat history shows what it returned, and one with nothing recorded is not drawn as running',
+    needs: ['workspace'],
+    /* The history is answered by the check; the chat is real and deleted at the end. */
+  },
+  {
     name: 'chat-new-focus-check',
     what: '"+ New" opens the new chat with the message box focused, from the list and from an open chat',
     needs: ['workspace'],

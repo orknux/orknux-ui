@@ -666,7 +666,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
               fields={pluginKind.fields ?? []}
               values={fieldValues}
               onChange={setFieldValues}
-              styles={{ field: styles.field, label: styles.label, inputWrapper: styles.inputWrapper, input: styles.input }}
+              styles={{ field: styles.field, label: styles.label, labelWithHint: styles.labelWithHint, inputWrapper: styles.inputWrapper, input: styles.input }}
               idPrefix="workspace-connection-field"
             />
           )}

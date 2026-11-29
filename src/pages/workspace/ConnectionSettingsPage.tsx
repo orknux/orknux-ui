@@ -1041,7 +1041,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               fields={declaredFields}
               values={fieldValues}
               onChange={setFieldValues}
-              styles={{ field: styles.field, label: styles.label, inputWrapper: styles.inputWrapper, input: styles.input }}
+              styles={{ field: styles.field, label: styles.label, labelWithHint: styles.labelWithHint, inputWrapper: styles.inputWrapper, input: styles.input }}
               idPrefix="connection-field"
             />
 

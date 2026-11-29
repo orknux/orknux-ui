@@ -67,6 +67,17 @@ const drawn = await dialog.locator('[data-plugin-field]').evaluateAll((rows) => 
 record(JSON.stringify(drawn) === JSON.stringify(['organization', 'defaultModel']), `the dialog draws a box per declared field, in order (${JSON.stringify(drawn)})`);
 const box = dialog.locator('#workspace-connection-field-organization');
 record(await box.getAttribute('placeholder') === 'acme', 'with the placeholder the plugin gave');
+/** Between the label's text and its (?), as every other hinted label on the form has. */
+const hintGap = (root, field) => root.locator(`[data-plugin-field="${field}"]`).evaluate((row) => {
+  const label = row.querySelector('label');
+  const hint = label?.nextElementSibling ?? label?.querySelector('button');
+  if (!label || !hint) return null;
+  const range = document.createRange();
+  range.selectNodeContents(label);
+  return Math.round(hint.getBoundingClientRect().left - range.getBoundingClientRect().right);
+});
+const dialogGap = await hintGap(dialog, 'organization');
+record(dialogGap !== null && dialogGap >= 4, `the (?) stands apart from its label in the dialog (${dialogGap}px)`);
 const widths = await dialog.evaluate((element) => {
   const name = element.querySelector('#workspace-connection-name').getBoundingClientRect();
   const field = element.querySelector('#workspace-connection-field-organization').getBoundingClientRect();
@@ -101,6 +112,8 @@ if (real === undefined) {
   const org = page.locator('#connection-field-organization');
   await org.waitFor({ timeout: 20_000 }).catch(() => undefined);
   record(await org.inputValue().catch(() => '') === 'acme', 'the settings page shows the stored value in its box');
+  const pageGap = await hintGap(page, 'organization');
+  record(pageGap !== null && pageGap >= 4, `and on the settings page (${pageGap}px)`);
   await page.locator('#connection-field-defaultModel').fill('gpt-5.4');
   const save = page.getByRole('button', { name: /^Save/ }).first();
   await save.click().catch(() => undefined);

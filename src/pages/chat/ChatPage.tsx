@@ -4313,10 +4313,11 @@ ${named}`;
                 out of already says so this way.
 
                 `CallLine` is the drawing, and it is also what a task's page
-                uses. No `result` passed, and that is the chat's own shape rather
-                than an omission: what it carries from the session it continues
-                is the calls that were made, and the data they returned belongs
-                in front of the model rather than in the thread.
+                uses. With what the call got back, as the session recorded it:
+                a call watched live shows its result, and the same call read
+                back after a reload showing only its arguments was two pages.
+                One nothing was recorded for passes no result rather than a
+                null, which would read as still running.
               */}
               {message.compaction != null ? (
                 /*
@@ -4344,7 +4345,14 @@ ${named}`;
                     that folded while it happened and sprawled after a reload
                     would be two different pages.
                   */}
-                  <CallLine actor={message.actor} content={message.content} when={calledAt(message.at)} link={message.link} folded />
+                  <CallLine
+                    actor={message.actor}
+                    content={message.content}
+                    result={message.result ?? undefined}
+                    when={calledAt(message.at)}
+                    link={message.link}
+                    folded
+                  />
                 </div>
                 </>
               ) : message.role === THOUGHT_ROLE && (message.thinking ?? '').trim() === '' ? null : message.role === 'assistant' &&

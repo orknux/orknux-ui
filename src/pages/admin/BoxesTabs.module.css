@@ -64,6 +64,15 @@
 }
 
 /* The rail's title with its hint beside it. */
+/* What the Recipes tab is, under the strip: where the boxes table starts on the other tab. */
+.tabIntro {
+  margin: 0;
+  max-width: 880px;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
 .titleWithHint {
   display: inline-flex;
   align-items: center;

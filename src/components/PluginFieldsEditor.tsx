@@ -5,6 +5,8 @@ import { FieldHint } from './FieldHint';
 export interface PluginFieldsStyles {
   field: string;
   label: string;
+  /** The row a label and its (?) sit in, with the gap between them. */
+  labelWithHint: string;
   inputWrapper: string;
   input: string;
 }
@@ -31,10 +33,12 @@ export function PluginFieldsEditor({ fields, values, onChange, styles, idPrefix 
         const id = `${idPrefix}-${field.name}`;
         return (
           <div key={field.name} className={styles.field} data-plugin-field={field.name}>
-            <label className={styles.label} htmlFor={id}>
-              {field.label}
+            <span className={styles.labelWithHint}>
+              <label className={styles.label} htmlFor={id}>
+                {field.label}
+              </label>
               {field.description !== null && <FieldHint label={field.label}>{field.description}</FieldHint>}
-            </label>
+            </span>
             <div className={styles.inputWrapper}>
               <input
                 id={id}
