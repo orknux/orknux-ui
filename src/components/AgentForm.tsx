@@ -517,7 +517,7 @@ type GrantableVariableCatalog = VariableCatalog & {
   from?: string | null;
 };
 
-function GrantList<Item>({
+export function GrantList<Item>({
   label,
   what,
   styles,

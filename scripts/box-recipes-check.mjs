@@ -109,19 +109,43 @@ try {
   /* The local box's page: the catalog ticked, one recipe Always, one Hide. */
   await page.goto(`${BASE}/admin/boxes/local`, { waitUntil: 'domcontentloaded' });
   record(await drawn(page, 'the local box'), "the local box's page opens");
+  /* A box's page has the section menu Agent Settings has, down its left: one entry per card. */
+  const sectionMenu = page.locator('[data-testid="section-menu"]');
+  await sectionMenu.waitFor({ timeout: 20_000 }).catch(() => undefined);
+  const entries = await sectionMenu.locator('a, button').evaluateAll((all) => all.map((one) => one.textContent.trim()).filter(Boolean));
+  const leftOf = await page.evaluate(() => {
+    const nav = document.querySelector('[data-testid="section-menu"]');
+    const card = document.querySelector('[data-box-recipes]');
+    return nav && card ? nav.getBoundingClientRect().right <= card.getBoundingClientRect().left : false;
+  });
+  record(['Details', 'Recipes', 'Sessions'].every((one) => entries.includes(one)) && leftOf,
+    `the box's page lists its cards in a menu on the left (${JSON.stringify(entries)}, left of the cards: ${leftOf})`);
   const card = page.locator('[data-box-recipes]');
   await card.waitFor({ timeout: 20_000 });
-  const tick = card.locator(`[data-recipe-catalog="${name}"] input[type="checkbox"]`);
+  /* Edit recipes is smaller than the card's own Save, and the rows are written at the page's row size, not its body size. */
+  const sizes = await card.evaluate((held) => {
+    const box = (one) => one && one.getBoundingClientRect();
+    const edit = box(held.querySelector('[data-edit-recipes]'));
+    const save = [...held.querySelectorAll('button')].find((one) => /save recipes/i.test(one.textContent));
+    const name = held.querySelector('[data-grants="recipe catalogs"] [data-grant-name]');
+    return { edit: edit && Math.round(edit.height), save: save && Math.round(box(save).height), font: name && parseFloat(getComputedStyle(name).fontSize), body: parseFloat(getComputedStyle(document.body).fontSize) };
+  });
+  record(sizes.edit !== null && sizes.save !== null && sizes.edit < sizes.save, `Edit recipes is a smaller button than Save recipes (${sizes.edit}px, ${sizes.save}px)`);
+  record(sizes.font !== null && sizes.font < 16, `a catalog's name is drawn at row size (${sizes.font}px)`);
+  /* The same two grant lists an agent's settings draw for skill catalogs and skills. */
+  record((await card.locator('[data-grants="recipe catalogs"]').count()) === 1 && (await card.locator('[data-grants="recipes"]').count()) === 1,
+    "the box's recipes are drawn with the agent settings' grant lists");
+  const tick = card.locator(`[data-grants="recipe catalogs"] [data-grant-name="${name}"] input[type="checkbox"]`);
   record((await tick.count()) === 1 && !(await tick.isChecked()), 'the catalog is a tick, unticked');
   await tick.check();
-  const row = (title) => card.locator(`[data-recipe-row^="${title}"] [data-recipe-state]`);
+  const row = (title) => card.locator(`[data-grants="recipes"] [data-grant-name^="${title}"] [data-tool-state]`);
   await row('Start Docker').waitFor({ timeout: 5_000 });
-  record((await row('Start Docker').getAttribute('data-recipe-state')) === 'offer', 'a recipe in a ticked catalog starts at Offer');
+  record((await row('Start Docker').getAttribute('data-tool-state')) === 'offer', 'a recipe in a ticked catalog starts at Offer');
   await row('Start Docker').click();
-  record((await row('Start Docker').getAttribute('data-recipe-state')) === 'always', 'a press marks it Always');
+  record((await row('Start Docker').getAttribute('data-tool-state')) === 'always', 'a press marks it Always');
   await row('Registry mirror').click();
   await row('Registry mirror').click();
-  record((await row('Registry mirror').getAttribute('data-recipe-state')) === 'hide', 'and two press another to Hide');
+  record((await row('Registry mirror').getAttribute('data-tool-state')) === 'hide', 'and two press another to Hide');
   await card.locator('[data-box-recipes-save]').click();
   await page.waitForTimeout(1000);
 
@@ -135,7 +159,7 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await card.waitFor({ timeout: 20_000 });
   await row('Start Docker').waitFor({ timeout: 10_000 });
-  record((await row('Start Docker').getAttribute('data-recipe-state')) === 'always', 'and drawn again after a reload');
+  record((await row('Start Docker').getAttribute('data-tool-state')) === 'always', 'and drawn again after a reload');
 } finally {
   await sweep();
 }

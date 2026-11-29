@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
@@ -37,6 +37,8 @@ import { withScheme } from '../../components/address';
 import { moment, zoned } from '../../session/timeZone';
 import { useInterruptible } from '../../components/useInterruptible';
 import { BoxRecipesCard } from './BoxRecipesCard';
+import { SectionMenu } from '../../components/SectionMenu';
+import menuStyles from '../../components/SectionMenu.module.css';
 
 /** How many of a box's sessions are shown at once: the sizes a person's sessions in Reports offer. */
 const SESSION_PAGE_SIZES = [5, 10, 25];
@@ -347,6 +349,8 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
     return sorted.slice((page - 1) * sessionSize, page * sessionSize);
   }, [sessions, sessionOrder, sessionAscending, sessionPage, sessionSize]);
 
+  const sectionsRef = useRef<HTMLDivElement>(null);
+
   return (
     <AppShell
       scrollContent
@@ -355,6 +359,10 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
       onSignOut={onSignOut}
       sidebar={<AdminSidebar active="boxes" />}
     >
+      {/* The cards down the left, as Agent Settings lists its sections: a box's page is long enough to want it. */}
+      <div className={menuStyles.withMenu}>
+      <SectionMenu within={sectionsRef} />
+      <div className={menuStyles.sections} ref={sectionsRef}>
       <header className={styles.headerBlock}>
         <p className={styles.breadcrumbs}>
           <BackLink to="/admin/boxes" label={t('Boxes')} />
@@ -390,7 +398,7 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
       ) : (
         <form id="box-form" className={styles.form} onSubmit={handleSubmit}>
           <section className={styles.card}>
-            <h2 className={styles.cardTitle}>{t('Box')}</h2>
+            <h2 className={styles.cardTitle} id="box-settings">{t('Box')}</h2>
             <div className={styles.divider} />
 
             <div className={styles.field}>
@@ -586,7 +594,7 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
         <>
           <section className={styles.card} data-box-details="">
             <div className={styles.cardHead}>
-              <h2 className={styles.cardTitle}>{t('Details')}</h2>
+              <h2 className={styles.cardTitle} id="box-details">{t('Details')}</h2>
               <button type="button" className={styles.secondaryButton} onClick={loadDetails}>
                 {t('Refresh')}
               </button>
@@ -619,7 +627,7 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
           <BoxRecipesCard boxId={box.id} styles={styles} />
 
           <section className={styles.card} data-box-sessions="">
-            <h2 className={styles.cardTitle}>{t('Sessions')}</h2>
+            <h2 className={styles.cardTitle} id="box-sessions">{t('Sessions')}</h2>
             <div className={styles.divider} />
             {sessionsError !== null ? (
               <p className={styles.loadError} role="alert">
@@ -707,7 +715,7 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
       {/* The local box is switched off in Admin Settings rather than removed. */}
       {!adding && loadError === null && box !== null && !local && (
         <section className={styles.dangerCard}>
-          <h2 className={styles.dangerHeading}>{t('Danger Zone')}</h2>
+          <h2 className={styles.dangerHeading} id="box-danger">{t('Danger Zone')}</h2>
           <div className={styles.divider} />
           <div className={styles.dangerRow}>
             <div className={styles.dangerText}>
@@ -752,6 +760,8 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
           </div>
         </section>
       )}
+      </div>
+      </div>
       {/* Save floats at the foot of the window, in view wherever the reader has scrolled to - and above the AI button. */}
       {loadError === null && !local && (adding || box !== null) && (
         <SaveBar>
