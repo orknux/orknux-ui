@@ -5978,6 +5978,12 @@ export const TESTS = [
     needs: ['workspace'],
   },
   {
+    name: 'chat-new-focus-check',
+    what: '"+ New" opens the new chat with the message box focused, from the list and from an open chat',
+    needs: ['workspace'],
+    /* Makes its own chats, and deletes them. */
+  },
+  {
     name: 'chat-auto-start-check',
     what: 'Chat with no chats starts one by itself and opens it with the composer focused; with chats it starts nothing',
     needs: ['workspace'],

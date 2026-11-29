@@ -1888,6 +1888,13 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     await guard(async () => {
       const created = await startChat(workspaceId, t('New chat'));
       await loadSessions(created.id);
+      /*
+       * A new chat is for typing into: its composer takes the focus once it has
+       * drawn. Named by id, because the chat that was open keeps its own composer
+       * until the new one replaces it, and focusing that one is focus thrown away.
+       */
+      focusWhenOpen.current = created.id;
+      setFocusAsked((asked) => asked + 1);
     });
   }
 
@@ -1916,8 +1923,10 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
 
   /** The workspaces this visit has already started a chat in by itself, so a failed start is not tried again. */
   const autoStarted = useRef(new Set<string>());
-  /** Set by a chat started that way: its composer is focused once the chat it belongs to has drawn it. */
-  const focusWhenOpen = useRef(false);
+  /** Set by a chat just started, by "+ New" or by itself: its composer is focused once the chat it belongs to has drawn it. */
+  const focusWhenOpen = useRef<string | null>(null);
+  /** Bumped with it, so the effect below runs even when nothing else changes after the chat has drawn. */
+  const [, setFocusAsked] = useState(0);
 
   /*
    * Nobody with no chats is shown "No chat open".
@@ -1942,15 +1951,15 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     if (!claudeCodeConnected && !agents.some((one) => one.enabled && one.modelId !== null)) return;
     if (autoStarted.current.has(workspaceId)) return;
     autoStarted.current.add(workspaceId);
-    focusWhenOpen.current = true;
     void handleNew();
     // handleNew reads the same state this lists; naming it would restart the effect on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, chatId, sessions, agentCatalogue.loading, agentCatalogue.failure, noAgents, agents]);
 
   useEffect(() => {
-    if (!focusWhenOpen.current || composerRef.current === null || composerRef.current.disabled) return;
-    focusWhenOpen.current = false;
+    if (focusWhenOpen.current === null || focusWhenOpen.current !== chatId) return;
+    if (composerRef.current === null || composerRef.current.disabled) return;
+    focusWhenOpen.current = null;
     composerRef.current.focus();
   });
 
