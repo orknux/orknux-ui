@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import {
   authLabel,
   connectionKindLabel,
+  exportConnection,
   fetchMcpServers,
   fetchPluginConnectionTypes,
   fetchWorkspaceConnections,
+  importIntegrations,
   saveConnectionAsTemplate,
   saveMcpServerAsTemplate,
   statusLabel,
@@ -18,6 +20,7 @@ import { IntegrationTemplatesDialog } from '../../components/IntegrationTemplate
 import { RecommendedIntegrations } from '../../components/RecommendedIntegrations';
 import type { SessionUser } from '../../api/session';
 import settingsIcon from '../../assets/settings-14.svg';
+import downloadIcon from '../../assets/download.svg';
 import { AppShell } from '../../components/AppShell';
 import { unlessControl } from '../../components/rowOpens';
 import { ColumnHeader } from '../../components/ColumnHeader';
@@ -200,6 +203,20 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
   const [templating, setTemplating] = useState<IntegrationKind | null>(null);
   /** What a used template made, under the card that used it, with what now needs a credential. */
   const [used, setUsed] = useState<{ kind: IntegrationKind; done: IntegrationImport } | null>(null);
+  /** Why the last export or import of a connection failed, under the Connections heading. */
+  const [connectionTransferError, setConnectionTransferError] = useState<string | null>(null);
+  const connectionImportRef = useRef<HTMLInputElement>(null);
+
+  async function importConnectionFile(file: File) {
+    setConnectionTransferError(null);
+    setUsed(null);
+    try {
+      setUsed({ kind: 'CONNECTION', done: await importIntegrations(workspaceId, await file.text()) });
+      load();
+    } catch (cause) {
+      setConnectionTransferError(cause instanceof Error ? cause.message : t('Could not import the connection.'));
+    }
+  }
 
   /**
    * The line a used template leaves under its card: how many arrived, how many
@@ -461,10 +478,35 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
             >
               {t('Use a template')}
             </button>
+            {/* A row's download button saves a connection's file; this reads one back, credentials left behind and asked for. */}
+            <button
+              type="button"
+              className={styles.ghostButton}
+              onClick={() => connectionImportRef.current?.click()}
+              title={t('Add connections from an exported file')}
+              data-testid="connections-import"
+            >
+              {t('Import')}
+            </button>
+            <input
+              ref={connectionImportRef}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file !== undefined) void importConnectionFile(file);
+              }}
+              data-testid="connections-import-file"
+            />
             <button type="button" className={styles.addButton} onClick={() => setAddingConnection(true)}>{t('+ Add Connection')}</button>
           </span>
         </div>
         {usedNote('CONNECTION')}
+        {connectionTransferError !== null && (
+          <p className={`${styles.transferNote} ${styles.transferError}`} role="alert" data-testid="connections-transfer-error">{connectionTransferError}</p>
+        )}
 
         <SearchRow inset>
           <SearchBox
@@ -574,6 +616,21 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
                   save={(input) => saveConnectionAsTemplate(workspaceId, connection.id, input.name, input.description, input.replace)}
                 />
               </span>
+              <button
+                type="button"
+                className={styles.rowAction}
+                aria-label={tf('Export {name}', { name: connection.name })}
+                title={tf('Export {name}', { name: connection.name })}
+                data-testid="connection-export"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setConnectionTransferError(null);
+                  exportConnection(workspaceId, connection).catch((cause: unknown) =>
+                    setConnectionTransferError(cause instanceof Error ? cause.message : t('Could not export the connection.')));
+                }}
+              >
+                <img src={downloadIcon} alt="" width={14} height={14} />
+              </button>
               <Link
                 className={styles.rowAction}
                 to={`/workspace/${workspaceId}/integrations/connections/${connection.id}`}

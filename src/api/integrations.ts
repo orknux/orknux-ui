@@ -922,6 +922,31 @@ export async function applyIntegrationTemplate(workspaceId: string, id: string):
   return data.useIntegrationTemplate;
 }
 
+/** Saves one connection - its settings, without its credentials - as an integrations file named after it. */
+export async function exportConnection(workspaceId: string, connection: { id: string; name: string }): Promise<void> {
+  const answer = await fetch(`/api/workspaces/${workspaceId}/connections/${connection.id}/export`, { credentials: 'same-origin' });
+  if (!answer.ok) throw new Error(t('Could not export the connection.'));
+  const url = URL.createObjectURL(await answer.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${connection.name.replace(/[^\w.-]+/g, '-')}.orkx.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Reads an integrations file - an exported connection - into the workspace, as using a template does. */
+export async function importIntegrations(workspaceId: string, content: string): Promise<IntegrationImport> {
+  const data = await graphql<{ importIntegrations: IntegrationImport }>(
+    `mutation ImportIntegrations($workspaceId: ID!, $content: String!) {
+       importIntegrations(workspaceId: $workspaceId, content: $content) { connections mcpServers skipped needsCredential { kind id name } }
+     }`,
+    { workspaceId, content },
+  );
+  return data.importIntegrations;
+}
+
 /** How the status column reads. */
 export function statusLabel(status: ConnectionStatus): string {
   switch (status) {

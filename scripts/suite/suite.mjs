@@ -2406,6 +2406,12 @@ export const TESTS = [
     /* Imports its own provider and models, and removes them. */
   },
   {
+    name: 'connection-transfer-check',
+    what: 'a connection row exports that connection without its credential, and the Connections card imports it back',
+    needs: ['workspace'],
+    /* Makes its own connection, and removes it. */
+  },
+  {
     name: 'function-create-unchanged-check',
     what: 'a new function untouched cannot be created; typing into it turns Create Function on',
     needs: ['workspace'],
