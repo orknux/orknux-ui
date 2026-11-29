@@ -398,6 +398,36 @@ const IN_THE_OPEN = [
     why: 'the same, for the second list on that page',
   },
   {
+    file: 'src/pages/workspace/WorkspaceIntegrationsPage.tsx',
+    says: 'Connections shared with this workspace',
+    because: 'label',
+    why: "the card's own title, which names the list under it",
+  },
+  {
+    file: 'src/components/ConnectionExportDialog.tsx',
+    says: 'The settings only. The workspace it is imported into is asked for the credentials.',
+    because: 'label',
+    why: "part of the radio option's own name: what that choice puts in the file",
+  },
+  {
+    file: 'src/components/ConnectionExportDialog.tsx',
+    says: 'Tokens, keys and passwords are written into the file unencrypted',
+    because: 'error',
+    why: 'the warning that goes with choosing plain-text credentials, which must be read before pressing Export',
+  },
+  {
+    file: 'src/pages/admin/AdminRecipesPage.tsx',
+    says: 'No box shows this catalog yet',
+    because: 'status',
+    why: 'the state of the catalog being looked at: no box has been given it',
+  },
+  {
+    file: 'src/pages/admin/AdminRecipesPage.tsx',
+    says: 'No recipes in this catalog yet.',
+    because: 'status',
+    why: 'the empty state of the list, in the place its cards would be',
+  },
+  {
     file: 'src/pages/workspace/WorkspaceModelsPage.tsx',
     says: 'No provider matches what you typed.',
     because: 'status',

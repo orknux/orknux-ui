@@ -53,7 +53,7 @@
   align-items: stretch;
 }
 
-.promptInput {
+.promptInput.promptInput {
   font-size: var(--text-md);
   line-height: 1.5;
   /*
@@ -635,7 +635,13 @@
  * unit on the right, as Admin -> Settings lays one out. A warning under it
  * still takes a line of its own.
  */
-.inlineField {
+/*
+ * Doubled, as `.promptWrapper` is, so it beats the page's own `.field` in
+ * whichever order the stylesheets arrive: a box's Recipes card imports this
+ * form and the agent settings stylesheet too, which put the page's column
+ * after this row in the bundle and stood every number under its name.
+ */
+.inlineField.inlineField {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
@@ -644,7 +650,7 @@
   column-gap: var(--space-12);
 }
 
-.inlineField > p {
+.inlineField.inlineField > p {
   flex-basis: 100%;
 }
 

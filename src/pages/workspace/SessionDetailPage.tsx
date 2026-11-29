@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import hljs from 'highlight.js/lib/core';
-import bashLanguage from 'highlight.js/lib/languages/bash';
+import { commandLine } from '../../components/shellGrammar';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { costAmount, readingShare, startChat, tokenCount, writingParts } from '../../api/chat';
@@ -154,7 +154,10 @@ function boxParts(data: string): { key: string | null; text: string }[] {
 }
 
 // Shell only, and only the core: the rest of highlight.js stays out of this page's bundle.
-hljs.registerLanguage('bash', bashLanguage);
+// The core is one instance for the whole interface, so 'bash' is always the
+// shared command-line grammar: registering the stock one here replaced it for
+// the MCP dialog and every answer's code block once this page had loaded.
+hljs.registerLanguage('bash', commandLine);
 
 /** How an event's chip is coloured: what part of a session's life it is, and for a finished command how it went. */
 function boxTone(type: string, data: string): string {

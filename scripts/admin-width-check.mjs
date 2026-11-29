@@ -56,7 +56,7 @@
  *     element carries an inline one.
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const SRC = 'src';
 
@@ -241,7 +241,14 @@ let examined = 0;
 
 for (const [file, reached] of [...pages].sort()) {
   const source = readFileSync(file, 'utf8');
-  const css = readFileSync(file.replace(/\.tsx$/, '.module.css'), 'utf8');
+  // A page's classes come from the stylesheet it imports as `styles`, which is
+  // usually its own sibling but may be borrowed - AdminRecipePage draws with
+  // the editor pages' sheet.
+  const sheet = source.match(/import styles from '([^']+\.module\.css)'/)?.[1];
+  const css = readFileSync(
+    sheet ? join(dirname(file), sheet) : file.replace(/\.tsx$/, '.module.css'),
+    'utf8',
+  );
   const shown = file.split(/[\\/]/).pop();
 
   const blocks = topLevelBlocks(source);
