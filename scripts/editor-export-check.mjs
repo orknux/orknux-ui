@@ -192,4 +192,178 @@ if (shallow !== null) {
 
 record(offered === 1, offered === 1 ? 'the toolbar offers Export' : `the toolbar offers ${offered} Export buttons`);
 
+/*
+ * "Everything it uses" lists what it will carry, a box each, and an unticked
+ * one stays out of the file - named rather than carried, as a shallow export
+ * names everything. Read off the file that downloads, not off the boxes.
+ */
+await button.first().click();
+await page.waitForSelector('dialog[open] h2:has-text("Export")', { timeout: 10_000 });
+const contents = page.locator('dialog[open] [data-export-contents]');
+await contents.waitFor({ timeout: PATIENCE }).catch(() => {});
+record(await contents.locator('[data-export-root] input').count() === 0, 'what is exported is listed first with no box, since it is always carried');
+const rows = await contents.locator('[data-export-item]:not([data-export-root])').evaluateAll((all) =>
+  all.map((row) => ({ item: row.getAttribute('data-export-item'), enabled: !row.querySelector('input').disabled, on: row.querySelector('input').checked })),
+);
+record(rows.length > 1, `"Everything it uses" lists what it carries, a box each (${rows.length} rows)`);
+const choosable = rows.find((one) => one.enabled && one.on);
+if (choosable === undefined) {
+  record(false, `nothing on the list can be unticked: ${JSON.stringify(rows)}`);
+} else {
+  await contents.locator(`[data-export-item="${choosable.item}"] input`).uncheck();
+  await page.waitForTimeout(800);
+  const unticked = await contents.locator(`[data-export-item="${choosable.item}"] input`).isChecked();
+  record(!unticked, `${choosable.item} can be unticked`);
+  const since = Date.now();
+  try {
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: PATIENCE }),
+      page.locator('dialog[open] button:has-text("Download")').click(),
+    ]);
+    const envelope = JSON.parse(readFileSync(await download.path(), 'utf-8'));
+    const [kind, ...rest] = choosable.item.split(':');
+    const name = rest.join(':');
+    const carried = envelope.components.some((held) => held.kind === kind && held.name === name);
+    record(!carried, `and the file goes without it (${envelope.components.length} components, ${kind} ${name} ${carried ? 'still in it' : 'not'})`);
+  } catch {
+    record(false, await stalled('leaving one out', since));
+  }
+}
+
+/*
+ * The same list, grouped by kind: a heading per kind with a box of its own
+ * that ticks or unticks the whole group. Read off what the dialog sends the
+ * server next, not off the boxes - the boxes are drawn optimistically, and
+ * what matters is that the export is asked without every row of the group.
+ */
+if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+await button.first().click();
+await page.waitForSelector('dialog[open] h2:has-text("Export")', { timeout: 10_000 });
+await contents.waitFor({ timeout: PATIENCE }).catch(() => {});
+await page.waitForTimeout(400);
+
+const groups = await contents.locator('[data-export-group]').evaluateAll((all) =>
+  all.map((group) => {
+    const toggle = group.querySelector('[data-export-group-toggle]');
+    const items = [...group.querySelectorAll('[data-export-item]')];
+    return {
+      kind: group.getAttribute('data-export-group'),
+      heading: group.querySelector('label')?.innerText.trim() ?? '',
+      enabled: toggle !== null && !toggle.disabled,
+      on: toggle?.checked ?? false,
+      items: items.map((row) => row.getAttribute('data-export-item')),
+      kinds: [...new Set(items.map((row) => row.getAttribute('data-export-item').split(':')[0]))],
+    };
+  }),
+);
+console.log(`groups: ${groups.map((one) => one.heading.replace(/\s+/g, ' ')).join(' | ') || 'none'}`);
+const rootFirst = await contents.locator('ul > [data-export-item]').first().innerText().catch(() => '');
+record(/what is exported/.test(rootFirst), `the root is listed first, on its own: ${JSON.stringify(rootFirst.replace(/\s+/g, ' '))}`);
+record(groups.length > 0, `"Everything it uses" is grouped by kind (${groups.length} groups)`);
+record(
+  groups.length > 0 && groups.every((one) => one.kinds.length === 1 && one.kinds[0] === one.kind && one.heading.includes(`(${one.items.length})`)),
+  `each group holds one kind and its heading counts it: ${JSON.stringify(groups.map((one) => ({ kind: one.kind, heading: one.heading, items: one.items.length })))}`,
+);
+
+/** The leaveOut of the next contents query the dialog sends, or null if none comes. */
+function nextLeaveOut() {
+  return page
+    .waitForRequest((request) => request.url().includes('/graphql') && (request.postData() ?? '').includes('ComponentExportContents'), { timeout: PATIENCE })
+    .then((request) => JSON.parse(request.postData()).variables.leaveOut ?? [])
+    .catch(() => null);
+}
+const leftOut = (leaveOut, item) => {
+  const [kind, ...rest] = item.split(':');
+  return (leaveOut ?? []).some((one) => one.kind === kind && one.name === rest.join(':'));
+};
+
+// The largest group that can be unticked whole: one row proves less about a group box than several.
+const whole = groups.filter((one) => one.enabled && one.on).sort((a, b) => b.items.length - a.items.length)[0];
+if (whole === undefined) {
+  record(false, `no group can be unticked as a whole: ${JSON.stringify(groups)}`);
+} else {
+  const toggle = contents.locator(`[data-export-group="${whole.kind}"] [data-export-group-toggle]`);
+  const boxes = contents.locator(`[data-export-group="${whole.kind}"] [data-export-item] input`);
+
+  let asked = nextLeaveOut();
+  await toggle.click();
+  let leaveOut = await asked;
+  await page.waitForTimeout(600);
+  const afterOff = await boxes.evaluateAll((all) => all.map((box) => box.checked));
+  record(afterOff.every((on) => !on), `unticking the ${whole.kind} group unticks all ${afterOff.length} of its rows (${afterOff.filter(Boolean).length} still ticked)`);
+  record(
+    leaveOut !== null && whole.items.every((item) => leftOut(leaveOut, item)),
+    leaveOut === null
+      ? 'and the dialog asked the server nothing afterwards'
+      : `and the request sent afterwards leaves them all out: ${JSON.stringify(leaveOut)}`,
+  );
+  await page.screenshot({ path: shot('editor-export-group-off.png') });
+
+  asked = nextLeaveOut();
+  await toggle.click();
+  leaveOut = await asked;
+  await page.waitForTimeout(600);
+  const afterOn = await boxes.evaluateAll((all) => all.map((box) => box.checked));
+  record(afterOn.every(Boolean), `ticking the group again brings every row back (${afterOn.filter(Boolean).length} of ${afterOn.length})`);
+  record(
+    leaveOut !== null && whole.items.every((item) => !leftOut(leaveOut, item)),
+    leaveOut === null ? 'and the dialog asked the server nothing afterwards' : `and the request leaves none of them out: ${JSON.stringify(leaveOut)}`,
+  );
+}
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+
+/*
+ * A large import says it is working. The import mutation is held at the
+ * network and, once the loader has been looked at, aborted - so the check
+ * creates nothing on the installation it runs against.
+ */
+if (deep !== null) {
+  await page.goto(`${BASE}/workspace/${WORKSPACE}`, { waitUntil: 'domcontentloaded' });
+  const input = page.locator('input[type="file"][accept*="json"]:not([data-workspace-import-file])').first();
+  await input.waitFor({ state: 'attached', timeout: 20_000 });
+  let held = null;
+  await page.route('**/graphql', async (route) => {
+    if ((route.request().postData() ?? '').includes('mutation ImportComponents')) {
+      held = route;
+      return;
+    }
+    await route.fallback();
+  });
+  await input.setInputFiles({ name: 'held-import.orkx.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(deep.envelope)) });
+  const confirm = page.locator('dialog[open] button:has-text("Import")').last();
+  await page.waitForFunction(
+    () => [...document.querySelectorAll('dialog[open] button')].some((one) => one.innerText.trim() === 'Import' && !one.disabled),
+    null,
+    { timeout: PATIENCE },
+  ).catch(() => {});
+  if (await confirm.isDisabled()) {
+    record(false, 'the import dialog never offered Import for the exported file, so the busy state could not be looked at');
+  } else {
+    await confirm.click();
+    await page.waitForTimeout(500);
+    const seen = await page.evaluate(() => {
+      const dialog = [...document.querySelectorAll('dialog')].find((one) => one.open);
+      const loading = dialog?.querySelector('[data-import-loading] [role="status"]');
+      const box = loading?.getBoundingClientRect();
+      return {
+        loader: loading !== null && loading !== undefined && box.width > 0 && box.height > 0,
+        buttons: [...(dialog?.querySelectorAll('button') ?? [])]
+          .filter((one) => /^(Cancel|Import|Importing…)$/.test(one.innerText.trim()))
+          .map((one) => ({ text: one.innerText.trim(), disabled: one.disabled })),
+      };
+    });
+    await page.screenshot({ path: shot('import-held.png') });
+    record(held !== null, held === null ? 'the import mutation was never sent' : 'the import mutation is held at the network');
+    record(seen.loader, `while it is held, a loader is drawn in the dialog (${seen.loader ? 'there' : 'nothing'})`);
+    record(
+      seen.buttons.length > 0 && seen.buttons.every((one) => one.disabled),
+      `and its buttons cannot be pressed again: ${JSON.stringify(seen.buttons)}`,
+    );
+  }
+  if (held !== null) await held.abort();
+  await page.unroute('**/graphql');
+}
+
 await finish(browser);

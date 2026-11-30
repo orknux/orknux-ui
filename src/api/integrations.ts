@@ -39,6 +39,8 @@ export interface PluginConnectionType {
   guide: string | null;
   /** Whether Test asks the plugin if this really is one, rather than only whether the address answers. */
   checks: boolean;
+  /** Whether a connection of this kind may show a client certificate (mutual TLS), so its form offers one. */
+  clientCertificate: boolean;
   /** Plain values a connection of this kind holds beside its address and credential; older servers send none. */
   fields?: PluginConnectionField[];
   pluginKey: string;
@@ -127,6 +129,24 @@ export interface WorkspaceConnection {
   userTokenVariableName: string | null;
   userTokenVariableCatalog: string | null;
   userTokenVariableMissing: boolean;
+  /** The client certificate shown to a far end that asks for one (mutual TLS), PEM; public, so given whole. */
+  clientCertificate: string | null;
+  clientCertificateVariableId: string | null;
+  clientCertificateVariableName: string | null;
+  clientCertificateVariableCatalog: string | null;
+  clientCertificateVariableMissing: boolean;
+  /** Whether the certificate's private key is stored as the connection's own copy. */
+  clientKeySet: boolean;
+  clientKeyVariableId: string | null;
+  clientKeyVariableName: string | null;
+  clientKeyVariableCatalog: string | null;
+  clientKeyVariableMissing: boolean;
+  /** Whether the key's passphrase is stored as the connection's own copy, and its reference. */
+  clientKeyPasswordSet: boolean;
+  clientKeyPasswordVariableId: string | null;
+  clientKeyPasswordVariableName: string | null;
+  clientKeyPasswordVariableCatalog: string | null;
+  clientKeyPasswordVariableMissing: boolean;
   /** The port a mail connection will use, which is the default one when none was chosen. */
   smtpPort: number | null;
   /** Who a mail connection logs in as; null sends without authenticating. */
@@ -181,6 +201,8 @@ export const WORKSPACE_CONNECTION_FIELDS =
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing ' +
   'appTokenSet appTokenVariableId appTokenVariableName appTokenVariableCatalog appTokenVariableMissing ' +
   'userTokenSet userTokenVariableId userTokenVariableName userTokenVariableCatalog userTokenVariableMissing ' +
+  'clientCertificate clientCertificateVariableId clientCertificateVariableName clientCertificateVariableCatalog clientCertificateVariableMissing clientKeySet clientKeyVariableId clientKeyVariableName clientKeyVariableCatalog clientKeyVariableMissing ' +
+  'clientKeyPasswordSet clientKeyPasswordVariableId clientKeyPasswordVariableName clientKeyPasswordVariableCatalog clientKeyPasswordVariableMissing ' +
   'smtpPort smtpUsername smtpFrom smtpSecurity status lastCheckMessage lastCheckedAt';
 const MCP_SERVER_FIELDS =
   'id workspaceId name address description authType headers { name value } secretSet ' +
@@ -317,7 +339,7 @@ const REVEAL_MCP_SECRET_MUTATION = `
 
 const PLUGIN_CONNECTION_TYPES_QUERY = `
   query PluginConnectionTypes {
-    pluginConnectionTypes { id name label description urlPlaceholder defaultUrl guide checks fields { name label description placeholder } pluginKey pluginName }
+    pluginConnectionTypes { id name label description urlPlaceholder defaultUrl guide checks clientCertificate fields { name label description placeholder } pluginKey pluginName }
   }
 `;
 
@@ -443,6 +465,17 @@ export async function createWorkspaceConnection(input: {
   userToken?: string;
   /** The user token's own reference, chosen separately again. */
   userTokenVariableId?: string;
+  /** A client certificate, PEM, for a far end that asks for one (mutual TLS). */
+  clientCertificate?: string;
+  /** The certificate's own reference to a workspace secret. */
+  clientCertificateVariableId?: string;
+  /** Its private key, PEM. */
+  clientKey?: string;
+  /** The private key's own reference to a workspace secret. */
+  clientKeyVariableId?: string;
+  /** The key's passphrase, where it has one, and its own reference. */
+  clientKeyPassword?: string;
+  clientKeyPasswordVariableId?: string;
   /** Where the mail server listens; omitted takes the port the security implies. */
   smtpPort?: number;
   /** Who to log in as; omitted sends without authenticating, and the password is `secret`. */
@@ -480,6 +513,13 @@ export async function updateWorkspaceConnection(
     appTokenVariableId?: string;
     userToken?: string;
     userTokenVariableId?: string;
+    /** Omitted leaves it alone; empty takes it off. */
+    clientCertificate?: string;
+    clientCertificateVariableId?: string;
+    clientKey?: string;
+    clientKeyVariableId?: string;
+    clientKeyPassword?: string;
+    clientKeyPasswordVariableId?: string;
     smtpPort?: number;
     smtpUsername?: string;
     smtpFrom?: string;

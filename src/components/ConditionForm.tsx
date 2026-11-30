@@ -50,9 +50,10 @@ import { ConditionDialog } from './ConditionDialog';
 import own from './ConditionForm.module.css';
 import { useCatalogue } from './Catalogue';
 import { DefinitionPicker } from './DefinitionPicker';
+import { MissingFields, Required } from './MissingFields';
 import { FieldHint } from './FieldHint';
 import { IconField } from './IconField';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
 import { DiscardButton } from './SaveBar';
 import { useDirty } from './useDirty';
 import { Select } from './Select';
@@ -420,25 +421,29 @@ export function ConditionForm({
    * list, and the box it is sitting in looks exactly like a filled-in field.
    */
   const blockers = useMemo(() => {
+    // One short phrase each: they are read out after "Still needed:" beside
+    // the greyed-out button, and they are what greys it.
     const missing: string[] = [];
 
-    if (name.trim() === '') missing.push(t('Give the condition a name.'));
+    if (name.trim() === '') missing.push(t('a condition name'));
 
     if (isComposite) {
       if (members.length < 2) {
         missing.push(
-          `Combining needs at least two conditions; ${members.length === 0 ? 'none are' : 'only one is'} selected.`,
+          members.length === 0 ? t('two conditions to combine') : t('a second condition to combine'),
         );
       }
     } else if (type === 'FUNCTION') {
-      if (functionId === '') missing.push(t('Choose the function to call.'));
+      if (functionId === '') missing.push(t('a function to call'));
     } else if (label !== null) {
       const needed = check === 'BETWEEN' ? 2 : 1;
       if (values.length < needed) {
         missing.push(
           draftValue.trim() === ''
-            ? `This check compares against ${needed === 2 ? 'two values' : 'a value'}; add ${needed === 2 ? 'them' : 'one'} to the list.`
-            : `“${draftValue.trim()}” has been typed but not added — press Add to put it in the list.`,
+            ? needed === 2
+              ? t('two values to compare against')
+              : t('a value to compare against')
+            : tf('“{value}” added to the list (press Add)', { value: draftValue.trim() }),
         );
       }
     }
@@ -507,7 +512,7 @@ export function ConditionForm({
     // Pressed while something is missing: say which thing, rather than doing
     // nothing and leaving the button looking broken.
     if (!complete && !submitting) {
-      setError(blockers.join(' '));
+      setError(`${t('Still needed:')} ${blockers.join('; ')}`);
       return;
     }
     void save();
@@ -623,7 +628,7 @@ export function ConditionForm({
         <div className={styles.fields}>
           {namedAfter === undefined && (
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="condition-name">{t('Condition Name')}</label>
+            <label className={styles.label} htmlFor="condition-name">{t('Condition Name')}<Required /></label>
             <div className={styles.inputWrapper}>
               <input
                 id="condition-name"
@@ -751,7 +756,7 @@ export function ConditionForm({
               <span className={styles.labelRow}>
                 <span className={own.labelWithHint}>
                   <label className={styles.label} htmlFor="condition-function">
-                    {t('Function')}
+                    {t('Function')}<Required />
                   </label>
                   <FieldHint label={t('Function')}>
                     {t('Only functions that return a boolean can answer a condition. It is handed what the run is carrying.')}
@@ -848,7 +853,7 @@ export function ConditionForm({
 
           {label !== null && (
             <div className={styles.field}>
-              <p className={styles.label}>{label}</p>
+              <p className={styles.label}>{label}<Required when={!isComposite && type !== 'FUNCTION'} /></p>
               <div className={styles.tags}>
                 {values.map((value, index) => (
                   <span key={`${value}-${index}`} className={styles.tag}>
@@ -890,7 +895,7 @@ export function ConditionForm({
 
           {isComposite && (
             <div className={styles.field}>
-              <p className={styles.label}>{t('Conditions')}</p>
+              <p className={styles.label}>{t('Conditions')}<Required /></p>
               <div className={styles.tags}>
                 {members.map((member) => (
                   <span key={member} className={styles.tag}>
@@ -979,14 +984,16 @@ export function ConditionForm({
                     </button>
                   )}
                   {onDiscard !== undefined && <DiscardButton onDiscard={onDiscard} disabled={submitting || unchanged} />}
-                  <button
-                    type="submit"
-                    form={formId}
-                    className={styles.filled}
-                    disabled={!complete || submitting || unchanged}
-                  >
-                    {submitting ? t('Saving…') : editing ? t('Save Changes') : t('Create Condition')}
-                  </button>
+                  <MissingFields missing={blockers}>
+                    <button
+                      type="submit"
+                      form={formId}
+                      className={styles.filled}
+                      disabled={!complete || submitting || unchanged}
+                    >
+                      {submitting ? t('Saving…') : editing ? t('Save Changes') : t('Create Condition')}
+                    </button>
+                  </MissingFields>
                 </>
               );
               return actionsSlot

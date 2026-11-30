@@ -1147,13 +1147,19 @@ export function namesObject(type: ValueType): boolean {
 /** "2 hours ago", as the list shows it. */
 export function timeAgo(iso: string): string {
   const seconds = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  /*
+   * How many of the unit so far make the next one, and what the next one is
+   * called. It used to name the unit being left rather than the one arrived
+   * at, so thirteen minutes read as thirteen seconds - and so as "just now",
+   * on the Workflows list's Last Run and Modified and on the Tools page.
+   */
   const units: [number, string][] = [
-    [60, 'second'],
     [60, 'minute'],
-    [24, 'hour'],
-    [7, 'day'],
-    [4.35, 'week'],
-    [12, 'month'],
+    [60, 'hour'],
+    [24, 'day'],
+    [7, 'week'],
+    [4.35, 'month'],
+    [12, 'year'],
   ];
 
   let value = seconds;

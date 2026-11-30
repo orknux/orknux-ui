@@ -20,6 +20,7 @@ import { OpenDefinitionIcon } from './OpenDefinitionIcon';
 import { PanelClose, panelEscape } from './PanelClose';
 import styles from './Dialog.module.css';
 import { t } from '../i18n';
+import { MissingFields, Required, needed } from './MissingFields';
 import { Select } from './Select';
 
 export interface ModelSettingsDrawerProps {
@@ -255,7 +256,13 @@ function ModelDrawerCreateForm({ workspaceId, kinds, onCreated, onCancel }: Mode
     if (!usable.some((provider) => provider.id === providerId)) setProviderId(usable[0]?.id ?? '');
   }, [usable, providerId]);
 
-  const complete = providerId !== '' && name.trim() !== '' && modelId.trim() !== '';
+  // What Create waits for, read out beside it; the same list greys it.
+  const missing = needed([
+    [providerId === '', t('a provider')],
+    [name.trim() === '', t('a model name')],
+    [modelId.trim() === '', t('a model ID')],
+  ]);
+  const complete = missing.length === 0;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -302,7 +309,7 @@ function ModelDrawerCreateForm({ workspaceId, kinds, onCreated, onCancel }: Mode
         </div>
         <div className={own.detail}>
           <span className={styles.labelRow}>
-            <label className={own.detailLabel} htmlFor="new-model-provider">{t('Provider')}</label>
+            <label className={own.detailLabel} htmlFor="new-model-provider">{t('Provider')}<Required /></label>
             {/* In a tab of its own, so the graph and this form are still here to come back to. */}
             <Link
               className={styles.jump}
@@ -332,7 +339,7 @@ function ModelDrawerCreateForm({ workspaceId, kinds, onCreated, onCancel }: Mode
           </div>
         </div>
         <div className={own.detail}>
-          <label className={own.detailLabel} htmlFor="new-model-name">{t('Name')}</label>
+          <label className={own.detailLabel} htmlFor="new-model-name">{t('Name')}<Required /></label>
           <input
             id="new-model-name"
             className={own.input}
@@ -343,7 +350,7 @@ function ModelDrawerCreateForm({ workspaceId, kinds, onCreated, onCancel }: Mode
           />
         </div>
         <div className={own.detail}>
-          <label className={own.detailLabel} htmlFor="new-model-id">{t('Model ID')}</label>
+          <label className={own.detailLabel} htmlFor="new-model-id">{t('Model ID')}<Required /></label>
           <input
             id="new-model-id"
             className={`${own.input} ${own.detailMono}`}
@@ -365,9 +372,11 @@ function ModelDrawerCreateForm({ workspaceId, kinds, onCreated, onCancel }: Mode
         <button type="button" className={styles.ghost} onClick={onCancel} disabled={saving}>
           {t('Cancel')}
         </button>
-        <button type="submit" className={styles.filled} disabled={!complete || saving}>
-          {saving ? t('Creating…') : t('Create')}
-        </button>
+        <MissingFields missing={missing}>
+          <button type="submit" className={styles.filled} disabled={!complete || saving}>
+            {saving ? t('Creating…') : t('Create')}
+          </button>
+        </MissingFields>
       </div>
     </form>
   );

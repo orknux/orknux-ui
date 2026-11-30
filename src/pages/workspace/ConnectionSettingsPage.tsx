@@ -1,4 +1,5 @@
 import { PluginFieldsEditor, pluginFieldMap, pluginFieldValues } from '../../components/PluginFieldsEditor';
+import { ClientCertificateFields } from '../../components/ClientCertificateFields';
 import { useEffect, useMemo, useState } from 'react';
 import { useReadsSecrets } from './readsSecrets';
 import type { FormEvent } from 'react';
@@ -177,6 +178,10 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const secret = useSecretField();
   const appToken = useSecretField();
   const userToken = useSecretField();
+  /** A client certificate and its key, where the plugin kind can show one (mutual TLS). */
+  const clientCertificate = useSecretField();
+  const clientKey = useSecretField();
+  const clientKeyPassword = useSecretField();
   const { variables, refresh: refreshVariables } = useWorkspaceVariables(workspaceId);
   const [urlOverride, setUrlOverride] = useState('');
   /** Whether a new agent starts with this connection granted. */
@@ -229,6 +234,11 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
         secret.reset({ stored: found.secretSet, variable: found.secretVariableId });
         appToken.reset({ stored: found.appTokenSet, variable: found.appTokenVariableId });
         userToken.reset({ stored: found.userTokenSet, variable: found.userTokenVariableId });
+        // Shown as typed: a certificate is not secret, so its value is held in the box rather than masked.
+        clientCertificate.reset({ stored: false, variable: found.clientCertificateVariableId });
+        if ((found.clientCertificateVariableId ?? null) === null) clientCertificate.type(found.clientCertificate ?? '');
+        clientKey.reset({ stored: found.clientKeySet, variable: found.clientKeyVariableId });
+        clientKeyPassword.reset({ stored: found.clientKeyPasswordSet, variable: found.clientKeyPasswordVariableId });
       })
       .catch((cause: unknown) => {
         if (abandoned) return;
@@ -259,6 +269,8 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const pluginType = pluginChoice ?? connection?.pluginType ?? '';
   /** What the kind on the page asks for beyond the address and the credential. */
   const declaredFields = kinds.find((one) => one.id === pluginType)?.fields ?? [];
+  /** Whether the kind in force can show a client certificate, so the page offers one. */
+  const certifies = kinds.find((one) => one.id === pluginType)?.clientCertificate === true;
   /**
    * What the Type menu stands on. A plugin kind's id where one is in force, so
    * the menu says "Prometheus server" and not the HTTP it is underneath.
@@ -525,9 +537,26 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
       return;
     }
 
+    if (certifies && clientCertificate.unchosen) {
+      setSaveError(t('Choose the workspace secret this connection reads its client certificate from.'));
+      setSaved(false);
+      return;
+    }
+    if (certifies && clientKeyPassword.unchosen) {
+      setSaveError(t('Choose the workspace secret this connection reads its key passphrase from.'));
+      setSaved(false);
+      return;
+    }
+    if (certifies && clientKey.unchosen) {
+      setSaveError(t('Choose the workspace secret this connection reads its client private key from.'));
+      setSaved(false);
+      return;
+    }
+
     const sendingSecret = secret.sending;
     const sendingAppToken = appToken.sending;
     const sendingUserToken = userToken.sending;
+    const sendingClientKey = clientKey.sending;
 
     setSaving(true);
     setSaveError(null);
@@ -572,6 +601,22 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
           : 'variable' in sendingUserToken
             ? { userTokenVariableId: sendingUserToken.variable }
             : { userToken: sendingUserToken.value }),
+        // Only where the kind can show one; empty takes the certificate off.
+        ...(!certifies || clientCertificate.sending === null
+          ? {}
+          : 'variable' in clientCertificate.sending
+            ? { clientCertificateVariableId: clientCertificate.sending.variable }
+            : { clientCertificate: clientCertificate.sending.value.trim() }),
+        ...(!certifies || sendingClientKey === null
+          ? {}
+          : 'variable' in sendingClientKey
+            ? { clientKeyVariableId: sendingClientKey.variable }
+            : { clientKey: sendingClientKey.value }),
+        ...(!certifies || clientKeyPassword.sending === null
+          ? {}
+          : 'variable' in clientKeyPassword.sending
+            ? { clientKeyPasswordVariableId: clientKeyPassword.sending.variable }
+            : { clientKeyPassword: clientKeyPassword.sending.value }),
         urlOverride: slack ? undefined : urlOverride.trim(),
         grantNewAgents,
         ...(declaredFields.length > 0 ? { pluginFields: pluginFieldValues(declaredFields, fieldValues) } : {}),
@@ -587,6 +632,10 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
       secret.reset({ stored: updated.secretSet, variable: updated.secretVariableId });
       appToken.reset({ stored: updated.appTokenSet, variable: updated.appTokenVariableId });
       userToken.reset({ stored: updated.userTokenSet, variable: updated.userTokenVariableId });
+      clientCertificate.reset({ stored: false, variable: updated.clientCertificateVariableId });
+      if ((updated.clientCertificateVariableId ?? null) === null) clientCertificate.type(updated.clientCertificate ?? '');
+      clientKey.reset({ stored: updated.clientKeySet, variable: updated.clientKeyVariableId });
+      clientKeyPassword.reset({ stored: updated.clientKeyPasswordSet, variable: updated.clientKeyPasswordVariableId });
       setSaved(true);
       setStores((held) => held + 1);
     } catch (cause) {
@@ -627,7 +676,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
    * what the page last agreed with the server. Save and Discard are off while
    * there is not.
    */
-  const changed = useDirty({ name, address, description, type, pluginChoice, authType, urlOverride, grantNewAgents, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending }, [connection === null, stores]);
+  const changed = useDirty({ name, address, description, type, pluginChoice, authType, urlOverride, grantNewAgents, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
 
   return (
     <AppShell
@@ -1037,6 +1086,34 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               * inherited connection, whose URL follows the default's - and one
               * already set stays in view so it can be cleared.
               */}
+            {certifies && (
+              <ClientCertificateFields
+                certificateField={clientCertificate}
+                keyField={clientKey}
+                passwordField={clientKeyPassword}
+                passwordBroken={
+                  connection.clientKeyPasswordVariableMissing
+                    ? t('The workspace secret this passphrase was read from is gone. Point this field at another secret, or give it a value of its own.')
+                    : null
+                }
+                options={secrets}
+                variablesPath={`/workspace/${workspaceId}/variables`}
+                onSource={chooseSource}
+                onChange={touched}
+                idPrefix="connection"
+                certificateBroken={
+                  connection.clientCertificateVariableMissing
+                    ? t('The workspace secret this certificate was read from is gone. Point this field at another secret, or paste the certificate itself.')
+                    : null
+                }
+                keyBroken={
+                  connection.clientKeyVariableMissing
+                    ? t('The workspace secret this private key was read from is gone. Point this field at another secret, or give it a value of its own.')
+                    : null
+                }
+              />
+            )}
+
             <PluginFieldsEditor
               fields={declaredFields}
               values={fieldValues}

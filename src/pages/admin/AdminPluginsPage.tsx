@@ -387,22 +387,18 @@ export function AdminPluginsPage({ session, onSignOut }: AdminPluginsPageProps) 
       const here = box.getBoundingClientRect();
 
       /*
-       * Everything that comes after the panes: the room the shell keeps under
-       * every page, and the footer standing in it.
+       * Everything that comes after the panes: the room the stylesheet leaves
+       * under them (`--catalog-under`, the clearance taken back) and the footer.
        *
-       * Taken from those two elements rather than from where they happen to
-       * be sitting. The footer floats to the bottom of a window taller than
-       * the page, so the distance down to it is not a fact about the layout -
-       * measuring that was the first attempt here, and it made the panes stop
-       * growing as soon as they fitted. A height and a padding do not move.
+       * Taken from those two rather than from where the footer happens to be
+       * sitting. It floats to the bottom of a window taller than the page, so
+       * the distance down to it is not a fact about the layout - measuring
+       * that was the first attempt here, and it made the panes stop growing as
+       * soon as they fitted. A height and a padding do not move. Reading the
+       * shell's padding instead counted the launcher's 112px clearance, which
+       * this page gives back, so the panes stopped that far above the footer.
        */
-      const under = (() => {
-        for (let up = box.parentElement; up !== null; up = up.parentElement) {
-          const padding = Number.parseFloat(getComputedStyle(up).paddingBottom);
-          if (padding > 0) return padding;
-        }
-        return 112;
-      })();
+      const under = Number.parseFloat(getComputedStyle(box).getPropertyValue('--catalog-under')) || 24;
       const foot = document.querySelector('footer');
       const tail = under + (foot?.getBoundingClientRect().height ?? 0);
 

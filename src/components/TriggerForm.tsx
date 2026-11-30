@@ -34,6 +34,7 @@ import type { WorkflowObject } from '../api/objects';
 import { ConditionDialog } from './ConditionDialog';
 import { CRON_FIELDS, describeCron } from './cronText';
 import { DefinitionPicker } from './DefinitionPicker';
+import { MissingFields, Required, needed } from './MissingFields';
 import { FieldHint } from './FieldHint';
 import { IconField } from './IconField';
 import { NameDialog } from './NameDialog';
@@ -158,6 +159,9 @@ const NEW_OBJECT_ROW = { value: NEW_OBJECT, label: t('+ New object') };
 
 /** Choosing nothing is a real answer here, so it is a row like any other. */
 const ANY_EVENT_ROW = { value: '', label: t('Fire on everything') };
+
+/** No expected object: the webhook takes any JSON and hands it on as it came. */
+const ANY_JSON_ROW = { value: '', label: t('Any JSON'), hint: t('No object to match; the body is handed on as it came') };
 
 /**
  * What a trigger waits for and what it hands on. The form changes with the type:
@@ -357,12 +361,14 @@ export function TriggerForm({
   );
 
   const objectOptions = useMemo(
-    () =>
-      objects.map((shape) => ({
+    () => [
+      ANY_JSON_ROW,
+      ...objects.map((shape) => ({
         value: shape.id,
         label: shape.name,
         hint: `${shape.propertyCount} ${shape.propertyCount === 1 ? 'field' : 'fields'}`,
       })),
+    ],
     [objects],
   );
 
@@ -420,15 +426,24 @@ export function TriggerForm({
   /** In a node's panel, where the definition belongs to the node. */
   const embedded = namedAfter !== undefined;
 
-  const complete =
-    name.trim() !== '' &&
-    (incoming
-      ? connectionId !== '' && (!reply || watched.length > 0)
-      : webhook
-        ? webhookPath.trim() !== '' &&
-          objectId !== '' &&
-          (authType !== 'FUNCTION' || authFunctionId !== '')
-        : cron.trim() !== '');
+  /*
+   * What Create is waiting for, a phrase per field, in the order they are drawn.
+   * The button is disabled exactly when this is not empty and the line beside
+   * it reads it out, so the two cannot disagree.
+   *
+   * The expected object is not here. A webhook without one takes any JSON and
+   * hands it on as it came; requiring one greyed this button out with nothing
+   * saying why, for somebody who had filled in everything they could see.
+   */
+  const missing = needed([
+    [name.trim() === '', t('a trigger name')],
+    [incoming && connectionId === '', t('a connection')],
+    [incoming && reply && watched.length === 0, t('a connection to watch for replies')],
+    [webhook && webhookPath.trim() === '', t('a URL path')],
+    [webhook && authType === 'FUNCTION' && authFunctionId === '', t('a function to authenticate with')],
+    [!incoming && !webhook && cron.trim() === '', t('a schedule')],
+  ]);
+  const complete = missing.length === 0;
 
   /**
    * Everything this form holds, in the shape the server takes.
@@ -456,7 +471,8 @@ export function TriggerForm({
       cron: incoming || webhook ? undefined : cron.trim(),
       timezone: incoming || webhook ? undefined : timezone,
       webhookPath: webhook ? webhookPath.trim() : undefined,
-      objectId: webhook ? objectId : undefined,
+      // Null takes the expected object off: a webhook without one takes any JSON.
+      objectId: webhook ? (objectId === '' ? null : objectId) : undefined,
       authType: webhook ? authType : undefined,
       authFunctionId: webhook && authType === 'FUNCTION' ? chosenFunction : null,
       payload: payload.trim(),
@@ -594,7 +610,7 @@ export function TriggerForm({
         <div className={styles.fields}>
           {namedAfter === undefined && (
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="trigger-name">{t('Trigger Name')}</label>
+            <label className={styles.label} htmlFor="trigger-name">{t('Trigger Name')}<Required /></label>
             <div className={styles.inputWrapper}>
               <input
                 id="trigger-name"
@@ -681,7 +697,7 @@ export function TriggerForm({
               <div className={styles.field}>
                 <span className={own.labelWithHint}>
                   <label className={styles.label} htmlFor="trigger-webhook-path">
-                    {t('URL')}
+                    {t('URL')}<Required />
                   </label>
                   <FieldHint label={t("URL")}>
                     {t('Where this installation answers. One trigger per path, across every workspace.')}
@@ -716,7 +732,7 @@ export function TriggerForm({
                       {t('Expected object')}
                     </label>
                     <FieldHint label={t('Expected object')}>
-                      {t('What a request has to contain. Anything else is answered 404 — and what does match is what the workflow can rely on being handed.')}
+                      {t('Optional. What a request has to contain: anything else is answered 404, and what does match is what the workflow can rely on being handed. Left empty, any JSON is accepted and handed on as it came.')}
                     </FieldHint>
                   </span>
                   {objectId !== '' && (
@@ -742,7 +758,7 @@ export function TriggerForm({
                     if (picked === NEW_OBJECT) setMakingObject(true);
                     else setObjectId(picked);
                   }}
-                  placeholder={t('Select object…')}
+                  placeholder={t('Any JSON')}
                   searchPlaceholder={t("Search objects…")}
                   create={NEW_OBJECT_ROW}
                 />
@@ -796,7 +812,7 @@ export function TriggerForm({
                   <span className={styles.labelRow}>
                     <span className={own.labelWithHint}>
                       <label className={styles.label} htmlFor="trigger-auth-function">
-                        {t('Function')}
+                        {t('Function')}<Required when={authType === 'FUNCTION'} />
                       </label>
                       <FieldHint label={t('Function')}>
                         Handed the request by name &mdash; <code>body</code>, <code>rawBody</code>,{' '}
@@ -879,7 +895,7 @@ export function TriggerForm({
                 <span className={styles.labelRow}>
                   <span className={own.labelWithHint}>
                     <label className={styles.label} htmlFor="trigger-connection">
-                      {t('Connection')}
+                      {t('Connection')}<Required />
                     </label>
                     <FieldHint label={t('Connection')}>
                       {t('Select the connection that will trigger this event.')}
@@ -1011,7 +1027,7 @@ export function TriggerForm({
                 <div className={styles.field}>
                   <span className={own.labelWithHint}>
                     <span className={styles.label} id="trigger-watched-label">
-                      {t('Replies To')}
+                      {t('Replies To')}<Required when={reply} />
                     </span>
                     <FieldHint label={t('Replies To')}>
                       <p>{t('Which bots to watch for replies to.')}</p>
@@ -1075,7 +1091,7 @@ export function TriggerForm({
             <>
               <div className={styles.field}>
                 <span className={own.labelWithHint}>
-                  <label className={styles.label} htmlFor="trigger-cron">{t('Schedule')}</label>
+                  <label className={styles.label} htmlFor="trigger-cron">{t('Schedule')}<Required /></label>
                   <FieldHint label={t('Schedule')}>
                     {t('A cron expression defining when the trigger fires. Six fields, in this order:')}
                     <span className={own.cronLegend}>
@@ -1263,14 +1279,16 @@ export function TriggerForm({
                     </button>
                   )}
                   {onDiscard !== undefined && <DiscardButton onDiscard={onDiscard} disabled={submitting || unchanged} />}
-                  <button
-                    type="submit"
-                    form={formId}
-                    className={styles.filled}
-                    disabled={!complete || submitting || unchanged}
-                  >
-                    {submitting ? t('Saving…') : editing ? t('Save Changes') : t('Create Trigger')}
-                  </button>
+                  <MissingFields missing={missing}>
+                    <button
+                      type="submit"
+                      form={formId}
+                      className={styles.filled}
+                      disabled={!complete || submitting || unchanged}
+                    >
+                      {submitting ? t('Saving…') : editing ? t('Save Changes') : t('Create Trigger')}
+                    </button>
+                  </MissingFields>
                 </>
               );
               return actionsSlot

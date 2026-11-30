@@ -318,7 +318,8 @@ export function WorkspaceTriggersPage({ session, onSignOut }: WorkspaceTriggersP
               <span className={`${styles.colType} ${styles.muted}`}>{TRIGGER_TYPE_LABEL[trigger.type]}</span>
               <span className={`${styles.colSource} ${styles.muted}`}>{trigger.source}</span>
               <span className={`${styles.colAction} ${styles.actionCell}`}>
-                <span className={trigger.type === 'SCHEDULED' ? styles.mono : styles.muted}>
+                {/* The whole of it on hover, for whatever a narrow window still clips. */}
+                <span className={trigger.type === 'SCHEDULED' ? styles.mono : styles.muted} title={trigger.event}>
                   {trigger.event}
                 </span>
                 {/*

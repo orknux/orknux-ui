@@ -10,6 +10,7 @@ import { HeaderRowsEditor } from './HeaderRowsEditor';
 import { SecretField, useSecretField, secretOptions } from './SecretField';
 import { useWorkspaceVariables } from '../pages/workspace/workspaceVariables';
 import { t } from '../i18n';
+import { MissingFields, Required, needed } from './MissingFields';
 import { withScheme } from './address';
 import { Select } from './Select';
 import { useInterruptible } from './useInterruptible';
@@ -60,7 +61,13 @@ export function McpServerDialog({ open, workspaceId, onClose, onCreated }: McpSe
     }
   }, [open]);
 
-  const complete = name.trim() !== '' && address.trim() !== '' && !secret.unchosen;
+  // What Add waits for, read out beside it; the same list greys it.
+  const missing = needed([
+    [name.trim() === '', t('a server name')],
+    [address.trim() === '', t('an address')],
+    [secret.unchosen, t('a variable for the secret')],
+  ]);
+  const complete = missing.length === 0;
   const [testing, setTesting] = useState(false);
   const tests = useInterruptible();
   const [tested, setTested] = useState<McpServerCheck | null>(null);
@@ -147,7 +154,7 @@ export function McpServerDialog({ open, workspaceId, onClose, onCreated }: McpSe
 
         <div className={styles.fields}>
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="mcp-server-name">{t('Name')}</label>
+            <label className={styles.label} htmlFor="mcp-server-name">{t('Name')}<Required /></label>
             <div className={styles.inputWrapper}>
               <input
                 id="mcp-server-name"
@@ -164,7 +171,7 @@ export function McpServerDialog({ open, workspaceId, onClose, onCreated }: McpSe
           </div>
 
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="mcp-server-address">{t('Address')}</label>
+            <label className={styles.label} htmlFor="mcp-server-address">{t('Address')}<Required /></label>
             <div className={styles.inputWrapper}>
               <input
                 id="mcp-server-address"
@@ -281,9 +288,11 @@ export function McpServerDialog({ open, workspaceId, onClose, onCreated }: McpSe
           >
             {testing ? t('Stop testing') : t('Test')}
           </button>
-          <button type="submit" className={styles.filled} disabled={!complete || submitting}>
-            {submitting ? t('Adding…') : t('Add Server')}
-          </button>
+          <MissingFields missing={missing}>
+            <button type="submit" className={styles.filled} disabled={!complete || submitting}>
+              {submitting ? t('Adding…') : t('Add Server')}
+            </button>
+          </MissingFields>
         </div>
       </form>
     </dialog>

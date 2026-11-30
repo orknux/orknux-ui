@@ -6,6 +6,7 @@ import type { ProxyRule } from '../api/networking';
 import styles from './Dialog.module.css';
 import { FieldHint } from './FieldHint';
 import { t } from '../i18n';
+import { MissingFields, Required, needed } from './MissingFields';
 
 export interface ProxyRuleDialogProps {
   /** True to add a rule; a rule to edit the one given. */
@@ -61,13 +62,14 @@ export function ProxyRuleDialog({ open, onClose, onSaved }: ProxyRuleDialogProps
   }, [open]);
 
   const port = Number(proxyPort);
-  const complete =
-    name.trim() !== '' &&
-    pattern.trim() !== '' &&
-    proxyHost.trim() !== '' &&
-    Number.isInteger(port) &&
-    port > 0 &&
-    port < 65536;
+  // What the button waits for, read out beside it; the same list greys it.
+  const missing = needed([
+    [name.trim() === '', t('a rule name')],
+    [pattern.trim() === '', t('a host pattern')],
+    [proxyHost.trim() === '', t('a proxy host')],
+    [!(Number.isInteger(port) && port > 0 && port < 65536), t('a port from 1 to 65535')],
+  ]);
+  const complete = missing.length === 0;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -135,7 +137,7 @@ export function ProxyRuleDialog({ open, onClose, onSaved }: ProxyRuleDialogProps
 
         <div className={styles.fields}>
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="proxy-rule-name">{t('Name')}</label>
+            <label className={styles.label} htmlFor="proxy-rule-name">{t('Name')}<Required /></label>
             <div className={styles.inputWrapper}>
               <input
                 id="proxy-rule-name"
@@ -154,7 +156,7 @@ export function ProxyRuleDialog({ open, onClose, onSaved }: ProxyRuleDialogProps
           <div className={styles.field}>
             <span className={styles.labelWithHint}>
               <label className={styles.label} htmlFor="proxy-rule-pattern">
-                {t('URL pattern')}
+                {t('URL pattern')}<Required />
               </label>
               <FieldHint label={t('URL pattern')}>
                 {t('A regular expression, matched against the whole URL and found anywhere in it, ignoring case. Anchor it with ^ and $ to match the whole address.')}
@@ -176,7 +178,7 @@ export function ProxyRuleDialog({ open, onClose, onSaved }: ProxyRuleDialogProps
 
           <div className={styles.field}>
             <span className={styles.labelWithHint}>
-              <label className={styles.label} htmlFor="proxy-rule-host">{t('Proxy host')}</label>
+              <label className={styles.label} htmlFor="proxy-rule-host">{t('Proxy host')}<Required /></label>
               <FieldHint label={t('Proxy host')}>
                 {t('A host name, without a scheme. A proxy is spoken to over plain HTTP whatever the request going through it is.')}
               </FieldHint>
@@ -196,7 +198,7 @@ export function ProxyRuleDialog({ open, onClose, onSaved }: ProxyRuleDialogProps
           </div>
 
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="proxy-rule-port">{t('Proxy port')}</label>
+            <label className={styles.label} htmlFor="proxy-rule-port">{t('Proxy port')}<Required /></label>
             <div className={styles.inputWrapper}>
               <input
                 id="proxy-rule-port"
@@ -324,9 +326,11 @@ export function ProxyRuleDialog({ open, onClose, onSaved }: ProxyRuleDialogProps
               <button type="button" className={styles.ghost} onClick={onClose} disabled={submitting}>
                 {t('Cancel')}
               </button>
-              <button type="submit" className={styles.filled} disabled={!complete || submitting}>
-                {submitting ? t('Saving…') : editing === null ? t('Add Rule') : t('Save Changes')}
-              </button>
+              <MissingFields missing={missing}>
+                <button type="submit" className={styles.filled} disabled={!complete || submitting}>
+                  {submitting ? t('Saving…') : editing === null ? t('Add Rule') : t('Save Changes')}
+                </button>
+              </MissingFields>
             </>
           )}
         </div>

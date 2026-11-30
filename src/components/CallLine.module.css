@@ -95,6 +95,34 @@
 }
 
 /*
+ * A box command still running beats, as its line in the box log does: a
+ * command can run for minutes, and a word that never changes reads as one
+ * that stopped.
+ */
+.call[data-box-call='true'] .state[data-running='true']::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+  animation: boxCallBeat 1.2s ease-in-out infinite;
+}
+
+@keyframes boxCallBeat {
+  0%, 100% { opacity: 0.35; transform: scale(0.75); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .call[data-box-call='true'] .state[data-running='true']::before {
+    animation: none;
+  }
+}
+
+/*
  * A call that could not be run at all, which is not the same as one that ran
  * and gave back little. The answer above it was reached without whatever this
  * was going to say, and that is the thing worth being able to see at a glance

@@ -61,6 +61,8 @@
   text-align: inherit;
   color: inherit;
   cursor: pointer;
+  /* Pressed twice to turn the order round, it must not select its own name. */
+  user-select: none;
 }
 
 .press:hover {
@@ -106,4 +108,22 @@
 
 .press[data-sorted='down']::after {
   content: '▼';
+}
+
+/*
+ * A heading the list is not in the order of says it could be, when pointed at:
+ * a faint arrow where the real one would be. Without it nothing told the
+ * Workflows list's Description and Last Run apart from Next Run, which cannot
+ * be ordered by, and the sorting read as missing.
+ */
+.press:not([data-sorted]):hover::after,
+.press:not([data-sorted]):focus-visible::after {
+  content: '▲';
+  position: absolute;
+  top: 50%;
+  left: calc(100% + var(--space-4));
+  transform: translateY(-50%);
+  font-size: 8px;
+  line-height: 1;
+  color: var(--color-text-muted);
 }

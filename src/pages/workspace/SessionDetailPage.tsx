@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import hljs from 'highlight.js/lib/core';
 import { commandLine } from '../../components/shellGrammar';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -1348,6 +1348,18 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
 
   const openBoxRow = sessionBoxes?.find((one) => one.id === openBox) ?? null;
 
+  /** The commands the open log says have ended; one started and not in here is still running. */
+  const finishedExecutions = useMemo(
+    () =>
+      new Set(
+        boxEvents
+          .filter((one) => one.type === 'execution.finished')
+          .map((one) => executionOf(one.data))
+          .filter((id): id is string => id !== null),
+      ),
+    [boxEvents],
+  );
+
   /*
    * An open log is asked again every couple of seconds from where the last
    * answer ended, for as long as it is open. It used to stop when the panel
@@ -2104,6 +2116,17 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
             <ol className={styles.boxLog}>
               {(boxNewestFirst ? [...boxEvents].reverse() : boxEvents).map((event) => {
                 const execution = executionOf(event.data);
+                /*
+                 * A command that started and has not finished is moving, and is drawn
+                 * moving: a static line read the same as one that hung. Only while the
+                 * box session is open - a closed one runs nothing, whatever its log
+                 * failed to say.
+                 */
+                const running =
+                  event.type === 'execution.started' &&
+                  execution !== null &&
+                  !finishedExecutions.has(execution) &&
+                  openBoxRow?.active !== false;
                 const open =
                   execution !== null ? execution in boxOpenExecutions : boxExpanded.includes(event.seq);
                 /* An execution's output is drawn once, under the line it was opened from. */
@@ -2115,6 +2138,7 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
                     className={styles.boxEvent}
                     data-box-event={event.seq}
                     data-box-execution={execution ?? undefined}
+                    data-running={running || undefined}
                   >
                     <button
                       type="button"
@@ -2138,7 +2162,10 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
                       <span className={styles.boxEventTime} title={moment(event.at)}>
                         {clockOf(event.at)}
                       </span>
-                      <span className={styles.boxEventType} data-tone={boxTone(event.type, event.data)}>{event.type}</span>
+                      <span className={styles.boxEventType} data-tone={boxTone(event.type, event.data)}>
+                        {running && <span className={styles.boxRunningDot} role="img" aria-label={t('Running')} title={t('Running')} />}
+                        {event.type}
+                      </span>
                       <span className={styles.boxEventSummary} data-box-event-summary="" title={boxSummary(event.data)}>
                         <BoxSummaryLine data={event.data} />
                       </span>
@@ -2150,9 +2177,7 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
                           sessionId={sessionId}
                           sessionBoxId={openBox}
                           executionId={execution}
-                          finished={boxEvents.some(
-                            (one) => one.type === 'execution.finished' && executionOf(one.data) === execution,
-                          )}
+                          finished={finishedExecutions.has(execution)}
                         />
                         <div className={styles.boxJsonBar}>
                           <button

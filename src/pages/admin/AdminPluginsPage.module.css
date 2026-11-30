@@ -579,6 +579,16 @@
   width: 100%;
   margin-top: var(--space-20);
   min-height: 0;
+  /*
+   * The clearance, taken back. The shell keeps `--quick-chat-clearance` under
+   * every page so its last control is not under the floating launcher, but the
+   * launcher sits in the footer here and nothing follows the panes - so the
+   * room was 112px of nothing between them and the footer. What is left is the
+   * page's side padding, as `.contentFills` and the session's `.padView` keep.
+   * The page's measure reads the same `--catalog-under`.
+   */
+  --catalog-under: var(--space-24);
+  margin-bottom: calc(var(--catalog-under) - var(--quick-chat-clearance));
 }
 
 /* Where a plugin comes from, as a rail rather than a second row of tabs. */

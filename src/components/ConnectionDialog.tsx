@@ -7,6 +7,7 @@ import chevronDown12Icon from '../assets/chevron-down-12.svg';
 import { FieldHint } from './FieldHint';
 import styles from './Dialog.module.css';
 import { t } from '../i18n';
+import { MissingFields, Required, needed } from './MissingFields';
 import { withScheme } from './address';
 import { Select } from './Select';
 
@@ -72,11 +73,18 @@ export function ConnectionDialog({ open, onClose, onSaved }: ConnectionDialogPro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const complete = name.trim() !== '' && type !== '' && url.trim() !== '';
+  // What the button waits for, read out beside it; the same list greys it.
+  const missing = needed([
+    [name.trim() === '', t('a connection name')],
+    [type === '', t('a type')],
+    [url.trim() === '', t('a URL')],
+  ]);
+  const complete = missing.length === 0;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!complete || submitting) return;
+    // `type === ''` again so the compiler narrows it; `missing` already says so.
+    if (!complete || submitting || type === '') return;
 
     setSubmitting(true);
     setError(null);
@@ -122,7 +130,7 @@ export function ConnectionDialog({ open, onClose, onSaved }: ConnectionDialogPro
 
         <div className={styles.fields}>
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="connection-name">{t('Name')}</label>
+            <label className={styles.label} htmlFor="connection-name">{t('Name')}<Required /></label>
             <div className={styles.inputWrapper}>
               <input
                 id="connection-name"
@@ -155,7 +163,7 @@ export function ConnectionDialog({ open, onClose, onSaved }: ConnectionDialogPro
           </div>
 
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="connection-type">{t('Type')}</label>
+            <label className={styles.label} htmlFor="connection-type">{t('Type')}<Required /></label>
             <div className={styles.inputWrapper}>
               <Select
                 id="connection-type"
@@ -180,7 +188,7 @@ export function ConnectionDialog({ open, onClose, onSaved }: ConnectionDialogPro
           <div className={styles.field}>
             <label className={styles.label} htmlFor="connection-url">
               {/* A mail server is named, not addressed: there is no URL to type. */}
-              {type === 'SMTP' ? 'Host' : 'URL'}
+              {type === 'SMTP' ? 'Host' : 'URL'}<Required />
             </label>
             <div className={styles.inputWrapper}>
               <input
@@ -259,9 +267,11 @@ export function ConnectionDialog({ open, onClose, onSaved }: ConnectionDialogPro
               <button type="button" className={styles.ghost} onClick={onClose} disabled={submitting}>
                 {t('Cancel')}
               </button>
-              <button type="submit" className={styles.filled} disabled={!complete || submitting}>
-                {submitting ? t('Saving…') : editing === null ? t('Add Connection') : t('Save Changes')}
-              </button>
+              <MissingFields missing={missing}>
+                <button type="submit" className={styles.filled} disabled={!complete || submitting}>
+                  {submitting ? t('Saving…') : editing === null ? t('Add Connection') : t('Save Changes')}
+                </button>
+              </MissingFields>
             </>
           )}
         </div>

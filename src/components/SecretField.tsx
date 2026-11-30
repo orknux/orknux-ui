@@ -193,7 +193,8 @@ export function useSecretField({ stored: startsStored = false }: UseSecretFieldO
      * like it had kept something would have kept nothing.
      */
     reset(found) {
-      setSource(found.variable === null ? 'OWN' : 'VARIABLE');
+      // Absent reads as none: an answer from a server that predates the field has no reference to keep.
+      setSource((found.variable ?? null) === null ? 'OWN' : 'VARIABLE');
       setVariableId(found.variable ?? '');
       setStored(found.stored);
       setValue(found.stored ? null : '');
@@ -245,6 +246,12 @@ export interface SecretFieldProps {
    * sentence above them cannot say which one came apart.
    */
   broken?: ReactNode;
+  /**
+   * A box of several lines for its own value, shown as typed: for a value that
+   * is a block of text and not a secret - a certificate - which still chooses
+   * between being kept here and being read from a workspace variable.
+   */
+  multiline?: boolean;
 }
 
 /**
@@ -284,6 +291,7 @@ export function SecretField({
   onVariable,
   onReveal,
   broken,
+  multiline = false,
 }: SecretFieldProps) {
   const pickerId = `${id}-variable`;
   const reading = field.source === 'VARIABLE';
@@ -405,6 +413,19 @@ export function SecretField({
             </button>
           )}
         </div>
+      ) : multiline ? (
+        <textarea
+          id={id}
+          className={styles.block}
+          rows={4}
+          spellCheck={false}
+          placeholder={placeholder}
+          value={field.value ?? ''}
+          onChange={(event) => {
+            field.type(event.target.value);
+            onValue?.();
+          }}
+        />
       ) : (
         <div className={styles.row}>
           <input

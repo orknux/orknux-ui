@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 
 import styles from './Dialog.module.css';
 import { t } from '../i18n';
+import { MissingFields, Required, needed } from './MissingFields';
 
 export interface CatalogNameDialogProps {
   open: boolean;
@@ -69,6 +70,9 @@ export function CatalogNameDialog({
     }
   }
 
+  // What the button waits for, read out beside it; the same list greys it.
+  const missing = needed([[name.trim() === '', t('a name')]]);
+
   return (
     <dialog ref={dialogRef} className={styles.dialog} onCancel={onClose} onClose={onClose}>
       <form className={styles.body} onSubmit={handleSubmit}>
@@ -80,7 +84,7 @@ export function CatalogNameDialog({
 
         <div className={styles.field}>
           <label className={styles.label} htmlFor="catalog-name">
-            {t('Name')}
+            {t('Name')}<Required />
           </label>
           <div className={styles.inputWrapper}>
             <input
@@ -106,9 +110,11 @@ export function CatalogNameDialog({
           <button type="button" className={styles.ghost} onClick={onClose} disabled={submitting}>
             {t('Cancel')}
           </button>
-          <button type="submit" className={styles.filled} disabled={name.trim() === '' || submitting}>
-            {submitting ? t('Saving…') : submitLabel}
-          </button>
+          <MissingFields missing={missing}>
+            <button type="submit" className={styles.filled} disabled={missing.length > 0 || submitting}>
+              {submitting ? t('Saving…') : submitLabel}
+            </button>
+          </MissingFields>
         </div>
       </form>
     </dialog>

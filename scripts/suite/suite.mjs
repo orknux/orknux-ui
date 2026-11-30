@@ -298,8 +298,18 @@ export const TESTS = [
     needs: ['workflow'],
   },
   {
+    name: 'form-missing-check',
+    what: 'required fields carry a red star, a greyed-out Create Trigger says on hover what it is waiting for, and a webhook needs no expected object',
+    needs: ['workspace'],
+  },
+  {
+    name: 'trigger-action-width-check',
+    what: "a webhook's address is drawn whole on the triggers list, and is on hover where it is clipped",
+    needs: ['workspace'],
+  },
+  {
     name: 'editor-export-check',
-    what: 'exporting the workflow on screen, at both depths, and what the file holds',
+    what: 'exporting the workflow on screen, at both depths, leaving out what it uses one box at a time, and what the file holds',
     needs: ['workflow'],
   },
   {
@@ -2410,6 +2420,18 @@ export const TESTS = [
     what: "a plugin kind's declared fields are drawn on the Add Connection dialog and the settings page, and sent on save",
     needs: ['workspace'],
     /* Canned: the kind, the create and the update are answered by the check; nothing is stored. */
+  },
+  {
+    name: 'workflows-modified-check',
+    what: 'the Workflows list has a Modified column ordered by a press of its heading, and an unsorted heading shows an arrow when pointed at',
+    needs: ['workspace'],
+    /* Read-only. */
+  },
+  {
+    name: 'connection-client-certificate-check',
+    what: 'a plugin kind that can show a client certificate is offered a certificate box and key field, which are sent on Add and Save',
+    needs: ['workspace'],
+    /* Canned: the kinds, the create and the update are answered by the check; nothing is stored. */
   },
   {
     name: 'connection-transfer-check',

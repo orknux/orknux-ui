@@ -1,4 +1,4 @@
-import type { ComponentBinding, ComponentExclusion, ComponentRename, ComponentKind, ExportDepth, ImportPlan } from './transfer';
+import type { ComponentBinding, ComponentExclusion, ComponentRename, ComponentKind, ComponentRef, ExportDepth, ImportPlan } from './transfer';
 import { PLAN_FIELDS } from './transfer';
 import { graphql } from './client';
 import { t, tf } from '../i18n';
@@ -163,16 +163,18 @@ export async function saveComponentAsTemplate(
   id: string,
   depth: ExportDepth,
   input: ComponentTemplateInput,
+  leaveOut: ComponentRef[] = [],
 ): Promise<ComponentTemplate> {
   const data = await graphql<{ saveComponentAsTemplate: ComponentTemplate }>(
     `mutation SaveComponentAsTemplate(
-       $workspaceId: ID!, $kind: ComponentKind!, $id: ID!, $depth: ExportDepth!, $input: ComponentTemplateInput!
+       $workspaceId: ID!, $kind: ComponentKind!, $id: ID!, $depth: ExportDepth!, $input: ComponentTemplateInput!,
+       $leaveOut: [ComponentRefInput!]
      ) {
        saveComponentAsTemplate(
-         workspaceId: $workspaceId, kind: $kind, id: $id, depth: $depth, input: $input
+         workspaceId: $workspaceId, kind: $kind, id: $id, depth: $depth, leaveOut: $leaveOut, input: $input
        ) { ${TEMPLATE_FIELDS} }
      }`,
-    { workspaceId, kind, id, depth, input },
+    { workspaceId, kind, id, depth, input, leaveOut },
   );
   return data.saveComponentAsTemplate;
 }

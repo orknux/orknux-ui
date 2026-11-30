@@ -1,0 +1,26 @@
+/*
+ * Around a submit button, so a hover on it - disabled included - shows what
+ * it is waiting for. Inline-flex so the row it sits in lays out as before.
+ */
+.wrap {
+  display: inline-flex;
+}
+
+.wrap[data-blocked] {
+  cursor: not-allowed;
+}
+
+/*
+ * A disabled button takes no pointer events in Chromium, so neither its own
+ * title nor its parent's would show over it; letting the pointer through to
+ * the wrapper is what makes the hover answer.
+ */
+.wrap > button:disabled {
+  pointer-events: none;
+}
+
+/* A field the form cannot be sent without: the star the rest of the product marks one with. */
+.required {
+  font-weight: 400;
+  color: var(--color-danger-solid);
+}

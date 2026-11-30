@@ -23,6 +23,40 @@ import { BASE, WORKSPACE, open, record, drawn, finish } from './suite/harness.mj
 
 const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 1000 } });
 
+/*
+ * And the eye reads as an eye. The icon is a mask, so what is drawn is the
+ * file's ink in the button's colour - and the old eye was an outline lens with
+ * no pupil, stroked so thick at 16px that it came out a solid lozenge somebody
+ * took for a broken icon. Measured as how much of the icon's box is inked: an
+ * outline with a pupil leaves the inside empty, and a lozenge does not.
+ */
+async function inkOfEyes() {
+  return page.evaluate(async () => {
+  const icons = [...document.querySelectorAll('button[aria-pressed] > span[aria-hidden="true"]')];
+  const masks = [...new Set(icons.map((one) => getComputedStyle(one).maskImage).filter((one) => one && one !== 'none'))];
+  const measure = (mask) =>
+    new Promise((done) => {
+      const url = mask.replace(/^url\(["']?/, '').replace(/["']?\)$/, '');
+      const picture = new Image();
+      picture.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 64;
+        const pen = canvas.getContext('2d');
+        pen.drawImage(picture, 0, 0, 64, 64);
+        const alpha = pen.getImageData(0, 0, 64, 64).data.filter((unused, index) => index % 4 === 3);
+        const inked = alpha.filter((one) => one > 128).length;
+        // The middle of the eye: a pupil is there, and a ring of nothing around it.
+        const ringEmpty = [[32, 20], [32, 44]].every(([x, y]) => alpha[y * 64 + x] < 64);
+        done({ share: inked / alpha.length, ringEmpty });
+      };
+      picture.onerror = () => done(null);
+      picture.src = url;
+    });
+  return Promise.all(masks.map(measure));
+});
+}
+
 /** The control inside one field's row, described rather than clicked. */
 async function control(selector) {
   return page.evaluate((one) => {
@@ -166,6 +200,12 @@ if (await drawn(page, 'the variables page')) {
     record(
       typed?.value === 's3cr3t-typed' && typed.type === 'password',
       `a new secret is typed into straight away, still covered (${JSON.stringify(typed && { length: typed.value.length, type: typed.type })})`,
+    );
+    const ink = await inkOfEyes();
+        record(ink.length > 0 && ink.every((one) => one !== null), `the reveal icons load (${ink.length})`);
+    record(
+      ink.every((one) => one !== null && one.share < 0.35 && one.ringEmpty),
+      `each is drawn as an outline, not a solid shape (${JSON.stringify(ink)})`,
     );
     await page.keyboard.press('Escape');
   } else {

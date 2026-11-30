@@ -64,10 +64,10 @@ export interface WorkspaceWorkflowsPageProps {
 }
 
 /*
- * Ordered by a press of a column heading - Workflow, Description, Last Run.
- * Next Run is not one: it is not stored anywhere, it is the soonest of however
- * many cron expressions the workflow's triggers carry, worked out one workflow
- * at a time, and a database cannot order by something it has never seen.
+ * Ordered by a press of a column heading - Workflow, Description, Last Run,
+ * Next Run, Modified. Next Run is stored nowhere - it is the soonest of the
+ * cron expressions the workflow's triggers carry - so the server works it out
+ * for the whole list and orders that, rather than the database ordering it.
  * Asked of the server, because the page holds ten rows of however many there
  * are, and sorting ten of them orders the page rather than the list.
  */
@@ -127,7 +127,7 @@ export function WorkspaceWorkflowsPage({ session, onSignOut }: WorkspaceWorkflow
    */
   function sortByColumn(column: WorkflowOrder) {
     if (column === order) sortBy({ dir: ascending ? 'desc' : 'asc' });
-    else sortBy({ order: column, dir: column === 'LAST_RUN' ? 'desc' : 'asc' });
+    else sortBy({ order: column, dir: column === 'LAST_RUN' || column === 'UPDATED' ? 'desc' : 'asc' });
   }
 
   /** Writes the order back into the address, replacing rather than pushing. */
@@ -376,7 +376,8 @@ export function WorkspaceWorkflowsPage({ session, onSignOut }: WorkspaceWorkflow
             <ColumnHeader label={t('Workflow')} order="NAME" current={order} ascending={ascending} onSort={sortByColumn} className={styles.colGrow} />
             <ColumnHeader label={t('Description')} order="DESCRIPTION" current={order} ascending={ascending} onSort={sortByColumn} className={styles.colGrow} />
             <ColumnHeader label={t('Last Run')} order="LAST_RUN" current={order} ascending={ascending} onSort={sortByColumn} className={styles.colLastRun} />
-            <span className={styles.colLastRun}>{t('Next Run')}</span>
+            <ColumnHeader label={t('Next Run')} order="NEXT_RUN" current={order} ascending={ascending} onSort={sortByColumn} className={styles.colLastRun} />
+            <ColumnHeader label={t('Modified')} order="UPDATED" current={order} ascending={ascending} onSort={sortByColumn} className={styles.colLastRun} />
             <span className={styles.colActions}>{t('Actions')}</span>
           </div>
 
@@ -404,7 +405,7 @@ export function WorkspaceWorkflowsPage({ session, onSignOut }: WorkspaceWorkflow
                 {workflow.hidden && <span className={styles.hiddenTag}>{t('Built-in')}</span>}
               </span>
               <span className={`${styles.colGrow} ${styles.description}`}>{workflow.description ?? '—'}</span>
-              <span className={styles.colLastRun}>
+              <span className={styles.colLastRun} data-last-run="">
                 {workflow.lastRun === null ? (
                   <span className={styles.neverRun}>{t('Never run')}</span>
                 ) : (
@@ -417,7 +418,7 @@ export function WorkspaceWorkflowsPage({ session, onSignOut }: WorkspaceWorkflow
                   </Link>
                 )}
               </span>
-              <span className={styles.colLastRun}>
+              <span className={styles.colLastRun} data-next-run="">
                 {/*
                   A workflow that is switched off has no next run, whatever its
                   triggers say, so the column says which of the two silences
@@ -430,6 +431,16 @@ export function WorkspaceWorkflowsPage({ session, onSignOut }: WorkspaceWorkflow
                 ) : (
                   <span className={styles.nextRun} title={workflow.nextRun}>
                     {inWords(workflow.nextRun)}
+                  </span>
+                )}
+              </span>
+              {/* When it was last changed: the date in full on hover, how long ago in the cell. */}
+              <span className={styles.colLastRun} data-modified="">
+                {workflow.updatedAt === null ? (
+                  <span className={styles.neverRun}>—</span>
+                ) : (
+                  <span className={styles.nextRun} title={new Date(workflow.updatedAt).toLocaleString()}>
+                    {timeAgo(workflow.updatedAt)}
                   </span>
                 )}
               </span>

@@ -1963,6 +1963,25 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     composerRef.current.focus();
   });
 
+  /*
+   * And a chat opened any other way - the page arrived at, a chat picked from
+   * the list - puts the cursor in its composer once it has drawn one, so the
+   * first thing typed goes to the chat. Once per chat, and never taken from a
+   * box somebody is already typing in: only from the page itself.
+   */
+  const focusedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (chatId === null || focusedFor.current === chatId) return;
+    const box = composerRef.current;
+    if (box === null || box.disabled) return;
+    focusedFor.current = chatId;
+    const holding = document.activeElement;
+    const elsewhere = holding !== null && holding !== document.body && holding !== box &&
+      (holding instanceof HTMLInputElement || holding instanceof HTMLTextAreaElement || holding instanceof HTMLSelectElement ||
+        (holding instanceof HTMLElement && holding.isContentEditable));
+    if (!elsewhere) box.focus();
+  });
+
   /**
    * Closes the composer's microphone, wherever the closing came from.
    *

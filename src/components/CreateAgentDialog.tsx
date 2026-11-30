@@ -10,6 +10,7 @@ import { DrawerEdge } from './DrawerWidth';
 import { PanelClose, panelEscape } from './PanelClose';
 import styles from './Dialog.module.css';
 import { t } from '../i18n';
+import { MissingFields, Required, needed } from './MissingFields';
 
 export interface CreateAgentDialogProps {
   /**
@@ -113,6 +114,9 @@ export function CreateAgentDialog({ open, workspaceId, agent = null, onClose, on
     }
   }
 
+  // What the button waits for, read out beside it; the same list greys it.
+  const missing = needed([[name.trim() === '', t('an agent name')]]);
+
   return (
     <dialog ref={dialogRef} className={`${styles.dialog} ${styles.dialogWide} ${placement === 'panel' ? styles.dialogPanel : ''}`} onCancel={onClose} onClose={onClose} onKeyDown={panelEscape(placement, onClose)}>
       <DrawerEdge placement={placement} />
@@ -161,7 +165,7 @@ export function CreateAgentDialog({ open, workspaceId, agent = null, onClose, on
 
           <div className={styles.fields}>
             <div className={styles.field}>
-              <label className={styles.label} htmlFor="create-agent-name">{t('Agent name')}</label>
+              <label className={styles.label} htmlFor="create-agent-name">{t('Agent name')}<Required /></label>
               <div className={styles.inputWrapper}>
                 <input
                   id="create-agent-name"
@@ -204,9 +208,11 @@ export function CreateAgentDialog({ open, workspaceId, agent = null, onClose, on
             <button type="button" className={styles.ghost} onClick={onClose} disabled={submitting}>
               {t('Cancel')}
             </button>
-            <button type="submit" className={styles.filled} disabled={name.trim() === '' || submitting}>
-              {submitting ? t('Creating…') : 'Create'}
-            </button>
+            <MissingFields missing={missing}>
+              <button type="submit" className={styles.filled} disabled={missing.length > 0 || submitting}>
+                {submitting ? t('Creating…') : 'Create'}
+              </button>
+            </MissingFields>
           </div>
         </form>
       )}

@@ -7,6 +7,7 @@ import { DrawerEdge } from './DrawerWidth';
 import { PanelClose, panelEscape } from './PanelClose';
 import own from './SchemaDialog.module.css';
 import { t, tf } from '../i18n';
+import { MissingFields, Required, needed } from './MissingFields';
 
 export interface SchemaDialogProps {
   /** Over the page, or beside the workflow editor's graph; see NameDialog. */
@@ -116,6 +117,12 @@ export function SchemaDialog({ placement = 'modal', open, onClose, onSubmit }: S
   const [error, setError] = useState<string | null>(null);
   const reading = useMemo(() => readSchema(schema), [schema]);
   const readable = reading !== null && reading.ok;
+  // What Create waits for, read out beside it; the same list greys it.
+  const missing = needed([
+    [name.trim() === '', t('an object name')],
+    [reading === null, t('a JSON Schema')],
+    [reading !== null && !reading.ok, t('a JSON Schema that reads')],
+  ]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -167,7 +174,7 @@ export function SchemaDialog({ placement = 'modal', open, onClose, onSubmit }: S
 
         <div className={styles.fields}>
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="schema-object-name">{t('Name')}</label>
+            <label className={styles.label} htmlFor="schema-object-name">{t('Name')}<Required /></label>
             <div className={styles.inputWrapper}>
               <input
                 id="schema-object-name"
@@ -237,9 +244,11 @@ export function SchemaDialog({ placement = 'modal', open, onClose, onSubmit }: S
 
         <div className={styles.actions}>
           <button type="button" className={styles.ghost} onClick={onClose} disabled={submitting}>{t('Cancel')}</button>
-          <button type="submit" className={styles.filled} disabled={submitting || name.trim() === '' || !readable}>
-            {submitting ? t('Creating…') : t('Create Object')}
-          </button>
+          <MissingFields missing={missing}>
+            <button type="submit" className={styles.filled} disabled={submitting || missing.length > 0}>
+              {submitting ? t('Creating…') : t('Create Object')}
+            </button>
+          </MissingFields>
         </div>
       </form>
     </dialog>

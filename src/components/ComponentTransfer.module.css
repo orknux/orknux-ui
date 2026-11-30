@@ -477,3 +477,122 @@
 .duplicateFailed {
   outline: 1px solid var(--color-danger, #d9534f);
 }
+
+/* ---- What "Everything it uses" carries, one box each ---- */
+
+.contents {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+}
+
+.contentsNote {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+/* Scrolls inside itself: a workflow can reach dozens of things. */
+.contentsList {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  list-style: none;
+}
+
+.contentsRow + .contentsRow {
+  border-top: 1px solid var(--color-border);
+}
+
+.contentsLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-10);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.contentsLabel:has(input:disabled) {
+  cursor: default;
+}
+
+.contentsLabel[data-dragged] {
+  color: var(--color-text-muted);
+}
+
+.contentsName {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contentsLabel:not([data-dragged]) .contentsName {
+  color: var(--color-text-primary);
+}
+
+.contentsWhy {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+/*
+ * One kind of thing per group, its heading a box of its own that ticks or
+ * unticks the whole group. The heading sits on the raised surface so the
+ * groups read as sections of one list rather than as more rows.
+ */
+.contentsGroup + .contentsGroup,
+.contentsRow + .contentsGroup {
+  border-top: 1px solid var(--color-border);
+}
+
+.contentsGroupLabel {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-10);
+  background: var(--color-surface-raised);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.contentsGroupLabel:has(input:disabled) {
+  cursor: default;
+}
+
+.contentsGroupName {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.contentsGroupList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Under its heading, so the boxes line up a step in from the group's own. */
+.contentsGroupList .contentsLabel {
+  padding-left: var(--space-32);
+}
+
+/* The loader beside the dialog's buttons, while a plan or an import is waited on. */
+.busy {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}

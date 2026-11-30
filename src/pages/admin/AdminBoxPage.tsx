@@ -224,13 +224,16 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
   }, []);
 
   /* A box with no label is no agent's, so a label is asked for up front. */
-  const complete = !local && name.trim() !== '' && address.trim() !== '' && label.trim() !== '';
-  /** What is still missing, said on hover over a Save that will not press. */
+  /**
+   * What is still missing: said beside a Save that will not press and on hover
+   * over it, and the same list is what greys it.
+   */
   const missing = [
     name.trim() === '' ? t('Name') : null,
     address.trim() === '' ? t('Address') : null,
     label.trim() === '' ? t('Label') : null,
   ].filter((one): one is string => one !== null);
+  const complete = !local && missing.length === 0;
 
   /**
    * Shows or hides the token. A held token is fetched only when asked for, and

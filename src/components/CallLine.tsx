@@ -114,6 +114,7 @@ export function CallLine({ actor, content, result, failed = false, when, folded 
       data-testid="call-line"
       data-running={running}
       data-failed={knowsResult && !running && failed}
+      data-box-call={actor?.startsWith('orkbox_') || undefined}
     >
       {(() => {
         const head = (

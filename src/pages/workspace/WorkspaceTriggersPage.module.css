@@ -108,17 +108,24 @@
 }
 
 .colType {
-  flex: 0 1 150px;
+  flex: 0 1 110px;
   min-width: 90px;
 }
 
 .colSource {
-  flex: 0 1 180px;
+  flex: 0 1 130px;
   min-width: 100px;
 }
 
+/*
+ * Grows with the row, as the name does, and starts wider than the two words
+ * beside it. A webhook's action is its address, which is long and is exactly
+ * what somebody came to read - at 180px it was cut to
+ * "/api/webhooks/jira/comme…" with no way to see the end of it. Type and
+ * Source hold a word each and gave it the room.
+ */
 .colAction {
-  flex: 0 1 180px;
+  flex: 1 1 280px;
   min-width: 100px;
 }
 
@@ -140,6 +147,16 @@
 .actionCell > .mono {
   flex: 0 1 auto;
   min-width: 0;
+}
+
+/*
+ * And where the row still cannot hold it, it wraps rather than being clipped:
+ * an address cut short is one nobody can copy, and the second line costs a
+ * row a little height. Broken anywhere, because a path has no spaces in it.
+ */
+.actionCell > .muted {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /*

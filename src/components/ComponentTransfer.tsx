@@ -6,7 +6,9 @@ import type {
   ComponentExclusion,
   ComponentRename,
   ComponentKind,
+  ComponentRef,
   ExportDepth,
+  ExportItem,
   ExternalKind,
   ImportDisposition,
   ImportEntry,
@@ -17,6 +19,7 @@ import {
   EXTERNAL_LABEL,
   KIND_LABEL,
   bindingChoices,
+  componentExportContents,
   componentImportPlan,
   duplicateComponent,
   exportComponent,
@@ -42,6 +45,7 @@ import { t, tf } from '../i18n';
 import { ApiError } from '../api/client';
 import { Select } from './Select';
 import { DialogEdges, useDialogSize } from './DialogSize';
+import { Loader } from './Loader';
 
 /**
  * Export and Import for a workspace's catalogue.
@@ -169,6 +173,210 @@ export interface ExportComponentDialogProps extends ExportComponentButtonProps {
 }
 
 /**
+ * What "Everything it uses" will carry, one box per thing, so a file or a
+ * template can go without some of it - an agent the workspaces using it have
+ * their own of, a trigger each will make for itself.
+ *
+ * Asked of the server each time a box changes rather than worked out here,
+ * because what goes with a left-out row is the exporter's walk: the function
+ * only a left-out action called goes too, and one something else still calls
+ * stays. A row that went with another is shown unticked and cannot be ticked
+ * on its own; ticking the one it went with brings it back.
+ */
+function ExportContents({
+  workspaceId,
+  kind,
+  id,
+  leaveOut,
+  onChange,
+}: {
+  workspaceId: string;
+  kind: ComponentKind;
+  id: string;
+  leaveOut: ComponentRef[];
+  onChange: (next: ComponentRef[]) => void;
+}) {
+  const [items, setItems] = useState<ExportItem[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    componentExportContents(workspaceId, kind, id, leaveOut)
+      .then((found) => {
+        if (current) {
+          setItems(found);
+          setFailed(null);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (current) setFailed(cause instanceof Error ? cause.message : t('Could not read what it uses.'));
+      });
+    return () => {
+      current = false;
+    };
+  }, [workspaceId, kind, id, leaveOut]);
+
+  if (failed !== null) return <p className={dialogStyles.error} role="alert">{failed}</p>;
+  if (items === null) return <p className={styles.contentsNote}>{t('Loading…')}</p>;
+  if (items.length <= 1) return null;
+
+  const same = (one: ComponentRef, other: ComponentRef) => one.kind === other.kind && one.name === other.name;
+  const leftOutCount = items.filter((one) => !one.included).length;
+
+  /*
+   * What the person asked, drawn at once; the list the server sends back
+   * catches up with what else went with it. Drawn from the answer alone,
+   * a box clicked stayed ticked until the round trip came back.
+   */
+  const drawn = items.map((item) => {
+    const asked = leaveOut.some((one) => same(one, item));
+    const ticked = item.root || (!asked && (item.included || item.leftOut));
+    const dragged = !item.root && !item.included && !item.leftOut && !asked;
+    return { item, asked, ticked, dragged };
+  });
+  type Drawn = (typeof drawn)[number];
+
+  const roots = drawn.filter((one) => one.item.root);
+  /*
+   * The rest by kind, in the order a workflow reaches them. The root is not in
+   * a group: it is always carried, and a group box that ticked "every workflow"
+   * would be offering to untick the thing being exported.
+   */
+  const groups = EXPORT_GROUP_ORDER.map((kind) => ({
+    kind,
+    rows: drawn.filter((one) => !one.item.root && one.item.kind === kind),
+  })).filter((group) => group.rows.length > 0);
+
+  function row({ item, ticked, dragged }: Drawn) {
+    return (
+      <li
+        key={`${item.kind}:${item.name}`}
+        className={styles.contentsRow}
+        data-export-item={`${item.kind}:${item.name}`}
+        data-export-root={item.root || undefined}
+      >
+        <label className={styles.contentsLabel} data-dragged={dragged || undefined}>
+          {/* The thing exported is always carried, so it has no box: one ticked and greyed out was a control that did nothing. */}
+          {!item.root && <input
+            type="checkbox"
+            checked={ticked}
+            disabled={dragged}
+            onChange={(event) =>
+              onChange(
+                event.target.checked
+                  ? leaveOut.filter((one) => !same(one, item))
+                  : [...leaveOut, { kind: item.kind, name: item.name }],
+              )
+            }
+          />}
+          {item.root && <span className={styles.entryKind}>{KIND_LABEL[item.kind]}</span>}
+          <span className={styles.contentsName}>{item.name}</span>
+          {item.root && <span className={styles.contentsWhy}>{t('what is exported')}</span>}
+          {dragged && <span className={styles.contentsWhy}>{t('goes with what was left out')}</span>}
+        </label>
+      </li>
+    );
+  }
+
+  return (
+    <div className={styles.contents} data-export-contents="">
+      <p className={styles.contentsNote}>
+        {leftOutCount === 0
+          ? t('Untick anything it should go without: the file then names it instead, and the workspace it lands in supplies its own or leaves it out.')
+          : tf('{count} left out: the file names them instead, and the workspace it lands in supplies its own or leaves them out.', { count: leftOutCount })}
+      </p>
+      <ul className={styles.contentsList}>
+        {roots.map(row)}
+        {groups.map(({ kind, rows }) => {
+          const on = rows.filter((one) => one.ticked).length;
+          const asked = rows.filter((one) => one.asked);
+          /*
+           * The group box puts back what was asked to go, where anything in
+           * the group was; otherwise it leaves out every row still ticked. A
+           * row that only went with something elsewhere is not the group's to
+           * put back - ticking what it went with does that - so a group whose
+           * unticked rows are all of that kind is unticked the rest of the way
+           * rather than offering a click that changes nothing.
+           */
+          const choosable = rows.filter((one) => one.asked || (one.ticked && !one.dragged));
+          return (
+            <li key={`group:${kind}`} className={styles.contentsGroup} data-export-group={kind}>
+              <label className={styles.contentsGroupLabel}>
+                <input
+                  type="checkbox"
+                  data-export-group-toggle=""
+                  checked={on === rows.length}
+                  ref={(box) => {
+                    if (box !== null) box.indeterminate = on > 0 && on < rows.length;
+                  }}
+                  disabled={choosable.length === 0}
+                  onChange={() =>
+                    onChange(
+                      asked.length > 0
+                        ? leaveOut.filter((one) => !asked.some((back) => same(back.item, one)))
+                        : [
+                            ...leaveOut,
+                            ...rows
+                              .filter((one) => one.ticked)
+                              .map((one) => ({ kind: one.item.kind, name: one.item.name })),
+                          ],
+                    )
+                  }
+                />
+                <span className={styles.contentsGroupName}>
+                  {tf('{kind} ({count})', { kind: exportGroupLabel(kind), count: rows.length })}
+                </span>
+                {on < rows.length && (
+                  <span className={styles.contentsWhy}>{tf('{on} of {count} carried', { on, count: rows.length })}</span>
+                )}
+              </label>
+              <ul className={styles.contentsGroupList}>{rows.map(row)}</ul>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** The order "Everything it uses" lists its kinds in: what a workflow runs, then what those call. */
+const EXPORT_GROUP_ORDER: ComponentKind[] = [
+  'WORKFLOW',
+  'TRIGGER',
+  'ACTION',
+  'CONDITION',
+  'AGENT',
+  'FUNCTION',
+  'TOOL',
+  'SKILL',
+  'OBJECT',
+];
+
+/** A group's heading, in the plural it is counted in. Asked at render, so a language switch reaches it. */
+function exportGroupLabel(kind: ComponentKind): string {
+  switch (kind) {
+    case 'WORKFLOW':
+      return t('Workflows');
+    case 'TRIGGER':
+      return t('Triggers');
+    case 'ACTION':
+      return t('Actions');
+    case 'CONDITION':
+      return t('Conditions');
+    case 'AGENT':
+      return t('Agents');
+    case 'FUNCTION':
+      return t('Functions');
+    case 'TOOL':
+      return t('Tools');
+    case 'SKILL':
+      return t('Skills');
+    case 'OBJECT':
+      return t('Objects');
+  }
+}
+
+/**
  * The depth choice and the download, without the row action that opens it.
  *
  * Exported because a list row is not the only place somebody wants a copy of
@@ -180,6 +388,7 @@ export interface ExportComponentDialogProps extends ExportComponentButtonProps {
 export function ExportComponentDialog({ open, workspaceId, kind, id, name, onClose }: ExportComponentDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [depth, setDepth] = useState<ExportDepth>('DEEP');
+  const [leaveOut, setLeaveOut] = useState<ComponentRef[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -188,6 +397,7 @@ export function ExportComponentDialog({ open, workspaceId, kind, id, name, onClo
     if (dialog === null) return;
     if (open && !dialog.open) {
       setDepth('DEEP');
+      setLeaveOut([]);
       setBusy(false);
       setError(null);
       dialog.showModal();
@@ -200,7 +410,7 @@ export function ExportComponentDialog({ open, workspaceId, kind, id, name, onClo
     setBusy(true);
     setError(null);
     try {
-      const made = await exportComponent(workspaceId, kind, id, depth);
+      const made = await exportComponent(workspaceId, kind, id, depth, depth === 'DEEP' ? leaveOut : []);
       saveJson(made.fileName, made.json);
       onClose();
     } catch (cause) {
@@ -252,6 +462,10 @@ export function ExportComponentDialog({ open, workspaceId, kind, id, name, onClo
           </label>
         </div>
 
+        {open && depth === 'DEEP' && (
+          <ExportContents workspaceId={workspaceId} kind={kind} id={id} leaveOut={leaveOut} onChange={setLeaveOut} />
+        )}
+
         {error !== null && (
           <p className={dialogStyles.error} role="alert">
             {error}
@@ -294,12 +508,19 @@ export function ImportComponentsButton({ workspaceId, onImported, label = t('Imp
    */
   const [envelopes, setEnvelopes] = useState<string[] | null>(null);
   const [fileNames, setFileNames] = useState<string[]>([]);
+  /* A large file takes a moment to read before there is a dialog to show, and the button says so meanwhile. */
+  const [reading, setReading] = useState(false);
 
   async function chosen(files: FileList | null) {
     const picked = files === null ? [] : [...files];
     if (picked.length === 0) return;
     setFileNames(picked.map((file) => file.name));
-    setEnvelopes(await Promise.all(picked.map((file) => file.text())));
+    setReading(true);
+    try {
+      setEnvelopes(await Promise.all(picked.map((file) => file.text())));
+    } finally {
+      setReading(false);
+    }
   }
 
   function close() {
@@ -334,8 +555,14 @@ export function ImportComponentsButton({ workspaceId, onImported, label = t('Imp
         data-testid="import-files"
         onChange={(event) => void chosen(event.target.files)}
       />
-      <button type="button" className={styles.importButton} onClick={() => fileRef.current?.click()}>
-        {label}
+      <button
+        type="button"
+        className={styles.importButton}
+        onClick={() => fileRef.current?.click()}
+        disabled={reading || envelopes !== null}
+        aria-busy={reading || undefined}
+      >
+        {reading ? t('Reading…') : label}
       </button>
       <ImportDialog
         open={envelopes !== null}
@@ -595,7 +822,14 @@ function ImportDialog({
       className={`${dialogStyles.dialog} ${dialogStyles.dialogPlan} ${dialogStyles.dialogResizable}`}
       style={sizing.style}
       data-sized={sizing.sized || undefined}
-      onCancel={onClose}
+      data-busy={busy || undefined}
+      aria-busy={busy || undefined}
+      onCancel={(event) => {
+        // Escape mid-import would close on an import still running, and its
+        // answer would then land on a dialog nobody is looking at.
+        if (importing) event.preventDefault();
+        else onClose();
+      }}
       onClose={onClose}
     >
       <DialogEdges {...sizing.edgeProps} />
@@ -604,7 +838,16 @@ function ImportDialog({
           <h2 className={dialogStyles.title}>{title}</h2>
         </header>
 
-        {plan === null && error === null && <p className={dialogStyles.dialogMessage}>{t('Reading the file…')}</p>}
+        {/*
+          Drawn at once rather than after the loader's usual quiet spell: the
+          sentence was already shown at once, and a large file's plan is a wait
+          long enough that a still line reads as stuck.
+        */}
+        {plan === null && error === null && (
+          <p className={dialogStyles.dialogMessage} data-import-loading="">
+            <Loader label={t('Reading the file…')} delay={0} />
+          </p>
+        )}
 
         {plan !== null && (
           <>
@@ -632,6 +875,7 @@ function ImportDialog({
                 points at this workspace's own of that name, where there is one — or give it a name of your
                 own here.{' '}
                 {t('A tool or an MCP server an agent points at can be left out too, and the agent arrives without it.')}{' '}
+                {t("So can an agent, a trigger, an action or a condition a workflow's node points at: the node arrives with nothing chosen, to be chosen before it is published.")}{' '}
                 The rest of the list is what the file points at and does not carry, so there is nothing there
                 to take away: those have to be here already, or be said to mean one of this workspace's own.
               </p>
@@ -802,6 +1046,21 @@ function ImportDialog({
         )}
 
         <div className={dialogStyles.actions}>
+          {/*
+            The import itself is said at once: somebody pressed the button and
+            a large workflow takes long enough that a changed label alone
+            reads as nothing happening. Asking for the plan again usually
+            answers in a blink, so it keeps the loader's quiet spell.
+          */}
+          {busy && plan !== null && (
+            <span className={`${dialogStyles.actionsAside} ${styles.busy}`} data-import-loading="">
+              {importing ? (
+                <Loader key="importing" label={t('Importing…')} delay={0} size={24} />
+              ) : (
+                <Loader key="planning" label={t('Reading the file again…')} size={24} />
+              )}
+            </span>
+          )}
           <button type="button" className={dialogStyles.ghost} onClick={onClose} disabled={busy}>
             {t('Cancel')}
           </button>
@@ -810,6 +1069,8 @@ function ImportDialog({
             className={dialogStyles.filled}
             onClick={() => void go()}
             disabled={busy || plan === null || !plan.importable}
+            aria-busy={importing || undefined}
+            data-import-confirm=""
           >
             {importing ? t('Importing…') : confirmLabel}
           </button>
@@ -1250,6 +1511,7 @@ function SaveAsTemplateDialog({ open, workspaceId, kind, id, name, save, onClose
   const own = useId();
   const [description, setDescription] = useState('');
   const [depth, setDepth] = useState<ExportDepth>('DEEP');
+  const [leaveOut, setLeaveOut] = useState<ComponentRef[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /*
@@ -1276,6 +1538,7 @@ function SaveAsTemplateDialog({ open, workspaceId, kind, id, name, save, onClose
       setTemplateName(name);
       setDescription('');
       setDepth('DEEP');
+      setLeaveOut([]);
       setBusy(false);
       setError(null);
       setRefusedFor(null);
@@ -1301,7 +1564,9 @@ function SaveAsTemplateDialog({ open, workspaceId, kind, id, name, save, onClose
         replace,
       };
       if (save !== undefined) await save(input);
-      else if (kind !== undefined) await saveComponentAsTemplate(workspaceId, kind, id, depth, input);
+      else if (kind !== undefined) {
+        await saveComponentAsTemplate(workspaceId, kind, id, depth, input, depth === 'DEEP' ? leaveOut : []);
+      }
       // Published is the end of it: a second dialog saying so was one more thing to close.
       setBusy(false);
       onClose();
@@ -1385,6 +1650,10 @@ function SaveAsTemplateDialog({ open, workspaceId, kind, id, name, save, onClose
                 </span>
               </label>
             </div>}
+
+            {save === undefined && kind !== undefined && open && depth === 'DEEP' && (
+              <ExportContents workspaceId={workspaceId} kind={kind} id={id} leaveOut={leaveOut} onChange={setLeaveOut} />
+            )}
 
         {taken !== null && (
           <p className={dialogStyles.caution} role="alert" data-template-taken="">

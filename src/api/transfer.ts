@@ -139,19 +139,53 @@ export const PLAN_FIELDS = `
   entries { kind external carried droppable name targetName disposition detail }
 `;
 
+/** A component named by kind and name, as an export leaves one out. */
+export interface ComponentRef {
+  kind: ComponentKind;
+  name: string;
+}
+
+/** One thing a deep export reaches, and whether the file still carries it. */
+export interface ExportItem extends ComponentRef {
+  /** The thing being exported, always carried. */
+  root: boolean;
+  included: boolean;
+  /** Asked to be left out, as against going with something that was. */
+  leftOut: boolean;
+}
+
 export async function exportComponent(
   workspaceId: string,
   kind: ComponentKind,
   id: string,
   depth: ExportDepth,
+  leaveOut: ComponentRef[] = [],
 ): Promise<ComponentExport> {
   const data = await graphql<{ exportComponent: ComponentExport }>(
-    `query ExportComponent($workspaceId: ID!, $kind: ComponentKind!, $id: ID!, $depth: ExportDepth!) {
-       exportComponent(workspaceId: $workspaceId, kind: $kind, id: $id, depth: $depth) { fileName json }
+    `query ExportComponent($workspaceId: ID!, $kind: ComponentKind!, $id: ID!, $depth: ExportDepth!, $leaveOut: [ComponentRefInput!]) {
+       exportComponent(workspaceId: $workspaceId, kind: $kind, id: $id, depth: $depth, leaveOut: $leaveOut) { fileName json }
      }`,
-    { workspaceId, kind, id, depth },
+    { workspaceId, kind, id, depth, leaveOut },
   );
   return data.exportComponent;
+}
+
+/** What a deep export would carry once [leaveOut] is taken away. */
+export async function componentExportContents(
+  workspaceId: string,
+  kind: ComponentKind,
+  id: string,
+  leaveOut: ComponentRef[] = [],
+): Promise<ExportItem[]> {
+  const data = await graphql<{ componentExportContents: ExportItem[] }>(
+    `query ComponentExportContents($workspaceId: ID!, $kind: ComponentKind!, $id: ID!, $leaveOut: [ComponentRefInput!]) {
+       componentExportContents(workspaceId: $workspaceId, kind: $kind, id: $id, leaveOut: $leaveOut) {
+         kind name root included leftOut
+       }
+     }`,
+    { workspaceId, kind, id, leaveOut },
+  );
+  return data.componentExportContents;
 }
 
 /** What importing these files together would do: one plan over all of them. */

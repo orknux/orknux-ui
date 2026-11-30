@@ -1,4 +1,5 @@
 import { PluginFieldsEditor, pluginFieldValues } from './PluginFieldsEditor';
+import { ClientCertificateFields } from './ClientCertificateFields';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
@@ -110,6 +111,10 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   const secret = useSecretField();
   const appToken = useSecretField();
   const userToken = useSecretField();
+  /** A client certificate and its key, for a kind whose far end may ask for one (mutual TLS). */
+  const clientCertificate = useSecretField();
+  const clientKey = useSecretField();
+  const clientKeyPassword = useSecretField();
   const { variables, refresh: refreshVariables } = useWorkspaceVariables(workspaceId);
   const [smtpUsername, setSmtpUsername] = useState('');
   const [smtpFrom, setSmtpFrom] = useState('');
@@ -138,6 +143,9 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
       secret.clear();
       appToken.clear();
       userToken.clear();
+      clientCertificate.clear();
+      clientKey.clear();
+      clientKeyPassword.clear();
       setSmtpUsername('');
       setSmtpFrom('');
       setSmtpSecurity('STARTTLS');
@@ -202,6 +210,9 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
     !secret.unchosen &&
     !appToken.unchosen &&
     !userToken.unchosen &&
+    !clientKey.unchosen &&
+    !clientCertificate.unchosen &&
+    !clientKeyPassword.unchosen &&
     (slack
       ? // The bot token alone, from either source. An app-level token is what
         // makes the connection listen as well as send, and a connection that
@@ -243,7 +254,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   // A result stays only while it describes what is on the form.
   useEffect(() => {
     setTested(null);
-  }, [choice, url, authType, headers, smtpPort, smtpSecurity, smtpUsername]);
+  }, [choice, url, authType, headers, smtpPort, smtpSecurity, smtpUsername, JSON.stringify(clientCertificate.sending), JSON.stringify(clientKey.sending), JSON.stringify(clientKeyPassword.sending)]);
 
   /** Whether there is enough to ask about: a kind, and where it is. The name is not needed to test. */
   const testable = type !== '' && !secret.unchosen && (slack ? secret.answered : url.trim() !== '' || defaulted);
@@ -253,6 +264,11 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
     const sendingSecret = secret.sending;
     const sendingAppToken = appToken.sending;
     const sendingUserToken = userToken.sending;
+    const sendingClientKey = clientKey.sending;
+    const sendingCertificate = clientCertificate.sending;
+    const sendingKeyPassword = clientKeyPassword.sending;
+    /** Only where the chosen kind can show one: elsewhere nothing would ever send it. */
+    const certifies = pluginKind?.clientCertificate === true;
     return {
         workspaceId,
         name: name.trim(),
@@ -287,6 +303,21 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
           : 'variable' in sendingUserToken
             ? { userTokenVariableId: sendingUserToken.variable }
             : { userToken: sendingUserToken.value.trim() || undefined }),
+        ...(!certifies || sendingCertificate === null
+          ? {}
+          : 'variable' in sendingCertificate
+            ? { clientCertificateVariableId: sendingCertificate.variable }
+            : { clientCertificate: sendingCertificate.value.trim() || undefined }),
+        ...(!certifies || sendingClientKey === null
+          ? {}
+          : 'variable' in sendingClientKey
+            ? { clientKeyVariableId: sendingClientKey.variable }
+            : { clientKey: sendingClientKey.value.trim() || undefined }),
+        ...(!certifies || sendingKeyPassword === null
+          ? {}
+          : 'variable' in sendingKeyPassword
+            ? { clientKeyPasswordVariableId: sendingKeyPassword.variable }
+            : { clientKeyPassword: sendingKeyPassword.value || undefined }),
         smtpPort: mail ? Number(smtpPort) : undefined,
         smtpUsername: mail ? smtpUsername.trim() || undefined : undefined,
         smtpFrom: mail ? smtpFrom.trim() : undefined,
@@ -658,6 +689,19 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
               onSource={(next) => chooseSource(secret, next)}
               onValue={() => setError(null)}
               onVariable={() => setError(null)}
+            />
+          )}
+
+          {pluginKind?.clientCertificate === true && (
+            <ClientCertificateFields
+              certificateField={clientCertificate}
+              keyField={clientKey}
+              passwordField={clientKeyPassword}
+              options={secrets}
+              variablesPath={`/workspace/${workspaceId}/variables`}
+              onSource={chooseSource}
+              onChange={() => setError(null)}
+              idPrefix="workspace-connection"
             />
           )}
 

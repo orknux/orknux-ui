@@ -99,6 +99,14 @@
   padding: var(--space-10) var(--space-12);
   vertical-align: top;
   border-top: 1px solid var(--color-border);
+  /*
+   * A name with no space in it - a client, a workspace, a token, an IPv6
+   * address - is what decided how wide the table was: it could not wrap, so the
+   * table grew past its card and scrolled sideways (CI's suite, 1169px of table
+   * in a 1078px card at 1440). Broken anywhere rather than clipped, because a
+   * cell here is something somebody reads to tell one client from another.
+   */
+  overflow-wrap: anywhere;
 }
 
 .clickable {

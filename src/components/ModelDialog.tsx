@@ -13,6 +13,7 @@ import chevronDown12Icon from '../assets/chevron-down-12.svg';
 import { FieldHint } from './FieldHint';
 import styles from './Dialog.module.css';
 import { t } from '../i18n';
+import { MissingFields, needed } from './MissingFields';
 import { withScheme } from './address';
 import { Select } from './Select';
 
@@ -230,10 +231,14 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
     }
   }, [open, providers]);
 
-  const complete =
-    name.trim() !== '' &&
-    modelId.trim() !== '' &&
-    (audio ? endpoint.trim() !== '' : providerId !== '');
+  // What Add waits for, read out beside it; the same list greys it.
+  const missing = needed([
+    [name.trim() === '', t('a model name')],
+    [modelId.trim() === '', t('a model ID')],
+    [audio && endpoint.trim() === '', t('an endpoint')],
+    [!audio && providerId === '', t('a provider')],
+  ]);
+  const complete = missing.length === 0;
 
   /**
    * The provider this model will hang off, making one if it has to.
@@ -687,9 +692,11 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
           <button type="button" className={styles.ghost} onClick={onClose} disabled={submitting}>
             {t('Cancel')}
           </button>
-          <button type="submit" className={styles.filled} disabled={!complete || submitting}>
-            {submitting ? t('Adding…') : t('Add Model')}
-          </button>
+          <MissingFields missing={missing}>
+            <button type="submit" className={styles.filled} disabled={!complete || submitting}>
+              {submitting ? t('Adding…') : t('Add Model')}
+            </button>
+          </MissingFields>
         </div>
       </form>
     </dialog>

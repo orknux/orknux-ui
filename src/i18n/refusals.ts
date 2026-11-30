@@ -389,8 +389,7 @@ const PL: Record<string, string> = {
   TriggerWebhookAuthFunctionNotBoolean:
     '{name} nie odpowiada prawdą ani fałszem. Webhook uwierzytelnia funkcja mówiąca tak albo nie.',
   TriggerWebhookPathRequired: 'Wyzwalacz webhooka potrzebuje ścieżki, pod którą odpowiada',
-  TriggerWebhookShapeRequired:
-    'Wyzwalacz webhooka potrzebuje obiektu mówiącego, co musi zawierać żądanie',
+  TriggerWebhookShapeRequired: 'Oczekiwany obiekt nie należy do tej przestrzeni roboczej',
   TriggerWebhookPathInvalid:
     '„{path}” nie jest ścieżką w tej instalacji. Webhook odpowiada tutaj, więc podaj miejsce ' +
     'tutaj — „build/finished”, a nie własny adres URL.',

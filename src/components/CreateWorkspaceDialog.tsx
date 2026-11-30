@@ -6,6 +6,7 @@ import type { Workspace } from '../api/workspaces';
 import { forgetWorkspaces } from '../session/workspaces';
 import styles from './Dialog.module.css';
 import { t } from '../i18n';
+import { MissingFields, Required, needed } from './MissingFields';
 
 export interface CreateWorkspaceDialogProps {
   open: boolean;
@@ -57,6 +58,9 @@ export function CreateWorkspaceDialog({ open, onClose, onCreated }: CreateWorksp
     }
   }
 
+  // What the button waits for, read out beside it; the same list greys it.
+  const missing = needed([[name.trim() === '', t('a workspace name')]]);
+
   return (
     <dialog ref={dialogRef} className={styles.dialog} onCancel={onClose} onClose={onClose}>
       <form className={styles.body} onSubmit={handleSubmit}>
@@ -66,7 +70,7 @@ export function CreateWorkspaceDialog({ open, onClose, onCreated }: CreateWorksp
 
         <div className={styles.field}>
           <label className={styles.label} htmlFor="create-workspace-name">
-            {t('Workspace name')}
+            {t('Workspace name')}<Required />
           </label>
           <div className={styles.inputWrapper}>
             <input
@@ -110,9 +114,11 @@ export function CreateWorkspaceDialog({ open, onClose, onCreated }: CreateWorksp
           <button type="button" className={styles.ghost} onClick={onClose} disabled={submitting}>
             {t('Cancel')}
           </button>
-          <button type="submit" className={styles.filled} disabled={name.trim() === '' || submitting}>
-            {submitting ? t('Creating…') : t('Create Workspace')}
-          </button>
+          <MissingFields missing={missing}>
+            <button type="submit" className={styles.filled} disabled={missing.length > 0 || submitting}>
+              {submitting ? t('Creating…') : t('Create Workspace')}
+            </button>
+          </MissingFields>
         </div>
       </form>
     </dialog>

@@ -22,6 +22,8 @@ export interface WorkspaceWorkflow {
   lastRun: LastRun | null;
   /** When a scheduled trigger will start it next; null when nothing schedules it. */
   nextRun: string | null;
+  /** When it was last changed - name, description or draft graph - ISO-8601; null where that predates its being kept. */
+  updatedAt: string | null;
 }
 
 /**
@@ -31,10 +33,10 @@ export interface WorkspaceWorkflow {
  * list asks: a page holds ten rows of however many the workspace has, and
  * sorting ten of them orders the page instead of the list.
  */
-export type WorkflowOrder = 'NAME' | 'DESCRIPTION' | 'LAST_RUN' | 'ENABLED';
+export type WorkflowOrder = 'NAME' | 'DESCRIPTION' | 'LAST_RUN' | 'NEXT_RUN' | 'UPDATED' | 'ENABLED';
 
 const WORKFLOW_FIELDS =
-  'id workflowId name description enabled hidden nextRun ' +
+  'id workflowId name description enabled hidden nextRun updatedAt ' +
   'lastRun { executionId status startedAt durationSeconds }';
 
 const WORKSPACE_WORKFLOWS_QUERY = `

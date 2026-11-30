@@ -26,6 +26,7 @@ import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { shellUser } from '../../session/user';
 import styles from './MemoryEditorPage.module.css';
 import { t } from '../../i18n';
+import { MissingFields, Required, needed } from '../../components/MissingFields';
 import { Select } from '../../components/Select';
 
 export interface MemoryEditorPageProps {
@@ -207,7 +208,13 @@ function MemoryEditorView({ session, onSignOut, onDiscard }: MemoryEditorPagePro
   }
 
   const catalogName = catalogs.find((one) => one.id === catalogId)?.name ?? '';
-  const complete = title.trim() !== '' && content.trim() !== '' && catalogId !== '';
+  // What Save waits for, read out beside it; the same list greys it.
+  const missing = needed([
+    [title.trim() === '', t('a title')],
+    [content.trim() === '', t('some content')],
+    [catalogId === '', t('a catalog')],
+  ]);
+  const complete = missing.length === 0;
 
   /*
    * Whether there is anything to save: what the fields would send, against
@@ -252,7 +259,7 @@ function MemoryEditorView({ session, onSignOut, onDiscard }: MemoryEditorPagePro
           <section className={styles.editorCard}>
             <div className={styles.section}>
               <label className={styles.sectionLabel} htmlFor="memory-title">
-                {t('MEMORY TITLE')}
+                {t('MEMORY TITLE')}<Required />
               </label>
               <input
                 id="memory-title"
@@ -268,7 +275,7 @@ function MemoryEditorView({ session, onSignOut, onDiscard }: MemoryEditorPagePro
             </div>
 
             <div className={styles.contentLabelRow}>
-              <span className={styles.sectionLabel}>{t('MEMORY CONTENT')}</span>
+              <span className={styles.sectionLabel}>{t('MEMORY CONTENT')}<Required /></span>
             </div>
 
             {/* Markdown, put in rather than hidden: what is stored is what was typed. */}
@@ -310,7 +317,7 @@ function MemoryEditorView({ session, onSignOut, onDiscard }: MemoryEditorPagePro
               <p className={styles.propertyHeading}>{t('MEMORY DETAILS')}</p>
 
               <div className={styles.field}>
-                <label className={styles.fieldLabel} htmlFor="memory-catalog">{t('Catalog')}</label>
+                <label className={styles.fieldLabel} htmlFor="memory-catalog">{t('Catalog')}<Required /></label>
                 <div className={styles.selectWrapper}>
                   <Select
                     id="memory-catalog"
@@ -356,9 +363,11 @@ function MemoryEditorView({ session, onSignOut, onDiscard }: MemoryEditorPagePro
       <SaveBar>
         {saved && <span className={styles.saved}>{t('Saved.')}</span>}
         <DiscardButton onDiscard={onDiscard} disabled={saving || !changed} />
-        <button type="button" className={styles.save} onClick={() => void handleSave()} disabled={!complete || saving || !changed}>
-          {saving ? t('Saving…') : adding ? t('Create Memory') : t('Save Changes')}
-        </button>
+        <MissingFields missing={missing}>
+          <button type="button" className={styles.save} onClick={() => void handleSave()} disabled={!complete || saving || !changed}>
+            {saving ? t('Saving…') : adding ? t('Create Memory') : t('Save Changes')}
+          </button>
+        </MissingFields>
       </SaveBar>
     </AppShell>
   );

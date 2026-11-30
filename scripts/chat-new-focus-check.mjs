@@ -1,5 +1,5 @@
 /**
- * "+ New" opens a chat with the message box focused.
+ * "+ New" opens a chat with the message box focused, and so does opening one.
  *
  * A chat the page started by itself was focused; one started by the button
  * was not, so the first thing after pressing New was a click into the box.
@@ -53,6 +53,15 @@ try {
   await listed;
   await pressNew('the chat page');
   await pressNew('an open chat');
+
+  // A chat arrived at by its address, not started here: its box has the focus too.
+  if (started.length > 0) {
+    await page.goto(`${BASE}/chat/${started[0]}`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#chat-composer').waitFor({ timeout: 20_000 }).catch(() => undefined);
+    await page.waitForTimeout(1200);
+    const opened = await page.evaluate(() => document.activeElement?.id ?? null);
+    record(opened === 'chat-composer', `opening a chat by its address leaves the focus in the message box (${opened})`);
+  }
 } finally {
   for (const id of started) {
     await graphql(`mutation($id: ID!) { deleteChat(id: $id) }`, { id }).catch(() => undefined);

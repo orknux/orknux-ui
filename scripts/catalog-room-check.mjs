@@ -113,5 +113,14 @@ record(
     `footer starts at ${taller.attributionTop})`,
 );
 record(taller.grew > 400, `and the panes actually take it (${taller.grew}px tall)`);
+/*
+ * And they take all of it. The shell keeps 112px under every page for the
+ * floating launcher, which sits in the footer here; counted as room the panes
+ * could not use, it was a band of nothing between them and the footer.
+ */
+record(
+  taller.attributionTop - taller.bodyBottom <= 40,
+  `with no empty band above the footer (${taller.attributionTop - taller.bodyBottom}px between them)`,
+);
 
 await finish(browser);

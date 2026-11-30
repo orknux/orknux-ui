@@ -454,6 +454,25 @@ record((await log.locator('[data-box-event="4"]').count()) === 1, 'and the new e
 record((await seqs()).at(-1) === 4, 'at the end, while the order is oldest first');
 record((await lines.count()) === EVENTS.length + 1, 'without drawing the old ones twice');
 
+/*
+ * A command still running is drawn moving: its line carries a beating dot and a
+ * light passing along it, and a finished one is still. Read off the animations
+ * actually running rather than a class, so a rule that names the right element
+ * and draws nothing fails here.
+ */
+const motion = await page.evaluate(() => {
+  const of = (seq) => document.querySelector(`[data-box-event="${seq}"]`);
+  const moving = (row) =>
+    row === null ? [] : row.getAnimations({ subtree: true }).filter((one) => one.playState === 'running').map((one) => one.animationName);
+  return { running: of(4)?.hasAttribute('data-running') ?? false, finished: of(2)?.hasAttribute('data-running') ?? true, now: moving(of(4)), done: moving(of(2)) };
+});
+record(motion.running && !motion.finished, 'a command started and not finished is marked running, and a finished one is not');
+record(
+  motion.now.includes('boxRunningBeat') || motion.now.some((one) => /boxRunningBeat/.test(one)),
+  `the running command's line moves (${JSON.stringify(motion.now)})`,
+);
+record(motion.done.length === 0, `and the finished one is still (${JSON.stringify(motion.done)})`);
+
 /* A command still running: its output is followed, and the box's word about it sits quietly above. */
 await log.locator('[data-box-event="4"] button').first().click();
 const running = log.locator('[data-box-output="ex-2"]');

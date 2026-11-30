@@ -42,6 +42,7 @@ import chevronDown12Icon from '../assets/chevron-down-12.svg';
 import { CatalogueNote, useCatalogue } from './Catalogue';
 import { ConditionDialog } from './ConditionDialog';
 import { DefinitionPicker } from './DefinitionPicker';
+import { MissingFields, Required, needed } from './MissingFields';
 import { FieldHint } from './FieldHint';
 import { HeaderRowsEditor } from './HeaderRowsEditor';
 import type { HeaderRow } from './HeaderRowsEditor';
@@ -616,21 +617,28 @@ export function ActionForm({
   /** In a node's panel, where the definition belongs to the node. */
   const embedded = namedAfter !== undefined;
 
-  const complete =
-    name.trim() !== '' &&
-    (subtype === 'OUTGOING_CONNECTION' || subtype === 'SEND_EMAIL'
-      ? connectionUsable
-      : subtype === 'HTTP_REQUEST'
-        ? url.trim() !== ''
-        : subtype === 'FUNCTION'
-          ? functionId !== '' && functionId !== NEW_FUNCTION
-          : subtype === 'PLUGIN_ACTION'
-            ? pickHalves(pluginPick) !== null
-            : subtype === 'INLINE_CONDITION'
-              ? conditionExpression.trim() !== ''
-              : subtype === 'CONDITION'
-                ? conditionId !== ''
-                : Number(durationSeconds) > 0);
+  /*
+   * What Create is waiting for, a phrase per field. The button is disabled
+   * exactly when this is not empty, and the line beside it reads it out.
+   */
+  const sends = subtype === 'OUTGOING_CONNECTION' || subtype === 'SEND_EMAIL';
+  const missing = needed([
+    [name.trim() === '', t('an action name')],
+    [sends && connectionId === '', t('a connection')],
+    [
+      sends && connectionId !== '' && !connectionUsable,
+      subtype === 'SEND_EMAIL' ? t('a connection that can send email') : t('a connection that can send messages'),
+    ],
+    [subtype === 'HTTP_REQUEST' && url.trim() === '', t('a URL')],
+    [subtype === 'FUNCTION' && (functionId === '' || functionId === NEW_FUNCTION), t('a function')],
+    [subtype === 'PLUGIN_ACTION' && pickHalves(pluginPick) === null, t('a plugin action')],
+    [subtype === 'INLINE_CONDITION' && conditionExpression.trim() === '', t('an expression')],
+    [subtype === 'CONDITION' && conditionId === '', t('a condition')],
+    // Only a timed wait has a duration. Speech used to fall through to this
+    // too, and passed only because the hidden field starts at 60.
+    [subtype === 'TIME' && !(Number(durationSeconds) > 0), t('a wait longer than zero')],
+  ]);
+  const complete = missing.length === 0;
 
   /**
    * Everything this form holds, in the shape the server takes.
@@ -807,7 +815,7 @@ export function ActionForm({
         <div className={styles.fields}>
           {namedAfter === undefined && (
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="action-name">{t('Action Name')}</label>
+            <label className={styles.label} htmlFor="action-name">{t('Action Name')}<Required /></label>
             <div className={styles.inputWrapper}>
               <input
                 id="action-name"
@@ -892,7 +900,7 @@ export function ActionForm({
                 <span className={styles.labelRow}>
                   <span className={styles.labelWithHint}>
                     <label className={styles.label} htmlFor="action-connection">
-                      {t('Connection')}
+                      {t('Connection')}<Required />
                     </label>
                     <FieldHint label={t('Connection')}>
                       {t('A connection set up under this workspace\'s Integrations, which is where the credentials for it live. This picks which one the message goes through.')}
@@ -1044,7 +1052,7 @@ export function ActionForm({
                 <span className={styles.labelRow}>
                   <span className={styles.labelWithHint}>
                     <label className={styles.label} htmlFor="action-mail-connection">
-                      {t('Mail Server')}
+                      {t('Mail Server')}<Required />
                     </label>
                     <FieldHint label={t('Mail Server')}>
                       {t('An SMTP connection from this workspace\'s integrations. The from-address is the connection\'s, so every mail sent through it agrees about who it is from.')}
@@ -1214,7 +1222,7 @@ export function ActionForm({
             <>
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="action-url">
-                  {t('URL')}
+                  {t('URL')}<Required />
                 </label>
                 <div className={styles.inputWrapper}>
                   <input
@@ -1302,7 +1310,7 @@ export function ActionForm({
                 {/* The code this action runs, which the picker names and the
                     signature beside it summarises. */}
                 <span className={styles.labelRow}>
-                  <label className={styles.label} htmlFor="action-function">{t('Function')}</label>
+                  <label className={styles.label} htmlFor="action-function">{t('Function')}<Required /></label>
                   {functionId !== '' && (
                     <Link
                       className={styles.jump}
@@ -1451,7 +1459,7 @@ export function ActionForm({
               <div className={styles.field}>
                 <span className={styles.labelWithHint}>
                   <label className={styles.label} htmlFor="action-plugin-action">
-                    {t('Plugin Action')}
+                    {t('Plugin Action')}<Required />
                   </label>
                   <FieldHint label={t('Plugin Action')}>
                     {t('A block one of the loaded plugins declares for workflows. Its inputs and outputs are the plugin\'s, read off the declaration each time the action runs; a node fills each input from the field of the same name unless it is wired to something else.')}
@@ -1530,7 +1538,7 @@ export function ActionForm({
               <span className={styles.labelRow}>
                 <span className={styles.labelWithHint}>
                   <label className={styles.label} htmlFor="action-saved-condition">
-                    {t('Condition')}
+                    {t('Condition')}<Required />
                   </label>
                   <FieldHint label={t('Condition')}>
                     {t('A condition defined in Conditions, or one made here. The action waits until it holds, checking again every retry interval until the timeout runs out.')}
@@ -1580,7 +1588,7 @@ export function ActionForm({
               <div className={styles.field}>
                 <span className={styles.labelWithHint}>
                   <label className={styles.label} htmlFor="action-condition">
-                    {t('Expression')}
+                    {t('Expression')}<Required />
                   </label>
                   <FieldHint label={t('Expression')}>
                     {t('JavaScript over what the previous node produced.')}
@@ -1640,7 +1648,7 @@ export function ActionForm({
 
           {subtype === 'TIME' && (
             <div className={styles.field}>
-              <label className={styles.label} htmlFor="action-duration">{t('Duration')}</label>
+              <label className={styles.label} htmlFor="action-duration">{t('Duration')}<Required /></label>
               <div className={styles.inputWrapper}>
                 <input
                   id="action-duration"
@@ -1736,14 +1744,16 @@ export function ActionForm({
                     </button>
                   )}
                   {onDiscard !== undefined && <DiscardButton onDiscard={onDiscard} disabled={submitting || unchanged} />}
-                  <button
-                    type="submit"
-                    form={formId}
-                    className={styles.filled}
-                    disabled={!complete || submitting || unchanged}
-                  >
-                    {submitting ? t('Saving…') : editing ? t('Save Changes') : t('Create Action')}
-                  </button>
+                  <MissingFields missing={missing}>
+                    <button
+                      type="submit"
+                      form={formId}
+                      className={styles.filled}
+                      disabled={!complete || submitting || unchanged}
+                    >
+                      {submitting ? t('Saving…') : editing ? t('Save Changes') : t('Create Action')}
+                    </button>
+                  </MissingFields>
                 </>
               );
               return actionsSlot

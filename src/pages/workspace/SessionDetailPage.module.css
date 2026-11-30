@@ -1407,6 +1407,49 @@
 .boxEventType[data-tone='port'] { color: var(--color-amber); background: var(--color-amber-soft); border-color: transparent; }
 .boxEventType[data-tone='file'] { color: var(--code-string); background: var(--color-surface-raised); }
 
+/*
+ * A command still running moves: its chip carries a beating dot and a light
+ * passes along its line, so a log being watched says which command is the one
+ * it is waiting on without a word being read. A finished line is still.
+ */
+.boxEvent[data-running] .boxEventType {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.boxRunningDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: boxRunningBeat 1.2s ease-in-out infinite;
+}
+
+.boxEvent[data-running] .boxEventLine {
+  background-image: linear-gradient(90deg, transparent 0%, var(--color-violet-soft) 50%, transparent 100%);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: boxRunningSweep 2.4s linear infinite;
+}
+
+@keyframes boxRunningBeat {
+  0%, 100% { opacity: 0.35; transform: scale(0.75); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes boxRunningSweep {
+  from { background-position: -40% 0; }
+  to { background-position: 140% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boxRunningDot,
+  .boxEvent[data-running] .boxEventLine {
+    animation: none;
+  }
+}
+
 .boxSeparator { color: var(--color-text-muted); }
 .boxKey { color: var(--color-text-muted); }
 .boxValue[data-tone='ok'] { color: var(--color-success); }

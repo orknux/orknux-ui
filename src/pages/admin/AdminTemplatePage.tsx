@@ -23,6 +23,7 @@ import { Loader } from '../../components/Loader';
 import { shellUser } from '../../session/user';
 import styles from './AdminTemplatePage.module.css';
 import { t } from '../../i18n';
+import { MissingFields, needed } from '../../components/MissingFields';
 import { zoned } from '../../session/timeZone';
 
 export interface AdminTemplatePageProps {
@@ -86,7 +87,12 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
     };
   }, [templateId]);
 
-  const complete = name.trim() !== '' && (!adding || envelope !== null);
+  // What the button waits for, read out beside it; the same list greys it.
+  const missing = needed([
+    [name.trim() === '', t('a template name')],
+    [adding && envelope === null, t('a template file')],
+  ]);
+  const complete = missing.length === 0;
 
   async function chosen(file: File | undefined) {
     if (file === undefined) return;
@@ -366,9 +372,11 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
               disabled={saving}
             >{t('Cancel')}</button>
             <DiscardButton onDiscard={onDiscard} disabled={saving || !changed} />
-            <button type="submit" form="template-form" className={styles.primaryButton} disabled={!complete || saving || !changed}>
-              {saving ? t('Saving…') : adding ? t('Publish Template') : t('Save Changes')}
-            </button>
+            <MissingFields missing={missing}>
+              <button type="submit" form="template-form" className={styles.primaryButton} disabled={!complete || saving || !changed}>
+                {saving ? t('Saving…') : adding ? t('Publish Template') : t('Save Changes')}
+              </button>
+            </MissingFields>
           </SaveBar>
 
           {error !== null && (
