@@ -55,14 +55,17 @@ if (AGENT === null) {
   await finish(browser);
 }
 
-const made = await graphql(`mutation($input: CreateWorkflowInput!) { createWorkflow(input: $input) { id } }`, {
+const made = await graphql(`mutation($input: CreateWorkflowInput!) { createWorkflow(input: $input) { id workflowId } }`, {
   input: {
     workspaceId: WORKSPACE,
     name: NAME,
     description: 'Made by scripts/publish-shortcut-check.mjs to publish from the keyboard, and removed after.',
   },
 });
-const WORKFLOW = made.createWorkflow.id;
+// The workflow's own id, which its graph, editor and runs are addressed by;
+// `id` is the workspace's assignment of it, which is what removeWorkflow takes.
+const WORKFLOW = made.createWorkflow.workflowId;
+const ASSIGNMENT = made.createWorkflow.id;
 console.log(`made workflow ${NAME} (#${WORKFLOW}) around agent #${AGENT}`);
 
 /*
@@ -130,7 +133,7 @@ async function openEditor() {
   } catch {
     const held = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 300));
     record(false, `the editor drew no node in thirty seconds. The page holds: ${JSON.stringify(held)}`);
-    await graphql(`mutation($id: ID!) { removeWorkflow(id: $id) }`, { id: WORKFLOW }).catch(() => undefined);
+    await graphql(`mutation($id: ID!) { removeWorkflow(id: $id) }`, { id: ASSIGNMENT }).catch(() => undefined);
     await finish(browser);
   }
   await page.waitForTimeout(1500);
@@ -285,7 +288,7 @@ if (listed) {
 
 /* ------------------------------------------------------------------- tidy up */
 
-await graphql(`mutation($id: ID!) { removeWorkflow(id: $id) }`, { id: WORKFLOW }).catch((cause) => {
+await graphql(`mutation($id: ID!) { removeWorkflow(id: $id) }`, { id: ASSIGNMENT }).catch((cause) => {
   console.log(`could not remove workflow #${WORKFLOW}: ${cause.message}`);
 });
 

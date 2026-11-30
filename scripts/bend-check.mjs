@@ -127,14 +127,17 @@ if (AGENT === null) {
   await finish(browser);
 }
 
-const made = await graphql(`mutation($input: CreateWorkflowInput!) { createWorkflow(input: $input) { id } }`, {
+const made = await graphql(`mutation($input: CreateWorkflowInput!) { createWorkflow(input: $input) { id workflowId } }`, {
   input: {
     workspaceId: WORKSPACE,
     name: WORKFLOW_NAME,
     description: 'Made by scripts/bend-check.mjs to bend two lines, and removed again after.',
   },
 });
-const WORKFLOW = made.createWorkflow.id;
+// The workflow's own id, which its graph, editor and runs are addressed by;
+// `id` is the workspace's assignment of it, which is what removeWorkflow takes.
+const WORKFLOW = made.createWorkflow.workflowId;
+const ASSIGNMENT = made.createWorkflow.id;
 console.log(`made workflow ${WORKFLOW_NAME} (#${WORKFLOW}) around agent #${AGENT}`);
 
 /** Where the arrangement is kept. Named here because this check reads it. */
@@ -195,7 +198,7 @@ async function openEditor() {
   } catch {
     const held = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 300));
     record(false, `the editor drew no node in thirty seconds. The page holds: ${JSON.stringify(held)}`);
-    await graphql(`mutation($id: ID!) { removeWorkflow(id: $id) }`, { id: WORKFLOW }).catch(() => undefined);
+    await graphql(`mutation($id: ID!) { removeWorkflow(id: $id) }`, { id: ASSIGNMENT }).catch(() => undefined);
     await finish(browser);
   }
   await page.waitForTimeout(1200);
@@ -674,7 +677,7 @@ if (drawn.includes(LABELLED)) await battery(LABELLED, 'a labelled line');
 
 /* -------------------------------------------------- and the fixture is gone */
 
-await graphql(`mutation($id: ID!) { removeWorkflow(id: $id) }`, { id: WORKFLOW }).catch(() => undefined);
+await graphql(`mutation($id: ID!) { removeWorkflow(id: $id) }`, { id: ASSIGNMENT }).catch(() => undefined);
 console.log(`swept workflow ${WORKFLOW_NAME} (#${WORKFLOW})`);
 
 await finish(browser);

@@ -533,6 +533,8 @@ let actionId = null;
 let mailActionId = null;
 /** Somewhere to put a node, made here and taken away again. */
 let workflowId = null;
+/** The workspace's assignment of it, which is what removeWorkflow takes. */
+let assignmentId = null;
 
 try {
   /* ---------------------------------------------------------------- fixture */
@@ -1264,11 +1266,13 @@ try {
     `a send through the mail server is refused, so no node can bind a target that is not Slack's (${refused ?? 'it was saved'})`,
   );
 
-  workflowId = (
-    await call(`mutation ($input: CreateWorkflowInput!) { createWorkflow(input: $input) { id } }`, {
+  const made = (
+    await call(`mutation ($input: CreateWorkflowInput!) { createWorkflow(input: $input) { id workflowId } }`, {
       input: { workspaceId: WORKSPACE, name: WORKFLOW_NAME, description: 'Scratch, for the target check.' },
     })
-  ).createWorkflow.id;
+  ).createWorkflow;
+  workflowId = made.workflowId;
+  assignmentId = made.id;
 
   await page.goto(`${BASE}/workspace/${WORKSPACE}/workflows/${workflowId}/editor`, {
     waitUntil: 'domcontentloaded',
@@ -1682,7 +1686,7 @@ try {
 } finally {
   await page.unroute('**/graphql').catch(() => {});
   for (const [query, variables] of [
-    ['mutation ($id: ID!) { removeWorkflow(id: $id) }', { id: workflowId }],
+    ['mutation ($id: ID!) { removeWorkflow(id: $id) }', { id: assignmentId }],
     ['mutation ($id: ID!) { deleteAction(id: $id) }', { id: actionId }],
     ['mutation ($id: ID!) { deleteAction(id: $id) }', { id: mailActionId }],
     // A connection the workspace added itself has nothing to fall back on, so

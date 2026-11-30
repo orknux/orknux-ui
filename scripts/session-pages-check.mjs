@@ -120,14 +120,17 @@ if (AGENT === null) {
 }
 
 const WORKFLOW_NAME = `${PREFIX} ${STAMP}`;
-const made = await graphql(`mutation($input: CreateWorkflowInput!) { createWorkflow(input: $input) { id name } }`, {
+const made = await graphql(`mutation($input: CreateWorkflowInput!) { createWorkflow(input: $input) { id workflowId name } }`, {
   input: {
     workspaceId: WORKSPACE,
     name: WORKFLOW_NAME,
     description: 'Made by scripts/session-pages-check.mjs to open a session, and removed again after.',
   },
 });
-const WORKFLOW = made.createWorkflow.id;
+// The workflow's own id, which its graph, editor and runs are addressed by;
+// `id` is the workspace's assignment of it, which is what removeWorkflow takes.
+const WORKFLOW = made.createWorkflow.workflowId;
+const ASSIGNMENT = made.createWorkflow.id;
 console.log(`made workflow ${WORKFLOW_NAME} (#${WORKFLOW}) around agent #${AGENT}`);
 
 /*
@@ -232,7 +235,7 @@ if (read === null || gone === null) {
     'the runs opened no session, so there is nothing to read. The workspace holds: ' +
       `${llmSessions.content.map((one) => one.key).join(', ') || '(nothing)'}`,
   );
-  await graphql(`mutation($id: ID!) { removeWorkflow(id: $id) }`, { id: WORKFLOW }).catch(() => undefined);
+  await graphql(`mutation($id: ID!) { removeWorkflow(id: $id) }`, { id: ASSIGNMENT }).catch(() => undefined);
   await finish(browser);
 }
 console.log(`opened ${read.key} (#${read.id}, ${read.eventCount} lines) and ${gone.key} (#${gone.id}, ${gone.eventCount} lines)`);

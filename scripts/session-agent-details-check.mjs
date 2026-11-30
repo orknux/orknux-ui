@@ -125,7 +125,9 @@ const MODEL = lender.modelId;
 async function makeAgent({ name, prompt }) {
   const made = await graphql(
     `mutation($input: CreateAgentInput!) { createAgent(input: $input) { id } }`,
-    { input: { workspaceId: WORKSPACE, name, type: 'LLM', systemPrompt: prompt } },
+    // carryAllTools: since a new agent starts carrying only its Always tools,
+    // asked for so 'no ceiling of its own' below is about this agent.
+    { input: { workspaceId: WORKSPACE, name, type: 'LLM', systemPrompt: prompt, carryAllTools: true } },
   );
   const id = made.createAgent.id;
   await graphql(`mutation($id: ID!, $input: UpdateAgentInput!) { updateAgent(id: $id, input: $input) { id } }`, {
@@ -140,14 +142,17 @@ const firstAgent = await makeAgent(FIRST);
 const secondAgent = await makeAgent(SECOND);
 
 const WORKFLOW_NAME = `${PREFIX} ${STAMP}`;
-const made = await graphql(`mutation($input: CreateWorkflowInput!) { createWorkflow(input: $input) { id name } }`, {
+const made = await graphql(`mutation($input: CreateWorkflowInput!) { createWorkflow(input: $input) { id workflowId name } }`, {
   input: {
     workspaceId: WORKSPACE,
     name: WORKFLOW_NAME,
     description: 'Made by scripts/session-agent-details-check.mjs to open a session, and removed again after.',
   },
 });
-const WORKFLOW = made.createWorkflow.id;
+// The workflow's own id, which its graph, editor and runs are addressed by;
+// `id` is the workspace's assignment of it, which is what removeWorkflow takes.
+const WORKFLOW = made.createWorkflow.workflowId;
+const ASSIGNMENT = made.createWorkflow.id;
 console.log(`made workflow ${WORKFLOW_NAME} (#${WORKFLOW})`);
 
 /*

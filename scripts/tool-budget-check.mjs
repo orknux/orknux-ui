@@ -54,7 +54,9 @@ const sweep = async () => {
 await sweep();
 
 const made = await graphql(`mutation($input: CreateAgentInput!) { createAgent(input: $input) { id name } }`, {
-  input: { workspaceId: WORKSPACE, name: `${PREFIX} agent`, type: 'LLM' },
+  // carryAllTools: a new agent starts carrying only its Always tools (maxTools 0),
+  // and this check begins from an agent with no ceiling of its own.
+  input: { workspaceId: WORKSPACE, name: `${PREFIX} agent`, type: 'LLM', carryAllTools: true },
 });
 const AGENT = made.createAgent.id;
 console.log(`made agent ${made.createAgent.name} (#${AGENT})`);

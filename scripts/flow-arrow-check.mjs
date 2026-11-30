@@ -53,14 +53,17 @@ if (AGENT === null) {
   await finish(browser);
 }
 
-const made = await graphql(`mutation($input: CreateWorkflowInput!) { createWorkflow(input: $input) { id } }`, {
+const made = await graphql(`mutation($input: CreateWorkflowInput!) { createWorkflow(input: $input) { id workflowId } }`, {
   input: {
     workspaceId: WORKSPACE,
     name: WORKFLOW_NAME,
     description: 'Made by scripts/flow-arrow-check.mjs to look at the arrowheads, and removed again after.',
   },
 });
-const WORKFLOW = made.createWorkflow.id;
+// The workflow's own id, which its graph, editor and runs are addressed by;
+// `id` is the workspace's assignment of it, which is what removeWorkflow takes.
+const WORKFLOW = made.createWorkflow.workflowId;
+const ASSIGNMENT = made.createWorkflow.id;
 console.log(`made workflow ${WORKFLOW_NAME} (#${WORKFLOW}) around agent #${AGENT}`);
 
 const agentNode = (key, name, outputName, x, y, mappings, extra = {}) => ({
@@ -233,7 +236,7 @@ if (await drawn(page, 'the workflow editor')) {
 
 /* -------------------------------------------------- and the fixture is gone */
 
-await graphql(`mutation($id: ID!) { removeWorkflow(id: $id) }`, { id: WORKFLOW }).catch(() => undefined);
+await graphql(`mutation($id: ID!) { removeWorkflow(id: $id) }`, { id: ASSIGNMENT }).catch(() => undefined);
 console.log(`swept workflow ${WORKFLOW_NAME} (#${WORKFLOW})`);
 
 await finish(browser);
