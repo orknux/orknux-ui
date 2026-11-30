@@ -941,6 +941,12 @@ const IN_THE_OPEN = [
     because: 'label',
     why: 'the other option in that pair',
   },
+  {
+    file: 'src/components/ComponentTransfer.tsx',
+    says: 'goes with what was left out',
+    because: 'label',
+    why: "a tag on one row of the export list, beside its name, saying why the row's box went out without being pressed: it is part of the row's name, not advice about a field",
+  },
 
   // ---- The Claude Code guide ---------------------------------------------
   //

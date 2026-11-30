@@ -487,7 +487,7 @@ try {
       `${list.title}: the range is inside the total ("${said.said}")`,
     );
 
-    const next = page.locator('button:has-text("Next")').first();
+    const next = page.locator('button:text-is("Next")').first();
     if ((await next.count()) > 0 && (await next.isEnabled())) {
       await next.click();
       await page.waitForTimeout(900);

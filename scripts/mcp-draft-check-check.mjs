@@ -39,7 +39,9 @@ record(
 
 /** Test in the actions row, directly left of Add Server: one row, centres level, the row's gap between. */
 const add = page.locator('dialog[open]').getByRole('button', { name: 'Add Server', exact: true });
-const placement = await test.evaluate((element, other) => {
+const placement = await test.evaluate((element, button) => {
+  // A submit button sits inside the wrapper that says on hover what it waits for; the row holds the wrapper.
+  const other = button.parentElement?.hasAttribute('data-missing-fields') ? button.parentElement : button;
   const own = element.getBoundingClientRect();
   const next = other.getBoundingClientRect();
   return {

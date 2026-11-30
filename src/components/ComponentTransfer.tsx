@@ -843,7 +843,7 @@ function ImportDialog({
           sentence was already shown at once, and a large file's plan is a wait
           long enough that a still line reads as stuck.
         */}
-        {plan === null && error === null && (
+        {open && plan === null && error === null && (
           <p className={dialogStyles.dialogMessage} data-import-loading="">
             <Loader label={t('Reading the file…')} delay={0} />
           </p>
@@ -1052,7 +1052,7 @@ function ImportDialog({
             reads as nothing happening. Asking for the plan again usually
             answers in a blink, so it keeps the loader's quiet spell.
           */}
-          {busy && plan !== null && (
+          {open && busy && plan !== null && (
             <span className={`${dialogStyles.actionsAside} ${styles.busy}`} data-import-loading="">
               {importing ? (
                 <Loader key="importing" label={t('Importing…')} delay={0} size={24} />

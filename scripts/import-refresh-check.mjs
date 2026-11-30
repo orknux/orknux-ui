@@ -290,7 +290,7 @@ if (there.total <= there.size) {
   await page.waitForTimeout(1200);
 }
 
-await page.locator('button:has-text("Next")').click();
+await page.locator('button:text-is("Next")').click();
 await page.waitForTimeout(1500);
 const onPageTwo = await state();
 console.log(`page two of the bigger workspace: ${onPageTwo.rows} rows, footer "${onPageTwo.summary}"`);

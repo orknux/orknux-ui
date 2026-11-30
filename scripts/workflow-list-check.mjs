@@ -13,8 +13,9 @@
  *   - the two pages read one after the other are the whole list in order, not
  *     two pages each sorted inside themselves;
  *   - descending is the exact reverse of ascending, across both pages;
- *   - a workflow that has never run comes after every one that has, whichever
- *     way round the last-run order is;
+ *   - a workflow that has never run comes after every one that has, newest
+ *     first, and before every one, turned round - the order is the exact reverse,
+ *     because a column that did not turn round reads as one that cannot;
  *   - the switched-off ones are together, at the end or at the start.
  *
  * The order the page draws is read out of the DOM. What it is compared against
@@ -227,7 +228,7 @@ try {
   record(ascending, 'a list of names opens ascending, not newest-first');
 
   const upFirst = await asDrawn();
-  await page.locator('button:has-text("Next")').click();
+  await page.locator('button:text-is("Next")').click();
   await settle();
   const upSecond = await asDrawn();
   const upDrawn = [...names(upFirst), ...names(upSecond)];
@@ -259,7 +260,7 @@ try {
   record(!ascending, 'the direction switch says descending after one press');
 
   const downFirst = await asDrawn();
-  await page.locator('button:has-text("Next")').click();
+  await page.locator('button:text-is("Next")').click();
   await settle();
   const downSecond = await asDrawn();
   const downDrawn = [...names(downFirst), ...names(downSecond)];
@@ -315,10 +316,10 @@ try {
   ascending = await flip();
   const byRunUp = await asDrawn();
   const upTimes = names(byRunUp).map((name) => ranAt.get(name) ?? null);
-  const firstNull = upTimes.findIndex((at) => at === null);
+  const lastNull = upTimes.findLastIndex((at) => at === null);
   record(
-    firstNull === -1 || upTimes.slice(firstNull).every((at) => at === null),
-    'turned round, a workflow that has never run is still last rather than first',
+    lastNull === -1 || upTimes.slice(0, lastNull + 1).every((at) => at === null),
+    'turned round, a workflow that has never run comes first, the exact reverse',
   );
   const rising = upTimes.filter((at) => at !== null);
   record(
