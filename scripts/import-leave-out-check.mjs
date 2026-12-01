@@ -178,7 +178,8 @@ await page.screenshot({ path: '/tmp/leave-out-before.png' });
 const workflowRow = reported.find((row) => row.kind === 'Workflow');
 const notHere = reported.filter((row) => row.badge === 'Not here');
 const carriedOffers = workflowRow?.offers === 'Leave out';
-const referencesOfferNothing = notHere.length > 0 && notHere.every((row) => row.offers === null);
+// Since 1.4.9 a workflow's node may arrive with nothing chosen, so what one points at and nobody has offers Leave out.
+const referencesOfferNothing = notHere.length > 0 && notHere.every((row) => row.offers === 'Leave out');
 console.log(`the file carries the workflow, and it offers: ${workflowRow?.offers ?? 'nothing'}`);
 console.log(`it points at ${notHere.length} things it does not carry, and they offer: ` +
   `${[...new Set(notHere.map((row) => row.offers ?? 'nothing'))].join(', ')}`);
@@ -352,8 +353,8 @@ console.log(`swept ${await sweep(wasHere)} components the import created`);
 console.log(carriedOffers ? 'PASS: Leave out is offered on what the file carries' : 'FAIL: no control on a carried row');
 console.log(
   referencesOfferNothing
-    ? 'PASS: nothing is offered on a row the file only points at'
-    : 'FAIL: a control was offered on a reference',
+    ? 'PASS: what a node points at and nobody has can be left out'
+    : 'FAIL: a missing reference of a node was not offered Leave out',
 );
 console.log(saysNothingLeft && importOff ? 'PASS: an emptied import says so and is refused' : 'FAIL: an emptied import was still offered');
 console.log(putBack ? 'PASS: Keep puts it back' : 'FAIL: Keep did not restore it');

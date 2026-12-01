@@ -51,6 +51,8 @@ try {
     const waitingFor = page.waitForEvent('download', { timeout: 10_000 }).catch(() => null);
     await page.getByTestId('connection-export-download').click().catch(() => undefined);
     const got = await waitingFor;
+    // The dialog closes once the file is written; reopening before then finds the old one, choice and all.
+    await dialog.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => undefined);
     let body = '';
     if (got !== null) {
       const chunks = [];
@@ -64,6 +66,7 @@ try {
     'Export with credentials writes them into the file, and marks none as needed');
   const defaultChoice = await (async () => {
     await button.click().catch(() => undefined);
+    await page.getByTestId('connection-export-dialog').waitFor({ timeout: 10_000 }).catch(() => undefined);
     const checked = await page.getByTestId('connection-export-without').isChecked().catch(() => false);
     await page.keyboard.press('Escape');
     return checked;
