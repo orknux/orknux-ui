@@ -35,6 +35,8 @@ export interface SessionUser {
   chatSpeedShown?: boolean;
   /** Whether Preferences offers them access tokens of their own - internal users only. Issue #2. */
   tokensAllowed?: boolean;
+  /** Whether they sign in with a password this installation holds, so Preferences offers to change it. */
+  passwordChangeable?: boolean;
 }
 
 export interface Credentials {

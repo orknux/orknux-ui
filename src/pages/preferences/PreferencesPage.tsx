@@ -5,6 +5,7 @@ import { setChatAvatarShown, setChatCostShown, setChatSpeedShown, setMyLanguage,
 import moonIcon from '../../assets/moon.svg';
 import sunIcon from '../../assets/sun.svg';
 import { AccessTokens } from '../../components/AccessTokens';
+import { ChangePassword } from './ChangePassword';
 import { ConnectedClients } from '../../components/ClientPairing';
 import { AppShell } from '../../components/AppShell';
 import { DiscardButton, SaveBar } from '../../components/SaveBar';
@@ -773,6 +774,13 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
               )}
             </div>
           </section>
+
+          {session.passwordChangeable === true && (
+            <section className={styles.card} data-testid="preferences-password">
+              <h2 className={styles.sectionTitle} id="password">{t('Password')}</h2>
+              <ChangePassword />
+            </section>
+          )}
 
           {/*
             Their own access tokens, made here rather than by asking an

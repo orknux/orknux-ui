@@ -2428,6 +2428,12 @@ export const TESTS = [
     /* Read-only. */
   },
   {
+    name: 'change-password-check',
+    what: 'somebody who signs in with a password held here changes it on Preferences, a wrong current one is refused, and a directory user is offered no card',
+    needs: [],
+    /* Gives one fixed account, zz-password-check, a fresh password each run; users cannot be deleted. */
+  },
+  {
     name: 'external-user-roles-check',
     what: "an external user is given roles on top of their directory groups' from their Admin page, and the groups' own are drawn ticked and locked",
     needs: [],
