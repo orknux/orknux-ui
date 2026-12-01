@@ -20,6 +20,7 @@ import {
   revealWorkspaceConnectionSecret,
   statusLabel,
   testWorkspaceConnection,
+  testEditedWorkspaceConnection,
   updateWorkspaceConnection,
 } from '../../api/integrations';
 import type {
@@ -197,6 +198,12 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  /**
+   * What Test found about the form as it stood, while it held unsaved changes,
+   * with the input it was asked about - shown only while the form still sends
+   * exactly that, so a result never describes settings since typed over.
+   */
+  const [editedCheck, setEditedCheck] = useState<{ asked: string; status: 'CONNECTED' | 'FAILED'; message: string } | null>(null);
   const tests = useInterruptible();
 
   useEffect(() => {
@@ -515,6 +522,83 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
     }
   }
 
+  /**
+   * What Save sends for everything but the General card - and, with that card's
+   * fields, what Test sends while there are unsaved changes, so the two cannot
+   * read the form differently.
+   */
+  function credentialsInput(): Parameters<typeof updateWorkspaceConnection>[1] {
+    const secretSending = secret.sending;
+    const appTokenSending = appToken.sending;
+    const userTokenSending = userToken.sending;
+    const clientKeySending = clientKey.sending;
+    return {
+      // Only when it has actually been changed, so opening the page and
+      // saving a credential does not also rewrite the kind.
+      type: type !== null && type !== connection?.type ? type : undefined,
+      // The same rule for the label: only once the menu has been touched and
+      // only where it changed. An empty string is the server's word for
+      // "clear it", so a core kind picked over a label clears it.
+      pluginType:
+        pluginChoice !== null && pluginChoice !== (connection?.pluginType ?? '') ? pluginChoice : undefined,
+      // Not for Slack, whose controls are gone: the server overwrites
+      // authType on every save, and a Slack connection has nowhere else to
+      // point. Sending them would write settings the form no longer shows.
+      authType: slack ? undefined : authType,
+      /*
+       * Each field's answer, in the names this mutation gives it.
+       *
+       * One of the two, never both and never neither by accident. A variable
+       * sent drops any copy that field held and a value sent drops any
+       * reference, so the exclusivity is the server's rule as much as this
+       * form's - and sending the pair is a BAD_REQUEST rather than something
+       * resolved by precedence. Nothing sent is what says "leave the stored
+       * one alone", which is what a masked box means and is the easiest thing
+       * on this page to break.
+       */
+      ...(secretSending === null
+        ? {}
+        : 'variable' in secretSending
+          ? { secretVariableId: secretSending.variable }
+          : { secret: secretSending.value }),
+      ...(appTokenSending === null
+        ? {}
+        : 'variable' in appTokenSending
+          ? { appTokenVariableId: appTokenSending.variable }
+          : { appToken: appTokenSending.value }),
+      ...(userTokenSending === null
+        ? {}
+        : 'variable' in userTokenSending
+          ? { userTokenVariableId: userTokenSending.variable }
+          : { userToken: userTokenSending.value }),
+      // Only where the kind can show one; empty takes the certificate off.
+      ...(!certifies || clientCertificate.sending === null
+        ? {}
+        : 'variable' in clientCertificate.sending
+          ? { clientCertificateVariableId: clientCertificate.sending.variable }
+          : { clientCertificate: clientCertificate.sending.value.trim() }),
+      ...(!certifies || clientKeySending === null
+        ? {}
+        : 'variable' in clientKeySending
+          ? { clientKeyVariableId: clientKeySending.variable }
+          : { clientKey: clientKeySending.value }),
+      ...(!certifies || clientKeyPassword.sending === null
+        ? {}
+        : 'variable' in clientKeyPassword.sending
+          ? { clientKeyPasswordVariableId: clientKeyPassword.sending.variable }
+          : { clientKeyPassword: clientKeyPassword.sending.value }),
+      urlOverride: slack ? undefined : urlOverride.trim(),
+      grantNewAgents,
+      ...(declaredFields.length > 0 ? { pluginFields: pluginFieldValues(declaredFields, fieldValues) } : {}),
+      // Only for a mail connection: sending these for a Slack one would write
+      // settings nothing reads and clear what somebody typed elsewhere.
+      smtpPort: mail ? Number(smtpPort) : undefined,
+      smtpUsername: mail ? smtpUsername.trim() : undefined,
+      smtpFrom: mail ? smtpFrom.trim() : undefined,
+      smtpSecurity: mail ? smtpSecurity : undefined,
+    };
+  }
+
   async function handleSave(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     if (saving) return;
@@ -553,80 +637,11 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
       return;
     }
 
-    const sendingSecret = secret.sending;
-    const sendingAppToken = appToken.sending;
-    const sendingUserToken = userToken.sending;
-    const sendingClientKey = clientKey.sending;
-
     setSaving(true);
     setSaveError(null);
     setSaved(false);
     try {
-      const updated = await updateWorkspaceConnection(connectionId, {
-        // Only when it has actually been changed, so opening the page and
-        // saving a credential does not also rewrite the kind.
-        type: type !== null && type !== connection?.type ? type : undefined,
-        // The same rule for the label: only once the menu has been touched and
-        // only where it changed. An empty string is the server's word for
-        // "clear it", so a core kind picked over a label clears it.
-        pluginType:
-          pluginChoice !== null && pluginChoice !== (connection?.pluginType ?? '') ? pluginChoice : undefined,
-        // Not for Slack, whose controls are gone: the server overwrites
-        // authType on every save, and a Slack connection has nowhere else to
-        // point. Sending them would write settings the form no longer shows.
-        authType: slack ? undefined : authType,
-        /*
-         * Each field's answer, in the names this mutation gives it.
-         *
-         * One of the two, never both and never neither by accident. A variable
-         * sent drops any copy that field held and a value sent drops any
-         * reference, so the exclusivity is the server's rule as much as this
-         * form's - and sending the pair is a BAD_REQUEST rather than something
-         * resolved by precedence. Nothing sent is what says "leave the stored
-         * one alone", which is what a masked box means and is the easiest thing
-         * on this page to break.
-         */
-        ...(sendingSecret === null
-          ? {}
-          : 'variable' in sendingSecret
-            ? { secretVariableId: sendingSecret.variable }
-            : { secret: sendingSecret.value }),
-        ...(sendingAppToken === null
-          ? {}
-          : 'variable' in sendingAppToken
-            ? { appTokenVariableId: sendingAppToken.variable }
-            : { appToken: sendingAppToken.value }),
-        ...(sendingUserToken === null
-          ? {}
-          : 'variable' in sendingUserToken
-            ? { userTokenVariableId: sendingUserToken.variable }
-            : { userToken: sendingUserToken.value }),
-        // Only where the kind can show one; empty takes the certificate off.
-        ...(!certifies || clientCertificate.sending === null
-          ? {}
-          : 'variable' in clientCertificate.sending
-            ? { clientCertificateVariableId: clientCertificate.sending.variable }
-            : { clientCertificate: clientCertificate.sending.value.trim() }),
-        ...(!certifies || sendingClientKey === null
-          ? {}
-          : 'variable' in sendingClientKey
-            ? { clientKeyVariableId: sendingClientKey.variable }
-            : { clientKey: sendingClientKey.value }),
-        ...(!certifies || clientKeyPassword.sending === null
-          ? {}
-          : 'variable' in clientKeyPassword.sending
-            ? { clientKeyPasswordVariableId: clientKeyPassword.sending.variable }
-            : { clientKeyPassword: clientKeyPassword.sending.value }),
-        urlOverride: slack ? undefined : urlOverride.trim(),
-        grantNewAgents,
-        ...(declaredFields.length > 0 ? { pluginFields: pluginFieldValues(declaredFields, fieldValues) } : {}),
-        // Only for a mail connection: sending these for a Slack one would write
-        // settings nothing reads and clear what somebody typed elsewhere.
-        smtpPort: mail ? Number(smtpPort) : undefined,
-        smtpUsername: mail ? smtpUsername.trim() : undefined,
-        smtpFrom: mail ? smtpFrom.trim() : undefined,
-        smtpSecurity: mail ? smtpSecurity : undefined,
-      });
+      const updated = await updateWorkspaceConnection(connectionId, credentialsInput());
       setConnection(updated);
       setFieldValues(pluginFieldMap(updated.pluginFields));
       secret.reset({ stored: updated.secretSet, variable: updated.secretVariableId });
@@ -655,6 +670,18 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
     setTesting(true);
     setSaveError(null);
     try {
+      /*
+       * With unsaved changes, what is tested is the form: the saved connection
+       * with them laid over it, nothing stored. A changed address used to be
+       * tested only once it had been saved, which is the wrong way round - the
+       * point of Test is to know before.
+       */
+      if (changed) {
+        const input = editedInput();
+        const answer = await testEditedWorkspaceConnection(connectionId, input, signal);
+        if (tests.current(signal)) setEditedCheck({ asked: JSON.stringify(input), ...answer });
+        return;
+      }
       const answer = await testWorkspaceConnection(connectionId, signal);
       if (tests.current(signal)) setConnection(answer);
     } catch (cause) {
@@ -662,6 +689,15 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
     } finally {
       setTesting(false);
     }
+  }
+
+  /** Everything the form would save, the General card included, for Test to try. */
+  function editedInput(): Parameters<typeof updateWorkspaceConnection>[1] {
+    return {
+      ...(locked ? {} : { name: name.trim(), description: description.trim() }),
+      ...(addressEditable && address.trim() !== '' ? { url: address.trim() } : {}),
+      ...credentialsInput(),
+    };
   }
 
   async function handleDisconnect() {
@@ -677,6 +713,8 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
    * there is not.
    */
   const changed = useDirty({ name, address, description, type, pluginChoice, authType, urlOverride, grantNewAgents, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
+  /** What Test found about the unsaved form, while the form still holds exactly that. */
+  const shownEdited = changed && editedCheck !== null && connection !== null && editedCheck.asked === JSON.stringify(editedInput()) ? editedCheck : null;
 
   return (
     <AppShell
@@ -1162,12 +1200,24 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
             )}
 
             <div className={styles.statusRow}>
-              <span className={statusClass(connection?.status)} aria-hidden="true" />
-              <span className={styles.statusLabel}>
-                {connection === null ? '…' : statusLabel(connection.status)}
-              </span>
-              {connection?.lastCheckMessage != null && (
-                <span className={styles.statusDetail}>{connection.lastCheckMessage}</span>
+              {shownEdited !== null ? (
+                <>
+                  <span className={statusClass(shownEdited.status)} aria-hidden="true" />
+                  <span className={styles.statusLabel} data-tested-unsaved="">
+                    {statusLabel(shownEdited.status)} {t('with unsaved changes')}
+                  </span>
+                  <span className={styles.statusDetail}>{shownEdited.message}</span>
+                </>
+              ) : (
+                <>
+                  <span className={statusClass(connection?.status)} aria-hidden="true" />
+                  <span className={styles.statusLabel}>
+                    {connection === null ? '…' : statusLabel(connection.status)}
+                  </span>
+                  {connection?.lastCheckMessage != null && (
+                    <span className={styles.statusDetail}>{connection.lastCheckMessage}</span>
+                  )}
+                </>
               )}
               {/* Test on the line that says what it found; Save is in the strip at the foot of the window. */}
               <button

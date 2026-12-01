@@ -2428,6 +2428,12 @@ export const TESTS = [
     /* Read-only. */
   },
   {
+    name: 'connection-test-unsaved-check',
+    what: "Test Connection on a connection's settings page tries the form's unsaved changes, says so, and saves nothing",
+    needs: ['workspace'],
+    /* Canned: both tests are answered by the check; nothing is checked or stored. */
+  },
+  {
     name: 'change-password-check',
     what: 'somebody who signs in with a password held here changes it on Preferences, a wrong current one is refused, and a directory user is offered no card',
     needs: [],

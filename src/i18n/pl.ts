@@ -1886,6 +1886,7 @@ export const PL: Record<string, string> = {
   "Use {count} templates": "Użyj szablonów: {count}",
   "Import {count} files": "Importuj pliki: {count}",
   "Test Connection": "Sprawdź połączenie",
+  "with unsaved changes": "z niezapisanymi zmianami",
   "Network access": "Dostęp z sieci",
   "Who can reach this app": "Kto może otworzyć tę aplikację",
   "This computer only, and nobody signs in": "Tylko ten komputer, bez logowania",

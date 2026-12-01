@@ -434,6 +434,22 @@ export async function testNewWorkspaceConnection(input: NewWorkspaceConnectionIn
   return data.testNewWorkspaceConnection;
 }
 
+const TEST_EDITED_CONNECTION_MUTATION = `
+  mutation TestEditedWorkspaceConnection($id: ID!, $input: UpdateWorkspaceConnectionInput!) {
+    testEditedWorkspaceConnection(id: $id, input: $input) { status message }
+  }
+`;
+
+/** The settings page's Test with unsaved changes: the saved connection with the form laid over it, nothing stored. */
+export async function testEditedWorkspaceConnection(
+  id: string,
+  input: Parameters<typeof updateWorkspaceConnection>[1],
+  signal?: AbortSignal,
+): Promise<ConnectionDraftCheck> {
+  const data = await graphql<{ testEditedWorkspaceConnection: ConnectionDraftCheck }>(TEST_EDITED_CONNECTION_MUTATION, { id, input }, signal);
+  return data.testEditedWorkspaceConnection;
+}
+
 export type NewWorkspaceConnectionInput = Parameters<typeof createWorkspaceConnection>[0];
 
 export async function createWorkspaceConnection(input: {
