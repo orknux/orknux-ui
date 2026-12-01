@@ -74,6 +74,8 @@ function AdminUserView({ session, onSignOut, onDiscard }: AdminUserPageProps & {
   /** Bumped when the fields are filled from the server - on load and after each save - so what they say is the baseline again. */
   const [stores, setStores] = useState(0);
   const [roles, setRoles] = useState<Role[]>([]);
+  /** The roles their directory groups give them, drawn ticked and locked: not this page's to take away. */
+  const [fromProvider, setFromProvider] = useState<Set<string>>(new Set());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -106,6 +108,7 @@ function AdminUserView({ session, onSignOut, onDiscard }: AdminUserPageProps & {
           setExternal(!found.editable);
           setHasPassword(found.hasPassword);
           setChosen(new Set(found.roles.map((role) => role.id)));
+          setFromProvider(new Set(found.providerRoles.map((role) => role.id)));
           setStores((held) => held + 1);
         }
       })
@@ -345,18 +348,21 @@ function AdminUserView({ session, onSignOut, onDiscard }: AdminUserPageProps & {
                 {t('Roles')}
                 {external && (
                   <FieldHint label={t('Roles')}>
-                    {t('Given here, on top of whatever their directory groups already give them. What the groups give is not shown here and cannot be taken away here.')}
+                    {t('Tick a role to give it here, on top of what their directory groups give them. Those are ticked and locked: they come from the directory at each sign-in and are changed there.')}
                   </FieldHint>
                 )}
               </legend>
               {roles.length === 0 ? (
                 <p className={styles.fieldNote}>{t('No roles are defined yet.')}</p>
               ) : (
-                roles.map((role) => (
-                  <label key={role.id} className={styles.role}>
+                roles.map((role) => {
+                  const given = fromProvider.has(role.id);
+                  return (
+                  <label key={role.id} className={styles.role} data-from-provider={given ? '' : undefined}>
                     <input
                       type="checkbox"
-                      checked={chosen.has(role.id)}
+                      checked={given || chosen.has(role.id)}
+                      disabled={given}
                       onChange={(event) => {
                         const next = new Set(chosen);
                         if (event.target.checked) next.add(role.id);
@@ -365,11 +371,13 @@ function AdminUserView({ session, onSignOut, onDiscard }: AdminUserPageProps & {
                       }}
                     />
                     <span className={styles.roleName}>{role.name}</span>
+                    {given && <span className={styles.roleSource}>{t('from their directory groups')}</span>}
                     {role.description !== null && role.description !== '' && (
                       <span className={styles.roleHint}>{role.description}</span>
                     )}
                   </label>
-                ))
+                  );
+                })
               )}
             </fieldset>
 

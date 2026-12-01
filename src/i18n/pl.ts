@@ -812,6 +812,8 @@ export const PL: Record<string, string> = {
   "No providers yet.": "Jeszcze żadnych dostawców.",
   "No roles yet.": "Jeszcze żadnych ról.",
   "No roles are defined yet.": "Nie zdefiniowano jeszcze żadnych ról.",
+  "from their directory groups": "z grup katalogu",
+  "Tick a role to give it here, on top of what their directory groups give them. Those are ticked and locked: they come from the directory at each sign-in and are changed there.": "Zaznacz rolę, by nadać ją tutaj, oprócz tych z grup katalogu. Te są zaznaczone i zablokowane: przychodzą z katalogu przy każdym logowaniu i zmienia się je tam.",
   "No sessions yet": "Jeszcze żadnych sesji",
   "No tools yet": "Jeszcze żadnych narzędzi",
   "No triggers yet.": "Jeszcze żadnych wyzwalaczy.",

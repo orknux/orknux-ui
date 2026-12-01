@@ -227,3 +227,14 @@
   font-size: var(--text-md);
   color: var(--color-accent-brand);
 }
+
+/* Which roles the directory gives, so a locked box says why it is locked. */
+.roleSource {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.role[data-from-provider] {
+  cursor: default;
+}

@@ -2428,6 +2428,21 @@ export const TESTS = [
     /* Read-only. */
   },
   {
+    name: 'external-user-roles-check',
+    what: "an external user is given roles on top of their directory groups' from their Admin page, and the groups' own are drawn ticked and locked",
+    needs: [],
+    ci: false,
+    /*
+     * `ci: false` because an external user exists only once somebody has signed
+     * in through a directory or an identity provider, and the image CI runs the
+     * suite against has neither - its only account is the administrator it
+     * invents, which is internal. Against a server with a directory (the dev
+     * snapshot's LDAP) it runs whole. Makes a role of its own, gives it to and
+     * takes it from an external user, and deletes it. The server half is held
+     * in UserAPITest, which CI does run.
+     */
+  },
+  {
     name: 'connection-client-certificate-check',
     what: 'a plugin kind that can show a client certificate is offered a certificate box and key field, which are sent on Add and Save',
     needs: ['workspace'],

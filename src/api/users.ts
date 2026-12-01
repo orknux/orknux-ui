@@ -38,7 +38,10 @@ export interface AppUser {
   /** Whether their chats show how fast the model is writing. */
   chatSpeedShown: boolean;
   type: UserType;
+  /** The roles given here; for an external user, on top of [providerRoles]. */
   roles: RoleRef[];
+  /** What their directory groups or provider claims gave them at their last sign-in. Empty for an internal user. */
+  providerRoles: RoleRef[];
   /** False for anybody the identity provider defines. */
   editable: boolean;
   /** Whether they can sign in, which is not the same as existing. */
@@ -50,7 +53,7 @@ export interface AppUser {
 }
 
 const USER_FIELDS =
-  'id username displayName email emailChosen emailNotifications chatCostShown chatAvatarShown chatSpeedShown language timeZone type roles { id name } ' +
+  'id username displayName email emailChosen emailNotifications chatCostShown chatAvatarShown chatSpeedShown language timeZone type roles { id name } providerRoles { id name } ' +
   'editable hasPassword lastSignedInAt lastModifiedAt lastModifiedBy';
 
 /** A token, as it is listed: never its secret, which is shown once. */
