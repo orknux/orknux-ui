@@ -1,50 +1,63 @@
 import { useState } from 'react';
 import { changeMyPassword } from '../../api/users';
-import { MissingFields, needed } from '../../components/MissingFields';
+import { missingText, needed } from '../../components/MissingFields';
 import { t } from '../../i18n';
 import styles from './PreferencesPage.module.css';
 
-/** What the server refuses below; said here so the button can say it before anybody presses. */
+/** What the server refuses below; said here so the card can say it before anybody saves. */
 const SHORTEST = 12;
 
 /**
- * Somebody changing their own password, on Preferences.
+ * A password change waiting for the page's Save.
  *
- * The server has always had the door - `changeMyPassword` - and nothing opened
- * it: a person given a password by an administrator had no way to replace it
- * with one only they know. Only drawn for somebody who signs in with a password
- * this installation holds; a directory's user changes theirs at the directory.
- *
- * The current password is asked for, as the server asks, and the new one twice,
- * because a typo in a field that hides what it holds is a lock-out. Saved on its
- * own button rather than the page's Save: it is not a preference, and it ends
- * every other session the person has, which is worth a deliberate press.
+ * It had a button of its own, and the page's Save went past it: three filled
+ * fields counted as nothing unsaved, so Save stayed off, or saved everything
+ * else and left the password as it was. Now it is one more unsaved setting,
+ * held by the page as Sharing is on Workspace Settings - typing in any field
+ * is a change, Save makes it, and Discard (which draws the page again) clears
+ * it. Half a change is refused at Save in words, never dropped.
  */
-export function ChangePassword() {
+export interface PasswordDraft {
+  current: string;
+  next: string;
+  again: string;
+  set: (field: 'current' | 'next' | 'again', value: string) => void;
+  /** Something typed: an unsaved change. */
+  started: boolean;
+  /** What is still lacking, a phrase each. */
+  missing: string[];
+  said: string | null;
+  error: string | null;
+  /** Changes it, or says why not. True when there was nothing to do or it changed. */
+  save: () => Promise<boolean>;
+}
+
+export function usePasswordDraft(): PasswordDraft {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
-  const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const started = current !== '' || next !== '' || again !== '';
   const missing = needed([
     [current === '', t('your current password')],
     [next.length < SHORTEST, t('a new password of at least 12 characters')],
     [next.length >= SHORTEST && again !== next, t('the new password typed the same twice')],
   ]);
 
-  function edited<T>(set: (value: T) => void) {
-    return (value: T) => {
-      set(value);
-      setSaid(null);
-      setError(null);
-    };
+  function set(field: 'current' | 'next' | 'again', value: string) {
+    ({ current: setCurrent, next: setNext, again: setAgain })[field](value);
+    setSaid(null);
+    setError(null);
   }
 
-  async function change() {
-    if (busy || missing.length > 0) return;
-    setBusy(true);
+  async function save(): Promise<boolean> {
+    if (!started) return true;
+    if (missing.length > 0) {
+      setError(`${t('Password not changed.')} ${missingText(missing)}`);
+      return false;
+    }
     setError(null);
     try {
       await changeMyPassword(current, next);
@@ -52,14 +65,27 @@ export function ChangePassword() {
       setNext('');
       setAgain('');
       setSaid(t('Password changed. You stay signed in here; your other sessions were signed out.'));
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not change the password.'));
-    } finally {
-      setBusy(false);
+      return false;
     }
   }
 
-  const field = (id: string, label: string, value: string, set: (value: string) => void, complete: string) => (
+  return { current, next, again, set, started, missing, said, error, save };
+}
+
+/**
+ * Somebody changing their own password, on Preferences, saved by the page's Save.
+ *
+ * Only drawn for somebody who signs in with a password this installation holds;
+ * a directory's user changes theirs at the directory. The current password is
+ * asked for, as the server asks, and the new one twice, because a typo in a
+ * field that hides what it holds is a lock-out. What is still lacking is said
+ * beside the fields once somebody has started, not only when Save is pressed.
+ */
+export function ChangePassword({ draft, onEnter }: { draft: PasswordDraft; onEnter: () => void }) {
+  const field = (id: string, label: string, key: 'current' | 'next' | 'again', complete: string) => (
     <div className={styles.setting}>
       <label className={styles.settingLabel} htmlFor={id}>
         {label}
@@ -69,11 +95,11 @@ export function ChangePassword() {
           id={id}
           className={styles.input}
           type="password"
-          value={value}
+          value={draft[key]}
           autoComplete={complete}
-          onChange={(event) => edited(set)(event.target.value)}
+          onChange={(event) => draft.set(key, event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') void change();
+            if (event.key === 'Enter') onEnter();
           }}
         />
       </div>
@@ -82,22 +108,22 @@ export function ChangePassword() {
 
   return (
     <>
-      {field('password-current', t('Current password'), current, setCurrent, 'current-password')}
-      {field('password-new', t('New password'), next, setNext, 'new-password')}
-      {field('password-again', t('New password again'), again, setAgain, 'new-password')}
-      <div className={styles.row}>
-        <MissingFields missing={missing}>
-          <button type="button" className={styles.save} disabled={busy || missing.length > 0} onClick={() => void change()}>
-            {busy ? t('Changing…') : t('Change Password')}
-          </button>
-        </MissingFields>
-      </div>
-      {said !== null && <p className={styles.done}>{said}</p>}
-      {error !== null && (
+      {field('password-current', t('Current password'), 'current', 'current-password')}
+      {field('password-new', t('New password'), 'next', 'new-password')}
+      {field('password-again', t('New password again'), 'again', 'new-password')}
+      {draft.error !== null ? (
         <p className={styles.error} role="alert">
-          {error}
+          {draft.error}
         </p>
+      ) : (
+        draft.started &&
+        draft.missing.length > 0 && (
+          <p className={styles.error} data-testid="password-waiting" data-missing-fields={missingText(draft.missing)}>
+            {missingText(draft.missing)}
+          </p>
+        )
       )}
+      {draft.said !== null && <p className={styles.done}>{draft.said}</p>}
     </>
   );
 }

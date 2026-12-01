@@ -5,7 +5,7 @@ import { setChatAvatarShown, setChatCostShown, setChatSpeedShown, setMyLanguage,
 import moonIcon from '../../assets/moon.svg';
 import sunIcon from '../../assets/sun.svg';
 import { AccessTokens } from '../../components/AccessTokens';
-import { ChangePassword } from './ChangePassword';
+import { ChangePassword, usePasswordDraft } from './ChangePassword';
 import { ConnectedClients } from '../../components/ClientPairing';
 import { AppShell } from '../../components/AppShell';
 import { DiscardButton, SaveBar } from '../../components/SaveBar';
@@ -605,7 +605,9 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
   const shortcutsUnsaved = SHORTCUTS.filter(
     ({ key, stored }) => shortcutDrafts[key] !== undefined && shortcutDrafts[key] !== stored(),
   );
+  const password = usePasswordDraft();
   const unsaved = [
+    password.started,
     email.trim() !== savedEmail,
     notify !== savedNotify,
     costShown !== savedCost,
@@ -629,6 +631,7 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
     setSaving(true);
     let failed = false;
     if (email.trim() !== savedEmail && !(await saveEmail())) failed = true;
+    if (password.started && !(await password.save())) failed = true;
     if (notify !== savedNotify) {
       setNotifyError(null);
       try {
@@ -778,7 +781,7 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
           {session.passwordChangeable === true && (
             <section className={styles.card} data-testid="preferences-password">
               <h2 className={styles.sectionTitle} id="password">{t('Password')}</h2>
-              <ChangePassword />
+              <ChangePassword draft={password} onEnter={() => void saveAll()} />
             </section>
           )}
 
