@@ -7,8 +7,9 @@
  * answer is about unsaved changes; with none it tests the saved connection as
  * before; and the answer goes once the form no longer holds what was tried.
  *
- * Canned: both tests are answered here, so nothing is checked over the network
- * and nothing is stored.
+ * Canned: both tests are answered here, so nothing is checked over the network.
+ * It makes an HTTP connection of its own and disconnects it after: a workspace
+ * need not have one, and CI's had none with an address to change.
  */
 import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
 
@@ -26,11 +27,11 @@ await page.route('**/graphql', async (route) => {
   return route.continue();
 });
 
-const { workspaceConnections } = await graphql('query($w: ID!) { workspaceConnections(workspaceId: $w) { id inherited type } }', { w: WORKSPACE });
-const own = workspaceConnections.find((row) => !row.inherited && row.type === 'HTTP') ?? workspaceConnections.find((row) => !row.inherited);
-if (own === undefined) {
-  record(false, 'the workspace has a connection of its own to open the settings of');
-} else {
+const own = (await graphql(
+  `mutation ($w: ID!, $n: String!) { createWorkspaceConnection(input: { workspaceId: $w, name: $n, type: HTTP, url: "http://unsaved-check.invalid" }) { id } }`,
+  { w: WORKSPACE, n: `zz unsaved test ${Date.now()}` },
+)).createWorkspaceConnection;
+try {
   await page.goto(`${BASE}/workspace/${WORKSPACE}/integrations/connections/${own.id}`, { waitUntil: 'domcontentloaded' });
   const test = page.getByRole('button', { name: 'Test Connection' });
   await test.waitFor({ timeout: 20_000 });
@@ -58,6 +59,8 @@ if (own === undefined) {
   await page.waitForTimeout(300);
   record(await said.count() === 0, 'typed over, the answer goes: it no longer describes the form');
   await address.fill(was);
+} finally {
+  await graphql('mutation ($id: ID!) { disconnectWorkspaceConnection(id: $id) }', { id: own.id }).catch(() => undefined);
 }
 
 await finish(browser);
