@@ -814,6 +814,8 @@ export const PL: Record<string, string> = {
   "No roles are defined yet.": "Nie zdefiniowano jeszcze żadnych ról.",
   "Current password": "Obecne hasło",
   "New password again": "Nowe hasło ponownie",
+  "Change Password": "Zmień hasło",
+  "Changing…": "Zmienianie…",
   "Password not changed.": "Hasło nie zostało zmienione.",
   "your current password": "obecne hasło",
   "a new password of at least 12 characters": "nowe hasło o długości co najmniej 12 znaków",

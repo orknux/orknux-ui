@@ -6,8 +6,9 @@
  * replace a password an administrator had given them. The card that came first
  * had a button of its own, which the page's Save went past - three filled
  * fields counted as nothing unsaved - and said what it waited for only on
- * hover. Now typing is an unsaved change, Save makes it, what is lacking is
- * said in words on the card, and Discard clears it. The account has a hyphen in
+ * hover. Now typing is an unsaved change, either the card's Change Password or
+ * the page's Save makes it, what is lacking is said in words on the card, and
+ * Discard clears it. The account has a hyphen in
  * its name, which is the other half of the first report.
  *
  * Users cannot be deleted, so the account is one fixed name, given a fresh
@@ -41,7 +42,8 @@ record(await card.isVisible(), 'Preferences has a Password card for somebody who
 
 const save = page.getByRole('button', { name: 'Save', exact: true });
 const waiting = card.getByTestId('password-waiting');
-record(await card.getByRole('button').count() === 0, 'the card has no button of its own: the page saves it');
+const change = card.getByRole('button', { name: 'Change Password' });
+record(await change.isDisabled(), 'the card keeps its own Change Password, off until the fields are right');
 record(await save.isDisabled() && await waiting.count() === 0, 'untouched, nothing is unsaved and nothing is said');
 
 await card.locator('#password-current').fill(FIRST);
@@ -58,7 +60,7 @@ const later = await browser.newContext();
 record((await signIn(later, FIRST)) === 200, 'and the password is as it was');
 
 await card.locator('#password-again').fill(SECOND);
-record(await waiting.count() === 0 && await alert.count() === 0, 'all three right, nothing more is asked for');
+record(await waiting.count() === 0 && await alert.count() === 0 && await change.isEnabled(), 'all three right, nothing more is asked for and Change Password is on');
 await save.click();
 await card.getByText('Password changed').waitFor({ timeout: 10_000 }).catch(() => undefined);
 record(await card.getByText('Password changed').isVisible(), "the page's Save changes it, and says so");
@@ -66,10 +68,18 @@ record(await card.locator('#password-current').inputValue() === '' && await save
 record((await signIn(later, FIRST)) !== 200, 'the old password no longer signs in');
 record((await signIn(later, SECOND)) === 200, 'the new one does');
 
-// A wrong current password is refused in words.
-await card.locator('#password-current').fill('not-the-password');
+// The card's own button changes it too, alone.
+await card.locator('#password-current').fill(SECOND);
 await card.locator('#password-new').fill(FIRST);
 await card.locator('#password-again').fill(FIRST);
+await change.click();
+await card.getByText('Password changed').waitFor({ timeout: 10_000 }).catch(() => undefined);
+record((await signIn(later, FIRST)) === 200 && await save.isDisabled(), 'Change Password on the card changes it as well, leaving nothing unsaved');
+
+// A wrong current password is refused in words.
+await card.locator('#password-current').fill('not-the-password');
+await card.locator('#password-new').fill(SECOND);
+await card.locator('#password-again').fill(SECOND);
 await save.click();
 await alert.waitFor({ timeout: 10_000 }).catch(() => undefined);
 record(await alert.isVisible(), `a wrong current password is refused on the card ("${await alert.innerText().catch(() => '')}")`);

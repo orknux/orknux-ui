@@ -781,7 +781,7 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
           {session.passwordChangeable === true && (
             <section className={styles.card} data-testid="preferences-password">
               <h2 className={styles.sectionTitle} id="password">{t('Password')}</h2>
-              <ChangePassword draft={password} onEnter={() => void saveAll()} />
+              <ChangePassword draft={password} />
             </section>
           )}
 

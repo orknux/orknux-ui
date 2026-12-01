@@ -15,7 +15,8 @@ const SHORTEST = 12;
  * else and left the password as it was. Now it is one more unsaved setting,
  * held by the page as Sharing is on Workspace Settings - typing in any field
  * is a change, Save makes it, and Discard (which draws the page again) clears
- * it. Half a change is refused at Save in words, never dropped.
+ * it. Half a change is refused at Save in words, never dropped. Its own
+ * Change Password button stays, for changing it alone, as Share does there.
  */
 export interface PasswordDraft {
   current: string;
@@ -28,6 +29,7 @@ export interface PasswordDraft {
   missing: string[];
   said: string | null;
   error: string | null;
+  busy: boolean;
   /** Changes it, or says why not. True when there was nothing to do or it changed. */
   save: () => Promise<boolean>;
 }
@@ -38,6 +40,7 @@ export function usePasswordDraft(): PasswordDraft {
   const [again, setAgain] = useState('');
   const [said, setSaid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const started = current !== '' || next !== '' || again !== '';
   const missing = needed([
@@ -59,6 +62,7 @@ export function usePasswordDraft(): PasswordDraft {
       return false;
     }
     setError(null);
+    setBusy(true);
     try {
       await changeMyPassword(current, next);
       setCurrent('');
@@ -69,10 +73,12 @@ export function usePasswordDraft(): PasswordDraft {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not change the password.'));
       return false;
+    } finally {
+      setBusy(false);
     }
   }
 
-  return { current, next, again, set, started, missing, said, error, save };
+  return { current, next, again, set, started, missing, said, error, busy, save };
 }
 
 /**
@@ -84,7 +90,7 @@ export function usePasswordDraft(): PasswordDraft {
  * field that hides what it holds is a lock-out. What is still lacking is said
  * beside the fields once somebody has started, not only when Save is pressed.
  */
-export function ChangePassword({ draft, onEnter }: { draft: PasswordDraft; onEnter: () => void }) {
+export function ChangePassword({ draft }: { draft: PasswordDraft }) {
   const field = (id: string, label: string, key: 'current' | 'next' | 'again', complete: string) => (
     <div className={styles.setting}>
       <label className={styles.settingLabel} htmlFor={id}>
@@ -99,7 +105,7 @@ export function ChangePassword({ draft, onEnter }: { draft: PasswordDraft; onEnt
           autoComplete={complete}
           onChange={(event) => draft.set(key, event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') onEnter();
+            if (event.key === 'Enter') void draft.save();
           }}
         />
       </div>
@@ -111,6 +117,16 @@ export function ChangePassword({ draft, onEnter }: { draft: PasswordDraft; onEnt
       {field('password-current', t('Current password'), 'current', 'current-password')}
       {field('password-new', t('New password'), 'next', 'new-password')}
       {field('password-again', t('New password again'), 'again', 'new-password')}
+      <div className={styles.row}>
+        <button
+          type="button"
+          className={styles.save}
+          disabled={draft.busy || !draft.started || draft.missing.length > 0}
+          onClick={() => void draft.save()}
+        >
+          {draft.busy ? t('Changing…') : t('Change Password')}
+        </button>
+      </div>
       {draft.error !== null ? (
         <p className={styles.error} role="alert">
           {draft.error}
