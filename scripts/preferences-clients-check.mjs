@@ -37,6 +37,14 @@ record(
 record(layout.menuBeside, 'the menu stands beside the sections, not over them');
 record(layout.hint && layout.paragraphs.length === 0, 'Connected clients explains itself behind a (?), not in a paragraph');
 
+// Its own width, not the card's: given the page's Save look it was stretched across the whole card.
+const widths = await page.evaluate(() => {
+  const button = document.querySelector('[data-testid="client-pairing-start"]');
+  const box = button?.closest('section') ?? button?.parentElement;
+  return { button: Math.round(button?.getBoundingClientRect().width ?? 0), card: Math.round(box?.getBoundingClientRect().width ?? 0) };
+});
+record(widths.button > 0 && widths.button < widths.card / 2, `Connect a client is as wide as its words, not the card (${widths.button} of ${widths.card})`);
+
 await page.click('[data-testid="client-pairing-start"]');
 const code = (await page.textContent('[data-testid="client-pairing-code"]', { timeout: 10_000 }))?.trim() ?? '';
 record(/^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(code), `a code is shown: ${code}`);
@@ -48,6 +56,12 @@ const alone = await page.evaluate(() => {
   const el = document.querySelector('[data-testid="client-pairing-code"]');
   const box = el?.getBoundingClientRect();
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.__copied = text; } } });
+  // Over plain http (a LAN address) the copy goes through a selected textarea instead: read that route too.
+  const plain = document.execCommand.bind(document);
+  document.execCommand = (command, ...rest) => {
+    if (command === 'copy' && document.activeElement instanceof HTMLTextAreaElement) window.__copied = document.activeElement.value;
+    return plain(command, ...rest);
+  };
   return { visible: el !== null && !el.hidden && (box?.height ?? 0) > 0, button: document.querySelector('[data-testid="client-pairing-copy-code"]') !== null };
 });
 record(alone.visible && alone.button, `the code is shown on its own, with a copy button of its own (${JSON.stringify(alone)})`);

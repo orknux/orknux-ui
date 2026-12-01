@@ -99,7 +99,8 @@ export function ClientPairingButton({ className, onPairing, forClaudeCode = fals
           </span>
         </>
       ) : (
-        <button type="button" className={className ?? styles.button} onClick={make} data-testid="client-pairing-start">
+        // Its own width whatever look it is given: the column it sits in stretches a child that does not say.
+        <button type="button" className={`${className ?? styles.button} ${styles.start}`} onClick={make} data-testid="client-pairing-start">
           {issued === null ? t('Connect a client') : t('Make a new code')}
         </button>
       )}

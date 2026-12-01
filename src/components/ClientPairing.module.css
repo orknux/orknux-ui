@@ -17,6 +17,10 @@
   cursor: pointer;
 }
 
+.start {
+  align-self: flex-start;
+}
+
 .issued {
   display: flex;
   flex-wrap: wrap;
