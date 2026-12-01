@@ -96,6 +96,31 @@ try {
   const { agent: after } = await graphql('query ($id: ID!) { agent(id: $id) { secretCatalogs } }', { id: agent.id });
   record(after.secretCatalogs.length === 0, `and the grant from the borrower's agent (${after.secretCatalogs.join(', ')})`);
 
+  /* ---- the page's Save Changes makes a share chosen and not pressed ---- */
+
+  const save = page.getByRole('button', { name: 'Save Changes' });
+  await chooseOption(page, card.getByTestId('share-component'), { label: CATALOG });
+  await chooseOption(page, card.getByTestId('share-workspace'), { label: `zzBorrower ${stamp}` });
+  record(await save.isEnabled(), 'a share chosen and not pressed is an unsaved change: Save Changes is on');
+  await save.click();
+  await card.getByTestId('share-given').first().waitFor({ timeout: 10_000 }).catch(() => {});
+  record((await card.getByTestId('share-given').count()) === 1, 'and Save Changes makes it, rather than ignoring it');
+  record(await save.isDisabled(), 'leaving nothing unsaved');
+
+  await card.getByTestId('share-given').first().getByRole('button', { name: 'Stop sharing' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="share-given"]').length === 0, null, { timeout: 10_000 }).catch(() => {});
+  await chooseOption(page, card.getByTestId('share-component'), { label: CATALOG });
+  await save.click();
+  const refusal = page.getByRole('alert').filter({ hasText: 'Sharing' });
+  await refusal.waitFor({ timeout: 10_000 }).catch(() => {});
+  record(await refusal.isVisible(), `half a share is refused in words at Save, not dropped ("${await refusal.innerText().catch(() => '')}")`);
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.waitForTimeout(300);
+  record(
+    (await card.getByTestId('share-component').textContent()).includes('Choose') && await save.isDisabled(),
+    'Discard clears what was chosen',
+  );
+
   /* ---- a connection, lent without its credentials ---- */
 
   const CONNECTION = `Billing API ${stamp}`;

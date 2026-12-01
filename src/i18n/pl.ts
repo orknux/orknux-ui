@@ -3531,6 +3531,8 @@ export const PL: Record<string, string> = {
   "Shared": "Udostępnione",
   "By": "Przez",
   "Stop sharing": "Przestań udostępniać",
+  "Sharing: choose what to share, or discard the workspace chosen to share it with.": "Udostępnianie: wybierz, co udostępnić, albo odrzuć wybrany obszar roboczy.",
+  "Sharing: choose the workspace to share it with, or every workspace.": "Udostępnianie: wybierz obszar roboczy, któremu udostępnić, albo wszystkie obszary robocze.",
   "Removed": "Usunięty",
   "Shared with this workspace": "Udostępnione tej przestrzeni",
   "From workspace": "Z przestrzeni",

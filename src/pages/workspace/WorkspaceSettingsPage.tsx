@@ -66,7 +66,7 @@ import { VOICE_TURN_TAKING_DEFAULTS } from '../../components/VoiceMode';
 import { SectionMenu } from '../../components/SectionMenu';
 import menuStyles from '../../components/SectionMenu.module.css';
 import { WorkspaceMembers } from '../../components/WorkspaceMembers';
-import { WorkspaceSharing } from '../../components/WorkspaceSharing';
+import { useSharingDraft, WorkspaceSharing } from '../../components/WorkspaceSharing';
 import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { useInstallation } from '../../session/installation';
 import { shellUser } from '../../session/user';
@@ -513,6 +513,17 @@ export function WorkspaceSettingsPage({ session, onSignOut }: WorkspaceSettingsP
 
   /** The web search section's draft, written by Save Changes with the rest. */
   const search = useSearchSettings(workspaceId, () => touch('search'));
+  /** The share chosen in Sharing and not yet pressed, which Save Changes makes too. */
+  const sharing = useSharingDraft(workspaceId, () => touch('sharing'), () => untouch('sharing'));
+
+  function untouch(what: string) {
+    setTouched((held) => {
+      if (!held.has(what)) return held;
+      const next = new Set(held);
+      next.delete(what);
+      return next;
+    });
+  }
 
   const [saving, setSaving] = useState(false);
   const [savedAll, setSavedAll] = useState(false);
@@ -878,6 +889,9 @@ export function WorkspaceSettingsPage({ session, onSignOut }: WorkspaceSettingsP
       if (touched.has('search')) {
         await search.save();
       }
+      if (touched.has('sharing')) {
+        await sharing.save();
+      }
 
       /*
        * Last, because it is the one the server refuses most: a summary allowed
@@ -920,6 +934,7 @@ export function WorkspaceSettingsPage({ session, onSignOut }: WorkspaceSettingsP
     if (workspace === null) return;
     rebuild(workspace);
     search.discard();
+    sharing.discard();
     setMemberRoles({});
     setTouched(new Set());
     setSavedAll(false);
@@ -1539,7 +1554,7 @@ export function WorkspaceSettingsPage({ session, onSignOut }: WorkspaceSettingsP
       )}
 
       {/* What this workspace lends others, and what it is lent. */}
-      {workspace?.administered === true && <WorkspaceSharing workspaceId={workspaceId} />}
+      {workspace?.administered === true && <WorkspaceSharing workspaceId={workspaceId} draft={sharing} />}
 
       {/*
         Everything from here on is drawn once the workspace has arrived, as the
