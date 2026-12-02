@@ -11,6 +11,7 @@ import {
   type NewWorkspaceConnectionInput,
   fetchPluginConnectionTypes,
   pluginKindOptionLabel,
+  headersToSend,
 } from '../api/integrations';
 import type {
   AuthType,
@@ -259,6 +260,16 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   /** Whether there is enough to ask about: a kind, and where it is. The name is not needed to test. */
   const testable = type !== '' && !secret.unchosen && (slack ? secret.answered : url.trim() !== '' || defaulted);
 
+  /**
+   * The header rows as a save sends them, or a refusal thrown in words - caught
+   * where Test and Add Connection show their errors, so the row is named there.
+   */
+  function sendable(rows: HttpHeader[]): HttpHeader[] {
+    const sent = headersToSend(rows);
+    if ('refused' in sent) throw new Error(sent.refused);
+    return sent.headers;
+  }
+
   /** The form as the server takes it, for adding and for testing alike. */
   function drafted(): NewWorkspaceConnectionInput {
     const sendingSecret = secret.sending;
@@ -322,7 +333,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         smtpUsername: mail ? smtpUsername.trim() || undefined : undefined,
         smtpFrom: mail ? smtpFrom.trim() : undefined,
         smtpSecurity: mail ? smtpSecurity : undefined,
-        headers: slack || mail ? [] : headers.filter((header) => header.name.trim() !== ''),
+        headers: slack || mail ? [] : sendable(headers),
         ...(pluginKind?.fields?.length ? { pluginFields: pluginFieldValues(pluginKind.fields, fieldValues) } : {}),
     };
   }
@@ -715,7 +726,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
             />
           )}
 
-          {!slack && !mail && <HeaderRowsEditor headers={headers} onChange={setHeaders} compact />}
+          {!slack && !mail && <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} compact />}
         </div>
         {guided && (
           <aside className={styles.guideAside}>

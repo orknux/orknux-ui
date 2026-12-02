@@ -69,6 +69,29 @@ export type ConnectionStatus = 'NOT_CONFIGURED' | 'NOT_CHECKED' | 'CONNECTED' | 
 export interface HttpHeader {
   name: string;
   value: string;
+  /** The workspace variable a connection's header reads, or null where it was typed. */
+  variableId?: string | null;
+  /** That variable's name, as the server last said; null where it has gone. */
+  variableName?: string | null;
+}
+
+/**
+ * A connection's header rows as a save sends them: blank names dropped, a typed
+ * row as its text, a reference by the variable's id alone - the name is the
+ * server's to say. A row switched to Reference with nothing chosen is refused in
+ * words, with its name, rather than saved as an empty header.
+ */
+export function headersToSend(rows: HttpHeader[]): { headers: HttpHeader[] } | { refused: string } {
+  const named = rows.filter((row) => row.name.trim() !== '');
+  const unchosen = named.find((row) => row.variableId === '');
+  if (unchosen !== undefined) {
+    return { refused: t('Choose the variable the {name} header reads, or switch it back to Value.').replace('{name}', unchosen.name.trim()) };
+  }
+  return {
+    headers: named.map((row) =>
+      row.variableId ? { name: row.name.trim(), value: '', variableId: row.variableId } : { name: row.name.trim(), value: row.value },
+    ),
+  };
 }
 
 /** An admin-wide default connection. */
@@ -201,7 +224,7 @@ export interface McpServerCheck {
 
 const CONNECTION_FIELDS = 'id name type url description';
 export const WORKSPACE_CONNECTION_FIELDS =
-  'id workspaceId name type pluginType url description urlOverride grantNewAgents agentHttpPaths agentHttpMethods effectiveUrl authType headers { name value } pluginFields { name value } inherited secretSet ' +
+  'id workspaceId name type pluginType url description urlOverride grantNewAgents agentHttpPaths agentHttpMethods effectiveUrl authType headers { name value variableId variableName } pluginFields { name value } inherited secretSet ' +
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing ' +
   'appTokenSet appTokenVariableId appTokenVariableName appTokenVariableCatalog appTokenVariableMissing ' +
   'userTokenSet userTokenVariableId userTokenVariableName userTokenVariableCatalog userTokenVariableMissing ' +

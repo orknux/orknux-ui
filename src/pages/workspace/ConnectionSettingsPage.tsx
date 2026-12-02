@@ -22,11 +22,13 @@ import {
   testWorkspaceConnection,
   testEditedWorkspaceConnection,
   updateWorkspaceConnection,
+  headersToSend,
 } from '../../api/integrations';
 import type {
   AuthType,
   ConnectionStatus,
   ConnectionType,
+  HttpHeader,
   MailSecurity,
   PluginConnectionType,
   SlackSocketState,
@@ -49,6 +51,7 @@ import { SecretField, useSecretField, secretOptions } from '../../components/Sec
 import type { SecretFieldHandle, SecretSource } from '../../components/SecretField';
 import { shellUser } from '../../session/user';
 import { useWorkspaceVariables } from './workspaceVariables';
+import { HeaderRowsEditor } from '../../components/HeaderRowsEditor';
 import styles from './IntegrationSettings.module.css';
 import dialog from '../../components/Dialog.module.css';
 import { t, tf } from '../../i18n';
@@ -189,6 +192,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const [grantNewAgents, setGrantNewAgents] = useState(false);
   const [agentHttpPaths, setAgentHttpPaths] = useState(false);
   const [agentHttpMethods, setAgentHttpMethods] = useState<string[]>(READING_METHODS);
+  const [headers, setHeaders] = useState<HttpHeader[]>([]);
   /** The values for the fields its plugin kind declares, by name. */
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   const [smtpUsername, setSmtpUsername] = useState('');
@@ -238,6 +242,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
         // An older server has no such field: absent is off, which is what it does.
         setAgentHttpPaths(found.agentHttpPaths ?? false);
         setAgentHttpMethods(found.agentHttpMethods ?? READING_METHODS);
+        setHeaders(found.headers);
         setFieldValues(pluginFieldMap(found.pluginFields));
         setSmtpUsername(found.smtpUsername ?? '');
         setSmtpFrom(found.smtpFrom ?? '');
@@ -537,7 +542,11 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
     const appTokenSending = appToken.sending;
     const userTokenSending = userToken.sending;
     const clientKeySending = clientKey.sending;
+    // Thrown in words where a Reference row has nothing chosen; the save and the test both show it.
+    const sentHeaders = slack || mail ? null : headersToSend(headers);
+    if (sentHeaders !== null && 'refused' in sentHeaders) throw new Error(sentHeaders.refused);
     return {
+      ...(sentHeaders === null ? {} : { headers: sentHeaders.headers }),
       // Only when it has actually been changed, so opening the page and
       // saving a credential does not also rewrite the kind.
       type: type !== null && type !== connection?.type ? type : undefined,
@@ -650,6 +659,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
       const updated = await updateWorkspaceConnection(connectionId, credentialsInput());
       setConnection(updated);
       setFieldValues(pluginFieldMap(updated.pluginFields));
+      setHeaders(updated.headers);
       secret.reset({ stored: updated.secretSet, variable: updated.secretVariableId });
       appToken.reset({ stored: updated.appTokenSet, variable: updated.appTokenVariableId });
       userToken.reset({ stored: updated.userTokenSet, variable: updated.userTokenVariableId });
@@ -718,7 +728,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
    * what the page last agreed with the server. Save and Discard are off while
    * there is not.
    */
-  const changed = useDirty({ name, address, description, type, pluginChoice, authType, urlOverride, grantNewAgents, agentHttpPaths, agentHttpMethods, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
+  const changed = useDirty({ name, address, description, type, pluginChoice, authType, urlOverride, grantNewAgents, agentHttpPaths, agentHttpMethods, headers, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
   /** What Test found about the unsaved form, while the form still holds exactly that. */
   const shownEdited = changed && editedCheck !== null && connection !== null && editedCheck.asked === JSON.stringify(editedInput()) ? editedCheck : null;
 
@@ -1184,6 +1194,12 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
                 />
               </div>
             </div>
+            )}
+
+            {!slack && !mail && (
+              <div className={styles.field} data-testid="connection-headers">
+                <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} />
+              </div>
             )}
 
             <label className={dialog.checkboxField}>

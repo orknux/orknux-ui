@@ -191,6 +191,7 @@ export const PL: Record<string, string> = {
   "Add models and their providers from a models file": "Dodaj modele i ich dostawców z pliku modeli",
   "Save the models listed below, with their providers and without any key, as a file": "Zapisz poniższe modele z dostawcami, bez kluczy, do pliku",
   "Grant to new agents": "Przyznawaj nowym agentom",
+  "Choose the variable the {name} header reads, or switch it back to Value.": "Wybierz zmienną, z której czyta nagłówek {name}, albo przełącz go z powrotem na Wartość.",
   "Agents may call it at a path": "Agenci mogą wywoływać je pod wybraną ścieżką",
   "Methods agents may use": "Metody, których agenci mogą używać",
   "GET and HEAD read; the others change things. An agent asking for a method left unticked is refused, and nothing is sent.": "GET i HEAD tylko odczytują; pozostałe coś zmieniają. Agent, który poprosi o niezaznaczoną metodę, dostanie odmowę i nic nie zostanie wysłane.",

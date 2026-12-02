@@ -2410,6 +2410,12 @@ export const TESTS = [
     /* Makes its own connection and agent, and removes both. */
   },
   {
+    name: 'connection-header-variables-check',
+    what: "an existing connection's page edits its custom headers, a header reads a workspace variable by reference, and the variable's value is never on the page",
+    needs: ['workspace'],
+    /* Makes its own catalog, variable and connection, and removes them. */
+  },
+  {
     name: 'connection-agent-paths-check',
     what: 'a connection offers Agents may call it at a path, unticked until ticked and saved, and a mail connection does not',
     needs: ['workspace'],
