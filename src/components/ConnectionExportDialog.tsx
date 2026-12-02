@@ -29,12 +29,14 @@ export function ConnectionExportDialog({ workspaceId, connection, onClose }: Con
     const dialog = dialogRef.current;
     if (dialog === null) return;
     if (open && !dialog.open) {
+      dialog.showModal();
+    } else if (!open) {
+      // Cleared as it closes, not as it opens: reset on opening, the dialog was shown
+      // for a render still holding the last export's choice - With credentials, at times.
       setWithCredentials(false);
       setBusy(false);
       setError(null);
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
+      if (dialog.open) dialog.close();
     }
   }, [open]);
 

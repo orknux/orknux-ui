@@ -65,9 +65,21 @@ try {
   record(withKeys.body.includes(SECRET) && JSON.parse(withKeys.body || '{}').connections?.[0]?.credentialNeeded === false,
     'Export with credentials writes them into the file, and marks none as needed');
   const defaultChoice = await (async () => {
+    // Read at the moment the dialog opens, not once it has settled: a choice reset only
+    // after opening shows the last export's for a render, which a slow machine catches.
+    await page.evaluate(() => {
+      const dialog = document.querySelector('[data-testid="connection-export-dialog"]');
+      window.__exportOpenedWith = null;
+      new MutationObserver((_, watcher) => {
+        if (!dialog.open) return;
+        window.__exportOpenedWith = dialog.querySelector('[data-testid="connection-export-without"]').checked;
+        watcher.disconnect();
+      }).observe(dialog, { attributes: true, attributeFilter: ['open'] });
+    }).catch(() => undefined);
     await button.click().catch(() => undefined);
     await page.getByTestId('connection-export-dialog').waitFor({ timeout: 10_000 }).catch(() => undefined);
-    const checked = await page.getByTestId('connection-export-without').isChecked().catch(() => false);
+    const atOpening = await page.evaluate(() => window.__exportOpenedWith).catch(() => null);
+    const checked = atOpening === true && await page.getByTestId('connection-export-without').isChecked().catch(() => false);
     await page.keyboard.press('Escape');
     return checked;
   })();
