@@ -3256,6 +3256,7 @@ export const PL: Record<string, string> = {
   "Remote": "Zdalna",
   "Shell": "Powłoka",
   "Granted by the secret and variable catalogs — switch it there.": "Nadawane przez katalogi sekretów i zmiennych — przełącz to tam.",
+  "Every agent has this, and it answers only from the secret and variable catalogs this agent holds.": "Ma go każdy agent, a odpowiada tylko z katalogów sekretów i zmiennych, które ten agent posiada.",
   "Secret Catalogs": "Katalogi sekretów",
   "Variable Catalogs": "Katalogi zmiennych",
   "No variable catalogs in this workspace yet.": "W tej przestrzeni roboczej nie ma jeszcze katalogów zmiennych.",

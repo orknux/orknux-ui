@@ -185,6 +185,7 @@ export type BuiltInToolGovernance =
   | 'HTTP_TOOLS'
   | 'BOX_ACCESS'
   | 'VARIABLE_CATALOGS'
+  | 'EVERY_AGENT'
   | 'MAY_ASK_FOR_TOOLS'
   /** Any model the agent may create agents with: agent_create and agent_dismiss. */
   | 'CREATABLE_MODELS'

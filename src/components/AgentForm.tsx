@@ -305,6 +305,8 @@ function fixedBecause(governance: BuiltInToolGovernance | null): string | null {
       return t('Granted by the box labels — switch it there.');
     case 'VARIABLE_CATALOGS':
       return t('Granted by the secret and variable catalogs — switch it there.');
+    case 'EVERY_AGENT':
+      return t('Every agent has this, and it answers only from the secret and variable catalogs this agent holds.');
     case 'MAY_ASK_FOR_TOOLS':
       return t('Granted by May ask for more tools — switch it there.');
     case 'CREATABLE_MODELS':
@@ -1567,6 +1569,8 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
         return boxLabels.length > 0;
       case 'VARIABLE_CATALOGS':
         return secretCatalogs.length > 0 || variableCatalogs.length > 0;
+      case 'EVERY_AGENT':
+        return true;
       case 'MAY_ASK_FOR_TOOLS':
         return mayAskForTools;
       case 'CREATABLE_MODELS':
