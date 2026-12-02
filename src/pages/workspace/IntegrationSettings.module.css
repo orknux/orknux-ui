@@ -445,3 +445,37 @@ select.input {
   font-size: var(--text-base);
   color: var(--color-text-primary);
 }
+
+/* The methods an agent may call a connection with: one row of ticks under the tick that allows it. */
+.methods {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin: -4px 0 0 28px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.methodsLegend {
+  width: 100%;
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: var(--text-md);
+  color: var(--color-text-secondary);
+}
+
+.method {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.method input {
+  accent-color: var(--color-accent-brand);
+}

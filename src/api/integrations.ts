@@ -99,6 +99,10 @@ export interface WorkspaceConnection {
   urlOverride: string | null;
   /** Whether a new agent starts with this connection granted. */
   grantNewAgents: boolean;
+  /** Whether agents granted it may call it at a path through the HTTP tools; absent on an older server. */
+  agentHttpPaths?: boolean;
+  /** Which methods those calls may use; absent on an older server. */
+  agentHttpMethods?: string[];
   effectiveUrl: string;
   /** The values of the fields its plugin kind declares; absent from an older server. */
   pluginFields?: ConnectionFieldValue[];
@@ -197,7 +201,7 @@ export interface McpServerCheck {
 
 const CONNECTION_FIELDS = 'id name type url description';
 export const WORKSPACE_CONNECTION_FIELDS =
-  'id workspaceId name type pluginType url description urlOverride grantNewAgents effectiveUrl authType headers { name value } pluginFields { name value } inherited secretSet ' +
+  'id workspaceId name type pluginType url description urlOverride grantNewAgents agentHttpPaths agentHttpMethods effectiveUrl authType headers { name value } pluginFields { name value } inherited secretSet ' +
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing ' +
   'appTokenSet appTokenVariableId appTokenVariableName appTokenVariableCatalog appTokenVariableMissing ' +
   'userTokenSet userTokenVariableId userTokenVariableName userTokenVariableCatalog userTokenVariableMissing ' +
@@ -542,6 +546,8 @@ export async function updateWorkspaceConnection(
     smtpSecurity?: MailSecurity;
     urlOverride?: string;
     grantNewAgents?: boolean;
+    agentHttpPaths?: boolean;
+    agentHttpMethods?: string[];
     headers?: HttpHeader[];
     /** Omitted leaves them alone; a list replaces them. */
     pluginFields?: ConnectionFieldValue[];

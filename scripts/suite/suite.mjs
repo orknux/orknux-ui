@@ -2410,6 +2410,12 @@ export const TESTS = [
     /* Makes its own connection and agent, and removes both. */
   },
   {
+    name: 'connection-agent-paths-check',
+    what: 'a connection offers Agents may call it at a path, unticked until ticked and saved, and a mail connection does not',
+    needs: ['workspace'],
+    /* Makes its own connections, and removes them. */
+  },
+  {
     name: 'models-transfer-check',
     what: 'the Models page exports the models it lists, with providers and no key, and imports a models file',
     needs: ['workspace'],

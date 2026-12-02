@@ -187,6 +187,8 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const [urlOverride, setUrlOverride] = useState('');
   /** Whether a new agent starts with this connection granted. */
   const [grantNewAgents, setGrantNewAgents] = useState(false);
+  const [agentHttpPaths, setAgentHttpPaths] = useState(false);
+  const [agentHttpMethods, setAgentHttpMethods] = useState<string[]>(READING_METHODS);
   /** The values for the fields its plugin kind declares, by name. */
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   const [smtpUsername, setSmtpUsername] = useState('');
@@ -233,6 +235,9 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
         setAuthType(found.authType);
         setUrlOverride(found.urlOverride ?? '');
         setGrantNewAgents(found.grantNewAgents);
+        // An older server has no such field: absent is off, which is what it does.
+        setAgentHttpPaths(found.agentHttpPaths ?? false);
+        setAgentHttpMethods(found.agentHttpMethods ?? READING_METHODS);
         setFieldValues(pluginFieldMap(found.pluginFields));
         setSmtpUsername(found.smtpUsername ?? '');
         setSmtpFrom(found.smtpFrom ?? '');
@@ -589,6 +594,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
           : { clientKeyPassword: clientKeyPassword.sending.value }),
       urlOverride: slack ? undefined : urlOverride.trim(),
       grantNewAgents,
+      ...(mail ? {} : { agentHttpPaths, agentHttpMethods }),
       ...(declaredFields.length > 0 ? { pluginFields: pluginFieldValues(declaredFields, fieldValues) } : {}),
       // Only for a mail connection: sending these for a Slack one would write
       // settings nothing reads and clear what somebody typed elsewhere.
@@ -712,7 +718,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
    * what the page last agreed with the server. Save and Discard are off while
    * there is not.
    */
-  const changed = useDirty({ name, address, description, type, pluginChoice, authType, urlOverride, grantNewAgents, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
+  const changed = useDirty({ name, address, description, type, pluginChoice, authType, urlOverride, grantNewAgents, agentHttpPaths, agentHttpMethods, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
   /** What Test found about the unsaved form, while the form still holds exactly that. */
   const shownEdited = changed && editedCheck !== null && connection !== null && editedCheck.asked === JSON.stringify(editedInput()) ? editedCheck : null;
 
@@ -1193,6 +1199,48 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               </span>
             </label>
 
+            {!mail && (
+              <label className={dialog.checkboxField}>
+                <input
+                  type="checkbox"
+                  checked={agentHttpPaths}
+                  onChange={(event) => setAgentHttpPaths(event.target.checked)}
+                  data-testid="connection-agent-http-paths"
+                />
+                <span>
+                  {t('Agents may call it at a path')}
+                  <span className={dialog.checkboxHint}>
+                    {t(
+                      'An agent granted it may call any path under its address with the HTTP tools, its credential added by the server and never shown to the agent. Off, agents use it only through the tools written for it. Only for an address reached over HTTP.',
+                    )}
+                  </span>
+                </span>
+              </label>
+            )}
+            {!mail && agentHttpPaths && (
+              <fieldset className={styles.methods} data-testid="connection-agent-http-methods">
+                <legend className={styles.methodsLegend}>{t('Methods agents may use')}</legend>
+                {AGENT_METHODS.map((method) => (
+                  <label key={method} className={styles.method}>
+                    <input
+                      type="checkbox"
+                      checked={agentHttpMethods.includes(method)}
+                      onChange={(event) =>
+                        setAgentHttpMethods((held) =>
+                          AGENT_METHODS.filter((one) => (one === method ? event.target.checked : held.includes(one))),
+                        )
+                      }
+                      data-method={method}
+                    />
+                    <span>{method}</span>
+                  </label>
+                ))}
+                <span className={dialog.checkboxHint}>
+                  {t('GET and HEAD read; the others change things. An agent asking for a method left unticked is refused, and nothing is sent.')}
+                </span>
+              </fieldset>
+            )}
+
             {saveError !== null && (
               <p className={styles.error} role="alert">
                 {saveError}
@@ -1425,6 +1473,12 @@ function ReadOnlyField({ label, value, locked }: { label: string; value: string;
  * fills them the one way it always does - a round trip, which is the price
  * of there being one way.
  */
+
+/** The methods an agent's call through a connection may use, in the server's order. */
+const AGENT_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
+/** What a connection allows until somebody adds more: reading. */
+const READING_METHODS = ['GET', 'HEAD'];
+
 export function ConnectionSettingsPage(props: ConnectionSettingsPageProps) {
   const [discards, setDiscards] = useState(0);
   return <ConnectionSettingsView key={discards} {...props} onDiscard={() => setDiscards((held) => held + 1)} />;
