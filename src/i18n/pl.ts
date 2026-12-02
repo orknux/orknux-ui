@@ -520,7 +520,7 @@ export const PL: Record<string, string> = {
   "That file could not be read.": "Nie udało się odczytać tego pliku.",
   "connections": "połączenia",
   "No connections in this workspace yet.": "Ta przestrzeń robocza nie ma jeszcze połączeń.",
-  "Connections the agent may name where a tool takes one. It is told to use one only when explicitly asked to, and to leave tools to their configured defaults otherwise.": "Połączenia, które agent może wskazać tam, gdzie narzędzie przyjmuje połączenie. Ma polecenie używać ich tylko na wyraźne żądanie, a poza tym zostawiać narzędziom ich skonfigurowane wartości domyślne.",
+  "Connections the agent may name where a tool takes one: a plugin's tools, and the HTTP tools, which call a path under a connection's address with its credential, never showing it the credential. It is told to use one only when explicitly asked to, and to leave tools to their configured defaults otherwise.": "Połączenia, które agent może wskazać tam, gdzie narzędzie je przyjmuje: narzędzia wtyczek oraz narzędzia HTTP, które wywołują ścieżkę pod adresem połączenia z jego poświadczeniem, nigdy nie pokazując agentowi poświadczenia. Agent ma używać połączenia tylko na wyraźną prośbę, a w pozostałych przypadkach zostawiać narzędziom ich skonfigurowane ustawienia domyślne.",
   "Connection Settings": "Ustawienia połączenia",
   "Add Connection": "Dodaj połączenie",
   "+ Add Connection": "+ Dodaj połączenie",

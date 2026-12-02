@@ -2594,7 +2594,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
           styles={styles}
           catalogue={connectionCatalogue}
           empty={t('No connections in this workspace yet.')}
-          hint={t('Connections the agent may name where a tool takes one. It is told to use one only when explicitly asked to, and to leave tools to their configured defaults otherwise.')}
+          hint={t("Connections the agent may name where a tool takes one: a plugin's tools, and the HTTP tools, which call a path under a connection's address with its credential, never showing it the credential. It is told to use one only when explicitly asked to, and to leave tools to their configured defaults otherwise.")}
           keyOf={(connection) => connection.id}
           nameOf={(connection) => connection.name}
           // By id: an own connection and a lent one may share a name.
