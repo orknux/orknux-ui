@@ -154,7 +154,9 @@
   display: flex;
   flex-shrink: 0;
   justify-content: flex-end;
-  width: 40px;
+  gap: var(--space-4);
+  /* Duplicate and Edit, side by side. */
+  width: 72px;
 }
 
 .name {

@@ -1,6 +1,7 @@
 /**
  * Every list that holds one kind of thing can duplicate a row: agents, model
- * providers, models, MCP servers, actions, triggers, conditions, objects, skills, tools and memories.
+ * providers, models, MCP servers, actions, triggers, conditions, objects, skills, tools, memories and
+ * the remote boxes on Admin -> Boxes.
  *
  * One scratch thing of each, made here and named to sort first, so its row is
  * on the first page whatever the list's order. In capitals: SQLite orders a name
@@ -188,5 +189,35 @@ if (record(await memoryButton.waitFor({ timeout: 20_000 }).then(() => true).catc
 await dropCatalog(catalog);
 record(!(await q(`query($w: ID!) { memoryCatalogs(workspaceId: $w) { name } }`)).memoryCatalogs.some((one) => one.name === catalog.name), 'memories: and the scratch catalog is gone again');
 record((await modelsHeld()) === modelsBefore, 'memories: and taking its grants back left every agent its model');
+
+/* A remote box's row copies it, address, label and token; the local box has no Duplicate, there being one. */
+const boxesHeld = async () => (await graphql('query { boxes { id name kind label address hasToken } }')).boxes;
+for (const old of (await boxesHeld()).filter((one) => one.name.startsWith('AAA dup box'))) {
+  await graphql('mutation($id: ID!) { deleteBox(id: $id) }', { id: old.id }).catch(() => undefined);
+}
+await graphql('mutation { createBox(input: { name: "AAA dup box", label: "dup-check", address: "http://box.example.invalid:8787", token: "tok-box" }) { id } }');
+await page.goto(`${BASE}/admin/boxes`, { waitUntil: 'domcontentloaded' });
+await drawn(page, 'the boxes list');
+const boxButton = page.locator('[data-duplicate="AAA dup box"]').first();
+if (record(await boxButton.waitFor({ timeout: 20_000 }).then(() => true).catch(() => false), 'boxes: a remote box\'s row has a Duplicate button')) {
+  await boxButton.click();
+  record(
+    await page.locator('[data-duplicate="AAA dup box (copy)"]').first().waitFor({ timeout: 10_000 }).then(() => true).catch(() => false),
+    'boxes: the copy is drawn as "(copy)"',
+  );
+  const copy = (await boxesHeld()).find((one) => one.name === 'AAA dup box (copy)');
+  record(
+    copy?.address === 'http://box.example.invalid:8787' && copy?.label === 'dup-check' && copy?.hasToken === true,
+    `boxes: the copy keeps the address, the label and the token (${JSON.stringify(copy)})`,
+  );
+  record(page.url().endsWith('/admin/boxes'), `boxes: pressing it copies rather than opening the box (${page.url()})`);
+  const localRow = page.locator('[data-box-kind="LOCAL"]');
+  if ((await localRow.count()) > 0) {
+    record((await localRow.locator('[data-duplicate]').count()) === 0, 'boxes: the local box has no Duplicate');
+  }
+}
+for (const made of (await boxesHeld()).filter((one) => one.name.startsWith('AAA dup box'))) {
+  await graphql('mutation($id: ID!) { deleteBox(id: $id) }', { id: made.id }).catch(() => undefined);
+}
 
 await finish(browser);

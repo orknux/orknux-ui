@@ -229,6 +229,12 @@ export async function updateBox(id: string, input: BoxInput): Promise<Box> {
   return data.updateBox;
 }
 
+/** A copy of a remote box beside it, token and recipes included, under "(copy)". Refused for the local box. */
+export async function duplicateBox(id: string): Promise<Box> {
+  const data = await graphql<{ duplicateBox: Box }>(`mutation DuplicateBox($id: ID!) { duplicateBox(id: $id) { ${BOX_FIELDS} } }`, { id });
+  return data.duplicateBox;
+}
+
 /** The stored token, for the eye on the token box. Administrators only, and audited. */
 export async function revealBoxToken(id: string): Promise<string | null> {
   const data = await graphql<{ revealBoxToken: string | null }>(`mutation RevealBoxToken($id: ID!) { revealBoxToken(id: $id) }`, { id });

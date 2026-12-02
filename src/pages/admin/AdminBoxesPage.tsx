@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { fetchBoxes, boxKindLabel } from '../../api/boxes';
+import { duplicateBox, fetchBoxes, boxKindLabel } from '../../api/boxes';
 import { AutoRefresh } from '../../components/AutoRefresh';
 import type { Box } from '../../api/boxes';
 import type { SessionUser } from '../../api/session';
@@ -10,6 +10,7 @@ import settingsIcon from '../../assets/settings.svg';
 import { AdminSidebar } from '../../components/AdminSidebar';
 import { AppShell } from '../../components/AppShell';
 import { ColumnHeader } from '../../components/ColumnHeader';
+import { DuplicateButton } from '../../components/ComponentTransfer';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
 import { ordered, useTableSort } from '../../components/tableSort';
@@ -220,6 +221,19 @@ export function AdminBoxesPage({ session, onSignOut }: AdminBoxesPageProps) {
               )}
             </div>
             <div className={styles.colActions}>
+              {/*
+                A copy beside it, address, label, token and recipes: a second
+                machine of the same kind is then an address away. The local box
+                is the one inside this server, so it has nothing to copy.
+              */}
+              {box.kind === 'REMOTE' && (
+                <DuplicateButton
+                  name={box.name}
+                  className={styles.rowAction}
+                  run={() => duplicateBox(box.id).then((made) => made.name)}
+                  onDone={() => load()}
+                />
+              )}
               <Link
                 className={styles.rowAction}
                 to={`/admin/boxes/${encodeURIComponent(box.id)}`}
