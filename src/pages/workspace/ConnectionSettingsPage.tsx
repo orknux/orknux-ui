@@ -52,6 +52,7 @@ import type { SecretFieldHandle, SecretSource } from '../../components/SecretFie
 import { shellUser } from '../../session/user';
 import { useWorkspaceVariables } from './workspaceVariables';
 import { HeaderRowsEditor } from '../../components/HeaderRowsEditor';
+import { AgentHttpPathsField, READING_METHODS } from '../../components/AgentHttpPathsField';
 import styles from './IntegrationSettings.module.css';
 import dialog from '../../components/Dialog.module.css';
 import { t, tf } from '../../i18n';
@@ -1216,45 +1217,12 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
             </label>
 
             {!mail && (
-              <label className={dialog.checkboxField}>
-                <input
-                  type="checkbox"
-                  checked={agentHttpPaths}
-                  onChange={(event) => setAgentHttpPaths(event.target.checked)}
-                  data-testid="connection-agent-http-paths"
-                />
-                <span>
-                  {t('Agents may call it at a path')}
-                  <span className={dialog.checkboxHint}>
-                    {t(
-                      'An agent granted it may call any path under its address with the HTTP tools, its credential added by the server and never shown to the agent. Off, agents use it only through the tools written for it. Only for an address reached over HTTP.',
-                    )}
-                  </span>
-                </span>
-              </label>
-            )}
-            {!mail && agentHttpPaths && (
-              <fieldset className={styles.methods} data-testid="connection-agent-http-methods">
-                <legend className={styles.methodsLegend}>{t('Methods agents may use')}</legend>
-                {AGENT_METHODS.map((method) => (
-                  <label key={method} className={styles.method}>
-                    <input
-                      type="checkbox"
-                      checked={agentHttpMethods.includes(method)}
-                      onChange={(event) =>
-                        setAgentHttpMethods((held) =>
-                          AGENT_METHODS.filter((one) => (one === method ? event.target.checked : held.includes(one))),
-                        )
-                      }
-                      data-method={method}
-                    />
-                    <span>{method}</span>
-                  </label>
-                ))}
-                <span className={dialog.checkboxHint}>
-                  {t('GET and HEAD read; the others change things. An agent asking for a method left unticked is refused, and nothing is sent.')}
-                </span>
-              </fieldset>
+              <AgentHttpPathsField
+                allowed={agentHttpPaths}
+                onAllowed={setAgentHttpPaths}
+                methods={agentHttpMethods}
+                onMethods={setAgentHttpMethods}
+              />
             )}
 
             {saveError !== null && (
@@ -1489,11 +1457,6 @@ function ReadOnlyField({ label, value, locked }: { label: string; value: string;
  * fills them the one way it always does - a round trip, which is the price
  * of there being one way.
  */
-
-/** The methods an agent's call through a connection may use, in the server's order. */
-const AGENT_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
-/** What a connection allows until somebody adds more: reading. */
-const READING_METHODS = ['GET', 'HEAD'];
 
 export function ConnectionSettingsPage(props: ConnectionSettingsPageProps) {
   const [discards, setDiscards] = useState(0);

@@ -526,6 +526,9 @@ export async function createWorkspaceConnection(input: {
   smtpFrom?: string;
   smtpSecurity?: MailSecurity;
   headers?: HttpHeader[];
+  /** Whether agents granted it may call it at a path through the HTTP tools, and with which methods. */
+  agentHttpPaths?: boolean;
+  agentHttpMethods?: string[];
   /** Values for the fields its plugin kind declares. */
   pluginFields?: ConnectionFieldValue[];
 }): Promise<WorkspaceConnection> {

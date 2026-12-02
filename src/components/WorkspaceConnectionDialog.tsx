@@ -25,6 +25,7 @@ import chevronDown12Icon from '../assets/chevron-down-12.svg';
 import styles from './Dialog.module.css';
 import { FieldHint } from './FieldHint';
 import { HeaderRowsEditor } from './HeaderRowsEditor';
+import { AgentHttpPathsField, READING_METHODS } from './AgentHttpPathsField';
 import { SecretField, useSecretField, secretOptions } from './SecretField';
 import type { SecretFieldHandle, SecretSource } from './SecretField';
 import { useWorkspaceVariables } from '../pages/workspace/workspaceVariables';
@@ -122,6 +123,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   const [smtpSecurity, setSmtpSecurity] = useState<MailSecurity>('STARTTLS');
   const [smtpPort, setSmtpPort] = useState('587');
   const [headers, setHeaders] = useState<HttpHeader[]>([{ name: '', value: '' }]);
+  const [agentHttpPaths, setAgentHttpPaths] = useState(false);
+  const [agentHttpMethods, setAgentHttpMethods] = useState<string[]>(READING_METHODS);
   /** The values for the fields the chosen plugin kind declares, by name. */
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -334,6 +337,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         smtpFrom: mail ? smtpFrom.trim() : undefined,
         smtpSecurity: mail ? smtpSecurity : undefined,
         headers: slack || mail ? [] : sendable(headers),
+        ...(mail ? {} : { agentHttpPaths, agentHttpMethods }),
         ...(pluginKind?.fields?.length ? { pluginFields: pluginFieldValues(pluginKind.fields, fieldValues) } : {}),
     };
   }
@@ -727,6 +731,15 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
           )}
 
           {!slack && !mail && <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} compact />}
+          {!mail && type !== '' && (
+            <AgentHttpPathsField
+              allowed={agentHttpPaths}
+              onAllowed={setAgentHttpPaths}
+              methods={agentHttpMethods}
+              onMethods={setAgentHttpMethods}
+              compact
+            />
+          )}
         </div>
         {guided && (
           <aside className={styles.guideAside}>

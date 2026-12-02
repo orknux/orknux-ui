@@ -102,10 +102,13 @@ const headersBefore = await gap();
 // And its corner drags it taller, for somebody who wants more of it on screen at once.
 await page.mouse.move(beside.x + beside.width - 3, beside.y + beside.height - 3);
 await page.mouse.down();
-await page.mouse.move(beside.x + beside.width - 3, beside.y + beside.height + 120, { steps: 10 });
+// Sixty pixels, not more: the form beside it is as tall as the window allows since its header rows
+// gained a Value/Reference switch, and a corner dragged past the window's foot cannot be taken hold of
+// again for the drag back up below.
+await page.mouse.move(beside.x + beside.width - 3, beside.y + beside.height + 60, { steps: 10 });
 await page.mouse.up();
 const dragged = (await guide.boundingBox()).height;
-record(dragged > beside.height + 80, `dragging its corner makes it taller (${Math.round(beside.height)} -> ${Math.round(dragged)}px)`);
+record(dragged > beside.height + 40, `dragging its corner makes it taller (${Math.round(beside.height)} -> ${Math.round(dragged)}px)`);
 // Dragged up, it stops at the form's height: it only grows.
 const grown = await guide.boundingBox();
 await page.mouse.move(grown.x + grown.width - 3, grown.y + grown.height - 3);
