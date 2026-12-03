@@ -96,8 +96,14 @@ const BY_NAME = builtInTools
 // The reaching built-ins - fetching and searching - are switched by name like the
 // rest, only off until asked for, so they are not rows of somebody else's grant.
 const WITH_GRANT = builtInTools.filter(
-  (one) => one.governance !== 'GRANT' && one.governance !== 'GRANT_OPTIONAL' && one.governance !== 'GRANT_REACHING',
+  (one) =>
+    one.governance !== 'GRANT' &&
+    one.governance !== 'GRANT_OPTIONAL' &&
+    one.governance !== 'GRANT_REACHING' &&
+    one.governance !== 'EVERY_AGENT',
 );
+/* Carried by every agent whatever it is granted - variable_search - so a row that is fixed, and on. */
+const EVERY_AGENT = builtInTools.filter((one) => one.governance === 'EVERY_AGENT');
 console.log(`built-ins: ${BY_NAME.length} by name, ${WITH_GRANT.length} with a wider grant`);
 
 await graphql(
@@ -182,6 +188,21 @@ for (const one of WITH_GRANT) {
 record(
   unfixed.length === 0,
   `every built-in that comes with a grant is a read-only row reading that grant (${WITH_GRANT.length}; wrong: ${unfixed.join(', ') || 'none'})`,
+);
+
+const notCarried = [];
+for (const one of EVERY_AGENT) {
+  const row = page.locator(`[data-grant-name="${one.name}"] [data-tool-state]`);
+  const ok =
+    (await row.count()) === 1 &&
+    (await row.getAttribute('data-tool-fixed')) !== null &&
+    (await row.isDisabled()) &&
+    (await row.getAttribute('data-tool-state')) !== 'hide';
+  if (!ok) notCarried.push(one.name);
+}
+record(
+  EVERY_AGENT.length > 0 && notCarried.length === 0,
+  `and one every agent carries is a read-only row that is on, even with no grant at all (${EVERY_AGENT.length}; wrong: ${notCarried.join(', ') || 'none'})`,
 );
 
 /* And the count over the heading includes them all: `n of m granted`. */
