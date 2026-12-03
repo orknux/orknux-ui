@@ -7,6 +7,7 @@ import {
   checkMcpServer,
   checkMcpServerChanges,
   fetchMcpServer,
+  headersOrRefusal,
   removeMcpServer,
   revealMcpServerSecret,
   updateMcpServer,
@@ -202,7 +203,7 @@ function McpServerSettingsView({ session, onSignOut, onDiscard }: McpServerSetti
         : 'variable' in sending
           ? { secretVariableId: sending.variable }
           : { secret: sending.value }),
-      headers: headers.filter((header) => header.name.trim() !== ''),
+      headers: headersOrRefusal(headers),
     };
   }
 
@@ -395,7 +396,7 @@ function McpServerSettingsView({ session, onSignOut, onDiscard }: McpServerSetti
 
             <hr className={styles.divider} />
 
-            <HeaderRowsEditor headers={headers} onChange={setHeaders} />
+            <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} />
 
             <hr className={styles.divider} />
 

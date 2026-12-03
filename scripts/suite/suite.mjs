@@ -2416,6 +2416,12 @@ export const TESTS = [
     /* Makes its own catalog, variable and connection, and removes them. */
   },
   {
+    name: 'mcp-header-variables-check',
+    what: "an MCP server's custom header reads a workspace variable by reference, on its page and in the Add Server dialog, and the variable's value is never on the page",
+    needs: ['workspace'],
+    /* Makes its own catalog, variable and server, and removes them. */
+  },
+  {
     name: 'connection-agent-paths-check',
     what: 'a connection offers Agents may call it at a path, unticked until ticked and saved, and a mail connection does not',
     needs: ['workspace'],

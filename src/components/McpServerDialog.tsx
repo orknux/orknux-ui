@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { authTypeHint, authTypeLabel, secretPlaceholder, checkMcpServerDraft, createMcpServer } from '../api/integrations';
+import { authTypeHint, authTypeLabel, secretPlaceholder, checkMcpServerDraft, createMcpServer, headersOrRefusal } from '../api/integrations';
 import type { AuthType, HttpHeader, McpServer, McpServerCheck } from '../api/integrations';
 import chevronDown12Icon from '../assets/chevron-down-12.svg';
 import styles from './Dialog.module.css';
@@ -116,7 +116,7 @@ export function McpServerDialog({ open, workspaceId, onClose, onCreated }: McpSe
         : 'variable' in sending
           ? { secretVariableId: sending.variable }
           : { secret: sending.value.trim() || undefined }),
-      headers: headers.filter((header) => header.name.trim() !== ''),
+      headers: headersOrRefusal(headers),
     };
   }
 
@@ -247,7 +247,7 @@ export function McpServerDialog({ open, workspaceId, onClose, onCreated }: McpSe
             />
           )}
 
-          <HeaderRowsEditor headers={headers} onChange={setHeaders} compact />
+          <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} compact />
         </div>
 
         {error !== null && (

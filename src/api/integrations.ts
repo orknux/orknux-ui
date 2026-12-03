@@ -76,7 +76,7 @@ export interface HttpHeader {
 }
 
 /**
- * A connection's header rows as a save sends them: blank names dropped, a typed
+ * A connection's or an MCP server's header rows as a save sends them: blank names dropped, a typed
  * row as its text, a reference by the variable's id alone - the name is the
  * server's to say. A row switched to Reference with nothing chosen is refused in
  * words, with its name, rather than saved as an empty header.
@@ -92,6 +92,13 @@ export function headersToSend(rows: HttpHeader[]): { headers: HttpHeader[] } | {
       row.variableId ? { name: row.name.trim(), value: '', variableId: row.variableId } : { name: row.name.trim(), value: row.value },
     ),
   };
+}
+
+/** [headersToSend]'s rows, or its refusal thrown in words - for a form that shows a thrown error where its save or test does. */
+export function headersOrRefusal(rows: HttpHeader[]): HttpHeader[] {
+  const sent = headersToSend(rows);
+  if ('refused' in sent) throw new Error(sent.refused);
+  return sent.headers;
 }
 
 /** An admin-wide default connection. */
@@ -232,7 +239,7 @@ export const WORKSPACE_CONNECTION_FIELDS =
   'clientKeyPasswordSet clientKeyPasswordVariableId clientKeyPasswordVariableName clientKeyPasswordVariableCatalog clientKeyPasswordVariableMissing ' +
   'smtpPort smtpUsername smtpFrom smtpSecurity status lastCheckMessage lastCheckedAt';
 const MCP_SERVER_FIELDS =
-  'id workspaceId name address description authType headers { name value } secretSet ' +
+  'id workspaceId name address description authType headers { name value variableId variableName } secretSet ' +
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing ' +
   'reachable lastCheckedAt checkDetail toolCount';
 
