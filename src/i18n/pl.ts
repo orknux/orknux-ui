@@ -4632,6 +4632,7 @@ export const PL: Record<string, string> = {
   "Claude opens with the setup prompt filled in. Read it, press Enter, and Claude takes it from there with you. Nothing opened? Claude Code answers these links once you have sent it a message; or copy the prompt.": "Claude otworzy się z wpisanym poleceniem konfiguracji. Przeczytaj je, naciśnij Enter, a Claude poprowadzi resztę razem z Tobą. Nic się nie otworzyło? Claude Code obsługuje te linki, gdy wyślesz mu choć jedną wiadomość; możesz też skopiować polecenie.",
   // The Chrome and Windows clients in the corner of every screen.
   "Your agents can use this browser while the Orknux side panel is open.": "Twoi agenci mogą korzystać z tej przeglądarki, dopóki panel boczny Orknux jest otwarty.",
+  "Your agents can use your Chrome while its Orknux side panel is open.": "Twoi agenci mogą korzystać z Twojego Chrome, dopóki jego panel boczny Orknux jest otwarty.",
   "Get the Orknux extension for Chrome, so your agents can use this browser.": "Pobierz rozszerzenie Orknux dla Chrome, aby Twoi agenci mogli korzystać z tej przeglądarki.",
   "Your agents can use this computer while Orknux for Windows is connected. Ctrl+Alt+Q stops them.": "Twoi agenci mogą korzystać z tego komputera, dopóki Orknux dla Windows jest połączony. Ctrl+Alt+Q ich zatrzymuje.",
   "Get Orknux for Windows, so your agents can use this computer.": "Pobierz Orknux dla Windows, aby Twoi agenci mogli korzystać z tego komputera.",

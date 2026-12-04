@@ -13,10 +13,12 @@ import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
 
 const CHROME_ON_WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 const FIREFOX_ON_LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0';
+// The desktop app's window: Chromium inside, which says Chrome and Electron both, and is not Chrome.
+const DESKTOP_APP_ON_WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) orknux-desktop/1.4.12 Chrome/130.0.0.0 Electron/33.0.0 Safari/537.36';
 
 const NO_DESKTOP = { connected: false, client: null, version: null, installUrl: 'https://example.invalid/windows' };
 
-async function corner(userAgent, path = `/workspace/${WORKSPACE}/integrations`, desktops = []) {
+async function corner(userAgent, path = `/workspace/${WORKSPACE}/integrations`, desktops = [], chromeConnected = true) {
   const desktop = desktops[0] ?? NO_DESKTOP;
   const { browser, page } = await open({ viewport: { width: 1440, height: 900 }, context: { userAgent } });
   await page.route('**/graphql', async (route) => {
@@ -27,7 +29,9 @@ async function corner(userAgent, path = `/workspace/${WORKSPACE}/integrations`, 
         body: JSON.stringify({
           data: {
             myDevices: {
-              browser: { connected: true, client: 'Chrome', version: '1.0.0', installUrl: 'https://example.invalid/chrome' },
+              browser: chromeConnected
+                ? { connected: true, client: 'Chrome', version: '1.0.0', installUrl: 'https://example.invalid/chrome' }
+                : { connected: false, client: null, version: null, installUrl: 'https://example.invalid/chrome' },
               desktop,
               desktops,
               claude: { connected: false, client: null, version: null, installUrl: 'https://example.invalid/claude' },
@@ -99,9 +103,11 @@ async function corner(userAgent, path = `/workspace/${WORKSPACE}/integrations`, 
   drawn.title = await windowsPill.getAttribute('title');
   // A connected pill is a link to its client's page as well, and lights up under the pointer like any other.
   const chromePill = page.locator('[data-testid="device-chrome"]').first();
-  const resting = await chromePill.evaluate((el) => getComputedStyle(el).borderColor);
-  await chromePill.hover();
-  drawn.chromeHover = { resting, hovered: await chromePill.evaluate((el) => getComputedStyle(el).borderColor) };
+  if ((await chromePill.count()) > 0) {
+    const resting = await chromePill.evaluate((el) => getComputedStyle(el).borderColor);
+    await chromePill.hover();
+    drawn.chromeHover = { resting, hovered: await chromePill.evaluate((el) => getComputedStyle(el).borderColor) };
+  }
   drawn.hint = hint;
   await browser.close();
   return drawn;
@@ -147,10 +153,20 @@ record(chat.footer?.mcpLight === 'on', 'Orknux MCP has its light there as well')
 record(both.chrome != null && both.chrome.height === chat.footerHeight,
   `the corner's pills are the chat footer's size, not stretched to Ask AI (${both.chrome?.height} and ${chat.footerHeight})`);
 
-const neither = await corner(FIREFOX_ON_LINUX);
-record(neither.chrome === null && neither.windows === null, 'Firefox on Linux shows neither Chrome nor Windows');
+const neither = await corner(FIREFOX_ON_LINUX, undefined, [], false);
+record(neither.chrome === null && neither.windows === null, 'Firefox on Linux, with no Chrome connected, shows neither Chrome nor Windows');
 record(neither.linux?.text === 'Linux' && /orknux-linux/.test(neither.linux?.href ?? ''), `and offers Orknux for Linux instead (${JSON.stringify(neither.linux?.href)})`);
 record(neither.mcp !== null, 'and Orknux MCP is still there');
+
+// A Chrome connected is shown wherever the page is read - in the desktop app above all, whose window is not Chrome
+// and showed no Chrome pill however connected the extension was.
+const inApp = await corner(DESKTOP_APP_ON_WINDOWS);
+record(inApp.chrome?.text === 'Chrome' && inApp.chrome.logo?.light === 'on',
+  `the desktop app shows a connected Chrome, lit (${JSON.stringify(inApp.chrome)})`);
+const inAppAlone = await corner(DESKTOP_APP_ON_WINDOWS, undefined, [], false);
+record(inAppAlone.chrome === null, 'and shows no Chrome pill while none is connected: its window is not Chrome, so there is nothing to get here');
+const fromFirefox = await corner(FIREFOX_ON_LINUX);
+record(fromFirefox.chrome?.logo?.light === 'on', `Firefox shows a connected Chrome too (${JSON.stringify(fromFirefox.chrome?.logo)})`);
 
 // A computer connected is shown by its own system, wherever the page is read: Orknux for Linux connected, read in
 // Chrome on Windows, is a lit Linux pill - and Windows, this computer's own, is still offered beside it.

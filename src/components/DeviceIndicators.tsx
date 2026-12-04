@@ -32,7 +32,7 @@ export function clientsHere(nav: NavigatorWithHints = navigator, desktopApp = in
 
 /**
  * Beside Orknux MCP in the corner: the Chrome extension where the page is read in
- * Chrome, the Claude Code plugin everywhere, and the desktop client - the one
+ * Chrome or wherever one is connected, the Claude Code plugin everywhere, and the desktop client - the one
  * connected, by its system, or else the one for the system this page is read
  * on - each a link to get it until it is connected, and then a quiet word that it is.
  *
@@ -61,9 +61,15 @@ export function DeviceIndicators({ admin = false, compact = false }: { admin?: b
     found ? { ...found, installUrl } : { connected: false, client: null, version: null, installUrl };
   return (
     <>
-      {here.chrome && (
+      {/*
+        Where the page is read in Chrome, to get the extension; and wherever a Chrome is connected, the desktop app
+        above all - whose window is not Chrome, so a connected extension was on no status bar at all there.
+      */}
+      {(here.chrome || devices.browser.connected) && (
         <Indicator pill={pill} hintFor={hintFor} status={devices.browser} name="chrome" logo={chromeLogo} label="Chrome"
-          connectedHint={t('Your agents can use this browser while the Orknux side panel is open.')}
+          connectedHint={here.chrome
+            ? t('Your agents can use this browser while the Orknux side panel is open.')
+            : t('Your agents can use your Chrome while its Orknux side panel is open.')}
           getHint={t('Get the Orknux extension for Chrome, so your agents can use this browser.')} />
       )}
       {devices.claudeAvailable && (
