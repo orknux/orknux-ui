@@ -36,6 +36,8 @@ export interface Agent {
   secretCatalogs?: string[];
   /** Variable catalogs whose plain values it may read, by name. */
   variableCatalogs?: string[];
+  /** What each {{var:name}} in its boxes' recipes reads for it. */
+  recipeVariables?: AgentRecipeVariable[];
   /** Which skill catalogs it may draw on. */
   skillCatalogs: string[];
   /**
@@ -165,7 +167,7 @@ export interface SessionMemoryBudget {
 }
 
 const AGENT_FIELDS =
-  'id workspaceId name type description systemPrompt enabled modelId modelName mcpServers orknuxAccess mayAskForTools memoryCatalogs secretCatalogs variableCatalogs skillCatalogs hiddenSkills requiredSkills tools connectionIds agentIds boxLabels maxTools requiredTools delegatedTools creatableModelIds icon memoryShare maxRounds maxSubagentsAtOnce reasoningEffort chattiness';
+  'id workspaceId name type description systemPrompt enabled modelId modelName mcpServers orknuxAccess mayAskForTools memoryCatalogs secretCatalogs variableCatalogs recipeVariables { parameter catalog variable kind variableId } skillCatalogs hiddenSkills requiredSkills tools connectionIds agentIds boxLabels maxTools requiredTools delegatedTools creatableModelIds icon memoryShare maxRounds maxSubagentsAtOnce reasoningEffort chattiness';
 
 /**
  * What switches one of the server's own tools on an agent. Issue #444.
@@ -377,6 +379,8 @@ export async function updateAgent(
     secretCatalogs?: string[];
     /** Variable catalogs whose plain values it may read; left out, the grant is unchanged. */
     variableCatalogs?: string[];
+    /** What each recipe {{var:name}} reads, the whole list; left out, unchanged. */
+    recipeVariables?: { parameter: string; catalog: string; variable: string }[];
     /** Which skill catalogs it may draw on; left out, the grant is unchanged. */
     skillCatalogs?: string[];
     hiddenSkills?: string[];
@@ -468,4 +472,37 @@ export async function deleteAgent(id: string): Promise<boolean> {
 /** How the table names an agent's type. There is only one. */
 export function agentTypeLabel(_type: AgentType): string {
   return t('LLM Agent');
+}
+
+/**
+ * One {{var:name}} slot of a box recipe and the workspace variable it reads for
+ * an agent, by catalog and name. `kind` and `variableId` are null where the
+ * variable is gone - an imported agent naming one this workspace has not made.
+ */
+export interface AgentRecipeVariable {
+  parameter: string;
+  catalog: string;
+  variable: string;
+  kind: 'SECRET' | 'VALUE' | null;
+  variableId: string | null;
+}
+
+/** A {{var:name}} slot the recipes on some boxes have, the environment variable a secret in it becomes, and the recipes using it. */
+export interface RecipeVariableSlot {
+  name: string;
+  environment: string;
+  recipes: string[];
+}
+
+const RECIPE_VARIABLE_SLOTS_QUERY = `
+  query RecipeVariableSlots($workspaceId: ID!, $boxLabels: [String!]!) {
+    recipeVariableSlots(workspaceId: $workspaceId, boxLabels: $boxLabels) { name environment recipes }
+  }
+`;
+
+/** The slots of the recipes on boxes carrying any of [boxLabels] - the labels ticked in the form, saved or not. */
+export async function fetchRecipeVariableSlots(workspaceId: string, boxLabels: string[]): Promise<RecipeVariableSlot[]> {
+  if (boxLabels.length === 0) return [];
+  const data = await graphql<{ recipeVariableSlots: RecipeVariableSlot[] }>(RECIPE_VARIABLE_SLOTS_QUERY, { workspaceId, boxLabels });
+  return data.recipeVariableSlots;
 }

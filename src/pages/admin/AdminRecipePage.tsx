@@ -191,6 +191,18 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
                 />
               </div>
               <footer className={`${styles.editorFooter} ${styles.editorFooterEnd}`}>
+                {/*
+                  A recipe is the installation's, so a token or a repository it
+                  needs is a slot each agent fills from its own workspace.
+                */}
+                <span className={styles.caret} data-recipe-slot-hint="">
+                  {'{{var:name}}'}
+                  <FieldHint label={t('Recipe variables')}>
+                    {t(
+                      "Write {{var:name}} where something of a workspace's belongs - {{var:git_token}} in a push command, say. Each agent that uses this box chooses on its settings which variable fills it: a value is written in, and a secret is set as the environment variable $GIT_TOKEN on every command the agent runs, so the agent reads $GIT_TOKEN and never the token.",
+                    )}
+                  </FieldHint>
+                </span>
                 <span className={styles.caret}>{t('Markdown')}</span>
               </footer>
             </section>

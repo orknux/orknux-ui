@@ -1,0 +1,53 @@
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: 100%;
+}
+
+.headingRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.heading {
+  font-weight: 600;
+  font-size: var(--text-base);
+  color: var(--color-text-primary);
+}
+
+/* The slot and what it is for on the left, the picker on the right; stacked where there is no room for both. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  width: 100%;
+}
+
+.slot {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: var(--space-2, 2px);
+  min-width: 0;
+}
+
+.name {
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  font-size: var(--text-xs, 12px);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.picker {
+  flex: 1 1 260px;
+  min-width: 0;
+}

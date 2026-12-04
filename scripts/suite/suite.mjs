@@ -2422,6 +2422,12 @@ export const TESTS = [
     /* Makes its own catalog, variable and server, and removes them. */
   },
   {
+    name: 'recipe-variables-check',
+    what: "a box recipe's {{var:name}} slots are drawn on an agent's settings once the box's label is ticked, a secret picked is saved by catalog and name, and its value is never on the page",
+    needs: ['workspace'],
+    /* Makes its own box, recipe, catalog, secret and agent, and removes them. */
+  },
+  {
     name: 'connection-agent-paths-check',
     what: 'a connection offers Agents may call it at a path, unticked until ticked and saved, and a mail connection does not',
     needs: ['workspace'],

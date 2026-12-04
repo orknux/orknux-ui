@@ -39,6 +39,8 @@ import { t, tf } from '../i18n';
 import { DiscardButton } from './SaveBar';
 import { useDirty } from './useDirty';
 import { Select } from './Select';
+import { RecipeVariablesField } from './RecipeVariablesField';
+import type { RecipeVariableBinding } from './RecipeVariablesField';
 
 /**
  * The class names the form paints itself with.
@@ -1194,6 +1196,8 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
   /** Whose secrets it may hand a box command, and whose plain values it may read. */
   const [secretCatalogs, setSecretCatalogs] = useState<string[]>(agent.secretCatalogs ?? []);
   const [variableCatalogs, setVariableCatalogs] = useState<string[]>(agent.variableCatalogs ?? []);
+  /** What each {{var:name}} in its boxes' recipes reads; see RecipeVariablesField. */
+  const [recipeVariables, setRecipeVariables] = useState<RecipeVariableBinding[]>(bindingsOf(agent));
   /*
    * Whether this workspace has said its agents may have a built-in hidden.
    * Issue #482: while it has not, those rows are drawn read-only with the
@@ -1879,6 +1883,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
     memoryCatalogs,
     secretCatalogs,
     variableCatalogs,
+    recipeVariables,
     skillCatalogs,
     hiddenSkills,
     requiredSkills,
@@ -1925,6 +1930,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
       setMemoryCatalogs(updated.memoryCatalogs);
       setSecretCatalogs(updated.secretCatalogs ?? []);
       setVariableCatalogs(updated.variableCatalogs ?? []);
+      setRecipeVariables(bindingsOf(updated));
       setSkillCatalogs(withoutBuiltInSkills(updated.skillCatalogs));
       setHiddenSkills(updated.hiddenSkills);
       setRequiredSkills(updated.requiredSkills);
@@ -2790,6 +2796,12 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
             onChange={setBoxLabels}
           />
         </div>
+        <RecipeVariablesField
+          workspaceId={workspaceId}
+          boxLabels={boxLabels}
+          value={recipeVariables}
+          onChange={setRecipeVariables}
+        />
 
 
 
@@ -2860,4 +2872,9 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
       })()}
     </form>
   );
+}
+
+/** The recipe slots an agent holds, as the form sends them back: by catalog and name, in a fixed order so an untouched form is unchanged. */
+function bindingsOf(agent: Agent): RecipeVariableBinding[] {
+  return (agent.recipeVariables ?? []).map(({ parameter, catalog, variable }) => ({ parameter, catalog, variable }));
 }

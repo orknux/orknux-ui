@@ -4878,4 +4878,12 @@ export const PL: Record<string, string> = {
   "a title": "tytułu",
   "some content": "treści",
   "a catalog": "katalogu",
+  "Recipe variables": "Zmienne przepisów",
+  "A recipe on these boxes can write {{var:name}} where something of this workspace's belongs - a token to push with, a repository. Choose what each one reads for this agent. A secret becomes an environment variable set on every command the agent runs in a box, and the recipe reads it as $NAME, so the agent never sees it; a value is written into the recipe.": "Przepis na tych boksach może zawierać {{var:nazwa}} tam, gdzie potrzebne jest coś z tej przestrzeni roboczej - token do wypychania zmian, repozytorium. Wybierz, co każda z nich odczytuje dla tego agenta. Sekret staje się zmienną środowiskową ustawianą w każdym poleceniu, które agent uruchamia w boksie, a przepis odwołuje się do niej jako $NAZWA, więc agent nigdy go nie widzi; wartość jest wpisywana w treść przepisu.",
+  "in {recipes}": "w: {recipes}",
+  "no recipe on these boxes uses it any more": "żaden przepis na tych boksach już jej nie używa",
+  "set as ${name}": "ustawiana jako ${name}",
+  "Variable for {name}": "Zmienna dla {name}",
+  "value": "wartość",
+  "Write {{var:name}} where something of a workspace's belongs - {{var:git_token}} in a push command, say. Each agent that uses this box chooses on its settings which variable fills it: a value is written in, and a secret is set as the environment variable $GIT_TOKEN on every command the agent runs, so the agent reads $GIT_TOKEN and never the token.": "Wpisz {{var:nazwa}} tam, gdzie potrzebne jest coś z przestrzeni roboczej - na przykład {{var:git_token}} w poleceniu push. Każdy agent korzystający z tego boksu wybiera w swoich ustawieniach, która zmienna ją wypełnia: wartość jest wpisywana w treść, a sekret jest ustawiany jako zmienna środowiskowa $GIT_TOKEN w każdym poleceniu agenta, więc agent odwołuje się do $GIT_TOKEN i nigdy nie widzi tokenu.",
 };
