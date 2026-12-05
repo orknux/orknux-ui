@@ -157,7 +157,8 @@ import {
   useFindShortcut,
 } from '../../session/shortcut';
 import type { ImageEditorShortcut, SheetEditorShortcut } from '../../session/shortcut';
-import { inDesktopApp, recordingKeys } from '../../session/desktop';
+import { desktopCanNotify, inDesktopApp, recordingKeys } from '../../session/desktop';
+import { desktopNotificationsOn, setDesktopNotifications } from '../../session/desktopNews';
 import styles from './PreferencesPage.module.css';
 import { t, tf } from '../../i18n';
 import { Select } from '../../components/Select';
@@ -573,6 +574,14 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
   const [notify, setNotify] = useState(session.emailNotifications !== false);
   const [savedNotify, setSavedNotify] = useState(session.emailNotifications !== false);
   const [notifyError, setNotifyError] = useState<string | null>(null);
+  /*
+   * The desktop app's own notifications, on until switched off. Kept in this
+   * window's storage rather than on the server: it is about this machine's
+   * notifications (session/desktopNews says more), so there is nothing to save
+   * anywhere a browser would read it.
+   */
+  const [desktopNotify, setDesktopNotify] = useState(() => desktopNotificationsOn(session.username));
+  const [savedDesktopNotify, setSavedDesktopNotify] = useState(() => desktopNotificationsOn(session.username));
 
   /**
    * Whether a chat prints what an answer cost beside how long it took.
@@ -610,6 +619,7 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
     password.started,
     email.trim() !== savedEmail,
     notify !== savedNotify,
+    desktopNotify !== savedDesktopNotify,
     costShown !== savedCost,
     avatarShown !== savedAvatar,
     speedShown !== savedSpeed,
@@ -642,6 +652,10 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
         setNotifyError(cause instanceof Error ? cause.message : t('Could not save that.'));
         failed = true;
       }
+    }
+    if (desktopNotify !== savedDesktopNotify) {
+      setDesktopNotifications(session.username, desktopNotify);
+      setSavedDesktopNotify(desktopNotify);
     }
     if (costShown !== savedCost) {
       setCostError(null);
@@ -859,6 +873,36 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
                 </p>
               )}
             </div>
+
+            {/* Only where there is an app to say them: a browser, or an app older than the bridge, has nothing to switch. */}
+            {desktopCanNotify() && (
+              <div className={styles.setting} data-testid="desktop-notifications">
+                <span className={styles.labelWithHint}>
+                  <span className={styles.settingLabel} id="desktop-notifications">{t('Desktop notifications')}</span>
+                  <FieldHint label={t('Desktop notifications')}>
+                    {t('Says what the bell rings for, an answer in one of your chats and an agent waiting for your answer as a notification of this computer, while the Orknux window is in the background or that page is not open. Kept on this computer; the tray icon can also mute them for a while.')}
+                  </FieldHint>
+                </span>
+                <div className={styles.options} role="radiogroup" aria-labelledby="desktop-notifications">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={desktopNotify}
+                    disabled={saving}
+                    className={desktopNotify ? styles.optionCurrent : styles.option}
+                    onClick={() => setDesktopNotify(true)}
+                  >{t('On')}</button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={!desktopNotify}
+                    disabled={saving}
+                    className={desktopNotify ? styles.option : styles.optionCurrent}
+                    onClick={() => setDesktopNotify(false)}
+                  >{t('Off')}</button>
+                </div>
+              </div>
+            )}
           </section>
 
           <section className={styles.card}>

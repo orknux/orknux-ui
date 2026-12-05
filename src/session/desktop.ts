@@ -20,6 +20,20 @@ interface DesktopBridge {
   disconnect?(): void;
   /** Absent on an app older than this page, as the others are. */
   packageUpdate?: PackageUpdateBridge;
+  /** Absent on an app older than this page: an app that cannot say it is simply not asked. */
+  notify?(notice: DesktopNotice): void;
+}
+
+/**
+ * Something new, said as the system's own notification: `id` is what makes it
+ * the same item however many tabs send it, and `url` the page a click opens -
+ * a path of this server's.
+ */
+export interface DesktopNotice {
+  id: string;
+  title: string;
+  body: string;
+  url: string | null;
 }
 
 /**
@@ -95,4 +109,14 @@ export function disconnectFromServer(): void {
 /** The desktop app's package updates, or null in a browser and in an app too old to offer them. */
 export function packageUpdates(): PackageUpdateBridge | null {
   return bridge()?.packageUpdate ?? null;
+}
+
+/** Whether the app this page is in can say a notification at all: false in a browser and in an app older than the bridge. */
+export function desktopCanNotify(): boolean {
+  return typeof bridge()?.notify === 'function';
+}
+
+/** Hands the app one notification; nothing in a browser or an older app. Whether it is news is the caller's to decide. */
+export function notifyDesktop(notice: DesktopNotice): void {
+  bridge()?.notify?.(notice);
 }

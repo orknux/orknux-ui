@@ -6321,6 +6321,19 @@ export const TESTS = [
     /* Whether each client is connected is stubbed in the browser: a check cannot connect a real Chrome extension and a Windows desktop. */
   },
   {
+    name: 'desktop-notifications-check',
+    what: "in the desktop app an issue assigned while the window is in the background is handed to the app's notify once, with its title and page, and nothing is for the page in front of somebody or with Desktop notifications off on Preferences",
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * `ci: false` because it makes a second person and signs in as them, so the
+     * account it runs as must administer users and see the workspace through a
+     * role it can hand on - CI's alice is not made for that, and a user once made
+     * cannot be removed. The app itself is stubbed in the browser, as
+     * device-indicators-check does: the notification Windows shows is the app's.
+     */
+  },
+  {
     name: 'recommended-integrations-check',
     what: "orknux.ai's recommendations are drawn as cards side by side, and Ask Claude hands Claude exactly the prompt the server filled",
     needs: ['workspace'],

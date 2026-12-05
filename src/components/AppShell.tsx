@@ -29,6 +29,7 @@ import { useMyDevices } from '../api/devices';
 import styles from './AppShell.module.css';
 import { ResizeHandle, useDragSize } from './DragSize';
 import { connectedServer, disconnectFromServer } from '../session/desktop';
+import { startDesktopNews } from '../session/desktopNews';
 import { t } from '../i18n';
 
 export interface AppShellUser {
@@ -321,6 +322,8 @@ export function AppShell({
   */
   const authentication = useAuthentication();
   const notice = authentication?.notice ?? null;
+  // The desktop app's notifications, once for the page; nothing in a browser. See session/desktopNews.
+  useEffect(() => startDesktopNews(), []);
 
   // The session's answer unless a page insisted on one, so the admin button and
   // the admin half of Quick actions appear together and only for an administrator.
