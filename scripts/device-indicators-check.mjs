@@ -21,6 +21,12 @@ const NO_DESKTOP = { connected: false, client: null, version: null, installUrl: 
 async function corner(userAgent, path = `/workspace/${WORKSPACE}/integrations`, desktops = [], chromeConnected = true) {
   const desktop = desktops[0] ?? NO_DESKTOP;
   const { browser, page } = await open({ viewport: { width: 1440, height: 900 }, context: { userAgent } });
+  // The desktop app is known by its bridge, not its user agent: a stand-in whose every method does nothing.
+  if (/Electron\//.test(userAgent)) {
+    await page.addInitScript(() => {
+      window.orknuxDesktop = new Proxy({}, { get: (_, name) => (name === 'then' ? undefined : () => undefined) });
+    });
+  }
   await page.route('**/graphql', async (route) => {
     if ((route.request().postData() ?? '').includes('myDevices')) {
       return route.fulfill({
@@ -164,7 +170,8 @@ const inApp = await corner(DESKTOP_APP_ON_WINDOWS);
 record(inApp.chrome?.text === 'Chrome' && inApp.chrome.logo?.light === 'on',
   `the desktop app shows a connected Chrome, lit (${JSON.stringify(inApp.chrome)})`);
 const inAppAlone = await corner(DESKTOP_APP_ON_WINDOWS, undefined, [], false);
-record(inAppAlone.chrome === null, 'and shows no Chrome pill while none is connected: its window is not Chrome, so there is nothing to get here');
+record(inAppAlone.chrome?.text === 'Chrome' && inAppAlone.chrome.logo?.light === 'off' && inAppAlone.chrome.href === 'https://example.invalid/chrome',
+  `and a grey Chrome pill, a link to get the extension, while none is connected (${JSON.stringify(inAppAlone.chrome)})`);
 const fromFirefox = await corner(FIREFOX_ON_LINUX);
 record(fromFirefox.chrome?.logo?.light === 'on', `Firefox shows a connected Chrome too (${JSON.stringify(fromFirefox.chrome?.logo)})`);
 

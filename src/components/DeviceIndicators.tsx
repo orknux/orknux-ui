@@ -62,15 +62,18 @@ export function DeviceIndicators({ admin = false, compact = false }: { admin?: b
   return (
     <>
       {/*
-        Where the page is read in Chrome, to get the extension; and wherever a Chrome is connected, the desktop app
-        above all - whose window is not Chrome, so a connected extension was on no status bar at all there.
+        Where the page is read in Chrome, to get the extension; in the desktop app always, grey until a Chrome is
+        connected - its window is not Chrome, so there was no Chrome pill there at all, connected or not; and anywhere
+        else a Chrome is connected.
       */}
-      {(here.chrome || devices.browser.connected) && (
+      {(here.chrome || inDesktopApp() || devices.browser.connected) && (
         <Indicator pill={pill} hintFor={hintFor} status={devices.browser} name="chrome" logo={chromeLogo} label="Chrome"
           connectedHint={here.chrome
             ? t('Your agents can use this browser while the Orknux side panel is open.')
             : t('Your agents can use your Chrome while its Orknux side panel is open.')}
-          getHint={t('Get the Orknux extension for Chrome, so your agents can use this browser.')} />
+          getHint={here.chrome
+            ? t('Get the Orknux extension for Chrome, so your agents can use this browser.')
+            : t('Get the Orknux extension for Chrome, so your agents can use your Chrome.')} />
       )}
       {devices.claudeAvailable && (
         <>
