@@ -110,6 +110,8 @@ if (bareKept) {
   if (editButton) {
     await page.click('[data-testid="feed-edit-source"]');
     await page.waitForSelector('[data-testid="feed-edit-dialog"][open]');
+    // The dialog opens and then fills its fields in the next render: wait for the address rather than read the empty box.
+    await page.waitForFunction(() => document.querySelector('[data-testid="feed-edit-url"]')?.value !== '', undefined, { timeout: 5_000 }).catch(() => undefined);
     const shownUrl = await page.inputValue('[data-testid="feed-edit-url"]');
     record(shownUrl === `${STUB}/feed.xml`, `its dialog shows the address it reads (${shownUrl})`);
     // Moved, and typed without its scheme: read as typed, as Add reads one.

@@ -20,7 +20,7 @@ import {
   summarizeFeedItem,
   summarizeFeedItems,
 } from '../../api/feeds';
-import type { FeedArticle, FeedItem, FeedSource } from '../../api/feeds';
+import type { FeedArticle, FeedItem, FeedSource, FeedSummaryDepth } from '../../api/feeds';
 import { fetchModels } from '../../api/models';
 import type { Model } from '../../api/models';
 import type { SessionUser } from '../../api/session';
@@ -68,6 +68,16 @@ const ALL = 'all';
 const ANSWERER_KEY = 'orknux.feeds.answeredBy';
 
 /**
+ * How long a summary is, chosen beside who writes it: the gist in a sentence
+ * or two, a brief paragraph, or the few paragraphs a summary used to be. Brief
+ * by default - a
+ * long article summarized at length was a dozen paragraphs nobody wanted to
+ * read instead of the article. Remembered per browser, as the answerer is.
+ */
+const DEPTH_KEY = 'orknux.feeds.summaryDepth';
+const DEPTHS: readonly FeedSummaryDepth[] = ['GIST', 'BRIEF', 'DETAILED'];
+
+/**
  * How often an open Feeds page shows what the server has read since, as the
  * picker beside Refresh offers it: minutes, 0 for never (only Refresh). Five by
  * default - the server reads a feed every half hour unless a source says
@@ -93,6 +103,23 @@ const SCROLLED_PX = 40;
 
 /** After Refresh on a workflow source, when to look for what its run returned: its items arrive when the run ends. */
 const WORKFLOW_LOOKS_MS = [3_000, 10_000, 30_000];
+
+function rememberedDepth(): FeedSummaryDepth {
+  try {
+    const held = window.localStorage.getItem(DEPTH_KEY);
+    return DEPTHS.find((one) => one === held) ?? 'BRIEF';
+  } catch {
+    return 'BRIEF';
+  }
+}
+
+function rememberDepth(value: FeedSummaryDepth) {
+  try {
+    window.localStorage.setItem(DEPTH_KEY, value);
+  } catch {
+    // A private window keeps nothing; the choice is still made for this visit.
+  }
+}
 
 function rememberedAnswerer(): string {
   try {
@@ -146,6 +173,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const [models, setModels] = useState<Model[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [answeredBy, setAnsweredBy] = useState<string>(rememberedAnswerer);
+  const [depth, setDepth] = useState<FeedSummaryDepth>(rememberedDepth);
   const [summary, setSummary] = useState<string | null>(null);
   const [summaryFolded, setSummaryFolded] = useState(summaryFoldedBefore);
   const [summarizing, setSummarizing] = useState(false);
@@ -333,7 +361,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
         if (!left) setArticleError(cause instanceof Error ? cause.message : t('Could not read the article.'));
       });
     if (answeredBy !== '') {
-      fetchFeedSummary(openId, answeredBy, language)
+      fetchFeedSummary(openId, answeredBy, language, depth)
         .then((kept) => {
           if (!left) setSummary(kept);
         })
@@ -475,16 +503,27 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     }
   }
 
-  function choose(value: string) {
-    setAnsweredBy(value);
-    rememberAnswerer(value);
+  /** The summary kept for the open entry by [by] at [at], or none - Summarize then offers to write it. */
+  function showKept(by: string, at: FeedSummaryDepth) {
     setSummary(null);
     setSummaryError(null);
-    if (openId !== null && value !== '') {
-      fetchFeedSummary(openId, value, language)
+    if (openId !== null && by !== '') {
+      fetchFeedSummary(openId, by, language, at)
         .then(setSummary)
         .catch(() => undefined);
     }
+  }
+
+  function choose(value: string) {
+    setAnsweredBy(value);
+    rememberAnswerer(value);
+    showKept(value, depth);
+  }
+
+  function chooseDepth(value: FeedSummaryDepth) {
+    setDepth(value);
+    rememberDepth(value);
+    showKept(answeredBy, value);
   }
 
   async function summarize(again: boolean) {
@@ -496,7 +535,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     setSummarizing(true);
     setSummaryError(null);
     try {
-      setSummary(await summarizeFeedItem(open.id, answeredBy, language, again));
+      setSummary(await summarizeFeedItem(open.id, answeredBy, language, again, depth));
       // What was just asked for is shown whole; the remembered choice still holds for the next entry.
       setSummaryFolded(false);
     } catch (cause) {
@@ -515,7 +554,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     setDigesting(true);
     setError(null);
     try {
-      setDigest(await summarizeFeedItems(workspaceId, items.map((one) => one.id), answeredBy, language));
+      setDigest(await summarizeFeedItems(workspaceId, items.map((one) => one.id), answeredBy, language, depth));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('The summary could not be written.'));
     } finally {
@@ -840,6 +879,18 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                 data-testid="feed-answerer"
               >
                 {answerers}
+              </Select>
+              <Select
+                value={depth}
+                onChange={(value) => chooseDepth(value as FeedSummaryDepth)}
+                className={styles.depth}
+                aria-label={t('How long the summary is')}
+                title={t('How long the summary is; the sparkle over the list summarizes at the same length')}
+                data-testid="feed-summary-depth"
+              >
+                <option value="GIST">{t('Gist')}</option>
+                <option value="BRIEF">{t('Brief')}</option>
+                <option value="DETAILED">{t('Detailed')}</option>
               </Select>
               <button type="button" className={styles.linkButton} onClick={() => void toggleRead(open)} data-testid="feed-toggle-read">
                 {open.read ? t('Mark as unread') : t('Mark as read')}

@@ -328,6 +328,12 @@
   font-size: var(--text-md);
 }
 
+/* How long the summary is: beside who writes it, as narrow as its three words allow. */
+.depth {
+  height: var(--control-height, 32px);
+  font-size: var(--text-md);
+}
+
 .summary {
   padding: var(--space-12) var(--space-16);
   background: var(--color-violet-soft);

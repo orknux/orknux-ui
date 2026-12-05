@@ -80,6 +80,13 @@ and may only use the tools that change nothing. The summary is kept per entry,
 per model or agent and per language, so opening the entry again shows it at
 once; **Summarize again** asks afresh.
 
+Beside the picker, how long the summary is: **Gist** - a sentence or two -
+**Brief**, a short paragraph or three bullet points, which is where it starts,
+or **Detailed**, a few paragraphs. A summary is kept per length too, so
+switching shows the one kept for it, or offers **Summarize** for that length.
+The choice is remembered in this browser, and the sparkle over the list
+summarizes at the same length.
+
 The **Summary** header folds the summary away to one line, its first words
 trailing after it, and opens it again - click it, or press Enter or Space on it.
 The fold is remembered in this browser, so once folded the summary of every

@@ -185,29 +185,39 @@ export async function createFeedWorkflow(workspaceId: string, name: string, topi
   return data.createFeedWorkflow;
 }
 
-/** The summary kept for an item by this answerer in this language, or null where none was asked for. */
-export async function fetchFeedSummary(itemId: string, answeredBy: string, language: string): Promise<string | null> {
+/** How long a summary is (`FeedSummaryDepth`); a summary is kept per depth. */
+export type FeedSummaryDepth = 'GIST' | 'BRIEF' | 'DETAILED';
+
+/** The summary kept for an item by this answerer in this language at this depth, or null where none was asked for. */
+export async function fetchFeedSummary(itemId: string, answeredBy: string, language: string, depth: FeedSummaryDepth): Promise<string | null> {
   const data = await graphql<{ feedSummary: string | null }>(
-    `query FeedSummary($itemId: ID!, $answeredBy: String!, $language: String!) { feedSummary(itemId: $itemId, answeredBy: $answeredBy, language: $language) }`,
-    { itemId, answeredBy, language },
+    `query FeedSummary($itemId: ID!, $answeredBy: String!, $language: String!, $depth: FeedSummaryDepth) {
+       feedSummary(itemId: $itemId, answeredBy: $answeredBy, language: $language, depth: $depth) }`,
+    { itemId, answeredBy, language, depth },
   );
   return data.feedSummary;
 }
 
-export async function summarizeFeedItem(itemId: string, answeredBy: string, language: string, again: boolean): Promise<string> {
+export async function summarizeFeedItem(itemId: string, answeredBy: string, language: string, again: boolean, depth: FeedSummaryDepth): Promise<string> {
   const data = await graphql<{ summarizeFeedItem: string }>(
-    `mutation SummarizeFeedItem($itemId: ID!, $answeredBy: String!, $language: String!, $again: Boolean) {
-       summarizeFeedItem(itemId: $itemId, answeredBy: $answeredBy, language: $language, again: $again) }`,
-    { itemId, answeredBy, language, again },
+    `mutation SummarizeFeedItem($itemId: ID!, $answeredBy: String!, $language: String!, $again: Boolean, $depth: FeedSummaryDepth) {
+       summarizeFeedItem(itemId: $itemId, answeredBy: $answeredBy, language: $language, again: $again, depth: $depth) }`,
+    { itemId, answeredBy, language, again, depth },
   );
   return data.summarizeFeedItem;
 }
 
-export async function summarizeFeedItems(workspaceId: string, itemIds: string[], answeredBy: string, language: string): Promise<string> {
+export async function summarizeFeedItems(
+  workspaceId: string,
+  itemIds: string[],
+  answeredBy: string,
+  language: string,
+  depth: FeedSummaryDepth,
+): Promise<string> {
   const data = await graphql<{ summarizeFeedItems: string }>(
-    `mutation SummarizeFeedItems($workspaceId: ID!, $itemIds: [ID!]!, $answeredBy: String!, $language: String!) {
-       summarizeFeedItems(workspaceId: $workspaceId, itemIds: $itemIds, answeredBy: $answeredBy, language: $language) }`,
-    { workspaceId, itemIds, answeredBy, language },
+    `mutation SummarizeFeedItems($workspaceId: ID!, $itemIds: [ID!]!, $answeredBy: String!, $language: String!, $depth: FeedSummaryDepth) {
+       summarizeFeedItems(workspaceId: $workspaceId, itemIds: $itemIds, answeredBy: $answeredBy, language: $language, depth: $depth) }`,
+    { workspaceId, itemIds, answeredBy, language, depth },
   );
   return data.summarizeFeedItems;
 }

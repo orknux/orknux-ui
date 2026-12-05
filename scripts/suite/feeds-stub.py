@@ -13,9 +13,16 @@ adds one late entry on top each time - for `feeds-auto-update-check`.
 `POST /graphql` stands in for orknux.ai for a server pointed here with
 ORKNUX_MARKETPLACE_URL: it answers `feedCatalog` with the small directory
 below, and hands every other question on to https://orknux.ai/graphql
-unchanged, with the install key, so the marketplace still works. The model
-answers every chat completion with the same summary, so the check can look for
-it word for word. Stateless but for the bump, and threaded.
+unchanged, with the install key, so the marketplace still works.
+
+`POST /tavily/search` stands in for Tavily for a server pointed here with
+ORKNUX_SEARCH_TAVILY_URL: a query holding "zzstub" is answered with three
+results whose pages are this stub's articles (and one more per
+`POST /bump-search`); any other query is handed on to Tavily as it came, key
+and all, so the server's real web search keeps working. The model
+answers a summary by the depth its prompt asks for - one line for the gist,
+SUMMARY for brief, four paragraphs for detailed - so a check can look for each
+word for word. Stateless but for the bump, and threaded.
 
 Python because there is no Node on the machine this is run from. Started by hand:
 
@@ -36,9 +43,48 @@ import urllib.error
 import urllib.request
 
 SUMMARY = "The harbour reopened after six days; ferries sail again from Monday."
+
+# What the model answers at each depth the server asks for, told apart by the words of its prompt (FeedSummaryDepth).
+GIST = "Harbour open again."
+DETAILED = (
+    SUMMARY + "\n\nThe storm tore two moorings loose and closed the quay for six days, the longest closure in a decade."
+    "\n\nFishing boats returned first; the ferry timetable is back to normal by the weekend, with extra sailings on Saturday."
+    "\n\nEngineers inspect the breakwater again next month, and the council has set money aside for repairs."
+)
+
+
+def answer_for(prompt):
+    if "in one or two sentences" in prompt:
+        return GIST
+    if "a few short paragraphs" in prompt or "as a short digest" in prompt:
+        return DETAILED
+    return SUMMARY
 ARTICLE_LINE = "The harbour master said the quay would be open to ferries again from Monday morning."
 
 bumped = threading.Event()
+
+# Where a Tavily search goes on to when it is not one of the checks' own (see /tavily/search below).
+TAVILY = "https://api.tavily.com/search"
+
+# How many more results the stub's search finds since the last reset; see /bump-search.
+found_more = [0]
+
+# A query with this in it is the checks' own, answered here; any other is a real search, handed on.
+STUB_QUERY = "zzstub"
+
+
+def search_results(base, query):
+    """What the stub's Tavily answers a check's query with: three results, and one more per /bump-search."""
+    results = [
+        {"title": f"Harbour {n}: {query}", "url": f"{base}/article/search-{n}", "content": f"Result {n} about the harbour.",
+         "published_date": formatdate(time.time() - n * 3600, usegmt=True)}
+        for n in range(1, 4)
+    ]
+    for n in range(found_more[0]):
+        results.insert(0, {"title": f"Fresh find {n + 1}", "url": f"{base}/article/fresh-{n + 1}",
+                           "content": "Something new about the harbour.", "published_date": formatdate(time.time() - 60, usegmt=True)})
+    return {"query": query, "results": results, "answer": None}
+
 
 # Where every GraphQL question but feedCatalog goes on to, so a server pointed here keeps its marketplace.
 ORKNUX_AI = "https://orknux.ai/graphql"
@@ -188,10 +234,43 @@ class Stub(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def tavily(self, body):
+        """The checks' query answered here; any other handed on to Tavily as it came, so the server's real search still works."""
+        try:
+            asked = json.loads(body or b"{}")
+        except ValueError:
+            asked = {}
+        query = str(asked.get("query") or "")
+        if STUB_QUERY in query:
+            self.send(200, "application/json", json.dumps(search_results(self.base(), query)))
+            return
+        headers = {"Content-Type": "application/json", "User-Agent": self.headers.get("User-Agent") or "Java-http-client"}
+        if self.headers.get("Authorization"):
+            headers["Authorization"] = self.headers.get("Authorization")
+        request = urllib.request.Request(TAVILY, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=30) as answer:
+                status, data = answer.status, answer.read()
+        except urllib.error.HTTPError as refused:
+            status, data = refused.code, refused.read()
+        except OSError as failed:
+            status, data = 502, str(failed).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length)
-        if self.path.startswith("/graphql"):
+        prompt = body.decode("utf-8", "replace")
+        if self.path.startswith("/tavily/search"):
+            self.tavily(body)
+        elif self.path.startswith("/bump-search"):
+            found_more[0] += 1
+            self.send(200, "text/plain", str(found_more[0]))
+        elif self.path.startswith("/graphql"):
             self.graphql(body)
         elif self.path == "/bump":
             bumped.set()
@@ -202,10 +281,11 @@ class Stub(BaseHTTPRequestHandler):
         elif self.path.startswith("/reset"):
             bumped.clear()
             late[0] = 0
+            found_more[0] = 0
             self.send(200, "text/plain", "reset")
         elif "chat/completions" in self.path:
             self.send(200, "application/json", json.dumps({
-                "choices": [{"index": 0, "message": {"role": "assistant", "content": SUMMARY}, "finish_reason": "stop"}],
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": answer_for(prompt)}, "finish_reason": "stop"}],
                 "usage": {"prompt_tokens": 9, "completion_tokens": 12},
             }))
         else:

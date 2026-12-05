@@ -5056,4 +5056,9 @@ export const PL: Record<string, string> = {
   "{count} new entries": "Nowe wpisy: {count}",
   "You can still add a feed by its address or import OPML.": "Kanał nadal można dodać po adresie albo zaimportować z OPML.",
   "Asking…": "Pytam…",
+  "Gist": "Sedno",
+  "Brief": "Krótko",
+  "Detailed": "Szczegółowo",
+  "How long the summary is": "Długość streszczenia",
+  "How long the summary is; the sparkle over the list summarizes at the same length": "Długość streszczenia; iskierka nad listą streszcza z tą samą długością",
 };

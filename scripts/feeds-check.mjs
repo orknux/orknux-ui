@@ -9,7 +9,9 @@
  * entry's own page, and one fewer unread in the menu; a summary from a model
  * the server really calls, drawn above the article, folded away by its header
  * (by mouse and keyboard), remembered folded for the next entry and opened
- * whole when it is written again; and Refresh finding the entry the publisher
+ * whole when it is written again; its length chosen beside who writes it -
+ * the gist a line, Detailed the long one, each kept and shown again when its
+ * depth is chosen; and Refresh finding the entry the publisher
  * added since.
  *
  * Needs the stub, started by hand where both the server and this browser reach
@@ -199,6 +201,48 @@ if (hasToggle) {
     .catch(() => false);
   record(reopened && (await bodyShown()), 'Summarize again opens the fresh summary, folded or not');
   await page.evaluate(() => window.localStorage.removeItem('orknux.feeds.summaryFolded'));
+}
+
+/* ---------------------------------------------------------- summary depth */
+
+const GIST = 'Harbour open again.';
+const depthBox = page.locator('[data-testid="feed-summary-depth"]');
+const hasDepth = (await depthBox.count()) === 1;
+record(hasDepth, 'beside who summarizes, a choice of how long the summary is');
+const summaryText = () => page.locator('[data-testid="feed-summary-body"]').textContent().catch(() => null);
+if (hasDepth) {
+  record((await depthBox.textContent())?.trim() === 'Brief', `it starts on Brief (${(await depthBox.textContent())?.trim()})`);
+  await chooseOption(page, '[data-testid="feed-summary-depth"]', 'GIST');
+  await page.waitForTimeout(800);
+  const offered = (await page.textContent('[data-testid="feed-summarize"]'))?.trim();
+  record((await page.locator('[data-testid="feed-summary"]').count()) === 0 && offered === 'Summarize', `the gist has none kept yet, and Summarize offers to write it (${offered})`);
+  await page.click('[data-testid="feed-summarize"]');
+  const gist = await page
+    .waitForFunction((said) => document.querySelector('[data-testid="feed-summary-body"]')?.textContent?.trim() === said, GIST, { timeout: 30_000 })
+    .then(() => summaryText())
+    .catch(() => summaryText());
+  record(gist?.trim() === GIST, `Gist: one line (${gist?.trim()})`);
+  await page.screenshot({ path: shot('feeds-summary-gist.png') });
+
+  await chooseOption(page, '[data-testid="feed-summary-depth"]', 'DETAILED');
+  await page.waitForTimeout(800);
+  if ((await page.locator('[data-testid="feed-summary-body"]').count()) === 0) await page.click('[data-testid="feed-summarize"]');
+  const detailed = await page
+    .waitForFunction(() => (document.querySelector('[data-testid="feed-summary-body"]')?.textContent ?? '').includes('longest closure'), undefined, { timeout: 30_000 })
+    .then(() => summaryText())
+    .catch(() => summaryText());
+  record((detailed ?? '').includes('longest closure') && (detailed ?? '').length > (gist ?? '').length * 3, `Detailed is the long one, and differs from the gist (${(detailed ?? '').length} characters)`);
+
+  await chooseOption(page, '[data-testid="feed-summary-depth"]', 'GIST');
+  const keptGist = await page
+    .waitForFunction((said) => document.querySelector('[data-testid="feed-summary-body"]')?.textContent?.trim() === said, GIST, { timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  record(keptGist, 'back on Gist, the one kept for it is shown again without asking');
+  const remembered = await page.evaluate(() => window.localStorage.getItem('orknux.feeds.summaryDepth'));
+  record(remembered === 'GIST', `the choice is remembered in this browser (${remembered})`);
+  await chooseOption(page, '[data-testid="feed-summary-depth"]', 'BRIEF');
+  await page.evaluate(() => window.localStorage.removeItem('orknux.feeds.summaryDepth'));
 }
 
 /* --------------------------------------------------------------- refresh */
