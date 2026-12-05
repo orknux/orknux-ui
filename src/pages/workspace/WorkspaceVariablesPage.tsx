@@ -739,26 +739,35 @@ function VariableTable({
    * uncovering a secret would look exactly like typing a new one.
    */
   const [shown, setShown] = useState<Record<string, string>>({});
-  /** The row being added, or null while there is not one. */
-  const [adding, setAdding] = useState<Draft | null>(null);
   /**
-   * Whether the secret being typed is shown.
+   * The rows being added, in the order they were opened.
    *
-   * Its own flag, not part of the drafts map the saved rows use: those are keyed by
-   * variable id and this one has no id yet. It is also a different decision — showing
-   * a stored secret fetches it and is audited, while this value has never left the
-   * page.
+   * A list, not one row. It was one: the first "+ Add Secret" opened it, every
+   * later press found it open and did nothing, and somebody who had typed one
+   * secret and wanted a second read the page as broken - typing into "the new
+   * row" again only renamed the first. Each row has a key of its own, because
+   * none has an id until it is saved.
+   *
+   * `shown` is whether that row's secret is drawn in the clear. Its own flag,
+   * not part of the drafts map the saved rows use, and a different decision:
+   * showing a stored secret fetches it and is audited, while this value has
+   * never left the page. A new row starts covered.
    */
-  const [addingShown, setAddingShown] = useState(false);
+  const [adding, setAdding] = useState<{ key: number; draft: Draft; shown: boolean }[]>([]);
+  const addingKeys = useRef(0);
 
-  /*
-   * Covered again once the row is gone, so the next secret starts hidden. Done here
-   * rather than at each of the places that close the row — saving, Escape, Cancel —
-   * because one of those would eventually be added without it.
-   */
-  useEffect(() => {
-    if (adding === null) setAddingShown(false);
-  }, [adding]);
+  function openRow() {
+    const key = addingKeys.current++;
+    setAdding((held) => [...held, { key, draft: { ...EMPTY }, shown: false }]);
+  }
+
+  function editRow(key: number, change: (draft: Draft) => Partial<Draft>) {
+    setAdding((held) => held.map((row) => (row.key === key ? { ...row, draft: { ...row.draft, ...change(row.draft) } } : row)));
+  }
+
+  function dropRow(key: number) {
+    setAdding((held) => held.filter((row) => row.key !== key));
+  }
   /**
    * The refusal, kept beside the row it is about.
    *
@@ -817,9 +826,10 @@ function VariableTable({
     }
   }
 
-  /** Whether the row being added holds anything typed; an untouched blank row is not unsaved work. */
-  const addingTyped = adding !== null && JSON.stringify(adding) !== JSON.stringify(EMPTY);
-  const pendingCount = variables.filter(dirty).length + (addingTyped ? 1 : 0);
+  /** Whether a row being added holds anything typed; an untouched blank row is not unsaved work. */
+  const touched = (draft: Draft) => JSON.stringify(draft) !== JSON.stringify(EMPTY);
+  const addingTyped = adding.filter((row) => touched(row.draft));
+  const pendingCount = variables.filter(dirty).length + addingTyped.length;
   useEffect(() => onPending(pendingCount), [onPending, pendingCount]);
   // Nothing of this table is pending once it is gone - a catalog with none chosen draws no tables.
   useEffect(() => () => onPending(0), [onPending]);
@@ -839,8 +849,8 @@ function VariableTable({
    */
   async function saveAll(): Promise<boolean> {
     const changed = variables.filter(dirty);
-    const adding_ = addingTyped ? adding : null;
-    if (changed.length === 0 && adding_ === null) return true;
+    const toAdd = addingTyped;
+    if (changed.length === 0 && toAdd.length === 0) return true;
     onError(null);
     setRefused(null);
 
@@ -876,28 +886,32 @@ function VariableTable({
       }
     }
 
-    if (went && adding_ !== null) {
-      if (adding_.name.trim() === '') {
-        refuse('new', t('Give it a name first.'));
+    // Each new row in turn, stopping at the first refusal, which is said under that row.
+    const created: number[] = [];
+    for (const { key, draft } of went ? toAdd : []) {
+      if (draft.name.trim() === '') {
+        refuse(`new:${key}`, t('Give it a name first.'));
         went = false;
-      } else {
-        try {
-          made = await createVariable({
-            workspaceId,
-            catalogId,
-            name: adding_.name.trim(),
-            description: adding_.description.trim(),
-            type: adding_.type,
-            kind,
-            elementType: adding_.type === 'LIST' ? adding_.elementType : null,
-            customType: adding_.customType,
-            typeArguments: JSON.stringify(adding_.args),
-            value: adding_.value === '' ? undefined : adding_.value,
-          });
-        } catch (cause) {
-          refuse('new', cause);
-          went = false;
-        }
+        break;
+      }
+      try {
+        made = await createVariable({
+          workspaceId,
+          catalogId,
+          name: draft.name.trim(),
+          description: draft.description.trim(),
+          type: draft.type,
+          kind,
+          elementType: draft.type === 'LIST' ? draft.elementType : null,
+          customType: draft.customType,
+          typeArguments: JSON.stringify(draft.args),
+          value: draft.value === '' ? undefined : draft.value,
+        });
+        created.push(key);
+      } catch (cause) {
+        refuse(`new:${key}`, cause);
+        went = false;
+        break;
       }
     }
 
@@ -924,13 +938,14 @@ function VariableTable({
      * rendered as an empty box, which reads as "the value is gone".
      */
     setShown((held) => forget(held) as Record<string, string>);
-    if (made !== undefined) setAdding(null);
+    // The rows written go; so does an untouched blank one once everything went, which would only sit there empty.
+    setAdding((held) => held.filter((row) => !created.includes(row.key) && (!went || touched(row.draft))));
     return went;
   }
 
   function discard() {
     setDrafts({});
-    setAdding(null);
+    setAdding([]);
     setRefused(null);
   }
 
@@ -1190,7 +1205,7 @@ function VariableTable({
         <button
           type="button"
           className={table.addButton}
-          onClick={() => setAdding((held) => held ?? { ...EMPTY })}
+          onClick={openRow}
         >
           {addLabel}
         </button>
@@ -1233,7 +1248,7 @@ function VariableTable({
           <span className={table.colActions}>{t('Actions')}</span>
         </div>
 
-        {variables.length === 0 && adding === null && <p className={table.empty}>{t('Nothing here yet.')}</p>}
+        {variables.length === 0 && adding.length === 0 && <p className={table.empty}>{t('Nothing here yet.')}</p>}
 
         {variables.map((variable) => {
           const draft = draftFor(variable);
@@ -1334,33 +1349,34 @@ function VariableTable({
           );
         })}
 
-        {adding !== null && (
+        {adding.map(({ key, draft: row, shown: rowShown }) => (
+          <Fragment key={key}>
           <div className={`${table.row} ${table.addRow}`}>
             <input
               className={`${table.colName} ${table.cellInput} ${table.mono}`}
-              value={adding.name}
+              value={row.name}
               placeholder="new_name"
               aria-label={`New ${kind === 'VALUE' ? 'value' : 'secret'} name`}
               spellCheck={false}
               autoFocus
-              onChange={(event) => setAdding((held) => ({ ...(held ?? EMPTY), name: nameable(event.target.value) }))}
+              onChange={(event) => { const name = nameable(event.target.value); editRow(key, () => ({ name })); }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') onSubmit();
-                if (event.key === 'Escape') setAdding(null);
+                if (event.key === 'Escape') dropRow(key);
               }}
             />
             <span className={`${table.colValue} ${table.valueCell}`}>
               <span className={table.valueStack}>
-                {valueFieldFor(adding, (next) => setAdding((held) => ({ ...(held ?? EMPTY), ...next })), {
-                  readable: kind === 'VALUE' || addingShown,
+                {valueFieldFor(row, (next) => editRow(key, () => next), {
+                  readable: kind === 'VALUE' || rowShown,
                   // Typed into while covered: the eye is for checking a paste, not a gate in front of the box.
                   typedBlind: true,
                   label: t('New value'),
                   placeholder: t('Value'),
                   onEnter: onSubmit,
-                  onEscape: () => setAdding(null),
+                  onEscape: () => dropRow(key),
                 })}
-                {toldFor(adding, (next) => setAdding((held) => ({ ...(held ?? EMPTY), ...next })), t('the new one'))}
+                {toldFor(row, (next) => editRow(key, () => next), t('the new one'))}
               </span>
               {/*
                 The same eye the saved rows have, and here it costs nothing: this
@@ -1370,31 +1386,29 @@ function VariableTable({
               */}
               {kind === 'SECRET' && (
                 <RevealToggle
-                  shown={addingShown}
+                  shown={rowShown}
                   label={t('the new secret')}
-                  onToggle={() => setAddingShown((held) => !held)}
+                  onToggle={() => setAdding((held) => held.map((one) => (one.key === key ? { ...one, shown: !one.shown } : one)))}
                 />
               )}
             </span>
             <input
               className={`${table.colDescription} ${table.cellInput}`}
-              value={adding.description}
+              value={row.description}
               placeholder={t('What it is for')}
               aria-label={t('New description')}
-              onChange={(event) => setAdding((held) => ({ ...(held ?? EMPTY), description: event.target.value }))}
+              onChange={(event) => { const description = event.target.value; editRow(key, () => ({ description })); }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') onSubmit();
-                if (event.key === 'Escape') setAdding(null);
+                if (event.key === 'Escape') dropRow(key);
               }}
             />
             <span className={`${table.colType} ${table.typeCell}`}>
               <Select
                 className={`${table.cellInput} ${table.mono}`}
-                value={choiceOf(adding)}
+                value={choiceOf(row)}
                 aria-label={t('New type')}
-                onChange={(picked) =>
-                  setAdding((held) => ({ ...(held ?? EMPTY), ...fromChoice(picked, types, held ?? EMPTY) }))
-                }
+                onChange={(picked) => editRow(key, (current) => fromChoice(picked, types, current))}
                 chevron={false}
               >
                 {typeOptions}
@@ -1405,7 +1419,7 @@ function VariableTable({
               <button
                 type="button"
                 className={styles.iconButton}
-                onClick={() => setAdding(null)}
+                onClick={() => dropRow(key)}
                 aria-label={t('Discard this row')}
                 title={t('Discard')}
               >
@@ -1413,8 +1427,9 @@ function VariableTable({
               </button>
             </span>
           </div>
-        )}
-        {adding !== null && refusalUnder('new')}
+          {refusalUnder(`new:${key}`)}
+          </Fragment>
+        ))}
       </div>
     </section>
   );

@@ -5507,6 +5507,12 @@ export const TESTS = [
      */
   },
   {
+    name: 'variables-add-several-check',
+    what: '"+ Add Secret" and "+ Add Value" pressed again open another new row each time; one Save writes two secrets and two values, all there after a reload, and a taken name is refused under its row',
+    needs: ['workspace'],
+    /* Makes a catalog of its own and deletes it. */
+  },
+  {
     name: 'variable-workspace-switch-check',
     what: "switching workspace on the variables page opens the other workspace's catalogs, refusing nothing",
     needs: ['workspace'],

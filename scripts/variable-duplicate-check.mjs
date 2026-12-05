@@ -54,7 +54,7 @@ await addOnce();
 record(await values.getByLabel('New value name').count().then((many) => many === 0), 'the first attempt takes, and the add row closes');
 
 await addOnce();
-const note = values.locator('[data-row-error="new"]');
+const note = values.locator('[data-row-error^="new"]');
 const said = await note
   .waitFor({ timeout: 10_000 })
   .then(() => true)
