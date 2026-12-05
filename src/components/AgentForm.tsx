@@ -40,6 +40,7 @@ import { DiscardButton } from './SaveBar';
 import { useDirty } from './useDirty';
 import { Select } from './Select';
 import { RecipeVariablesField } from './RecipeVariablesField';
+import { AgentBoxRecipesField } from './AgentBoxRecipesField';
 import type { RecipeVariableBinding } from './RecipeVariablesField';
 
 /**
@@ -484,7 +485,24 @@ interface GrantListProps<Item> {
    */
   delegated?: string[];
   onDelegate?: (delegated: string[]) => void;
+  /**
+   * A row that follows a mark set somewhere else unless it says otherwise: an
+   * agent's own mark on one of its box's recipes, over the box's. Where given,
+   * the control reads this instead of `granted` and `marked`, and cycles
+   * Inherit, Offer, Always, Hide; `inheritedOf` is the mark it follows, which
+   * an Inherit row is drawn in the colour of, so the list still says what the
+   * model gets. No Select all: a press decides for one row what a box decided
+   * for every agent, and that is not a thing to do to forty at once.
+   */
+  choiceOf?: (item: Item) => GrantChoice;
+  inheritedOf?: (item: Item) => Exclude<GrantChoice, 'inherit'>;
+  onChoose?: (item: Item, choice: GrantChoice) => void;
 }
+
+/** A row's own choice where it may follow another's: see [GrantListProps.choiceOf]. */
+export type GrantChoice = 'inherit' | 'offer' | 'always' | 'hide';
+
+const NEXT_CHOICE: Record<GrantChoice, GrantChoice> = { inherit: 'offer', offer: 'always', always: 'hide', hide: 'inherit' };
 
 /**
  * One kind of grant: everything the workspace offers of it, and which of them
@@ -548,6 +566,9 @@ export function GrantList<Item>({
   unhideableOf,
   delegated,
   onDelegate,
+  choiceOf,
+  inheritedOf,
+  onChoose,
 }: GrantListProps<Item>) {
   const [search, setSearch] = useState('');
   /*
@@ -837,7 +858,7 @@ export function GrantList<Item>({
           again, and hunting for a second control to undo the first is what
           makes people untick twelve boxes by hand.
         */}
-        {matching > 0 && (
+        {matching > 0 && choiceOf === undefined && (
           <button
             type="button"
             className={own.grantAll}
@@ -997,7 +1018,48 @@ export function GrantList<Item>({
                   The typed part picked out, by the matcher the manual's search
                   already uses - so the two cannot disagree about what matched.
                 */}
-                {onMark !== undefined ? (
+                {choiceOf !== undefined ? (
+                  (() => {
+                    const choice = choiceOf(row.item);
+                    const followed = inheritedOf?.(row.item) ?? 'offer';
+                    const effective = choice === 'inherit' ? followed : choice;
+                    const said = choice === 'inherit' ? t('Inherit') : STATE_LABEL[choice];
+                    const press = () => {
+                      touch(row.value);
+                      onChoose?.(row.item, NEXT_CHOICE[choice]);
+                    };
+                    return (
+                      <div className={own.grantToggle}>
+                        <button
+                          type="button"
+                          className={`${own.stateToggle} ${own.stateChoice} ${STATE_CLASS[effective]}${choice === 'inherit' ? ` ${own.stateInherit}` : ''}`}
+                          data-grant-choice={choice}
+                          data-grant-effective={effective}
+                          onClick={press}
+                          title={
+                            choice === 'inherit'
+                              ? tf('Follows the box: {mark}. Click to choose for this agent.', { mark: STATE_LABEL[followed] })
+                              : tf('{mark} for this agent, whatever the box says. Click to change.', { mark: STATE_LABEL[choice] })
+                          }
+                          aria-label={`${row.name}: ${said}, ${STATE_LABEL[effective]}`}
+                        >
+                          {said}
+                        </button>
+                        <span className={`${own.grantName} ${own.grantNamePress}`} onClick={press} data-grant-press="">
+                          {segments(row.name, search).map((part, index) =>
+                            part.match ? (
+                              <mark key={index} className={own.grantMark}>
+                                {part.text}
+                              </mark>
+                            ) : (
+                              <span key={index}>{part.text}</span>
+                            ),
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })()
+                ) : onMark !== undefined ? (
                   /*
                     A tool's grant as one control cycling Hide -> Offer ->
                     Always on each press, rather than a tick and a second tick
@@ -2802,6 +2864,8 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
           value={recipeVariables}
           onChange={setRecipeVariables}
         />
+        {/* Below the slots: both are about the recipes of the boxes above, and the slots are what a save asks for. */}
+        <AgentBoxRecipesField agentId={agent.id} boxLabels={boxLabels} styles={styles} />
 
 
 

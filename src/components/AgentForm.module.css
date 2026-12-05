@@ -433,6 +433,20 @@
   color: var(--color-amber, #d29922);
 }
 
+/*
+ * Following the box: the colour of the mark it follows, so the list still says
+ * what the model gets, but dotted and lighter, so it reads as not chosen here.
+ */
+.stateInherit {
+  border-style: dotted;
+  opacity: 0.8;
+}
+
+/* A choice list's control has a fourth word to fit, Inherit, in either language. */
+.stateChoice {
+  width: 84px;
+}
+
 /* Held only to hand on to an agent it creates: never the agent's own. */
 .stateDelegate {
   border-color: var(--color-violet);

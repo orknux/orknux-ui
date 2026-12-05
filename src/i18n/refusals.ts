@@ -40,6 +40,7 @@ const PL: Record<string, string> = {
   MarketRecipeAlreadyInstalled: '„{slug}” z orknux.ai jest już zainstalowany jako {name}; zaktualizuj tamten.',
   BoxRecipeNotFromMarket: '{name} został napisany tutaj, a nie zainstalowany z orknux.ai, więc nie ma skąd go zaktualizować.',
   MarketRecipeEdited: '{name} zmieniono tutaj od czasu instalacji. Aktualizacja z orknux.ai nadpisze te zmiany.',
+  AgentRecipeNotOnBox: 'Przepis {recipe} nie jest jednym z tych, które pokazuje skrzynka {box}: agent oznacza tylko to, co mają katalogi jego skrzynki.',
   FeedOpmlInvalid: 'Tego pliku nie da się odczytać jako OPML.',
   FeedOpmlTooLarge: 'Ten plik OPML jest większy, niż ten serwer odczytuje: najwyżej {megabytes} MB.',
   FeedOpmlTooMany: 'Ten plik OPML zawiera więcej kanałów, niż ten serwer importuje naraz: najwyżej {feeds}.',

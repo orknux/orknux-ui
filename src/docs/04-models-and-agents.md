@@ -1638,6 +1638,17 @@ catalog takes one of three marks, pressed in turn:
 A recipe added to a catalog later arrives at Offer on every box that shows the
 catalog.
 
+An agent can see a box's recipe differently from the box. Under **Boxes** on
+the agent's settings, each box the agent may use lists its recipes, each with
+the box's mark (**Box: Always**), what holds for this agent, and a control
+that starts at **Inherit** - follow the box - and can be set to **Offer**,
+**Always** or **Hide** for this agent alone. Only the recipes the box already
+shows are listed: an agent's mark changes how a recipe is shown, never which
+catalogs a box gives. The choice is saved when it is pressed, not with the
+form, and a conversation already running is told in a message what changed
+rather than starting over. Deleting the recipe or the box takes the agent's
+mark with it; exporting the agent carries its marks by box name and recipe id.
+
 #### Official recipes from orknux.ai
 
 Some work is the same on every installation - driving a headless Chromium, say -

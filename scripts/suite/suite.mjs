@@ -3984,6 +3984,12 @@ export const TESTS = [
      */
   },
   {
+    name: 'agent-recipe-marks-check',
+    what: "an agent's settings: a box's recipe listed under Boxes with the box's mark, set Offer, Always and Hide for this agent alone on the press, and still Hide after a reload",
+    needs: ['workspace'],
+    /* Makes a scratch box at a .invalid address, a recipe in General and a scratch agent, and removes them. */
+  },
+  {
     name: 'recipes-market-check',
     what: 'Admin -> Boxes -> Recipes: official recipes from orknux.ai searched, previewed with what they require, installed into General with an orknux.ai badge, updated when newer, and orknux.ai down said in words with Try again',
     needs: [],

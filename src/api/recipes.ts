@@ -208,3 +208,45 @@ export async function updateMarketRecipe(id: string, overwrite = false): Promise
     )
   ).updateMarketRecipe;
 }
+
+/** One recipe of one box as an agent's settings draw it: the box's mark, the agent's own, and the one that holds. */
+export interface AgentBoxRecipe {
+  recipeId: string;
+  key: string;
+  name: string;
+  description: string | null;
+  catalogName: string;
+  boxVisibility: RecipeVisibility;
+  /** The agent's own mark, or null where it follows the box. */
+  override: RecipeVisibility | null;
+  visibility: RecipeVisibility;
+}
+
+export interface AgentBoxRecipes {
+  boxId: string;
+  boxName: string;
+  recipes: AgentBoxRecipe[];
+}
+
+const AGENT_BOX_RECIPE_FIELDS = 'recipeId key name description catalogName boxVisibility override visibility';
+
+/** The recipes of the boxes carrying any of [boxLabels], for this agent; by label, so a box ticked and not yet saved is there. */
+export async function fetchAgentBoxRecipes(agentId: string, boxLabels: string[]): Promise<AgentBoxRecipes[]> {
+  if (boxLabels.length === 0) return [];
+  return (
+    await graphql<{ agentBoxRecipes: AgentBoxRecipes[] }>(
+      `query ($a: ID!, $l: [String!]) { agentBoxRecipes(agentId: $a, boxLabels: $l) { boxId boxName recipes { ${AGENT_BOX_RECIPE_FIELDS} } } }`,
+      { a: agentId, l: boxLabels },
+    )
+  ).agentBoxRecipes;
+}
+
+/** The agent's own mark on one recipe of one box; null follows the box again. Saved at once, not with the form. */
+export async function setAgentRecipeMark(agentId: string, boxId: string, recipeId: string, mark: RecipeVisibility | null): Promise<AgentBoxRecipe> {
+  return (
+    await graphql<{ setAgentRecipeMark: AgentBoxRecipe }>(
+      `mutation ($a: ID!, $b: ID!, $r: ID!, $m: RecipeVisibility) { setAgentRecipeMark(agentId: $a, boxId: $b, recipeId: $r, mark: $m) { ${AGENT_BOX_RECIPE_FIELDS} } }`,
+      { a: agentId, b: boxId, r: recipeId, m: mark },
+    )
+  ).setAgentRecipeMark;
+}
