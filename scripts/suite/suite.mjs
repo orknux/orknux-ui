@@ -3984,6 +3984,22 @@ export const TESTS = [
      */
   },
   {
+    name: 'recipes-market-check',
+    what: 'Admin -> Boxes -> Recipes: official recipes from orknux.ai searched, previewed with what they require, installed into General with an orknux.ai badge, updated when newer, and orknux.ai down said in words with Try again',
+    needs: [],
+    ci: false,
+    /*
+     * Needs orknux.ai, which CI's server does not reach and which may not have
+     * the recipes yet, so a stub stands in for it:
+     *
+     *   python3 scripts/suite/recipes-stub.py 8232
+     *
+     * with the server started with ORKNUX_MARKETPLACE_URL at the stub's
+     * /graphql and some ORKNUX_INSTALL_KEY, and ORKNUX_RECIPES_STUB set to the
+     * stub as the check reaches it.
+     */
+  },
+  {
     name: 'feeds-check',
     what: 'Explore -> Feeds: a source added through +, one tight line an entry, the article read beside it, a summary folded and opened, Refresh',
     needs: ['workspace'],

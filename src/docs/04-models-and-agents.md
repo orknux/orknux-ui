@@ -1638,6 +1638,31 @@ catalog takes one of three marks, pressed in turn:
 A recipe added to a catalog later arrives at Offer on every box that shows the
 catalog.
 
+#### Official recipes from orknux.ai
+
+Some work is the same on every installation - driving a headless Chromium, say -
+so orknux.ai publishes official recipes for it. **From orknux.ai**, beside
+**+ Add Recipe**, opens them: search them, read one whole before taking it,
+and see who wrote it, its tags, and what it **requires** - an image a session
+must be opened on, the internet, a tool the box must have. **Install** copies it
+into the catalog chosen at the top of the dialog, the one open on the page or
+**General**.
+
+What is installed is a copy, and an ordinary recipe from then on: granted and
+marked like any other, and editable. Its card wears an **orknux.ai** badge, and
+**Update available** when orknux.ai has a newer version. An update replaces the
+name, description and text with orknux.ai's; if the recipe was edited here
+since it was installed, you are asked first, because the edits would be lost.
+
+A requirement is not set up for you. A recipe that needs
+`orknux/orkbox-playwright:latest` works only on a box whose administrator
+allows that image, and tells the agent to ask for it where it does not.
+
+orknux.ai is asked each time the dialog opens or is searched, through the
+installation's proxy rules, and nothing is kept. When it cannot be reached the
+dialog says so with the reason and **Try again**; recipes already installed are
+unaffected.
+
 ### Watching it work
 
 A conversation's **Boxes** panel lists the box sessions its agents opened,

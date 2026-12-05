@@ -6,10 +6,13 @@ import {
   deleteRecipe,
   deleteRecipeCatalog,
   fetchRecipeCatalogs,
+  fetchMarketRecipes,
   fetchRecipes,
   renameRecipeCatalog,
   setRecipeEnabled,
+  updateMarketRecipe,
 } from '../../api/recipes';
+import { ApiError } from '../../api/client';
 import type { Recipe, RecipeCatalog } from '../../api/recipes';
 import type { SessionUser } from '../../api/session';
 import { timeAgo } from '../../api/tools';
@@ -35,6 +38,8 @@ import tabStyles from './BoxesTabs.module.css';
 import { BoxesTabs } from './BoxesTabs';
 import { FieldHint } from '../../components/FieldHint';
 import { t } from '../../i18n';
+import { MarketRecipesDialog } from './MarketRecipesDialog';
+import marketStyles from './MarketRecipesDialog.module.css';
 
 export interface AdminRecipesPageProps {
   session: SessionUser;
@@ -66,6 +71,9 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [naming, setNaming] = useState<{ mode: 'new' } | { mode: 'rename'; id: string; name: string } | null>(null);
+  const [browsing, setBrowsing] = useState(false);
+  /** orknux.ai's current version of each installed recipe, by slug; empty while unknown or unreachable. */
+  const [offered, setOffered] = useState<Record<string, number>>({});
 
   const terms = termsOf(search);
   const searching = terms.length > 0;
@@ -88,6 +96,38 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
       setError(cause instanceof Error ? cause.message : t('Could not load the recipes.')),
     );
   }, [loadCatalogs, loadRecipes]);
+
+  /*
+   * Which installed recipes have a newer version, asked only when there is an
+   * installed one to ask about. A failure is quiet: this is a hint on a card,
+   * and the dialog is where orknux.ai being down is said - an Update that
+   * cannot be offered is better than an error over a page that works.
+   */
+  const installedSlugs = (recipes ?? []).map((one) => one.marketSlug).filter((one): one is string => one !== null).sort().join(' ');
+  useEffect(() => {
+    if (installedSlugs === '') return;
+    let current = true;
+    fetchMarketRecipes()
+      .then((all) => {
+        if (current) setOffered(Object.fromEntries(all.map((one) => [one.slug, one.version])));
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [installedSlugs]);
+
+  /** Pulls orknux.ai's version; over local edits only once somebody has said the edits may go. */
+  async function updateFromMarket(recipeId: string) {
+    try {
+      await updateMarketRecipe(recipeId);
+    } catch (cause) {
+      if (!(cause instanceof ApiError) || cause.code !== 'MarketRecipeEdited') throw cause;
+      if (!window.confirm(`${cause.message} ${t('Update anyway?')}`)) return;
+      await updateMarketRecipe(recipeId, true);
+    }
+    await loadRecipes();
+  }
 
   async function guard(work: () => Promise<unknown>) {
     setError(null);
@@ -131,6 +171,8 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
     // The text is not on the card, so a recipe found only by it says where.
     const drawn = `${recipe.name} ${recipe.key} ${recipe.description ?? ''}`;
     const excerpt = searching && firstMatch(drawn, terms) === -1 ? excerptAround(recipe.content, terms) : null;
+    const newer = recipe.marketSlug !== null ? offered[recipe.marketSlug] : undefined;
+    const updatable = newer !== undefined && newer > (recipe.marketVersion ?? 0);
     return (
       <article key={recipe.id} className={styles.card} data-recipe-card={recipe.name}>
         <header className={styles.cardHeader}>
@@ -141,8 +183,29 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
             <code className={styles.cardKey}>
               <Highlighted text={recipe.key} terms={terms} />
             </code>
+            {recipe.marketSlug !== null && ' '}
+            {recipe.marketSlug !== null && (
+              <span
+                className={marketStyles.badge}
+                title={`${t('Installed from orknux.ai')}, ${t('version')} ${recipe.marketVersion ?? '?'}${recipe.marketEdited ? ` · ${t('edited here')}` : ''}`}
+                data-recipe-market={recipe.marketSlug}
+              >
+                orknux.ai
+              </span>
+            )}
           </h2>
           <div className={styles.cardActions}>
+            {updatable && (
+              <button
+                type="button"
+                className={styles.addMemory}
+                title={`${t('Update to version')} ${newer}`}
+                onClick={() => void guard(() => updateFromMarket(recipe.id))}
+                data-recipe-update={recipe.marketSlug}
+              >
+                {t('Update available')}
+              </button>
+            )}
             <button
               type="button"
               className={styles.iconButton}
@@ -330,6 +393,9 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
                 <button type="button" className={styles.addMemory} onClick={() => setCreating(true)}>
                   {t('+ Add Recipe')}
                 </button>
+                <button type="button" className={styles.addMemory} onClick={() => setBrowsing(true)} data-recipe-market-open="">
+                  {t('From orknux.ai')}
+                </button>
               </div>
               {/* Only the case worth saying: which boxes show it is on each box's own page. */}
               {current.grantedTo.length === 0 && (
@@ -363,6 +429,17 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
           const made = await createRecipe({ catalogId: current.id, name, description: description || undefined, content: '' });
           navigate(`/admin/recipes/${made.id}`);
         }}
+      />
+
+      <MarketRecipesDialog
+        open={browsing}
+        catalogs={catalogs ?? []}
+        preferredCatalogId={null}
+        onClose={() => setBrowsing(false)}
+        onInstalled={(made) => {
+          void Promise.all([loadRecipes(), loadCatalogs(made.catalogId)]);
+        }}
+        onUpdate={updateFromMarket}
       />
 
       <CatalogNameDialog

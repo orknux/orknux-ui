@@ -29,6 +29,12 @@ export interface Recipe {
   enabled: boolean;
   lastModifiedAt: string;
   lastModifiedBy: string;
+  /** The orknux.ai recipe this is a copy of; null for one written here. */
+  marketSlug: string | null;
+  /** The orknux.ai version copied. */
+  marketVersion: number | null;
+  /** Edited here since that version was copied, so an update would overwrite the edits. */
+  marketEdited: boolean;
 }
 
 export type RecipeVisibility = 'ALWAYS' | 'OFFER' | 'HIDE';
@@ -48,7 +54,8 @@ export interface RecipeInput {
 }
 
 const CATALOG_FIELDS = 'id name recipeCount grantedTo createdAt createdBy isDefault';
-const RECIPE_FIELDS = 'id catalogId catalogName name key description content enabled lastModifiedAt lastModifiedBy';
+const RECIPE_FIELDS =
+  'id catalogId catalogName name key description content enabled lastModifiedAt lastModifiedBy marketSlug marketVersion marketEdited';
 const GRANT_FIELDS = `boxId catalogIds recipes { recipe { ${RECIPE_FIELDS} } visibility }`;
 
 export async function fetchRecipeCatalogs(): Promise<RecipeCatalog[]> {
@@ -141,4 +148,63 @@ export async function saveBoxRecipeGrants(
       { b: boxId, c: catalogIds, a: always, h: hidden },
     )
   ).setBoxRecipeGrants;
+}
+
+/**
+ * What a box needs for an orknux.ai recipe to work. `kind` is `image`,
+ * `network` or `tool` today; one this interface does not know is shown as it
+ * came, `kind: value`, so orknux.ai may add kinds without breaking it.
+ */
+export interface RecipeRequirement {
+  kind: string;
+  value: string;
+  note: string | null;
+}
+
+/** A recipe orknux.ai offers, in its own shape; see docs/orknux-ai/recipes.graphql on the server. */
+export interface MarketRecipe {
+  slug: string;
+  title: string;
+  summary: string;
+  /** Markdown, as it would be installed. */
+  text: string;
+  version: number;
+  updatedAt: string;
+  author: string;
+  tags: string[];
+  requires: RecipeRequirement[];
+  /** The copy installed here, if any. */
+  installed: { id: string; catalogName: string; marketVersion: number | null } | null;
+}
+
+const MARKET_FIELDS =
+  'slug title summary text version updatedAt author tags requires { kind value note } installed { id catalogName marketVersion }';
+
+/** orknux.ai's recipes, asked through the server; refused as RecipeMarketUnavailable where orknux.ai cannot be had. */
+export async function fetchMarketRecipes(query?: string): Promise<MarketRecipe[]> {
+  return (
+    await graphql<{ marketRecipes: MarketRecipe[] }>(`query ($q: String) { marketRecipes(query: $q) { ${MARKET_FIELDS} } }`, {
+      q: query?.trim() || null,
+    })
+  ).marketRecipes;
+}
+
+/** Copies an orknux.ai recipe into a catalog, the default one when none is named. */
+export async function installMarketRecipe(slug: string, catalogId?: string): Promise<Recipe> {
+  return (
+    await graphql<{ installMarketRecipe: Recipe }>(
+      `mutation ($s: String!, $c: ID) { installMarketRecipe(slug: $s, catalogId: $c) { ${RECIPE_FIELDS} } }`,
+      { s: slug, c: catalogId ?? null },
+    )
+  ).installMarketRecipe;
+}
+
+/** Pulls orknux.ai's current version; refused as MarketRecipeEdited over local edits unless `overwrite`. */
+export async function updateMarketRecipe(id: string, overwrite = false): Promise<Recipe> {
+  return (
+    await graphql<{ updateMarketRecipe: Recipe }>(
+      `mutation ($id: ID!, $o: Boolean) { updateMarketRecipe(id: $id, overwrite: $o) { ${RECIPE_FIELDS} } }`,
+      { id, o: overwrite },
+    )
+  ).updateMarketRecipe;
 }
