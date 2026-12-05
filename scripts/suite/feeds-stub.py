@@ -8,7 +8,12 @@ reads in the reading pane. `POST /bump` adds an entry to the feed, standing for
 the publisher's next edition, so Refresh has something new to find; `/moved.xml`
 is the same paper at a new address, for `feeds-discover-check` to edit a source
 to; `/long.xml` is forty entries, more than a list shows, and `POST /bump-long`
-adds one late entry on top each time - for `feeds-auto-update-check`. The model
+adds one late entry on top each time - for `feeds-auto-update-check`.
+
+`POST /graphql` stands in for orknux.ai for a server pointed here with
+ORKNUX_MARKETPLACE_URL: it answers `feedCatalog` with the small directory
+below, and hands every other question on to https://orknux.ai/graphql
+unchanged, with the install key, so the marketplace still works. The model
 answers every chat completion with the same summary, so the check can look for
 it word for word. Stateless but for the bump, and threaded.
 
@@ -27,11 +32,44 @@ import threading
 from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import time
+import urllib.error
+import urllib.request
 
 SUMMARY = "The harbour reopened after six days; ferries sail again from Monday."
 ARTICLE_LINE = "The harbour master said the quay would be open to ferries again from Monday morning."
 
 bumped = threading.Event()
+
+# Where every GraphQL question but feedCatalog goes on to, so a server pointed here keeps its marketplace.
+ORKNUX_AI = "https://orknux.ai/graphql"
+
+# A small Discover directory in orknux.ai's feedCatalog shape (docs/orknux-ai/feeds.graphql), for
+# feeds-discover-check: xkcd to add, a Poland category to pick, a few rows to search among.
+CATALOG = {
+    "version": 1,
+    "updatedAt": "2026-12-05",
+    "attribution": "A small directory served by feeds-stub.py for the browser checks.",
+    "license": "CC0-1.0",
+    "groups": [
+        {"key": "topics", "name": "Topics", "categories": [
+            {"key": "funny", "name": "Funny", "feeds": [
+                {"title": "xkcd.com", "url": "https://xkcd.com/rss.xml", "description": "xkcd.com: A webcomic of romance and math humor.", "language": "en"},
+                {"title": "The Oatmeal", "url": "https://theoatmeal.com/feed/rss", "description": "Comics and stories.", "language": "en"},
+            ]},
+            {"key": "tech", "name": "Tech", "feeds": [
+                {"title": "Hacker News", "url": "https://news.ycombinator.com/rss", "description": "Links for the intellectually curious.", "language": "en"},
+                {"title": "Ars Technica", "url": "https://feeds.arstechnica.com/arstechnica/index", "description": "Serving the technologist.", "language": "en"},
+            ]},
+        ]},
+        {"key": "countries", "name": "Countries", "categories": [
+            {"key": "poland", "name": "Poland", "feeds": [
+                {"title": "Newsweek Polska", "url": "https://www.newsweek.pl/rss.xml", "description": "Wiadomości newsweek.pl", "language": "pl"},
+                {"title": "Dziennik.pl", "url": "http://rss.dziennik.pl/Dziennik-PL/", "description": None, "language": "pl"},
+                {"title": "Wirtualne Media", "url": "https://www.wirtualnemedia.pl/rss/wirtualnemedia_rss.xml", "description": "Newsy ze wszystkich działów", "language": "pl"},
+            ]},
+        ]},
+    ],
+}
 
 # How many late entries the long feed has gained since the last reset; see /bump-long.
 late = [0]
@@ -121,10 +159,41 @@ class Stub(BaseHTTPRequestHandler):
         else:
             self.send(200, "text/html", '<html><head><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body>Home</body></html>')
 
+    def graphql(self, body):
+        """feedCatalog answered here; anything else handed on to orknux.ai as it came, install key and all."""
+        try:
+            query = json.loads(body or b"{}").get("query") or ""
+        except ValueError:
+            query = ""
+        if "feedCatalog" in query:
+            self.send(200, "application/json", json.dumps({"data": {"feedCatalog": CATALOG}}))
+            return
+        headers = {"Content-Type": self.headers.get("Content-Type") or "application/json"}
+        # The caller's own User-Agent: orknux.ai's front refuses Python's with a 403 before the query is read.
+        headers["User-Agent"] = self.headers.get("User-Agent") or "Java-http-client"
+        key = self.headers.get("X-Orknux-Install-Key")
+        if key:
+            headers["X-Orknux-Install-Key"] = key
+        request = urllib.request.Request(ORKNUX_AI, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=30) as answer:
+                status, kind, data = answer.status, answer.headers.get("Content-Type") or "application/json", answer.read()
+        except urllib.error.HTTPError as refused:
+            status, kind, data = refused.code, refused.headers.get("Content-Type") or "text/plain", refused.read()
+        except OSError as failed:
+            status, kind, data = 502, "text/plain", str(failed).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
-        self.rfile.read(length)
-        if self.path == "/bump":
+        body = self.rfile.read(length)
+        if self.path.startswith("/graphql"):
+            self.graphql(body)
+        elif self.path == "/bump":
             bumped.set()
             self.send(200, "text/plain", "bumped")
         elif self.path.startswith("/bump-long"):

@@ -33,6 +33,7 @@ const PL: Record<string, string> = {
   FeedSourceTaken: 'Ta przestrzeń robocza już to czyta jako źródło {name}.',
   FeedSummaryAnswererInvalid: 'Wybierz model czatu lub agenta tej przestrzeni roboczej, który ma streścić.',
   FeedSummaryNothing: 'W tym wpisie nie ma tekstu do streszczenia.',
+  FeedCatalogUnavailable: 'Katalog kanałów na orknux.ai jest teraz nieosiągalny.',
   FeedOpmlInvalid: 'Tego pliku nie da się odczytać jako OPML.',
   FeedOpmlTooLarge: 'Ten plik OPML jest większy, niż ten serwer odczytuje: najwyżej {megabytes} MB.',
   FeedOpmlTooMany: 'Ten plik OPML zawiera więcej kanałów, niż ten serwer importuje naraz: najwyżej {feeds}.',

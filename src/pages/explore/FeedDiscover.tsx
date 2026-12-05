@@ -54,14 +54,31 @@ export function FeedDiscover({ workspaceId, sources, onAdded }: FeedDiscoverProp
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [refused, setRefused] = useState<Record<string, string>>({});
   const look = useFeedLook(workspaceId, peek, peek !== '', 0);
+  /** Bumped by Try again, to ask once more. */
+  const [attempt, setAttempt] = useState(0);
+  const [asking, setAsking] = useState(false);
 
+  // Asked of the server, which asks orknux.ai and keeps only an answer: a failure is asked again here, never kept.
   useEffect(() => {
+    let left = false;
+    setLoadError(null);
+    setAsking(true);
     held ??= fetchFeedCatalog(workspaceId);
-    held.then(setCatalog).catch((cause) => {
-      held = null;
-      setLoadError(cause instanceof Error ? cause.message : t('That did not work.'));
-    });
-  }, [workspaceId]);
+    held
+      .then((found) => {
+        if (!left) setCatalog(found);
+      })
+      .catch((cause) => {
+        held = null;
+        if (!left) setLoadError(cause instanceof Error ? cause.message : t('That did not work.'));
+      })
+      .finally(() => {
+        if (!left) setAsking(false);
+      });
+    return () => {
+      left = true;
+    };
+  }, [workspaceId, attempt]);
 
   const rows = useMemo<Row[]>(
     () =>
@@ -103,9 +120,15 @@ export function FeedDiscover({ workspaceId, sources, onAdded }: FeedDiscoverProp
 
   if (loadError !== null) {
     return (
-      <p className={dialog.error} role="alert">
-        {loadError}
-      </p>
+      <div className={styles.discoverUnavailable} data-testid="feed-discover-unavailable">
+        <p className={dialog.error} role="alert" data-testid="feed-discover-error">
+          {loadError}
+        </p>
+        <p className={dialog.fieldHint}>{t('You can still add a feed by its address or import OPML.')}</p>
+        <button type="button" className={dialog.ghost} onClick={() => setAttempt((was) => was + 1)} disabled={asking} data-testid="feed-discover-retry">
+          {asking ? t('Asking…') : t('Try again')}
+        </button>
+      </div>
     );
   }
   if (catalog === null) return <p className={dialog.fieldHint}>{t('Loading…')}</p>;

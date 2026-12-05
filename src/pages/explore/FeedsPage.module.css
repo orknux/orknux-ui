@@ -797,3 +797,12 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* Discover without its directory: why, what still works, and Try again - left-aligned, as the form around it is. */
+.discoverUnavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-12) 0;
+}

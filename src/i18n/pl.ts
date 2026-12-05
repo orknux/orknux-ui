@@ -5032,4 +5032,6 @@ export const PL: Record<string, string> = {
   "Page updates: {interval}": "Odświeżanie strony: {interval}",
   "1 new entry": "Jeden nowy wpis",
   "{count} new entries": "Nowe wpisy: {count}",
+  "You can still add a feed by its address or import OPML.": "Kanał nadal można dodać po adresie albo zaimportować z OPML.",
+  "Asking…": "Pytam…",
 };

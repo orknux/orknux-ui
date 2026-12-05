@@ -120,11 +120,12 @@ one click, read first as a pasted address is, so one that has gone away says
 why on its row. Choosing a row shows its feed below the list. A feed the
 workspace already reads says **Added**. The dialog stays open for the next.
 
-The directory is asked of orknux.ai, which can correct it between releases, and
-kept for a day (`feed.catalog.hours`); where orknux.ai cannot be reached, the
-copy the server brings answers, so Discover works offline too. That copy comes
-from [awesome-rss-feeds](https://github.com/plenaryapp/awesome-rss-feeds),
-dedicated to the public domain under CC0.
+The directory is orknux.ai's, which can correct it between releases; the server
+asks for it and keeps it for a day (`feed.catalog.hours`), and keeps no copy of
+its own. Where orknux.ai cannot be reached - an installation offline, or one
+with no marketplace - Discover says so and offers **Try again**; an address or
+an OPML file still adds a feed. The list says where its feeds come from, and
+under what licence.
 
 ### Import and export OPML
 

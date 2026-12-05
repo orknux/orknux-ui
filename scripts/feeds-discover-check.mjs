@@ -12,11 +12,15 @@
  *   what it held stays. An address that is no feed is refused in the dialog.
  * - An address that is no feed: Add says why, in the dialog, beside its
  *   buttons, where it can be seen.
- * - Discover: the directory the server brings (orknux.ai is not stubbed; where
- *   it does not know the query, the bundled copy is what answers), all eight
- *   hundred feeds of it; a country picked; a search over titles, descriptions
- *   and addresses; a row chosen and read below the list as a pasted address
- *   is; Add on the row, which then says Added, and the source in the menu.
+ * - Discover without its directory: the server refusing feedCatalog (answered
+ *   here by page.route) is said in the dialog, with what still works and Try
+ *   again; Address still reads a feed; and once the directory answers, Try
+ *   again draws the list.
+ * - Discover: the directory orknux.ai serves - here the feeds stub's small one,
+ *   see below - all of it listed; a country picked; a search over titles,
+ *   descriptions and addresses; a row chosen and read below the list as a
+ *   pasted address is; Add on the row, which then says Added, and the source in
+ *   the menu.
  * - Import OPML: a file picked, its feeds listed with a box each - the new ones
  *   ticked, the one already a source marked Added, the one listed twice
  *   marked - and the button counting what will be added; imported, the new
@@ -29,6 +33,14 @@
  *   python3 scripts/suite/feeds-stub.py 8231
  *
  * with ORKNUX_FEEDS_STUB set to its address (default http://localhost:8231).
+ *
+ * **The server is pointed at the stub as its orknux.ai**: 8101 runs with
+ * ORKNUX_MARKETPLACE_URL=http://192.168.0.190:8231/graphql (recreate8101.sh).
+ * The stub answers feedCatalog with a directory of seven feeds and hands every
+ * other question on to orknux.ai, so the marketplace keeps working. The server
+ * keeps the directory for feed.catalog.hours, so a server pointed elsewhere
+ * since its last start is still answering the directory it last asked for.
+ *
  * Adding from Discover reads a real feed - xkcd's - so the server needs the
  * internet for that one step, as it does for any feed a person adds from it.
  */
@@ -175,6 +187,57 @@ record(refusal?.seen === true && refusal?.inside === true, 'the reason is drawn 
 record(refusal?.near === true, 'just above the buttons that were pressed');
 await closeDialog();
 
+/* --------------------------------------------- Discover without its directory */
+
+const UNAVAILABLE = "The feed directory on orknux.ai can't be reached right now";
+await page.route('**/graphql', async (route) => {
+  if ((route.request().postData() ?? '').includes('feedCatalog')) {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: null, errors: [{ message: UNAVAILABLE, extensions: { code: 'FeedCatalogUnavailable', classification: 'INTERNAL_ERROR' } }] }),
+    });
+  } else {
+    await route.continue();
+  }
+});
+await openDialog();
+const hasDiscover = (await page.locator('[data-testid="feed-way-discover"]').count()) === 1;
+if (hasDiscover) {
+  await page.click('[data-testid="feed-way-discover"]');
+  const said = await page
+    .waitForSelector('[data-testid="feed-discover-error"]', { timeout: 10_000 })
+    .then((one) => one.textContent())
+    .catch(() => null);
+  record(said === UNAVAILABLE, `without its directory, Discover says so (${said})`);
+  const way = await page.textContent('[data-testid="feed-discover-unavailable"]').catch(() => '');
+  record((way ?? '').includes('You can still add a feed by its address or import OPML.'), 'and says what still adds a feed');
+  record((await page.locator('[data-testid="feed-discover-retry"]').count()) === 1, 'with Try again');
+  await page.screenshot({ path: shot('feeds-discover-unavailable.png') });
+
+  await page.click('[data-testid="feed-way-address"]');
+  await page.fill('[data-testid="feed-url"]', `${bare}/feed.xml`);
+  const stillReads = await page
+    .waitForSelector('[data-testid="feed-preview-title"]', { timeout: 20_000 })
+    .then(() => page.textContent('[data-testid="feed-preview-title"]'))
+    .catch(() => null);
+  record(stillReads === 'Harbour Gazette', `Address still reads a feed meanwhile (${stillReads})`);
+
+  await page.click('[data-testid="feed-way-discover"]');
+  await page.waitForSelector('[data-testid="feed-discover-retry"]', { timeout: 10_000 }).catch(() => undefined);
+  await page.unroute('**/graphql');
+  await page.click('[data-testid="feed-discover-retry"]').catch(() => undefined);
+  const listed = await page
+    .waitForSelector('[data-testid="feed-discover-row"]', { timeout: 20_000 })
+    .then(() => true)
+    .catch(() => false);
+  record(listed, 'once the directory answers, Try again draws the list');
+} else {
+  record(false, 'without its directory, Discover says so (no Discover)');
+  await page.unroute('**/graphql');
+}
+await closeDialog();
+
 /* ---------------------------------------------------------------- Discover */
 
 await openDialog();
@@ -187,16 +250,16 @@ if (discoverTab) {
   await page.click('[data-testid="feed-way-discover"]');
   await page.waitForSelector('[data-testid="feed-discover-row"]', { timeout: 20_000 });
   const every = await page.locator('[data-testid="feed-discover-row"]').count();
-  record(every > 700, `Discover lists the whole directory the server brings (${every} feeds)`);
+  record(every === 7, `Discover lists the whole directory orknux.ai serves - the stub's seven feeds (${every})`);
   const width = await page.$eval('[data-testid="feed-add-dialog"]', (one) => one.getBoundingClientRect().width);
   record(width >= 540, `and the dialog widens for it (${Math.round(width)}px)`);
   const attribution = await page.textContent('[data-testid="feed-discover-attribution"]');
-  record((attribution ?? '').includes('awesome-rss-feeds') && (attribution ?? '').includes('CC0'), `the list says where it comes from (${attribution})`);
+  record((attribution ?? '').includes('feeds-stub.py') && (attribution ?? '').includes('(CC0-1.0)'), `the list says where it comes from, and its licence (${attribution})`);
 
   await chooseOption(page, '[data-testid="feed-discover-category"]', 'countries/poland');
   await page.waitForTimeout(300);
   const polish = await page.$$eval('[data-testid="feed-discover-row"]', (rows) => rows.map((row) => row.getAttribute('data-url') ?? ''));
-  record(polish.length === 8 && polish.some((url) => url.includes('newsweek.pl')), `a country narrows it to that country's feeds (${polish.length})`);
+  record(polish.length === 3 && polish.some((url) => url.includes('newsweek.pl')), `a country narrows it to that country's feeds (${polish.length})`);
   await chooseOption(page, '[data-testid="feed-discover-category"]', '');
 
   await page.fill('[data-testid="feed-discover-search"]', 'xkcd');
