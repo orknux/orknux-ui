@@ -32,6 +32,7 @@ import italicIcon from '../../assets/italic.svg';
 import paintBucketIcon from '../../assets/paint-bucket.svg';
 import pencilIcon from '../../assets/pencil.svg';
 import redoIcon from '../../assets/redo.svg';
+import refreshIcon from '../../assets/refresh-cw.svg';
 import strikeIcon from '../../assets/strikethrough.svg';
 import tableIcon from '../../assets/table.svg';
 import underlineIcon from '../../assets/underline.svg';
@@ -1807,14 +1808,15 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
           </button>
           <button
             type="button"
-            className={`${form.ghost} ${shell.toolbarButton}`}
+            className={shell.tool}
             onClick={() => void refresh()}
             disabled={sheet === null || refreshing || answering}
             aria-busy={refreshing}
-            title={t('Read the sheet again from the server - what an agent wrote since it was opened. What you have not saved is kept.')}
+            aria-label={refreshing ? t('Refreshing…') : t('Refresh')}
+            title={`${t('Refresh')}: ${t('Read the sheet again from the server - what an agent wrote since it was opened. What you have not saved is kept.')}`}
             data-testid="sheet-refresh"
           >
-            {refreshing ? t('Refreshing…') : t('Refresh')}
+            <img src={refreshIcon} alt="" width={16} height={16} />
           </button>
           <span className={shell.toolbarGap} aria-hidden="true" />
           <div className={shell.exportMenu}>

@@ -201,7 +201,12 @@ try {
   await page.waitForTimeout(1_000);
   record((await cell('E1').count()) === 0, 'with the live room cut off, the cell written through the API is not drawn by itself');
   const refresh = page.getByTestId('sheet-refresh');
-  record((await refresh.innerText()).trim() === 'Refresh', `the toolbar has Refresh (${await refresh.innerText()})`);
+  const drawnAs = await refresh.evaluate((el) => {
+    const img = el.querySelector('img');
+    return { label: el.getAttribute('aria-label'), text: el.textContent.trim(), icon: !!img && img.complete && img.naturalWidth > 0, width: Math.round(el.getBoundingClientRect().width) };
+  });
+  record(drawnAs.label === 'Refresh' && drawnAs.icon && drawnAs.text === '' && drawnAs.width < 48,
+    `the toolbar has Refresh, as an icon (${JSON.stringify(drawnAs)})`);
   await refresh.click();
   const fresh = await becomes(() => drawn(cell('E1')), (one) => one.text === 'From an agent');
   record(fresh.ok, `after Refresh, E1 is drawn as the API wrote it (${fresh.seen?.text})`);
