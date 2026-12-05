@@ -37,7 +37,7 @@ import boxStyles from './AdminBoxesPage.module.css';
 import tabStyles from './BoxesTabs.module.css';
 import { BoxesTabs } from './BoxesTabs';
 import { FieldHint } from '../../components/FieldHint';
-import { t } from '../../i18n';
+import { t, tf } from '../../i18n';
 import { MarketRecipesDialog } from './MarketRecipesDialog';
 import marketStyles from './MarketRecipesDialog.module.css';
 
@@ -46,9 +46,32 @@ export interface AdminRecipesPageProps {
   onSignOut?: () => void;
 }
 
-/** Every word of the search in its name, id, description or text. */
-function matches(recipe: Recipe, terms: readonly string[]): boolean {
-  const all = `${recipe.name}\n${recipe.key}\n${recipe.description ?? ''}\n${recipe.content}`.toLowerCase();
+/**
+ * The recipes [recipe] extends, nearest first, read off the list already
+ * loaded - every recipe is in it. Stops at a loop or after eight, as the
+ * server does, so a list edited by hand cannot hang the page.
+ */
+function parentsOf(recipe: Recipe, all: readonly Recipe[]): Recipe[] {
+  const byKey = new Map(all.map((one) => [one.key, one]));
+  const chain: Recipe[] = [];
+  let next = recipe.extendsKey ?? null;
+  while (next !== null && chain.length < 7) {
+    const parent = byKey.get(next);
+    if (parent === undefined || parent.id === recipe.id || chain.includes(parent)) break;
+    chain.push(parent);
+    next = parent.extendsKey ?? null;
+  }
+  return chain;
+}
+
+/**
+ * Every word of the search in its name, id, description or text - or in the
+ * name or text of a recipe it extends, which is what an agent reads of it too,
+ * and what orkbox_recipes searches.
+ */
+function matches(recipe: Recipe, parents: readonly Recipe[], terms: readonly string[]): boolean {
+  const inherited = parents.map((one) => `${one.name}\n${one.content}`).join('\n');
+  const all = `${recipe.name}\n${recipe.key}\n${recipe.description ?? ''}\n${recipe.content}\n${inherited}`.toLowerCase();
   return terms.every((term) => all.includes(term));
 }
 
@@ -164,13 +187,24 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
   }
 
   const inCatalog = (catalogId: string) => (recipes ?? []).filter((one) => one.catalogId === catalogId);
-  const found = searching ? (recipes ?? []).filter((one) => matches(one, terms)) : [];
+  const found = searching ? (recipes ?? []).filter((one) => matches(one, parentsOf(one, recipes ?? []), terms)) : [];
   const showing = searching ? found : current === null ? [] : inCatalog(current.id);
 
   function card(recipe: Recipe) {
     // The text is not on the card, so a recipe found only by it says where.
     const drawn = `${recipe.name} ${recipe.key} ${recipe.description ?? ''}`;
-    const excerpt = searching && firstMatch(drawn, terms) === -1 ? excerptAround(recipe.content, terms) : null;
+    // From its own text where that holds a word, else from what it extends, saying which: the card shows neither.
+    const excerpt =
+      searching && firstMatch(drawn, terms) === -1
+        ? excerptAround(recipe.content, terms) ??
+          parentsOf(recipe, recipes ?? [])
+            .map((parent) => {
+              const said = excerptAround(parent.content, terms);
+              return said === null ? null : `${tf('from {recipe}', { recipe: parent.name })}: ${said}`;
+            })
+            .find((one) => one !== null) ??
+          null
+        : null;
     const newer = recipe.marketSlug !== null ? offered[recipe.marketSlug] : undefined;
     const updatable = newer !== undefined && newer > (recipe.marketVersion ?? 0);
     return (

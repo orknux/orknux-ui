@@ -193,6 +193,7 @@ export const PL: Record<string, string> = {
   "Tags": "Tagi",
   "version": "wersja",
   // Recipes extending recipes, and their parameters.
+  "from {recipe}": "z {recipe}",
   "Based on": "Na podstawie",
   "A recipe this one extends. An agent reads that recipe whole - as it is now, so a change to it reaches this one - then this one under its name. Its parameters are this recipe’s too, and this recipe can give them values.": "Przepis, który ten rozszerza. Agent czyta go w całości - taki, jaki jest teraz, więc zmiana w nim dociera też tutaj - a potem ten, pod jego nazwą. Jego parametry są też parametrami tego przepisu, a ten przepis może nadać im wartości.",
   "Nothing - a recipe of its own": "Nic - samodzielny przepis",
