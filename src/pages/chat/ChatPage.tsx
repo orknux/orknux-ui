@@ -459,7 +459,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     if (wroteDuringTurn.current && currentId !== null) {
       wroteDuringTurn.current = false;
       // The history holds the calls and asides too, so the turn's live account of them goes.
-      fetchChatMessages(currentId)
+      readBack(currentId)
         .then((held) => {
           setMessages(held);
           setWorking(NOTHING_YET);
@@ -486,6 +486,15 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    * ever has one answer being written.
    */
   const asking = useRef<AbortController | null>(null);
+  /*
+   * Stop's interrupt, while the server is still being told. Stop also cancels the stream at once, and the page then
+   * re-reads the chat - which reached the server before the interrupt had, while the turn was still running, so it
+   * held only the question: everything the agent had said and looked up on the way vanished from the screen.
+   * Every re-read after a turn waits on this first; the server answers the interrupt once the turn has stopped.
+   */
+  const stopping = useRef<Promise<void>>(Promise.resolve());
+  /** The chat as the server holds it, read once a Stop pressed here has been heard. */
+  const readBack = (id: string) => stopping.current.then(() => fetchChatMessages(id));
   /**
    * Which chat is on screen, for a turn that ends after the page has moved on.
    *
@@ -2840,7 +2849,7 @@ ${named}`;
       if (failure !== null) throw new Error(failure);
       // The stream ended and the turn could not be followed to its end, so the
       // history is the only place that holds how it ended.
-      if (!heard && openChat.current === sentTo) fetchChatMessages(sentTo).then(setMessages).catch(() => undefined);
+      if (!heard && openChat.current === sentTo) readBack(sentTo).then(setMessages).catch(() => undefined);
       drewPicture.current = false;
       await loadSessions(currentId);
     } catch (cause) {
@@ -2852,7 +2861,7 @@ ${named}`;
       if (openChat.current !== sentTo) return;
       if (!givenUp(cause)) setError(cause instanceof Error ? cause.message : t('The model did not answer.'));
       // What the server kept is the truth about what was said.
-      fetchChatMessages(sentTo).then(setMessages).catch(() => undefined);
+      readBack(sentTo).then(setMessages).catch(() => undefined);
     } finally {
       if (asking.current === asked) asking.current = null;
       // A chat left part way has already let this go, and the one open now
@@ -2929,14 +2938,14 @@ ${named}`;
         },
       }, asked.signal);
       if (failure !== null) throw new Error(failure);
-      if (!heard && openChat.current === sentTo) fetchChatMessages(sentTo).then(setMessages).catch(() => undefined);
+      if (!heard && openChat.current === sentTo) readBack(sentTo).then(setMessages).catch(() => undefined);
       await loadSessions(currentId);
     } catch (cause) {
       if (openChat.current !== sentTo) return;
       if (!givenUp(cause)) setError(cause instanceof Error ? cause.message : t('The model did not answer.'));
       // The server puts the answer back when it could not give another, so what
       // it holds is the truth about what this chat says.
-      fetchChatMessages(sentTo).then(setMessages).catch(() => undefined);
+      readBack(sentTo).then(setMessages).catch(() => undefined);
     } finally {
       if (asking.current === asked) asking.current = null;
       if (openChat.current === sentTo) setSending(false);
@@ -3139,13 +3148,13 @@ ${named}`;
       setSending(false);
     }
     if (failure !== null) setError(failure);
-    if (!finished) fetchChatMessages(id).then((held) => open() && setMessages(held)).catch(() => undefined);
+    if (!finished) readBack(id).then((held) => open() && setMessages(held)).catch(() => undefined);
     else await loadSessions(id).catch(() => undefined);
     return true;
   }
 
   function handleStop() {
-    if (currentId !== null) interruptChat(currentId).catch(() => undefined);
+    if (currentId !== null) stopping.current = interruptChat(currentId).catch(() => undefined);
     asking.current?.abort();
     asking.current = null;
   }

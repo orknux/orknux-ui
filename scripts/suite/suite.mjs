@@ -3951,6 +3951,21 @@ export const TESTS = [
      */
   },
   {
+    name: 'chat-stop-keeps-check',
+    what: 'Stop pressed while the agent thinks: what it said and looked up stays drawn, without a reload',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * Stop cancelled the stream and read the chat back before the server had
+     * heard the interrupt, so the read found the turn still running and held
+     * the question alone. Needs a model the server calls:
+     *
+     *   python scripts/suite/stop-midturn-stub.py 8198
+     *
+     * with ORKNUX_STOP_MIDTURN_STUB set to it as the server reaches it.
+     */
+  },
+  {
     name: 'voice-queue-check',
     what: 'what is said or typed while voice mode is busy: held, shown, and sent when the turn comes round',
     needs: ['workspace'],
