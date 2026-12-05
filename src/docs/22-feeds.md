@@ -27,7 +27,7 @@ The small buttons at the top right are, in order:
 - **Refresh** - reads every RSS source now, or the chosen source. For a workflow
   source it runs the workflow, and its entries arrive when the run finishes.
 
-With a source chosen, the pencil beside its name renames it and the bin removes
+With a source chosen, the pencil beside its name edits it - its name, and an RSS source's address - and the bin removes
 it, with its entries and everything anybody kept of them.
 
 RSS sources are read again on their own every 30 minutes
@@ -66,6 +66,11 @@ and may only use the tools that change nothing. The summary is kept per entry,
 per model or agent and per language, so opening the entry again shows it at
 once; **Summarize again** asks afresh.
 
+The **Summary** header folds the summary away to one line, its first words
+trailing after it, and opens it again - click it, or press Enter or Space on it.
+The fold is remembered in this browser, so once folded the summary of every
+entry opens folded; one you have just asked for is always shown whole.
+
 ## Adding a source
 
 The **+** beside FEED SOURCES opens **Add a source**, with two kinds.
@@ -73,13 +78,54 @@ The **+** beside FEED SOURCES opens **Add a source**, with two kinds.
 ### An RSS feed
 
 Paste the feed's address - or a site's address: a page that names its feed in
-its header, as most blogs and news sites do, is followed to it. The dialog reads
+its header, as most blogs and news sites do, is followed to it. An address
+without `https://` - `huggingface.co/blog/feed.xml` - is read as a browser
+reads it: https first, and http where https cannot be reached. The dialog reads
 the address as it is typed and shows the feed's title and first few entries, so
 you know what you are adding. The name is the feed's own title unless you give
 one. An address that is not a feed is refused, with the reason.
 
 Feeds are fetched through the installation's proxy rules, like every other call
 the server makes.
+
+### Editing a source
+
+The pencil beside a source's name opens **Edit the source**: its name, and an RSS
+source's address. A new address is read as you type it, as **Add** reads one,
+and again before it is kept - one that is no feed, or that another source
+already reads, is refused with the reason. The entries the source holds stay,
+with what anybody read or bookmarked of them, and the new feed's join them. A
+workflow source has no address; its dialog asks only for the name.
+
+### Discover
+
+**Discover**, beside **Address**, is a directory of some 840 known feeds to
+browse rather than look up: pick a topic or a country - Tech, Science, Poland -
+or search titles, descriptions and addresses, and **Add** on a row keeps it in
+one click, read first as a pasted address is, so one that has gone away says
+why on its row. Choosing a row shows its feed below the list. A feed the
+workspace already reads says **Added**. The dialog stays open for the next.
+
+The directory is asked of orknux.ai, which can correct it between releases, and
+kept for a day (`feed.catalog.hours`); where orknux.ai cannot be reached, the
+copy the server brings answers, so Discover works offline too. That copy comes
+from [awesome-rss-feeds](https://github.com/plenaryapp/awesome-rss-feeds),
+dedicated to the public domain under CC0.
+
+### Import and export OPML
+
+OPML is the file every feed reader exports its subscriptions as. **Import OPML**
+takes one - pick the file, or paste its text - and lists every feed in it,
+folders and all, each with a box: the new ones ticked, one the workspace
+already reads marked **Added**, one listed twice or without a web address
+marked why. **Import** adds the ticked ones at once; they are read one after
+another as the page shows them, rather than before the dialog closes. A file
+over 2 MB or 500 feeds is refused whole (`feed.opml.mb`, `feed.opml.feeds`),
+and so is one declaring a DOCTYPE, which an OPML file has no need of.
+
+The download button beside **+** saves the workspace's RSS sources as
+`feeds.opml`, for another reader or another workspace; workflow sources have no
+address to give and are left out.
 
 ### A workflow
 

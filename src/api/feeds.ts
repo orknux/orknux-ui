@@ -221,3 +221,103 @@ export function shortAge(iso: string, now: number = Date.now()): string {
   if (months < 12) return `${months}mo`;
   return `${Math.floor(days / 365)}y`;
 }
+
+/** Discover's directory of known feeds: orknux.ai's, or the copy the server brings (`FeedCatalog`). */
+export interface FeedCatalog {
+  version: number;
+  updatedAt: string;
+  attribution: string;
+  license: string;
+  groups: FeedCatalogGroup[];
+}
+
+export interface FeedCatalogGroup {
+  key: string;
+  name: string;
+  categories: FeedCatalogCategory[];
+}
+
+export interface FeedCatalogCategory {
+  key: string;
+  name: string;
+  feeds: FeedCatalogEntry[];
+}
+
+export interface FeedCatalogEntry {
+  title: string;
+  url: string;
+  description: string | null;
+  language: string | null;
+}
+
+/** Why an OPML feed would not be added (`FeedOpmlSkipReason`). */
+export type FeedOpmlSkipReason = 'ALREADY_A_SOURCE' | 'DUPLICATE' | 'INVALID_ADDRESS';
+
+export interface FeedOpmlEntry {
+  title: string;
+  url: string;
+  siteUrl: string | null;
+  category: string | null;
+  added: boolean;
+  problem: FeedOpmlSkipReason | null;
+}
+
+export interface FeedOpmlImport {
+  added: FeedSource[];
+  skipped: { title: string; url: string; reason: FeedOpmlSkipReason }[];
+}
+
+export async function fetchFeedCatalog(workspaceId: string): Promise<FeedCatalog> {
+  const data = await graphql<{ feedCatalog: FeedCatalog }>(
+    `query FeedCatalog($workspaceId: ID!) {
+       feedCatalog(workspaceId: $workspaceId) { version updatedAt attribution license
+         groups { key name categories { key name feeds { title url description language } } } } }`,
+    { workspaceId },
+  );
+  return data.feedCatalog;
+}
+
+/** What an OPML file lists, each marked as an import would treat it; nothing is kept. */
+export async function readFeedOpml(workspaceId: string, opml: string): Promise<FeedOpmlEntry[]> {
+  const data = await graphql<{ feedOpml: FeedOpmlEntry[] }>(
+    `query FeedOpml($workspaceId: ID!, $opml: String!) { feedOpml(workspaceId: $workspaceId, opml: $opml) { title url siteUrl category added problem } }`,
+    { workspaceId, opml },
+  );
+  return data.feedOpml;
+}
+
+/** Adds the chosen feeds of an OPML file as RSS sources; none are fetched yet. */
+export async function importFeedOpml(workspaceId: string, opml: string, urls: string[]): Promise<FeedOpmlImport> {
+  const data = await graphql<{ importFeedOpml: FeedOpmlImport }>(
+    `mutation ImportFeedOpml($workspaceId: ID!, $opml: String!, $urls: [String!]) {
+       importFeedOpml(workspaceId: $workspaceId, opml: $opml, urls: $urls) { added { ${SOURCE_FIELDS} } skipped { title url reason } } }`,
+    { workspaceId, opml, urls },
+  );
+  return data.importFeedOpml;
+}
+
+/** The workspace's RSS sources as an OPML file's text. */
+export async function exportFeedOpml(workspaceId: string): Promise<string> {
+  const data = await graphql<{ feedOpmlExport: string }>(`query FeedOpmlExport($workspaceId: ID!) { feedOpmlExport(workspaceId: $workspaceId) }`, { workspaceId });
+  return data.feedOpmlExport;
+}
+
+/**
+ * An address as Discover compares it with the sources already kept: no scheme,
+ * no `www.`, no trailing slash, the host in lower case - so a feed kept as
+ * https after a redirect from http still shows as added.
+ */
+export function sameFeedAddress(url: string): string {
+  const trimmed = url.trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '');
+  const slash = trimmed.indexOf('/');
+  return slash < 0 ? trimmed.toLowerCase() : trimmed.slice(0, slash).toLowerCase() + trimmed.slice(slash);
+}
+
+/** Changes a source's name, its address, or both; a new address is read first, and the items held are kept. */
+export async function updateFeedSource(id: string, changes: { name?: string | null; url?: string | null }): Promise<FeedSource> {
+  const data = await graphql<{ updateFeedSource: FeedSource }>(
+    `mutation UpdateFeedSource($id: ID!, $name: String, $url: String) { updateFeedSource(id: $id, name: $name, url: $url) { ${SOURCE_FIELDS} } }`,
+    { id, name: changes.name ?? null, url: changes.url ?? null },
+  );
+  return data.updateFeedSource;
+}

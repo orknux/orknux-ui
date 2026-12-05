@@ -5,7 +5,9 @@ A news site, its RSS feed, an article page and a chat model, for
 The feed carries only a line of each entry, so opening one makes the server
 fetch the article page and reduce it to its text - which is what the check
 reads in the reading pane. `POST /bump` adds an entry to the feed, standing for
-the publisher's next edition, so Refresh has something new to find. The model
+the publisher's next edition, so Refresh has something new to find; `/moved.xml`
+is the same paper at a new address, for `feeds-discover-check` to edit a source
+to. The model
 answers every chat completion with the same summary, so the check can look for
 it word for word. Stateless but for the bump, and threaded.
 
@@ -42,6 +44,19 @@ def article(title, line):
 </article><footer>Subscribe to our newsletter.</footer></body></html>"""
 
 
+def moved(base):
+    """The same paper at a new address, for an edited source: one entry it had, one it did not."""
+    now = time.time()
+    items = (
+        f"<item><title>Ferry timetable changes</title><link>{base}/article/ferry</link><guid>ferry</guid>"
+        f"<description>New sailings from Monday.</description><pubDate>{formatdate(now - 10 * 60, usegmt=True)}</pubDate></item>"
+        f"<item><title>Harbour reopens after storm</title><link>{base}/article/harbour</link><guid>harbour</guid>"
+        f"<description>The quay is open again after a week.</description><pubDate>{formatdate(now - 31 * 60, usegmt=True)}</pubDate></item>"
+    )
+    return f"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
+<title>Harbour Gazette, moved</title><link>{base}/moved/</link><description>Local news</description>{items}</channel></rss>"""
+
+
 def feed(base):
     now = time.time()
     entries = [
@@ -75,7 +90,9 @@ class Stub(BaseHTTPRequestHandler):
         return "http://" + (self.headers.get("Host") or "localhost")
 
     def do_GET(self):
-        if self.path.startswith("/feed.xml"):
+        if self.path.startswith("/moved.xml"):
+            self.send(200, "application/rss+xml", moved(self.base()))
+        elif self.path.startswith("/feed.xml"):
             self.send(200, "application/rss+xml", feed(self.base()))
         elif self.path.startswith("/article/"):
             self.send(200, "text/html; charset=utf-8", article("Harbour reopens after storm", ARTICLE_LINE))

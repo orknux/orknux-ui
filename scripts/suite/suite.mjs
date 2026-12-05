@@ -3985,7 +3985,7 @@ export const TESTS = [
   },
   {
     name: 'feeds-check',
-    what: 'Explore -> Feeds: a source added through +, one tight line an entry, the article read beside it, a summary, Refresh',
+    what: 'Explore -> Feeds: a source added through +, one tight line an entry, the article read beside it, a summary folded and opened, Refresh',
     needs: ['workspace'],
     ci: false,
     /*
@@ -3996,6 +3996,18 @@ export const TESTS = [
      *
      * with ORKNUX_FEEDS_STUB set to its address as both the server and the
      * browser reach it.
+     */
+  },
+  {
+    name: 'feeds-discover-check',
+    what: 'Explore -> Feeds: an address without its scheme, a refusal drawn in the dialog, Discover searched and added from, an OPML file imported, the sources exported',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * The same stub as feeds-check, and the internet for one step: Discover's
+     * Add reads xkcd's real feed, as it would for anybody adding from it.
+     *
+     *   python3 scripts/suite/feeds-stub.py 8231
      */
   },
   {

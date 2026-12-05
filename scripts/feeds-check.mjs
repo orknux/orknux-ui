@@ -7,8 +7,10 @@
  * the menu's unread count; an entry opened beside the list with the article
  * the server fetched and reduced to its text, an Open original link to the
  * entry's own page, and one fewer unread in the menu; a summary from a model
- * the server really calls, drawn above the article; and Refresh finding the
- * entry the publisher added since.
+ * the server really calls, drawn above the article, folded away by its header
+ * (by mouse and keyboard), remembered folded for the next entry and opened
+ * whole when it is written again; and Refresh finding the entry the publisher
+ * added since.
  *
  * Needs the stub, started by hand where both the server and this browser reach
  * it:
@@ -155,6 +157,49 @@ record(summaryAbove, 'above the article');
 const again = (await page.textContent('[data-testid="feed-summarize"]'))?.trim();
 record(again === 'Summarize again', `and the button now offers to ask again (${again})`);
 await page.screenshot({ path: shot('feeds-reader.png') });
+
+/* ------------------------------------------------------- folding the summary */
+
+const bodyShown = () => page.locator('[data-testid="feed-summary-body"]').isVisible().catch(() => false);
+const toggle = page.locator('[data-testid="feed-summary-toggle"]');
+const hasToggle = (await toggle.count()) > 0;
+record(hasToggle, 'the summary\'s header is a switch that folds it');
+if (hasToggle) {
+  record((await toggle.getAttribute('aria-expanded')) === 'true' && (await bodyShown()), 'a summary just written is open');
+  await toggle.click();
+  const folded = { expanded: await toggle.getAttribute('aria-expanded'), body: await bodyShown(), height: (await page.locator('[data-testid="feed-summary"]').boundingBox())?.height ?? 0 };
+  record(folded.expanded === 'false' && !folded.body, `clicking the header hides the summary's body (aria-expanded ${folded.expanded})`);
+  record(folded.height > 0 && folded.height < 44, `leaving the header line alone (${Math.round(folded.height)}px)`);
+  const trailing = await page.textContent('[data-testid="feed-summary-toggle"]');
+  record((trailing ?? '').includes('The harbour reopened'), `with the summary's first words after it (${trailing})`);
+  await page.screenshot({ path: shot('feeds-summary-folded.png') });
+
+  // Another entry and back: the fold is remembered, and the kept summary comes back folded.
+  await page.locator('[data-testid="feed-row"]', { hasText: 'Library extends its opening hours' }).first().locator('[data-testid="feed-row-open"]').click();
+  await page.waitForTimeout(800);
+  await harbour.locator('[data-testid="feed-row-open"]').click();
+  const kept = await page
+    .waitForSelector('[data-testid="feed-summary"]', { timeout: 15_000 })
+    .then(() => page.getAttribute('[data-testid="feed-summary"]', 'data-folded'))
+    .catch(() => null);
+  record(kept === 'true', `opened again, its summary stays folded as it was left (${kept})`);
+
+  // The keyboard opens it as the mouse does.
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  record((await toggle.getAttribute('aria-expanded')) === 'true' && (await bodyShown()), 'Enter on the header opens it again');
+  await page.keyboard.press('Space');
+  record((await toggle.getAttribute('aria-expanded')) === 'false', 'and Space folds it');
+
+  // Summarize again: what was just asked for is always shown whole.
+  await page.click('[data-testid="feed-summarize"]');
+  const reopened = await page
+    .waitForFunction(() => document.querySelector('[data-testid="feed-summary-toggle"]')?.getAttribute('aria-expanded') === 'true', undefined, { timeout: 30_000 })
+    .then(() => true)
+    .catch(() => false);
+  record(reopened && (await bodyShown()), 'Summarize again opens the fresh summary, folded or not');
+  await page.evaluate(() => window.localStorage.removeItem('orknux.feeds.summaryFolded'));
+}
 
 /* --------------------------------------------------------------- refresh */
 

@@ -1,27 +1,36 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { addFeedSource, createFeedWorkflow, fetchFeedWorkflows, previewFeed } from '../../api/feeds';
-import type { FeedPreview, FeedSource, FeedWorkflow } from '../../api/feeds';
+import { addFeedSource, createFeedWorkflow, fetchFeedWorkflows, importFeedOpml } from '../../api/feeds';
+import type { FeedSource, FeedWorkflow } from '../../api/feeds';
 import rssIcon from '../../assets/rss.svg';
 import workflowIcon from '../../assets/workflow.svg';
 import dialog from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
-import { t } from '../../i18n';
+import { t, tf } from '../../i18n';
+import { FeedDiscover } from './FeedDiscover';
+import { FeedOpmlImport } from './FeedOpmlImport';
+import { FeedLookBox, useFeedLook } from './FeedPreview';
 import styles from './FeedsPage.module.css';
 
 export interface AddFeedSourceDialogProps {
   open: boolean;
   workspaceId: string;
+  /** The workspace's sources, so Discover and an OPML file can say which feeds are already read. */
+  sources: FeedSource[];
   onClose: () => void;
+  /** A feed added from Discover, which leaves the dialog open for the next one. */
+  onDiscovered: (source: FeedSource) => Promise<void> | void;
+  /** The sources an OPML file added, none of them read yet. */
+  onImported: (added: FeedSource[]) => Promise<void> | void;
   /** After a source is added; [edit] when the workflow it reads was just drawn and is to be opened in the editor. */
   onAdded: (source: FeedSource, edit: boolean) => Promise<void> | void;
 }
 
 type Kind = 'RSS' | 'WORKFLOW';
 
-/** How long typing an address waits before the feed is looked at, so a pasted address is one request. */
-const LOOK_PAUSE_MS = 600;
+/** How an RSS source is found: its address typed, picked from the directory, or read from another reader's OPML file. */
+type Way = 'ADDRESS' | 'DISCOVER' | 'OPML';
 
 /**
  * Adds a source, of either kind.
@@ -32,15 +41,18 @@ const LOOK_PAUSE_MS = 600;
  * source is one of the workspace's workflows, those whose graph marks an output
  * offered first; or a new one from the template, opened in the editor so its
  * prompt and agent can be set.
+ *
+ * Beside the address, Discover offers a directory of known feeds and Import
+ * reads another reader's OPML file; both are wider than an address needs, so
+ * the dialog widens while one of them is chosen.
  */
-export function AddFeedSourceDialog({ open, workspaceId, onClose, onAdded }: AddFeedSourceDialogProps) {
+export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdded, onDiscovered, onImported }: AddFeedSourceDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState<Kind>('RSS');
+  const [way, setWay] = useState<Way>('ADDRESS');
   const [url, setUrl] = useState('');
   const [name, setName] = useState('');
-  const [preview, setPreview] = useState<FeedPreview | null>(null);
-  const [looking, setLooking] = useState(false);
-  const [lookError, setLookError] = useState<string | null>(null);
+  const [opml, setOpml] = useState<{ text: string | null; urls: string[] }>({ text: null, urls: [] });
   const [workflows, setWorkflows] = useState<FeedWorkflow[] | null>(null);
   const [workflowId, setWorkflowId] = useState('');
   const [fromTemplate, setFromTemplate] = useState(false);
@@ -53,10 +65,10 @@ export function AddFeedSourceDialog({ open, workspaceId, onClose, onAdded }: Add
     if (element === null) return;
     if (open && !element.open) {
       setKind('RSS');
+      setWay('ADDRESS');
       setUrl('');
       setName('');
-      setPreview(null);
-      setLookError(null);
+      setOpml({ text: null, urls: [] });
       setWorkflowId('');
       setWorkflows(null);
       setFromTemplate(false);
@@ -81,30 +93,9 @@ export function AddFeedSourceDialog({ open, workspaceId, onClose, onAdded }: Add
   }, [open, kind, workspaceId, workflows]);
 
   // The feed, read as the address is typed.
-  useEffect(() => {
-    setPreview(null);
-    setLookError(null);
-    const wanted = url.trim();
-    if (kind !== 'RSS' || !/^https?:\/\/\S+\.\S+|^https?:\/\/[^/\s]+:\d+/.test(wanted)) return;
-    let left = false;
-    const timer = window.setTimeout(() => {
-      setLooking(true);
-      previewFeed(workspaceId, wanted)
-        .then((found) => {
-          if (!left) setPreview(found);
-        })
-        .catch((cause) => {
-          if (!left) setLookError(cause instanceof Error ? cause.message : t('That address could not be read as a feed.'));
-        })
-        .finally(() => {
-          if (!left) setLooking(false);
-        });
-    }, LOOK_PAUSE_MS);
-    return () => {
-      left = true;
-      window.clearTimeout(timer);
-    };
-  }, [url, kind, workspaceId]);
+  const look = useFeedLook(workspaceId, url, open && kind === 'RSS' && way === 'ADDRESS');
+  const preview = look.preview;
+  const onOpml = useCallback((text: string | null, urls: string[]) => setOpml({ text, urls }), []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -112,7 +103,11 @@ export function AddFeedSourceDialog({ open, workspaceId, onClose, onAdded }: Add
     setBusy(true);
     setError(null);
     try {
-      if (kind === 'RSS') {
+      if (kind === 'RSS' && way === 'OPML') {
+        if (opml.text === null) return;
+        const result = await importFeedOpml(workspaceId, opml.text, opml.urls);
+        await onImported(result.added);
+      } else if (kind === 'RSS') {
         const made = await addFeedSource({ workspaceId, kind, url: preview?.url ?? url.trim(), name: name.trim() || null });
         await onAdded(made, false);
       } else if (fromTemplate) {
@@ -128,10 +123,12 @@ export function AddFeedSourceDialog({ open, workspaceId, onClose, onAdded }: Add
     }
   }
 
-  const ready = kind === 'RSS' ? url.trim() !== '' : fromTemplate || workflowId !== '';
+  const ready =
+    kind === 'WORKFLOW' ? fromTemplate || workflowId !== '' : way === 'ADDRESS' ? url.trim() !== '' : way === 'OPML' ? opml.text !== null && opml.urls.length > 0 : false;
+  const wide = kind === 'RSS' && way !== 'ADDRESS';
 
   return (
-    <dialog ref={ref} className={dialog.dialog} onCancel={onClose} onClose={onClose} data-testid="feed-add-dialog">
+    <dialog ref={ref} className={wide ? `${dialog.dialog} ${dialog.dialogWider}` : dialog.dialog} onCancel={onClose} onClose={onClose} data-testid="feed-add-dialog">
       <form className={dialog.body} onSubmit={submit}>
         <header className={dialog.header}>
           <h2 className={dialog.title}>{t('Add a source')}</h2>
@@ -165,6 +162,30 @@ export function AddFeedSourceDialog({ open, workspaceId, onClose, onAdded }: Add
         </div>
 
         {kind === 'RSS' && (
+          <div className={styles.ways} role="tablist" aria-label={t('How to find the feed')}>
+            {(
+              [
+                ['ADDRESS', t('Address')],
+                ['DISCOVER', t('Discover')],
+                ['OPML', t('Import OPML')],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={way === value}
+                className={way === value ? styles.wayChosen : styles.way}
+                onClick={() => setWay(value)}
+                data-testid={`feed-way-${value.toLowerCase()}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {kind === 'RSS' && way === 'ADDRESS' && (
           <div className={dialog.field}>
             <label className={dialog.label} htmlFor="feed-url">
               {t('Address')}
@@ -173,7 +194,16 @@ export function AddFeedSourceDialog({ open, workspaceId, onClose, onAdded }: Add
               <input
                 id="feed-url"
                 className={dialog.input}
-                type="url"
+                /*
+                 * Text, not url: a url input refuses an address without its
+                 * scheme, and the browser then stops the form with nothing
+                 * drawn in this dialog - Add looked as if it did nothing. The
+                 * server reads a bare address as https first.
+                 */
+                type="text"
+                inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
                 placeholder="https://example.com/feed.xml"
                 value={url}
                 onChange={(event) => setUrl(event.target.value)}
@@ -181,27 +211,13 @@ export function AddFeedSourceDialog({ open, workspaceId, onClose, onAdded }: Add
                 data-testid="feed-url"
               />
             </div>
-            {looking && <p className={dialog.fieldHint}>{t('Reading the feed…')}</p>}
-            {lookError !== null && (
-              <p className={dialog.error} role="alert">
-                {lookError}
-              </p>
-            )}
-            {preview !== null && (
-              <div className={styles.preview} data-testid="feed-preview">
-                <p className={styles.previewTitle} data-testid="feed-preview-title">
-                  {preview.title ?? preview.url}
-                </p>
-                {preview.url !== url.trim() && <p className={styles.previewUrl}>{preview.url}</p>}
-                <ul className={styles.previewItems}>
-                  {preview.titles.map((title, index) => (
-                    <li key={index}>{title}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            <FeedLookBox look={look} asked={url} />
           </div>
         )}
+
+        {kind === 'RSS' && way === 'DISCOVER' && <FeedDiscover workspaceId={workspaceId} sources={sources} onAdded={onDiscovered} />}
+
+        {kind === 'RSS' && way === 'OPML' && <FeedOpmlImport workspaceId={workspaceId} onChange={onOpml} />}
 
         {kind === 'WORKFLOW' && (
           <>
@@ -243,15 +259,17 @@ export function AddFeedSourceDialog({ open, workspaceId, onClose, onAdded }: Add
           </>
         )}
 
-        <div className={dialog.field}>
-          <label className={dialog.label} htmlFor="feed-name">
-            {t('Name')}
-            <span className={dialog.optional}> {kind === 'RSS' ? t('(the feed\'s own title when empty)') : t('(the workflow\'s name when empty)')}</span>
-          </label>
-          <div className={dialog.inputWrapper}>
-            <input id="feed-name" className={dialog.input} type="text" value={name} onChange={(event) => setName(event.target.value)} data-testid="feed-name" />
+        {(kind === 'WORKFLOW' || way === 'ADDRESS') && (
+          <div className={dialog.field}>
+            <label className={dialog.label} htmlFor="feed-name">
+              {t('Name')}
+              <span className={dialog.optional}> {kind === 'RSS' ? t('(the feed\'s own title when empty)') : t('(the workflow\'s name when empty)')}</span>
+            </label>
+            <div className={dialog.inputWrapper}>
+              <input id="feed-name" className={dialog.input} type="text" value={name} onChange={(event) => setName(event.target.value)} data-testid="feed-name" />
+            </div>
           </div>
-        </div>
+        )}
 
         {error !== null && (
           <p className={dialog.error} role="alert" data-testid="feed-add-error">
@@ -260,12 +278,22 @@ export function AddFeedSourceDialog({ open, workspaceId, onClose, onAdded }: Add
         )}
 
         <div className={dialog.actions}>
-          <button type="button" className={dialog.ghost} onClick={onClose} disabled={busy}>
-            {t('Cancel')}
+          <button type="button" className={dialog.ghost} onClick={onClose} disabled={busy} data-testid="feed-add-close">
+            {kind === 'RSS' && way === 'DISCOVER' ? t('Done') : t('Cancel')}
           </button>
-          <button type="submit" className={dialog.filled} disabled={!ready || busy} data-testid="feed-add-submit">
-            {busy ? t('Adding…') : kind === 'WORKFLOW' && fromTemplate ? t('Create and open') : t('Add')}
-          </button>
+          {!(kind === 'RSS' && way === 'DISCOVER') && (
+            <button type="submit" className={dialog.filled} disabled={!ready || busy} data-testid="feed-add-submit">
+              {busy
+                ? t('Adding…')
+                : kind === 'WORKFLOW' && fromTemplate
+                  ? t('Create and open')
+                  : kind === 'RSS' && way === 'OPML'
+                    ? opml.urls.length === 1
+                      ? t('Import 1 feed')
+                      : tf('Import {count} feeds', { count: opml.urls.length })
+                    : t('Add')}
+            </button>
+          )}
         </div>
       </form>
     </dialog>

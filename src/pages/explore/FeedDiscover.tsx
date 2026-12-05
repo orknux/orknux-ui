@@ -1,0 +1,194 @@
+import { useEffect, useMemo, useState } from 'react';
+
+import { addFeedSource, fetchFeedCatalog, sameFeedAddress } from '../../api/feeds';
+import type { FeedCatalog, FeedCatalogEntry, FeedSource } from '../../api/feeds';
+import searchIcon from '../../assets/search.svg';
+import dialog from '../../components/Dialog.module.css';
+import { Select } from '../../components/Select';
+import { t, tf } from '../../i18n';
+import rail from '../workspace/WorkspaceMemoryPage.module.css';
+import { FeedLookBox, useFeedLook } from './FeedPreview';
+import styles from './FeedsPage.module.css';
+
+export interface FeedDiscoverProps {
+  workspaceId: string;
+  /** The workspace's sources, to mark the feeds it already reads. */
+  sources: FeedSource[];
+  /** After a feed is added from the list; the dialog stays open for the next. */
+  onAdded: (source: FeedSource) => Promise<void> | void;
+}
+
+interface Row extends FeedCatalogEntry {
+  /** `group/category`, what the category picker filters on. */
+  where: string;
+  category: string;
+}
+
+/** Asked once per page load: the server keeps it for hours, and it does not change while a dialog is open. */
+let held: Promise<FeedCatalog> | null = null;
+
+/** The two groups the catalog has, said in the reader's language; another group shows its own name. */
+function groupName(key: string, name: string): string {
+  if (key === 'topics') return t('Topics');
+  if (key === 'countries') return t('Countries');
+  return name;
+}
+
+/**
+ * Discover: the directory of known feeds, to browse by topic or country, search,
+ * and add from in one click.
+ *
+ * A row is a feed; choosing it reads it below the list as a pasted address is
+ * read, and Add keeps it through the same `addFeedSource` the address box uses -
+ * so the feed is read on the server first and one that has gone away is refused
+ * on its row, in words, rather than kept as a source that never fills. A feed the
+ * workspace already reads says so instead of offering Add.
+ */
+export function FeedDiscover({ workspaceId, sources, onAdded }: FeedDiscoverProps) {
+  const [catalog, setCatalog] = useState<FeedCatalog | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [where, setWhere] = useState('');
+  const [search, setSearch] = useState('');
+  const [peek, setPeek] = useState('');
+  const [adding, setAdding] = useState<string | null>(null);
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const [refused, setRefused] = useState<Record<string, string>>({});
+  const look = useFeedLook(workspaceId, peek, peek !== '', 0);
+
+  useEffect(() => {
+    held ??= fetchFeedCatalog(workspaceId);
+    held.then(setCatalog).catch((cause) => {
+      held = null;
+      setLoadError(cause instanceof Error ? cause.message : t('That did not work.'));
+    });
+  }, [workspaceId]);
+
+  const rows = useMemo<Row[]>(
+    () =>
+      catalog?.groups.flatMap((group) =>
+        group.categories.flatMap((category) => category.feeds.map((feed) => ({ ...feed, where: `${group.key}/${category.key}`, category: category.name }))),
+      ) ?? [],
+    [catalog],
+  );
+
+  const kept = useMemo(() => new Set([...sources.flatMap((source) => (source.url === null ? [] : [sameFeedAddress(source.url)])), ...added]), [sources, added]);
+
+  const shown = useMemo(() => {
+    const words = search.trim().toLowerCase().split(/\s+/).filter((word) => word !== '');
+    const seen = new Set<string>();
+    return rows.filter((row) => {
+      if (where !== '' && row.where !== where && !row.where.startsWith(`${where}/`)) return false;
+      const text = `${row.title} ${row.description ?? ''} ${row.url}`.toLowerCase();
+      if (!words.every((word) => text.includes(word))) return false;
+      // A feed filed under two categories is one row when they are shown together.
+      if (seen.has(row.url)) return false;
+      seen.add(row.url);
+      return true;
+    });
+  }, [rows, where, search]);
+
+  async function add(row: Row) {
+    setAdding(row.url);
+    setRefused(({ [row.url]: _, ...rest }) => rest);
+    try {
+      const made = await addFeedSource({ workspaceId, kind: 'RSS', url: row.url, name: null });
+      setAdded((was) => new Set([...was, sameFeedAddress(row.url), ...(made.url === null ? [] : [sameFeedAddress(made.url)])]));
+      await onAdded(made);
+    } catch (cause) {
+      setRefused((was) => ({ ...was, [row.url]: cause instanceof Error ? cause.message : t('That did not work.') }));
+    } finally {
+      setAdding(null);
+    }
+  }
+
+  if (loadError !== null) {
+    return (
+      <p className={dialog.error} role="alert">
+        {loadError}
+      </p>
+    );
+  }
+  if (catalog === null) return <p className={dialog.fieldHint}>{t('Loading…')}</p>;
+
+  return (
+    <div className={styles.discover} data-testid="feed-discover">
+      <div className={styles.discoverFilters}>
+        <Select value={where} onChange={setWhere} className={dialog.select} aria-label={t('Topic or country')} data-testid="feed-discover-category">
+          <option value="">{t('Every topic and country')}</option>
+          {catalog.groups.map((group) => (
+            <optgroup key={group.key} label={groupName(group.key, group.name)}>
+              <option value={group.key}>{t('All of them')}</option>
+              {group.categories.map((category) => (
+                <option key={category.key} value={`${group.key}/${category.key}`}>
+                  {category.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </Select>
+        <div className={rail.railSearch}>
+          <img src={searchIcon} alt="" width={14} height={14} />
+          <input
+            className={rail.searchInput}
+            type="search"
+            placeholder={t('Search feeds…')}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            aria-label={t('Search feeds')}
+            autoFocus
+            data-testid="feed-discover-search"
+          />
+        </div>
+      </div>
+
+      <p className={styles.discoverCount} data-testid="feed-discover-count">
+        {shown.length === 1 ? t('1 feed') : tf('{count} feeds', { count: shown.length })}
+      </p>
+      <ul className={styles.discoverList} data-testid="feed-discover-list">
+        {shown.length === 0 && <li className={styles.discoverEmpty}>{t('No feed in the directory matches.')}</li>}
+        {shown.map((row) => {
+          const isKept = kept.has(sameFeedAddress(row.url));
+          return (
+            <li key={`${row.where} ${row.url}`} className={peek === row.url ? styles.discoverRowChosen : styles.discoverRow} data-testid="feed-discover-row" data-url={row.url}>
+              <button type="button" className={styles.discoverPick} onClick={() => setPeek(row.url)} title={row.url} data-testid="feed-discover-pick">
+                <span className={styles.discoverTitle}>{row.title}</span>
+                <span className={styles.discoverMeta}>
+                  <span className={styles.discoverHost}>{hostOf(row.url)}</span>
+                  {where === '' || !where.includes('/') ? <span className={styles.discoverCategory}>{row.category}</span> : null}
+                  {row.description !== null && <span className={styles.discoverDescription}>{row.description}</span>}
+                </span>
+                {refused[row.url] !== undefined && (
+                  <span className={styles.discoverRefused} role="alert" data-testid="feed-discover-refused">
+                    {refused[row.url]}
+                  </span>
+                )}
+              </button>
+              {isKept ? (
+                <span className={styles.discoverAdded} data-testid="feed-discover-added">
+                  {t('Added')}
+                </span>
+              ) : (
+                <button type="button" className={dialog.ghost} onClick={() => void add(row)} disabled={adding !== null} data-testid="feed-discover-add">
+                  {adding === row.url ? t('Adding…') : t('Add')}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {peek !== '' && <FeedLookBox look={look} asked={peek} />}
+      <p className={styles.discoverAttribution} data-testid="feed-discover-attribution">
+        {catalog.attribution}
+      </p>
+    </div>
+  );
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+}

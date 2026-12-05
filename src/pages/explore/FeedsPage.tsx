@@ -12,9 +12,9 @@ import {
   fetchFeedSummary,
   markFeedItemRead,
   markFeedRead,
+  exportFeedOpml,
   refreshFeedSource,
   refreshFeeds,
-  renameFeedSource,
   shortAge,
   summarizeFeedItem,
   summarizeFeedItems,
@@ -25,6 +25,8 @@ import type { Model } from '../../api/models';
 import type { SessionUser } from '../../api/session';
 import bookmarkIcon from '../../assets/bookmark.svg';
 import bookmarkFilledIcon from '../../assets/bookmark-filled.svg';
+import chevronIcon from '../../assets/chevron-down.svg';
+import downloadIcon from '../../assets/download.svg';
 import externalLinkIcon from '../../assets/external-link.svg';
 import listChecksIcon from '../../assets/list-checks.svg';
 import newspaperIcon from '../../assets/newspaper.svg';
@@ -37,7 +39,6 @@ import trashIcon from '../../assets/trash-grey.svg';
 import workflowIcon from '../../assets/workflow.svg';
 import xIcon from '../../assets/x.svg';
 import { AppShell } from '../../components/AppShell';
-import { CatalogNameDialog } from '../../components/CatalogNameDialog';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Loader } from '../../components/Loader';
 import { Markdown } from '../../components/Markdown';
@@ -48,6 +49,7 @@ import { currentLanguage } from '../../session/language';
 import { shellUser } from '../../session/user';
 import rail from '../workspace/WorkspaceMemoryPage.module.css';
 import { AddFeedSourceDialog } from './AddFeedSourceDialog';
+import { EditFeedSourceDialog } from './EditFeedSourceDialog';
 import styles from './FeedsPage.module.css';
 
 export interface FeedsPageProps {
@@ -109,7 +111,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [renaming, setRenaming] = useState<FeedSource | null>(null);
+  const [editing, setEditing] = useState<FeedSource | null>(null);
   const [removing, setRemoving] = useState<FeedSource | null>(null);
 
   const [openId, setOpenId] = useState<string | null>(null);
@@ -120,6 +122,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [answeredBy, setAnsweredBy] = useState<string>(rememberedAnswerer);
   const [summary, setSummary] = useState<string | null>(null);
+  const [summaryFolded, setSummaryFolded] = useState(summaryFoldedBefore);
   const [summarizing, setSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [digest, setDigest] = useState<string | null>(null);
@@ -208,6 +211,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     setArticleError(null);
     setSummary(null);
     setSummaryError(null);
+    setSummaryFolded(summaryFoldedBefore());
     if (openId === null) return;
     let left = false;
     fetchFeedArticle(openId)
@@ -298,6 +302,40 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     }
   }
 
+  /** The workspace's RSS sources as an OPML file, saved where the browser saves downloads. */
+  async function exportOpml() {
+    setError(null);
+    try {
+      const text = await exportFeedOpml(workspaceId);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([text], { type: 'text/x-opml;charset=utf-8' }));
+      link.download = 'feeds.opml';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 0);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('That could not be done.'));
+    }
+  }
+
+  /**
+   * An import keeps its sources unread, so they are read here one at a time,
+   * each row filling as its feed answers - rather than in one request the
+   * dialog would wait minutes on, or by the clock, which may be half an hour
+   * away or switched off.
+   */
+  async function readImported(added: FeedSource[]) {
+    for (const source of added) {
+      try {
+        const read = await refreshFeedSource(source.id);
+        setSources((held) => held?.map((one) => (one.id === read.id ? read : one)) ?? held);
+      } catch {
+        // The row says why on its own once the list is read again.
+      }
+    }
+    await loadSources();
+    await loadItems();
+  }
+
   async function refresh() {
     if (refreshing) return;
     setRefreshing(true);
@@ -348,6 +386,8 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     setSummaryError(null);
     try {
       setSummary(await summarizeFeedItem(open.id, answeredBy, language, again));
+      // What was just asked for is shown whole; the remembered choice still holds for the next entry.
+      setSummaryFolded(false);
     } catch (cause) {
       setSummaryError(cause instanceof Error ? cause.message : t('The summary could not be written.'));
     } finally {
@@ -414,16 +454,29 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
         <aside className={rail.catalogs} data-testid="feed-sources">
           <header className={rail.catalogsHeader}>
             <p className={rail.catalogsTitle}>{t('FEED SOURCES')}</p>
-            <button
-              type="button"
-              className={rail.newCatalog}
-              onClick={() => setAdding(true)}
-              aria-label={t('Add a source')}
-              title={t('Add a source')}
-              data-testid="feed-add-source"
-            >
-              <img src={plusIcon} alt="" width={10} height={10} />
-            </button>
+            <div className={styles.headButtons}>
+              <button
+                type="button"
+                className={rail.newCatalog}
+                onClick={() => void exportOpml()}
+                disabled={!(sources ?? []).some((source) => source.kind === 'RSS')}
+                aria-label={t('Export OPML')}
+                title={t('Export the RSS sources as OPML')}
+                data-testid="feed-export-opml"
+              >
+                <img src={downloadIcon} alt="" width={10} height={10} />
+              </button>
+              <button
+                type="button"
+                className={rail.newCatalog}
+                onClick={() => setAdding(true)}
+                aria-label={t('Add a source')}
+                title={t('Add a source')}
+                data-testid="feed-add-source"
+              >
+                <img src={plusIcon} alt="" width={10} height={10} />
+              </button>
+            </div>
           </header>
           <div className={rail.catalogsList}>
             <button
@@ -479,7 +532,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               </h1>
               {current !== null && (
                 <div className={rail.catalogActions}>
-                  <button type="button" className={rail.iconButton} onClick={() => setRenaming(current)} title={t('Rename')} aria-label={tf('Rename {name}', { name: current.name })} data-testid="feed-rename-source">
+                  <button type="button" className={rail.iconButton} onClick={() => setEditing(current)} title={t('Edit the source')} aria-label={tf('Edit {name}', { name: current.name })} data-testid="feed-edit-source">
                     <img src={penIcon} alt="" width={14} height={14} />
                   </button>
                   <button type="button" className={rail.iconButton} onClick={() => setRemoving(current)} title={t('Remove the source')} aria-label={t('Remove the source')} data-testid="feed-remove-source">
@@ -653,12 +706,29 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               </p>
             )}
             {summary !== null && (
-              <section className={styles.summary} data-testid="feed-summary">
-                <p className={styles.summaryLabel}>
+              <section className={summaryFolded ? styles.summaryFolded : styles.summary} data-testid="feed-summary" data-folded={summaryFolded ? 'true' : 'false'}>
+                <button
+                  type="button"
+                  className={styles.summaryLabel}
+                  aria-expanded={!summaryFolded}
+                  aria-controls="feed-summary-body"
+                  onClick={() => {
+                    setSummaryFolded(!summaryFolded);
+                    rememberSummaryFolded(!summaryFolded);
+                  }}
+                  title={summaryFolded ? t('Show the summary') : t('Hide the summary')}
+                  data-testid="feed-summary-toggle"
+                >
+                  <img src={chevronIcon} alt="" width={14} height={14} className={summaryFolded ? styles.summaryChevronFolded : styles.summaryChevron} />
                   <img src={sparklesIcon} alt="" width={12} height={12} />
-                  {t('Summary')}
-                </p>
-                <Markdown>{summary}</Markdown>
+                  <span>{t('Summary')}</span>
+                  {summaryFolded && <span className={styles.summaryFirstLine}>{firstLineOf(summary)}</span>}
+                </button>
+                {!summaryFolded && (
+                  <div id="feed-summary-body" data-testid="feed-summary-body">
+                    <Markdown>{summary}</Markdown>
+                  </div>
+                )}
               </section>
             )}
             {article === null && articleError === null && (
@@ -683,7 +753,16 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
       <AddFeedSourceDialog
         open={adding}
         workspaceId={workspaceId}
+        sources={sources ?? []}
         onClose={() => setAdding(false)}
+        onDiscovered={async () => {
+          await loadSources();
+        }}
+        onImported={async (added) => {
+          setAdding(false);
+          await loadSources();
+          void readImported(added);
+        }}
         onAdded={async (source, edit) => {
           setAdding(false);
           await loadSources();
@@ -694,17 +773,11 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
           select(source.id);
         }}
       />
-      <CatalogNameDialog
-        open={renaming !== null}
-        title={t('Rename the source')}
-        message={t('What the source is called in the list and on its items.')}
-        submitLabel={t('Rename')}
-        initialName={renaming?.name ?? ''}
-        onClose={() => setRenaming(null)}
-        onSubmit={async (name) => {
-          if (renaming === null) return;
-          await renameFeedSource(renaming.id, name);
-          setRenaming(null);
+      <EditFeedSourceDialog
+        source={editing}
+        onClose={() => setEditing(null)}
+        onSaved={async () => {
+          setEditing(null);
           await loadSources();
           await loadItems();
         }}
@@ -723,4 +796,31 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
       />
     </AppShell>
   );
+}
+
+/** Where the reading pane remembers that its summary was folded away, for every entry after. */
+const SUMMARY_FOLDED_KEY = 'orknux.feeds.summaryFolded';
+
+/** Whether the person folded the summary last; storage that cannot be read (a private window, a policy) reads as open. */
+function summaryFoldedBefore(): boolean {
+  try {
+    return window.localStorage.getItem(SUMMARY_FOLDED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberSummaryFolded(folded: boolean) {
+  try {
+    if (folded) window.localStorage.setItem(SUMMARY_FOLDED_KEY, '1');
+    else window.localStorage.removeItem(SUMMARY_FOLDED_KEY);
+  } catch {
+    // Not remembered, then: the fold still holds for this entry.
+  }
+}
+
+/** The summary's first line as plain words, for the folded header to trail off with. */
+function firstLineOf(markdown: string): string {
+  const line = markdown.split('\n').find((one) => one.trim() !== '') ?? '';
+  return line.replace(/^\s*([#>*-]+|\d+\.)\s*/, '').replace(/[*_`]/g, '').trim();
 }

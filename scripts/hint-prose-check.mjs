@@ -713,6 +713,36 @@ const IN_THE_OPEN = [
     why: "the diagram Add menu's search finding nothing, in place of an empty list",
   },
   {
+    file: 'src/pages/explore/FeedDiscover.tsx',
+    says: 'No feed in the directory matches.',
+    because: 'status',
+    why: "Discover's search finding nothing, in place of an empty list",
+  },
+  {
+    file: 'src/pages/explore/AddFeedSourceDialog.tsx',
+    says: 'An RSS or Atom address, or a site that names one.',
+    because: 'status',
+    why: 'the line on a kind of source the card offers, part of the choice itself as on the workflow template cards - not an explanation under a field',
+  },
+  {
+    file: 'src/pages/explore/AddFeedSourceDialog.tsx',
+    says: 'A workflow whose output is a list of items.',
+    because: 'status',
+    why: 'the line on the other kind of source, for the same reason',
+  },
+  {
+    file: 'src/pages/explore/FeedsPage.tsx',
+    says: 'Items arrive when a run of the workflow finishes. Refresh runs it now.',
+    because: 'status',
+    why: 'the state of a workflow source above its list - why it may be empty now, and the way to fill it',
+  },
+  {
+    file: 'src/pages/explore/FeedsPage.tsx',
+    says: 'The page could not be read, so this is what the feed itself says.',
+    because: 'status',
+    why: 'the state of the reading pane: what is shown in place of the article, and why',
+  },
+  {
     file: 'src/pages/admin/AdminClientsPage.tsx',
     says: 'No client has connected in this period.',
     because: 'status',

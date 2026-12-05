@@ -337,14 +337,65 @@
   color: var(--color-text-body);
 }
 
+/* Folded: the header line alone, the summary's first words trailing off after it. */
+.summaryFolded {
+  composes: summary;
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-8);
+}
+
+/* The header is the fold's switch: a button the width of the box, so the whole line is the target. */
 .summaryLabel {
   display: flex;
   align-items: center;
   gap: var(--space-6);
+  width: 100%;
+  min-width: 0;
   margin: 0 0 var(--space-6);
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
   font-weight: 600;
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.summaryFolded .summaryLabel {
+  margin-bottom: 0;
+}
+
+.summaryLabel:hover {
+  color: var(--color-text-primary);
+}
+
+.summaryLabel:focus-visible {
+  outline: 2px solid var(--color-accent-brand);
+  outline-offset: 2px;
+  border-radius: var(--radius-4);
+}
+
+.summaryChevron,
+.summaryChevronFolded {
+  flex: 0 0 auto;
+  margin-left: calc(-1 * var(--space-4));
+  transition: transform 120ms ease;
+}
+
+.summaryChevronFolded {
+  transform: rotate(-90deg);
+}
+
+.summaryFirstLine {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The article: prose at a reading measure, pictures held to the column. */
@@ -480,4 +531,234 @@
   padding-left: var(--space-16);
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
+}
+
+/* ---- Add a source: how an RSS feed is found ---- */
+
+/* Address, Discover and Import OPML: a segmented row under the two kinds, quieter than they are. */
+.ways {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+}
+
+.way,
+.wayChosen {
+  flex: 1 1 0;
+  padding: var(--space-4) var(--space-8);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-4);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.way:hover {
+  color: var(--color-text-primary);
+}
+
+.wayChosen {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+/* ---- Discover, and an OPML file's feeds ---- */
+
+.discover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.discoverFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: center;
+}
+
+.discoverCount {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+/* Tall enough for a dozen rows, short enough that the dialog's buttons stay on a laptop's screen. */
+.discoverList {
+  display: flex;
+  flex-direction: column;
+  max-height: min(320px, 32vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+}
+
+.discoverRow,
+.discoverRowChosen,
+.opmlRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-8) var(--space-6) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.discoverRow:last-child,
+.discoverRowChosen:last-child,
+.opmlRow:last-child {
+  border-bottom: 0;
+}
+
+.discoverRowChosen {
+  background: var(--color-accent-brand-soft);
+}
+
+.discoverPick {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 0 0 var(--space-10);
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.discoverPickText {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.discoverTitle {
+  overflow: hidden;
+  font-weight: 600;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discoverMeta {
+  display: flex;
+  gap: var(--space-6);
+  min-width: 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.discoverHost {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.discoverCategory {
+  flex: 0 0 auto;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+  color: var(--color-text-secondary);
+}
+
+.discoverDescription {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.discoverRefused {
+  font-size: var(--text-xs);
+  color: var(--color-danger);
+  white-space: normal;
+}
+
+.discoverAdded {
+  flex: 0 0 auto;
+  padding: var(--space-2) var(--space-8);
+  font-size: var(--text-xs);
+  color: var(--color-success);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+}
+
+.discoverEmpty {
+  padding: var(--space-12);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.discoverAttribution {
+  margin: 0;
+  font-size: var(--text-2xs);
+  color: var(--color-text-muted);
+}
+
+.opmlFile {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.opmlText {
+  width: 100%;
+  margin-top: var(--space-6);
+  padding: var(--space-6) var(--space-8);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  resize: vertical;
+}
+
+.opmlAll {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.opmlPick {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  padding-left: var(--space-10);
+  cursor: pointer;
+}
+
+.opmlProblem {
+  flex: 0 0 auto;
+  padding: var(--space-2) var(--space-8);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+}
+
+/* The sources rail's header holds two buttons: Export OPML and +. */
+.headButtons {
+  display: flex;
+  gap: var(--space-4);
 }
