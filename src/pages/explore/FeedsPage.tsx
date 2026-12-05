@@ -1,0 +1,726 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+
+import { fetchWorkspaceAgents } from '../../api/agents';
+import type { Agent } from '../../api/agents';
+import {
+  bookmarkFeedItem,
+  deleteFeedSource,
+  fetchFeedArticle,
+  fetchFeedItems,
+  fetchFeedSources,
+  fetchFeedSummary,
+  markFeedItemRead,
+  markFeedRead,
+  refreshFeedSource,
+  refreshFeeds,
+  renameFeedSource,
+  shortAge,
+  summarizeFeedItem,
+  summarizeFeedItems,
+} from '../../api/feeds';
+import type { FeedArticle, FeedItem, FeedSource } from '../../api/feeds';
+import { fetchModels } from '../../api/models';
+import type { Model } from '../../api/models';
+import type { SessionUser } from '../../api/session';
+import bookmarkIcon from '../../assets/bookmark.svg';
+import bookmarkFilledIcon from '../../assets/bookmark-filled.svg';
+import externalLinkIcon from '../../assets/external-link.svg';
+import listChecksIcon from '../../assets/list-checks.svg';
+import newspaperIcon from '../../assets/newspaper.svg';
+import penIcon from '../../assets/pen.svg';
+import plusIcon from '../../assets/plus.svg';
+import refreshIcon from '../../assets/refresh-cw.svg';
+import rssIcon from '../../assets/rss.svg';
+import sparklesIcon from '../../assets/sparkles.svg';
+import trashIcon from '../../assets/trash-grey.svg';
+import workflowIcon from '../../assets/workflow.svg';
+import xIcon from '../../assets/x.svg';
+import { AppShell } from '../../components/AppShell';
+import { CatalogNameDialog } from '../../components/CatalogNameDialog';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { Loader } from '../../components/Loader';
+import { Markdown } from '../../components/Markdown';
+import { Select } from '../../components/Select';
+import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
+import { t, tf } from '../../i18n';
+import { currentLanguage } from '../../session/language';
+import { shellUser } from '../../session/user';
+import rail from '../workspace/WorkspaceMemoryPage.module.css';
+import { AddFeedSourceDialog } from './AddFeedSourceDialog';
+import styles from './FeedsPage.module.css';
+
+export interface FeedsPageProps {
+  session: SessionUser;
+  onSignOut?: () => void;
+}
+
+/** Rows asked for at a time; the next page is asked for as the last row scrolls into view. */
+const PAGE_SIZE = 50;
+
+/** The menu's row for every source at once; not a source id. */
+const ALL = 'all';
+
+/** Where the last choice of who summarizes is remembered, per browser: a convenience, not a setting. */
+const ANSWERER_KEY = 'orknux.feeds.answeredBy';
+
+/** After Refresh on a workflow source, when to look for what its run returned: its items arrive when the run ends. */
+const WORKFLOW_LOOKS_MS = [3_000, 10_000, 30_000];
+
+function rememberedAnswerer(): string {
+  try {
+    return window.localStorage.getItem(ANSWERER_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function rememberAnswerer(value: string) {
+  try {
+    window.localStorage.setItem(ANSWERER_KEY, value);
+  } catch {
+    // A private window keeps nothing; the choice is still made for this visit.
+  }
+}
+
+/**
+ * Explore -> Feeds: news from RSS and Atom feeds and from the workspace's own
+ * workflows, one line an entry, with a reading pane.
+ *
+ * The sources run down the left as the catalogs do on Diagrams and Memory,
+ * with All first and a + to add one; the list is the dense one of a feed
+ * reader - a bookmark, the source, the title, a line of it and its age - and an
+ * entry opens beside it, marked read as it opens, with the article and a way to
+ * the original. Summarize asks a model or an agent of the workspace for the
+ * gist, in the reader's language, and the sparkle over the list does the same
+ * for everything listed.
+ */
+export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
+  const { workspaceId = '' } = useParams();
+  const navigate = useNavigate();
+  const [address, setAddress] = useSearchParams();
+  const selected = address.get('source') ?? ALL;
+
+  const [sources, setSources] = useState<FeedSource[] | null>(null);
+  const [items, setItems] = useState<FeedItem[] | null>(null);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState<FeedSource | null>(null);
+  const [removing, setRemoving] = useState<FeedSource | null>(null);
+
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [article, setArticle] = useState<FeedArticle | null>(null);
+  const [articleError, setArticleError] = useState<string | null>(null);
+
+  const [models, setModels] = useState<Model[]>([]);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [answeredBy, setAnsweredBy] = useState<string>(rememberedAnswerer);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [summarizing, setSummarizing] = useState(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [digest, setDigest] = useState<string | null>(null);
+  const [digesting, setDigesting] = useState(false);
+
+  const language = currentLanguage();
+  const current = sources?.find((one) => one.id === selected) ?? null;
+  const sourceFilter = selected === ALL || (sources !== null && current === null) ? null : selected;
+  const open = items?.find((one) => one.id === openId) ?? null;
+  const listEnd = useRef<HTMLDivElement>(null);
+
+  const loadSources = useCallback(async () => {
+    try {
+      setSources(await fetchFeedSources(workspaceId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not load the feeds.'));
+    }
+  }, [workspaceId]);
+
+  const loadItems = useCallback(async () => {
+    try {
+      const first = await fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE);
+      setItems(first.items);
+      setPage(0);
+      setHasMore(first.hasMore);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not load the feeds.'));
+    }
+  }, [workspaceId, sourceFilter]);
+
+  useEffect(() => {
+    if (workspaceId === '') return;
+    void loadSources();
+  }, [workspaceId, loadSources]);
+
+  useEffect(() => {
+    if (workspaceId === '') return;
+    setItems(null);
+    setDigest(null);
+    void loadItems();
+  }, [workspaceId, loadItems]);
+
+  // What can summarize: the workspace's chat models and the agents that have one - the choices a chat is held with.
+  useEffect(() => {
+    if (workspaceId === '') return;
+    fetchModels(workspaceId)
+      .then((found) => setModels(found.filter((one) => one.kind === 'CHAT')))
+      .catch(() => setModels([]));
+    fetchWorkspaceAgents(workspaceId, 0, 200)
+      .then((found) => setAgents(found.content.filter((one) => one.enabled && one.modelId !== null)))
+      .catch(() => setAgents([]));
+  }, [workspaceId]);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const next = await fetchFeedItems(workspaceId, sourceFilter, page + 1, PAGE_SIZE);
+      setItems((held) => {
+        const seen = new Set((held ?? []).map((one) => one.id));
+        return [...(held ?? []), ...next.items.filter((one) => !seen.has(one.id))];
+      });
+      setPage(page + 1);
+      setHasMore(next.hasMore);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not load the feeds.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [workspaceId, sourceFilter, page, hasMore, loadingMore]);
+
+  // The next page as the end of the list comes into view.
+  useEffect(() => {
+    const end = listEnd.current;
+    if (end === null || !hasMore) return;
+    const watcher = new IntersectionObserver((seen) => {
+      if (seen.some((one) => one.isIntersecting)) void loadMore();
+    });
+    watcher.observe(end);
+    return () => watcher.disconnect();
+  }, [hasMore, loadMore]);
+
+  // The article and any summary kept for it, as an entry opens.
+  useEffect(() => {
+    setArticle(null);
+    setArticleError(null);
+    setSummary(null);
+    setSummaryError(null);
+    if (openId === null) return;
+    let left = false;
+    fetchFeedArticle(openId)
+      .then((found) => {
+        if (!left) setArticle(found);
+      })
+      .catch((cause) => {
+        if (!left) setArticleError(cause instanceof Error ? cause.message : t('Could not read the article.'));
+      });
+    if (answeredBy !== '') {
+      fetchFeedSummary(openId, answeredBy, language)
+        .then((kept) => {
+          if (!left) setSummary(kept);
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      left = true;
+    };
+    // The summary kept for another answerer is asked for when the choice changes, below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId]);
+
+  function select(id: string) {
+    setOpenId(null);
+    setAddress(
+      (held) => {
+        const next = new URLSearchParams(held);
+        if (id === ALL) next.delete('source');
+        else next.set('source', id);
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
+  /** Changes one source's unread count by [by], so the menu follows a mark without asking again. */
+  function countRead(sourceId: string, by: number) {
+    setSources((held) =>
+      held?.map((one) => (one.id === sourceId ? { ...one, unreadCount: Math.max(0, one.unreadCount + by) } : one)) ?? held,
+    );
+  }
+
+  function replace(item: FeedItem) {
+    setItems((held) => held?.map((one) => (one.id === item.id ? item : one)) ?? held);
+  }
+
+  async function openItem(item: FeedItem) {
+    setOpenId(item.id);
+    if (item.read) return;
+    replace({ ...item, read: true });
+    countRead(item.sourceId, -1);
+    try {
+      await markFeedItemRead(item.id, true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('That could not be done.'));
+    }
+  }
+
+  async function toggleRead(item: FeedItem) {
+    const read = !item.read;
+    replace({ ...item, read });
+    countRead(item.sourceId, read ? -1 : 1);
+    try {
+      replace(await markFeedItemRead(item.id, read));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('That could not be done.'));
+    }
+  }
+
+  async function toggleBookmark(item: FeedItem) {
+    replace({ ...item, bookmarked: !item.bookmarked });
+    try {
+      replace(await bookmarkFeedItem(item.id, !item.bookmarked));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('That could not be done.'));
+    }
+  }
+
+  async function markAllRead() {
+    setError(null);
+    try {
+      await markFeedRead(workspaceId, sourceFilter);
+      setItems((held) => held?.map((one) => ({ ...one, read: true })) ?? held);
+      await loadSources();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('That could not be done.'));
+    }
+  }
+
+  async function refresh() {
+    if (refreshing) return;
+    setRefreshing(true);
+    setError(null);
+    try {
+      if (current === null) {
+        setSources(await refreshFeeds(workspaceId));
+      } else {
+        await refreshFeedSource(current.id);
+        await loadSources();
+        // A workflow's items arrive when its run ends, which may be a while; look again a few times.
+        if (current.kind === 'WORKFLOW') {
+          WORKFLOW_LOOKS_MS.forEach((wait) =>
+            window.setTimeout(() => {
+              void loadSources();
+              void loadItems();
+            }, wait),
+          );
+        }
+      }
+      await loadItems();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('That could not be done.'));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  function choose(value: string) {
+    setAnsweredBy(value);
+    rememberAnswerer(value);
+    setSummary(null);
+    setSummaryError(null);
+    if (openId !== null && value !== '') {
+      fetchFeedSummary(openId, value, language)
+        .then(setSummary)
+        .catch(() => undefined);
+    }
+  }
+
+  async function summarize(again: boolean) {
+    if (open === null || summarizing) return;
+    if (answeredBy === '') {
+      setSummaryError(t('Choose a model or an agent to summarize with.'));
+      return;
+    }
+    setSummarizing(true);
+    setSummaryError(null);
+    try {
+      setSummary(await summarizeFeedItem(open.id, answeredBy, language, again));
+    } catch (cause) {
+      setSummaryError(cause instanceof Error ? cause.message : t('The summary could not be written.'));
+    } finally {
+      setSummarizing(false);
+    }
+  }
+
+  async function summarizeList() {
+    if (digesting || items === null || items.length === 0) return;
+    if (answeredBy === '') {
+      setError(t('Choose a model or an agent to summarize with.'));
+      return;
+    }
+    setDigesting(true);
+    setError(null);
+    try {
+      setDigest(await summarizeFeedItems(workspaceId, items.map((one) => one.id), answeredBy, language));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('The summary could not be written.'));
+    } finally {
+      setDigesting(false);
+    }
+  }
+
+  const totalUnread = sources?.reduce((sum, one) => sum + one.unreadCount, 0) ?? 0;
+  const heading = current?.name ?? t('All');
+
+  const answerers = useMemo(
+    () => (
+      <>
+        <option value="">{t('Choose who summarizes')}</option>
+        {agents.length > 0 && (
+          <optgroup label={t('Agents')}>
+            {agents.map((agent) => (
+              <option key={agent.id} value={`agent:${agent.id}`}>
+                {agent.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        {models.length > 0 && (
+          <optgroup label={t('Models')}>
+            {models.map((model) => (
+              <option key={model.id} value={`model:${model.id}`}>
+                {`${model.name} · ${model.providerName}`}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </>
+    ),
+    [agents, models],
+  );
+
+  return (
+    <AppShell
+      user={shellUser(session)}
+      workspacePath={`/workspace/${workspaceId}`}
+      showAdmin={session.admin}
+      onSignOut={onSignOut}
+      sidebar={<WorkspaceSidebar workspaceId={workspaceId} />}
+    >
+      <div className={rail.split}>
+        <aside className={rail.catalogs} data-testid="feed-sources">
+          <header className={rail.catalogsHeader}>
+            <p className={rail.catalogsTitle}>{t('FEED SOURCES')}</p>
+            <button
+              type="button"
+              className={rail.newCatalog}
+              onClick={() => setAdding(true)}
+              aria-label={t('Add a source')}
+              title={t('Add a source')}
+              data-testid="feed-add-source"
+            >
+              <img src={plusIcon} alt="" width={10} height={10} />
+            </button>
+          </header>
+          <div className={rail.catalogsList}>
+            <button
+              type="button"
+              className={selected === ALL || current === null ? rail.catalogCurrent : rail.catalog}
+              onClick={() => select(ALL)}
+              aria-current={current === null ? 'true' : undefined}
+              data-testid="feed-source-row"
+              data-source={ALL}
+            >
+              <img src={newspaperIcon} alt="" width={14} height={14} />
+              <span className={rail.catalogName}>{t('All')}</span>
+              {totalUnread > 0 && <span className={current === null ? rail.countCurrent : rail.count}>{totalUnread}</span>}
+            </button>
+            {sources === null && error === null && (
+              <p className={rail.sidebarNote}>
+                <Loader />
+              </p>
+            )}
+            {sources?.length === 0 && <p className={rail.sidebarNote}>{t('No sources yet.')}</p>}
+            {sources?.map((source) => {
+              const chosen = source.id === current?.id;
+              return (
+                <button
+                  key={source.id}
+                  type="button"
+                  className={chosen ? rail.catalogCurrent : rail.catalog}
+                  onClick={() => select(source.id)}
+                  aria-current={chosen ? 'true' : undefined}
+                  title={source.lastError ?? source.siteUrl ?? source.url ?? source.workflowName ?? source.name}
+                  data-testid="feed-source-row"
+                  data-source={source.name}
+                >
+                  <img src={source.kind === 'RSS' ? rssIcon : workflowIcon} alt="" width={14} height={14} />
+                  <span className={rail.catalogName}>{source.name}</span>
+                  {source.lastError !== null && <span className={styles.failedDot} aria-label={t('The last read failed')} data-testid="feed-source-failed" />}
+                  {source.unreadCount > 0 && (
+                    <span className={chosen ? rail.countCurrent : rail.count} data-testid="feed-source-unread">
+                      {source.unreadCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        <section className={styles.list} data-testid="feed-list">
+          <header className={styles.listHeader}>
+            <div className={styles.titleGroup}>
+              <h1 className={styles.heading} data-testid="feed-heading">
+                {heading}
+              </h1>
+              {current !== null && (
+                <div className={rail.catalogActions}>
+                  <button type="button" className={rail.iconButton} onClick={() => setRenaming(current)} title={t('Rename')} aria-label={tf('Rename {name}', { name: current.name })} data-testid="feed-rename-source">
+                    <img src={penIcon} alt="" width={14} height={14} />
+                  </button>
+                  <button type="button" className={rail.iconButton} onClick={() => setRemoving(current)} title={t('Remove the source')} aria-label={t('Remove the source')} data-testid="feed-remove-source">
+                    <img src={trashIcon} alt="" width={14} height={14} />
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className={styles.tools}>
+              <button type="button" className={styles.tool} onClick={() => void markAllRead()} title={t('Mark all as read')} aria-label={t('Mark all as read')} data-testid="feed-mark-all-read">
+                <img src={listChecksIcon} alt="" width={16} height={16} />
+              </button>
+              <button
+                type="button"
+                className={styles.tool}
+                onClick={() => void summarizeList()}
+                disabled={digesting}
+                title={t('Summarize the list')}
+                aria-label={t('Summarize the list')}
+                data-testid="feed-summarize-list"
+              >
+                <img src={sparklesIcon} alt="" width={16} height={16} className={digesting ? styles.spinning : undefined} />
+              </button>
+              <button type="button" className={styles.tool} onClick={() => void refresh()} disabled={refreshing} title={t('Refresh')} aria-label={t('Refresh')} data-testid="feed-refresh">
+                <img src={refreshIcon} alt="" width={14} height={14} className={refreshing ? styles.spinning : undefined} />
+              </button>
+            </div>
+          </header>
+
+          {current?.lastError != null && (
+            <p className={styles.sourceProblem} role="status" data-testid="feed-source-error">
+              {current.lastError}
+            </p>
+          )}
+          {current?.kind === 'WORKFLOW' && current.workflowId !== null && (
+            <p className={styles.sourceNote}>
+              {t('Items arrive when a run of the workflow finishes. Refresh runs it now.')}{' '}
+              <button type="button" className={styles.linkButton} onClick={() => navigate(`/workspace/${workspaceId}/workflows/${current.workflowId}/editor`)}>
+                {t('Open the workflow')}
+              </button>
+            </p>
+          )}
+          {error !== null && (
+            <p className={rail.error} role="alert" data-testid="feed-error">
+              {error}
+            </p>
+          )}
+
+          {digest !== null && (
+            <section className={styles.digest} data-testid="feed-digest">
+              <button type="button" className={styles.digestClose} onClick={() => setDigest(null)} aria-label={t('Close')} title={t('Close')}>
+                <img src={xIcon} alt="" width={12} height={12} />
+              </button>
+              <Markdown>{digest}</Markdown>
+            </section>
+          )}
+
+          <p className={styles.section}>{t('Latest')}</p>
+          <div className={styles.rows} role="list">
+            {items === null && error === null && (
+              <p className={rail.sidebarNote}>
+                <Loader />
+              </p>
+            )}
+            {items?.length === 0 && (
+              <p className={rail.empty} data-testid="feed-empty">
+                {sources?.length === 0 ? t('Add a source with the + beside FEED SOURCES.') : t('Nothing here yet.')}
+              </p>
+            )}
+            {items?.map((item) => (
+              <div
+                key={item.id}
+                role="listitem"
+                className={`${styles.row} ${item.read ? styles.read : ''} ${item.id === openId ? styles.rowOpen : ''}`}
+                data-testid="feed-row"
+                data-item-id={item.id}
+                data-read={item.read ? 'true' : 'false'}
+              >
+                <button
+                  type="button"
+                  className={styles.bookmark}
+                  onClick={() => void toggleBookmark(item)}
+                  aria-pressed={item.bookmarked}
+                  title={item.bookmarked ? t('Remove the bookmark') : t('Bookmark')}
+                  aria-label={item.bookmarked ? t('Remove the bookmark') : t('Bookmark')}
+                  data-testid="feed-row-bookmark"
+                >
+                  <img src={item.bookmarked ? bookmarkFilledIcon : bookmarkIcon} alt="" width={12} height={12} />
+                </button>
+                <button type="button" className={styles.rowMain} onClick={() => void openItem(item)} data-testid="feed-row-open">
+                  <span className={styles.rowSource} data-testid="feed-row-source">
+                    {item.sourceName}
+                  </span>
+                  <span className={styles.rowTitle} data-testid="feed-row-title">
+                    {item.title}
+                  </span>
+                  {item.summary !== null && <span className={styles.rowSummary}>{item.summary}</span>}
+                  <span className={styles.rowAge} title={new Date(item.publishedAt).toLocaleString()} data-testid="feed-row-age">
+                    {shortAge(item.publishedAt)}
+                  </span>
+                </button>
+              </div>
+            ))}
+            {hasMore && (
+              <div ref={listEnd} className={styles.more}>
+                {loadingMore ? <Loader /> : (
+                  <button type="button" className={styles.linkButton} onClick={() => void loadMore()} data-testid="feed-more">
+                    {t('More')}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {open !== null && (
+          <aside className={styles.reader} data-testid="feed-reader">
+            <header className={styles.readerHeader}>
+              <p className={styles.readerMeta}>
+                <span>{open.sourceName}</span>
+                <span aria-hidden="true">·</span>
+                <span>{new Date(open.publishedAt).toLocaleString()}</span>
+                {open.author !== null && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{open.author}</span>
+                  </>
+                )}
+              </p>
+              <button type="button" className={styles.tool} onClick={() => setOpenId(null)} title={t('Close')} aria-label={t('Close')} data-testid="feed-reader-close">
+                <img src={xIcon} alt="" width={12} height={12} />
+              </button>
+            </header>
+            <h2 className={styles.readerTitle} data-testid="feed-reader-title">
+              {open.title}
+            </h2>
+            <div className={styles.readerActions}>
+              {open.link !== null && (
+                <a className={styles.original} href={open.link} target="_blank" rel="noreferrer" data-testid="feed-open-original">
+                  <img src={externalLinkIcon} alt="" width={14} height={14} />
+                  {t('Open original')}
+                </a>
+              )}
+              <button
+                type="button"
+                className={styles.summarize}
+                onClick={() => void summarize(summary !== null)}
+                disabled={summarizing}
+                data-testid="feed-summarize"
+              >
+                <img src={sparklesIcon} alt="" width={14} height={14} className={summarizing ? styles.spinning : undefined} />
+                {summarizing ? t('Summarizing…') : summary !== null ? t('Summarize again') : t('Summarize')}
+              </button>
+              <Select
+                value={answeredBy}
+                onChange={choose}
+                className={styles.answerer}
+                aria-label={t('Who summarizes')}
+                title={t('Who summarizes')}
+                data-testid="feed-answerer"
+              >
+                {answerers}
+              </Select>
+              <button type="button" className={styles.linkButton} onClick={() => void toggleRead(open)} data-testid="feed-toggle-read">
+                {open.read ? t('Mark as unread') : t('Mark as read')}
+              </button>
+            </div>
+            {summaryError !== null && (
+              <p className={rail.error} role="alert" data-testid="feed-summary-error">
+                {summaryError}
+              </p>
+            )}
+            {summary !== null && (
+              <section className={styles.summary} data-testid="feed-summary">
+                <p className={styles.summaryLabel}>
+                  <img src={sparklesIcon} alt="" width={12} height={12} />
+                  {t('Summary')}
+                </p>
+                <Markdown>{summary}</Markdown>
+              </section>
+            )}
+            {article === null && articleError === null && (
+              <p className={rail.sidebarNote}>
+                <Loader />
+              </p>
+            )}
+            {articleError !== null && <p className={rail.error}>{articleError}</p>}
+            {article !== null && article.problem !== null && (
+              <p className={styles.sourceNote} data-testid="feed-article-problem">
+                {t('The page could not be read, so this is what the feed itself says.')}
+              </p>
+            )}
+            {article !== null && (
+              /* Sanitized by the server: no script, style, iframe, form or event handler survives it. */
+              <article className={styles.article} data-testid="feed-article" dangerouslySetInnerHTML={{ __html: article.html }} />
+            )}
+          </aside>
+        )}
+      </div>
+
+      <AddFeedSourceDialog
+        open={adding}
+        workspaceId={workspaceId}
+        onClose={() => setAdding(false)}
+        onAdded={async (source, edit) => {
+          setAdding(false);
+          await loadSources();
+          if (edit && source.workflowId !== null) {
+            navigate(`/workspace/${workspaceId}/workflows/${source.workflowId}/editor`);
+            return;
+          }
+          select(source.id);
+        }}
+      />
+      <CatalogNameDialog
+        open={renaming !== null}
+        title={t('Rename the source')}
+        message={t('What the source is called in the list and on its items.')}
+        submitLabel={t('Rename')}
+        initialName={renaming?.name ?? ''}
+        onClose={() => setRenaming(null)}
+        onSubmit={async (name) => {
+          if (renaming === null) return;
+          await renameFeedSource(renaming.id, name);
+          setRenaming(null);
+          await loadSources();
+          await loadItems();
+        }}
+      />
+      <ConfirmDialog
+        subject={removing?.name ?? null}
+        kind="removeFeedSource"
+        onClose={() => setRemoving(null)}
+        onConfirm={async () => {
+          if (removing === null) return;
+          await deleteFeedSource(removing.id);
+          setRemoving(null);
+          select(ALL);
+          await loadSources();
+        }}
+      />
+    </AppShell>
+  );
+}

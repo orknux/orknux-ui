@@ -840,6 +840,16 @@ The tables are the whole list, grouped as the page groups them.
 | **The most npm packages one library may pull in** | 60 | 1 or more | A package and everything it depends on, counted together. `ORKNUX_TUNING_NPM_PACKAGES_MOST` |
 | **How long a marketplace icon is kept before it is fetched again** | 6 hours | 1 or more | Icons are fetched once and kept, so the plugin list does not reach the marketplace on every view. `ORKNUX_TUNING_MARKETPLACE_ICON_HOURS` |
 
+#### Feeds
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| **How often an RSS feed is read again** | 30 minutes | 1 or more | Each RSS or Atom source is fetched again once this long has passed; Refresh reads it at once. `ORKNUX_TUNING_FEED_FETCH_MINUTES` |
+| **How long fetching a feed or an article may take** | 20 seconds | 1 or more | A feed or article page that has not answered by then is given up on, and the source says why. `ORKNUX_TUNING_FEED_FETCH_SECONDS` |
+| **The largest feed or article page read** | 5 MB | 1 or more | A larger one is not read. `ORKNUX_TUNING_FEED_PAGE_MB` |
+| **How many items each feed source keeps** | 500 | 10 or more | The oldest go first, with what anybody had read or bookmarked of them. `ORKNUX_TUNING_FEED_ITEMS_KEPT` |
+| **How much of an article a summary is asked about** | 12,000 characters | 500 or more | Summarize sends the article's text cut to this. `ORKNUX_TUNING_FEED_SUMMARY_CHARACTERS` |
+
 ### How large an upload may be
 
 **Largest file**, under **Attachments**, holds **every upload** to one number: a

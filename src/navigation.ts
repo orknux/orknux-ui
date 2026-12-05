@@ -34,6 +34,7 @@ import packageIcon from './assets/package.svg';
 import plugIcon from './assets/plug.svg';
 import puzzleIcon from './assets/puzzle.svg';
 import radarIcon from './assets/radar.svg';
+import rssIcon from './assets/rss.svg';
 import templateIcon from './assets/layers.svg';
 import settingsIcon from './assets/settings.svg';
 import slidersIcon from './assets/sliders-horizontal.svg';
@@ -381,6 +382,13 @@ export const PAGES = [
   { path: '/workspace/:workspaceId/explore/diagrams/:diagramId', access: 'signed-in', goTo: false },
   /* A diagram's details - name, description, catalog, what agents may do - reached from the list's pencil. */
   { path: '/workspace/:workspaceId/explore/diagrams/:diagramId/settings', access: 'signed-in', goTo: false },
+
+  /* News from RSS feeds and from the workspace's own workflows, read one entry at a time beside the list. */
+  {
+    path: '/workspace/:workspaceId/explore/feeds',
+    access: 'signed-in',
+    goTo: { label: t('Feeds'), where: 'Explore', icon: rssIcon, also: 'rss atom news reader articles posts subscriptions' },
+  },
 
   // ---- Design: what a model drew, and drawing more ----
   /* Screens sketched by hand or drawn by a model, first in Design, before the pictures drawn from them. Issue #655. */

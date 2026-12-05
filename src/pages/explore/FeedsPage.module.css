@@ -1,0 +1,483 @@
+/*
+ * Explore -> Feeds: the memory page's rail on the left, a feed reader's dense
+ * list in the middle, and the entry being read on the right.
+ */
+
+/* ---- The list ---- */
+
+.list {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-20) var(--space-24) var(--space-24) var(--space-20);
+  overflow-y: auto;
+}
+
+.listHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-height: 28px;
+}
+
+.titleGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.heading {
+  margin: 0;
+  overflow: hidden;
+  font-weight: 600;
+  font-size: var(--text-lg);
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The picture's small icons at the top right: no frame, a wash on hover. */
+.tools {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-6);
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.tool:hover:not(:disabled) {
+  background: var(--color-surface-raised);
+  opacity: 1;
+}
+
+.tool:disabled {
+  cursor: default;
+}
+
+.spinning {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.section {
+  margin: var(--space-16) 0 var(--space-6);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.sourceProblem {
+  margin: var(--space-8) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+}
+
+.sourceNote {
+  margin: var(--space-8) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.linkButton {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--color-accent-brand);
+  font: inherit;
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+.failedDot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  background: var(--color-danger);
+  border-radius: var(--radius-full);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+ * One entry, one line: what the picture is - a bookmark, the source in grey,
+ * the title, a line of it cut where it runs out, and its age at the right
+ * edge, rows a little over twenty pixels apart with a faint rule between.
+ */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 26px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.row:hover,
+.rowOpen {
+  background: var(--color-surface);
+}
+
+.bookmark {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  opacity: 0.45;
+}
+
+.bookmark[aria-pressed='true'],
+.bookmark:hover {
+  opacity: 1;
+}
+
+.rowMain {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  gap: var(--space-10);
+  min-width: 0;
+  padding: var(--space-4) var(--space-4) var(--space-4) 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rowSource {
+  flex: 0 0 auto;
+  max-width: 150px;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowTitle {
+  flex: 0 1 auto;
+  min-width: 80px;
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowSummary {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowAge {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: var(--space-8);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+/* Read: the title steps back to the summary's weight, so what is new stands out. */
+.read .rowTitle {
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-12) 0;
+}
+
+.digest {
+  position: relative;
+  margin-top: var(--space-12);
+  padding: var(--space-12) var(--space-32) var(--space-12) var(--space-16);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  font-size: var(--text-md);
+}
+
+.digestClose {
+  position: absolute;
+  top: var(--space-8);
+  right: var(--space-8);
+  padding: var(--space-4);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+/* ---- The entry being read ---- */
+
+.reader {
+  display: flex;
+  flex: 0 0 40%;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 360px;
+  max-width: 640px;
+  padding: var(--space-20) var(--space-40) var(--space-32) var(--space-24);
+  background: var(--color-bg);
+  border-left: 1px solid var(--color-border);
+  overflow-y: auto;
+}
+
+.readerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.readerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.readerTitle {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--text-xl);
+  line-height: 1.3;
+  color: var(--color-text-primary);
+}
+
+.readerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--text-md);
+}
+
+.original,
+.summarize {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: var(--control-height, 32px);
+  padding: 0 var(--space-12);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-md);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.original:hover,
+.summarize:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.summarize:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.answerer {
+  max-width: 220px;
+  height: var(--control-height, 32px);
+  font-size: var(--text-md);
+}
+
+.summary {
+  padding: var(--space-12) var(--space-16);
+  background: var(--color-violet-soft);
+  border-left: 2px solid var(--color-accent-brand);
+  border-radius: var(--radius-6);
+  font-size: var(--text-base);
+  color: var(--color-text-body);
+}
+
+.summaryLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0 0 var(--space-6);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+/* The article: prose at a reading measure, pictures held to the column. */
+.article {
+  font-size: var(--text-base);
+  line-height: 1.65;
+  color: var(--color-text-body);
+  overflow-wrap: anywhere;
+}
+
+.article h1,
+.article h2,
+.article h3,
+.article h4 {
+  margin: var(--space-20) 0 var(--space-8);
+  line-height: 1.3;
+  color: var(--color-text-primary);
+}
+
+.article p {
+  margin: 0 0 var(--space-12);
+}
+
+.article a {
+  color: var(--color-accent-brand);
+}
+
+.article img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: var(--space-12) 0;
+  border-radius: var(--radius-6);
+}
+
+.article blockquote {
+  margin: var(--space-12) 0;
+  padding-left: var(--space-12);
+  border-left: 2px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.article pre,
+.article code {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.article pre {
+  padding: var(--space-12);
+  overflow-x: auto;
+  background: var(--color-surface);
+  border-radius: var(--radius-6);
+}
+
+.article table {
+  border-collapse: collapse;
+}
+
+.article td,
+.article th {
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--color-border);
+}
+
+/* ---- Adding a source ---- */
+
+.kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-8);
+}
+
+.kind,
+.kindChosen {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-12);
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  color: var(--color-text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kindChosen {
+  background: var(--color-surface-raised);
+  border-color: var(--color-accent-brand);
+  color: var(--color-text-primary);
+}
+
+.kindName {
+  font-weight: 600;
+  font-size: var(--text-md);
+}
+
+.kindHint {
+  grid-column: 1 / -1;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.preview {
+  margin-top: var(--space-8);
+  padding: var(--space-10) var(--space-12);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+}
+
+.previewTitle {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+}
+
+.previewUrl {
+  margin: var(--space-2) 0 0;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.previewItems {
+  margin: var(--space-6) 0 0;
+  padding-left: var(--space-16);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}

@@ -38,6 +38,7 @@ export type ConfirmKind =
   | 'restartResearch'
   | 'removeDiagram'
   | 'removeDiagramCatalog'
+  | 'removeFeedSource'
   | 'startFollowUp'
   | 'restoreDocumentVersion'
   | 'restoreDiagramVersion'
@@ -79,6 +80,7 @@ const DESTRUCTIVE = new Set<ConfirmKind>([
   'removeDesignCatalog',
   'removeDiagram',
   'removeDiagramCatalog',
+  'removeFeedSource',
   'removeMember',
   'purgeRecycleEntry',
   'emptyRecycleBin',
@@ -377,6 +379,11 @@ export function ConfirmDialog({ subject, kind, detail, onClose, onConfirm }: Con
       title: t('Delete catalog'),
       message: <>{t('The catalog is deleted; one holding diagrams is refused until they are moved or deleted:')} {name}</>,
       button: submitting ? t('Removing…') : t('Delete'),
+    },
+    removeFeedSource: {
+      title: t('Remove the source'),
+      message: <>{t('The source is removed, with its items and what anybody bookmarked or had summarized of them:')} {name}</>,
+      button: submitting ? t('Removing…') : t('Remove'),
     },
     /* Not destructive: a research of its own, the one it follows up left as it is. */
     /* Not destructive to what is saved; what is on screen and not saved is what New leaves behind. */

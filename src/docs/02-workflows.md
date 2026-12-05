@@ -896,6 +896,26 @@ day). Work that ignores being told to stop - a call that neither hangs up nor
 notices it was interrupted - cannot be killed from outside; the step is still
 recorded as failed when it returns.
 
+## A workflow's output
+
+A run carries everything its nodes produced, under the names they gave it. Its
+**output** is the one thing it returns: what the node switched to **Workflow
+output** hands on. The switch is in the panel of every node that hands on
+something of its own - an action, an agent, an object, a decision, an image or a
+Workflow node - and one node of a workflow can have it; switching it on for one
+switches it off for whichever had it, and a save naming two is refused.
+
+What is returned is the value under that node's output name - `items` for a node
+named `items` - or everything the node handed on where it has no name. Text an
+agent wrote is returned as it wrote it, so an agent asked to answer in JSON
+returns that JSON. The run keeps it once the node completes, the run's page and
+the API read it as `output`, and a run of a workflow that marks no node returns
+nothing.
+
+What reads it today is a feed: **Explore → Feeds** lists the workflows that mark
+an output first, and reads what each run of one returns as the feed's items. See
+[Feeds](/docs/22-feeds).
+
 ## What a component was
 
 Every save of a function keeps the version it replaced, and so does every save

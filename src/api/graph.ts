@@ -161,6 +161,12 @@ export interface GraphNode {
    */
   repeatTimes?: number | null;
   /**
+   * Whether what this node hands on is the workflow's output: what a run of it
+   * returns, kept on the run and read by a feed or an API caller. At most one
+   * node of a graph; the server refuses a second.
+   */
+  workflowOutput?: boolean;
+  /**
    * How long one attempt of this node's work may take, in seconds, a wait
    * inside it included; null is as long as it takes. Not on a trigger or an
    * object node, which do no work to time.
@@ -307,7 +313,7 @@ const GRAPH_FIELDS = `
     decisionModelId decisionBranchQuestion decisionThreshold calledWorkflowId
     decisionQuestions { key kind instructions options { name description } }
     yesLabel noLabel fallbackEnabled streamOutput retryAttempts retryBackoffSeconds
-    retryMultiplier retryMaxWaitSeconds retryJitter retryBudgetSeconds repeatTimes timeoutSeconds enabled x y
+    retryMultiplier retryMaxWaitSeconds retryJitter retryBudgetSeconds repeatTimes timeoutSeconds enabled workflowOutput x y
     mappings { name expression mode sourceNodeKey fieldKind fieldElementKind fieldRefObjectId fieldProperties { ${FIELD_TREE} } }
     inputs { name type display }
     outputs { name type display }

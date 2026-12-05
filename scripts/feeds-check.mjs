@@ -1,0 +1,209 @@
+/**
+ * Explore -> Feeds, end to end, as it is drawn.
+ *
+ * Adds an RSS source through the + and the dialog (which reads the feed as the
+ * address is typed), and then reads what is drawn: one line an entry with its
+ * source, its title and its short age, each row about as tall as the picture's;
+ * the menu's unread count; an entry opened beside the list with the article
+ * the server fetched and reduced to its text, an Open original link to the
+ * entry's own page, and one fewer unread in the menu; a summary from a model
+ * the server really calls, drawn above the article; and Refresh finding the
+ * entry the publisher added since.
+ *
+ * Needs the stub, started by hand where both the server and this browser reach
+ * it:
+ *
+ *   python3 scripts/suite/feeds-stub.py 8231
+ *
+ * and ORKNUX_FEEDS_STUB set to its address (default http://localhost:8231).
+ */
+import { BASE, WORKSPACE, chooseOption, finish, open, record, selectNode, shot } from './suite/harness.mjs';
+
+const STUB = process.env.ORKNUX_FEEDS_STUB ?? 'http://localhost:8231';
+const PREFIX = 'zzFeeds';
+const stamp = Date.now();
+/** What the stub's article page says, and its model's summary; see feeds-stub.py. */
+const ARTICLE_LINE = 'The harbour master said the quay would be open to ferries again from Monday morning.';
+const SUMMARY = 'The harbour reopened after six days; ferries sail again from Monday.';
+
+const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 900 } });
+
+/* ----------------------------------------------------------- the fixture */
+
+async function sweep() {
+  const found = await graphql(
+    `query ($w: ID!) { feedSources(workspaceId: $w) { id name url } modelProviders(workspaceId: $w) { id name } }`,
+    { w: WORKSPACE },
+  );
+  for (const old of found.feedSources.filter((one) => (one.url ?? '').startsWith(STUB) || one.name.startsWith(PREFIX))) {
+    await graphql('mutation($id: ID!) { deleteFeedSource(id: $id) }', { id: old.id }).catch(() => undefined);
+  }
+  const workflows = await graphql(
+    `query ($w: ID!) { workspaceWorkflows(workspaceId: $w, page: 0, size: 200, showHidden: true) { content { id name } } }`,
+    { w: WORKSPACE },
+  );
+  for (const old of workflows.workspaceWorkflows.content.filter((one) => one.name.startsWith(PREFIX))) {
+    await graphql('mutation($id: ID!) { removeWorkflow(id: $id) }', { id: old.id }).catch(() => undefined);
+  }
+  for (const old of found.modelProviders.filter((one) => one.name.startsWith(PREFIX))) {
+    await graphql('mutation($id: ID!) { removeModelProvider(id: $id) }', { id: old.id }).catch(() => undefined);
+  }
+  await fetch(`${STUB}/reset`, { method: 'POST' }).catch(() => undefined);
+}
+
+await sweep();
+
+const provider = (
+  await graphql('mutation ($input: CreateModelProviderInput!) { createModelProvider(input: $input) { id } }', {
+    input: { workspaceId: WORKSPACE, name: `${PREFIX}Provider${stamp}`, endpoint: STUB, secret: 'sk-feeds' },
+  })
+).createModelProvider;
+const model = (
+  await graphql('mutation ($input: CreateModelInput!) { createModel(input: $input) { id name } }', {
+    input: { providerId: provider.id, name: `${PREFIX}Model${stamp}`, modelId: 'stub-feeds', kind: 'CHAT' },
+  })
+).createModel;
+
+/* ------------------------------------------------------------ adding one */
+
+await page.goto(`${BASE}/workspace/${WORKSPACE}/explore/feeds`, { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('[data-testid="feed-sources"]', { timeout: 25_000 });
+record(await page.locator('[data-testid="feed-add-source"]').isVisible(), 'the + to add a source is at the top of the sources menu');
+
+await page.click('[data-testid="feed-add-source"]');
+await page.waitForSelector('[data-testid="feed-add-dialog"][open]');
+// A site's address: the dialog follows its page to the feed it names.
+await page.fill('[data-testid="feed-url"]', `${STUB}/`);
+const previewed = await page
+  .waitForSelector('[data-testid="feed-preview-title"]', { timeout: 15_000 })
+  .then(() => page.textContent('[data-testid="feed-preview-title"]'))
+  .catch(() => null);
+record(previewed === 'Harbour Gazette', `the dialog reads the feed as its address is typed and shows its title (${previewed})`);
+await page.screenshot({ path: shot('feeds-add.png') });
+await page.click('[data-testid="feed-add-submit"]');
+await page.waitForSelector('[data-testid="feed-add-dialog"]:not([open])', { state: 'attached', timeout: 15_000 });
+
+const sourceRow = page.locator('[data-testid="feed-source-row"][data-source="Harbour Gazette"]');
+await sourceRow.waitFor({ timeout: 15_000 });
+const unreadOf = async () => Number((await sourceRow.locator('[data-testid="feed-source-unread"]').textContent().catch(() => '0')) ?? '0');
+record((await unreadOf()) === 3, `the menu lists the source, named after its feed, with its three entries unread (${await unreadOf()})`);
+
+/* --------------------------------------------------------------- the list */
+
+await page.click('[data-testid="feed-source-row"][data-source="all"]');
+// Choosing All lists afresh: wait for the new list rather than read the one it replaces.
+await page.waitForFunction(() => document.querySelector('[data-testid="feed-heading"]')?.textContent === 'All');
+await page.waitForTimeout(1_000);
+await page.waitForSelector('[data-testid="feed-row"]', { timeout: 15_000 });
+const rows = await page.$$eval('[data-testid="feed-row"]', (all) =>
+  all.map((row) => ({
+    title: row.querySelector('[data-testid="feed-row-title"]')?.textContent ?? '',
+    source: row.querySelector('[data-testid="feed-row-source"]')?.textContent ?? '',
+    age: row.querySelector('[data-testid="feed-row-age"]')?.textContent ?? '',
+    height: row.getBoundingClientRect().height,
+    titleWeight: getComputedStyle(row.querySelector('[data-testid="feed-row-title"]')).fontWeight,
+  })),
+);
+const ours = rows.filter((row) => row.source === 'Harbour Gazette');
+record(ours.length === 3, `three rows are drawn for the source (${ours.length})`);
+record(ours[0]?.title === 'Harbour reopens after storm', `newest first: the first row's title is the newest entry (${ours[0]?.title})`);
+record(
+  ours.map((row) => row.age).join(' ') === '31min 1h 16h',
+  `each row ends in its short age, as the picture does (${ours.map((row) => row.age).join(' ')})`,
+);
+record(ours.every((row) => row.height >= 20 && row.height <= 34), `rows are tight, one line each (${ours.map((row) => Math.round(row.height)).join(', ')}px)`);
+record(Number(ours[0]?.titleWeight) >= 600, `an unread title is bold (${ours[0]?.titleWeight})`);
+await page.screenshot({ path: shot('feeds-list.png') });
+
+/* -------------------------------------------------------- reading an entry */
+
+const before = await unreadOf();
+const harbour = page.locator('[data-testid="feed-row"]', { hasText: 'Harbour reopens after storm' }).first();
+await harbour.locator('[data-testid="feed-row-open"]').click();
+await page.waitForSelector('[data-testid="feed-reader"]', { timeout: 10_000 });
+const articleText = await page
+  .waitForFunction((line) => document.querySelector('[data-testid="feed-article"]')?.textContent?.includes(line), ARTICLE_LINE, { timeout: 20_000 })
+  .then(() => true)
+  .catch(() => false);
+record(articleText, 'the reading pane shows the article, fetched and reduced to its text');
+const scripted = await page.$eval('[data-testid="feed-article"]', (one) => one.querySelectorAll('script, nav, footer').length).catch(() => -1);
+record(scripted === 0, `none of the page's script, menu or footer is drawn (${scripted})`);
+const href = await page.getAttribute('[data-testid="feed-open-original"]', 'href');
+record(href === `${STUB}/article/harbour`, `Open original links to the entry's own page (${href})`);
+const target = await page.getAttribute('[data-testid="feed-open-original"]', 'target');
+record(target === '_blank', 'and opens it in a new tab');
+await page.waitForTimeout(500);
+record((await unreadOf()) === before - 1, `opening it marks it read: the menu counts one fewer (${before} -> ${await unreadOf()})`);
+const readWeight = await harbour.locator('[data-testid="feed-row-title"]').evaluate((one) => getComputedStyle(one).fontWeight);
+record(Number(readWeight) < 600, `and its title is no longer bold (${readWeight})`);
+
+/* ---------------------------------------------------------------- summary */
+
+await chooseOption(page, '[data-testid="feed-answerer"]', `model:${model.id}`);
+await page.click('[data-testid="feed-summarize"]');
+const summarized = await page
+  .waitForFunction((said) => document.querySelector('[data-testid="feed-summary"]')?.textContent?.includes(said), SUMMARY, { timeout: 30_000 })
+  .then(() => true)
+  .catch(() => false);
+record(summarized, 'Summarize draws the chosen model\'s summary in the pane');
+const summaryAbove = await page.evaluate(() => {
+  const summary = document.querySelector('[data-testid="feed-summary"]')?.getBoundingClientRect();
+  const article = document.querySelector('[data-testid="feed-article"]')?.getBoundingClientRect();
+  return summary !== undefined && article !== undefined && summary.bottom <= article.top + 1;
+});
+record(summaryAbove, 'above the article');
+const again = (await page.textContent('[data-testid="feed-summarize"]'))?.trim();
+record(again === 'Summarize again', `and the button now offers to ask again (${again})`);
+await page.screenshot({ path: shot('feeds-reader.png') });
+
+/* --------------------------------------------------------------- refresh */
+
+await fetch(`${STUB}/bump`, { method: 'POST' });
+await page.click('[data-testid="feed-refresh"]');
+const refreshed = await page
+  .waitForFunction(
+    () => [...document.querySelectorAll('[data-testid="feed-row-title"]')].some((one) => one.textContent === 'Council approves the new bridge'),
+    undefined,
+    { timeout: 20_000 },
+  )
+  .then(() => true)
+  .catch(() => false);
+record(refreshed, 'Refresh finds the entry the feed gained since');
+const titles = await page.$$eval('[data-testid="feed-row-title"]', (all) => all.map((one) => one.textContent));
+record(titles.filter((one) => one === 'Harbour reopens after storm').length === 1, 'and lists nothing twice');
+await page.screenshot({ path: shot('feeds-refreshed.png') });
+
+/* ----------------------------------------------------------- mark all read */
+
+await page.click('[data-testid="feed-mark-all-read"]');
+await page.waitForTimeout(1_000);
+const leftUnread = await sourceRow.locator('[data-testid="feed-source-unread"]').count();
+record(leftUnread === 0, 'Mark all as read leaves the source with no unread count');
+
+/* ------------------------------------------------- a workflow from the template */
+
+await page.click('[data-testid="feed-add-source"]');
+await page.waitForSelector('[data-testid="feed-add-dialog"][open]');
+await page.click('[data-testid="feed-kind-workflow"]');
+await page.click('[data-testid="feed-workflow-template"]');
+await page.fill('#feed-topic', 'the harbour');
+await page.fill('[data-testid="feed-name"]', `${PREFIX} news ${stamp}`);
+await page.screenshot({ path: shot('feeds-add-workflow.png') });
+await page.click('[data-testid="feed-add-submit"]');
+const inEditor = await page
+  .waitForURL(/\/workflows\/\d+\/editor/, { timeout: 15_000 })
+  .then(() => true)
+  .catch(() => false);
+record(inEditor, 'the template workflow is made and opened in the editor');
+const agentNode = page.locator('.react-flow__node', { hasText: 'Find the news' }).first();
+record(await selectNode(page, agentNode, 'the agent node'), 'the template draws the agent node, which can be selected');
+const marked = await page
+  .locator('[data-workflow-output]')
+  .first()
+  .getAttribute('aria-checked', { timeout: 10_000 })
+  .catch(() => null);
+record(marked === 'true', `the agent node's Workflow output switch is on (${marked})`);
+await page.screenshot({ path: shot('feeds-template-editor.png') });
+
+await sweep();
+await finish(browser);

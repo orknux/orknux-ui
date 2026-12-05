@@ -187,6 +187,8 @@ interface NodeData extends Record<string, unknown> {
   fallbackEnabled?: boolean;
   /** On an agent node, whether what it says while it works is handed on as it is written. */
   streamOutput?: boolean;
+  /** Whether what this node hands on is the workflow's output; at most one node of a graph. */
+  workflowOutput?: boolean;
   /**
    * How many times in all a run may attempt this node; null or 1 is once.
    * The server holds it between 1 and 10.
@@ -648,6 +650,7 @@ function nodeDataOf(node: GraphNode): NodeData {
     noLabel: node.noLabel ?? null,
     fallbackEnabled: node.fallbackEnabled ?? false,
     streamOutput: node.streamOutput ?? true,
+    workflowOutput: node.workflowOutput ?? false,
     retryAttempts: node.retryAttempts ?? null,
     retryBackoffSeconds: node.retryBackoffSeconds ?? null,
     retryMultiplier: node.retryMultiplier ?? null,
@@ -733,6 +736,7 @@ function drawnNodeOf(key: string, position: { x: number; y: number }, data: Node
     noLabel: data.noLabel ?? null,
     fallbackEnabled: data.fallbackEnabled ?? false,
     streamOutput: data.kind === 'AGENT' ? (data.streamOutput ?? true) : undefined,
+    workflowOutput: returnsOutput(data.kind) && (data.workflowOutput ?? false),
     retryAttempts: data.retryAttempts ?? null,
     /*
      * Nothing to wait between one attempt. The panel already refuses to
@@ -1969,6 +1973,11 @@ const BRANCH_DEFAULTS: Record<'CONDITION' | 'FAILURE', { yes: string; no: string
 /** Whether a node's work can run long enough to want a timeout: not a trigger, and not an object, which assembles what it was handed. */
 function timesOut(kind: NodeKind): boolean {
   return kind !== 'TRIGGER' && kind !== 'OBJECT';
+}
+
+/** Whether a node hands on something of its own, and so can be the workflow's output: not a trigger, a condition or a session. */
+function returnsOutput(kind: NodeKind): boolean {
+  return kind === 'AGENT' || kind === 'ACTION' || kind === 'OBJECT' || kind === 'IMAGE' || kind === 'DECISION' || kind === 'WORKFLOW';
 }
 
 /**
@@ -4309,6 +4318,8 @@ function WorkflowEditor({ session, onSignOut }: WorkflowEditorPageProps) {
           fallbackEnabled: false,
           // On for a new agent node, as on every existing one.
           streamOutput: true,
+          // A graph's output is marked on purpose, never by adding a node.
+          workflowOutput: false,
           retryAttempts: null,
           retryBackoffSeconds: null,
           retryMultiplier: null,
@@ -4747,7 +4758,12 @@ function WorkflowEditor({ session, onSignOut }: WorkflowEditorPageProps) {
     const timer = window.setTimeout(() => {
     setNodes((current) =>
       current.map((node) => {
-        if (node.id !== selectedKey) return node;
+        if (node.id !== selectedKey) {
+          // One output per graph: marking this node unmarks whichever was before, rather than a save refusing both.
+          const other = node.data as NodeData;
+          if (draft.workflowOutput === true && other.workflowOutput === true) return { ...node, data: { ...other, workflowOutput: false } };
+          return node;
+        }
         const data = node.data as NodeData;
         const same =
           data.name === draft.name &&
@@ -4776,6 +4792,7 @@ function WorkflowEditor({ session, onSignOut }: WorkflowEditorPageProps) {
           data.noLabel === draft.noLabel &&
           data.fallbackEnabled === draft.fallbackEnabled &&
           (data.streamOutput ?? true) === (draft.streamOutput ?? true) &&
+          (data.workflowOutput ?? false) === (draft.workflowOutput ?? false) &&
           data.retryAttempts === draft.retryAttempts &&
           data.retryBackoffSeconds === draft.retryBackoffSeconds &&
           data.retryMultiplier === draft.retryMultiplier &&
@@ -8462,6 +8479,36 @@ Change the keystroke in Preferences.`}
                   arithmetic that reads them back as a sentence is a thing in
                   itself and not four hundred more lines of this file.
                 */}
+                {/*
+                  The workflow's output: what a run of it returns - to a feed
+                  reading it, a caller through the API, the run's page. One
+                  node of a graph; switching it on here switches it off on
+                  whichever node had it.
+                */}
+                {returnsOutput(draft.kind) && (
+                  <div className={styles.field}>
+                    <div className={styles.toggleRow}>
+                      <span className={styles.labelWithHint}>
+                        <span className={styles.toggleLabel}>{t('Workflow output')}</span>
+                        <FieldHint label={t('Workflow output')}>
+                          {t('On, what this node hands on is what a run of the workflow returns: kept on the run, shown on its page, and read by a feed that reads this workflow. Under its output name where it has one. One node of a workflow can be its output.')}
+                        </FieldHint>
+                      </span>
+                      <button
+                        type="button"
+                        data-workflow-output=""
+                        aria-label={t('Workflow output')}
+                        className={(draft.workflowOutput ?? false) ? `${styles.toggle} ${styles.toggleOn}` : styles.toggle}
+                        onClick={() => setDraft({ ...draft, workflowOutput: !(draft.workflowOutput ?? false) })}
+                        role="switch"
+                        aria-checked={draft.workflowOutput ?? false}
+                      >
+                        <span className={styles.knob} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* One switch, its name and (?) on the row itself. */}
                 {draft.kind === 'AGENT' && (
                   <div className={styles.field}>

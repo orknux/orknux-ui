@@ -27,6 +27,13 @@ import { currentLanguage } from '../session/language';
  * protecting: a refusal is never a bare code on a screen.
  */
 const PL: Record<string, string> = {
+  FeedSourceNotFound: 'Nie znaleziono źródła {id}.',
+  FeedItemNotFound: 'Nie znaleziono wpisu {id}.',
+  FeedWorkflowNotFound: 'Przepływ {id} nie należy do tej przestrzeni roboczej, więc kanał nie może go czytać.',
+  FeedSourceTaken: 'Ta przestrzeń robocza już to czyta jako źródło {name}.',
+  FeedSummaryAnswererInvalid: 'Wybierz model czatu lub agenta tej przestrzeni roboczej, który ma streścić.',
+  FeedSummaryNothing: 'W tym wpisie nie ma tekstu do streszczenia.',
+  WorkflowOutputTaken: 'Wynikiem przepływu może być tylko jeden węzeł, a oznaczone są: {nodes}.',
   DesignVideoTooLarge: 'Miałoby {width} × {height}, więcej niż {longest} pikseli, ile może mieć powiększone wideo.',
   DesignVideoExportUnfinished: 'Wyeksportować można tylko gotowy film.',
   DesignVideoExportTooLarge: 'Eksport przekroczył {most} MB, ile może mieć eksport.',

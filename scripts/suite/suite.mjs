@@ -3984,6 +3984,21 @@ export const TESTS = [
      */
   },
   {
+    name: 'feeds-check',
+    what: 'Explore -> Feeds: a source added through +, one tight line an entry, the article read beside it, a summary, Refresh',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * Needs a news site and a model the server fetches from and calls, which
+     * CI's server cannot reach on its own:
+     *
+     *   python3 scripts/suite/feeds-stub.py 8231
+     *
+     * with ORKNUX_FEEDS_STUB set to its address as both the server and the
+     * browser reach it.
+     */
+  },
+  {
     name: 'voice-queue-check',
     what: 'what is said or typed while voice mode is busy: held, shown, and sent when the turn comes round',
     needs: ['workspace'],
