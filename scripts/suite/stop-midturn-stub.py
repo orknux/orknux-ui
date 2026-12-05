@@ -77,6 +77,11 @@ class Stub(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
+        # Neither a length nor chunks, so the end of the answer is the end of the
+        # connection. Kept open, a turn that thought to the end never finished:
+        # the server read on past [DONE] waiting for more (chat-send-now-check).
+        self.send_header("Connection", "close")
+        self.close_connection = True
         self.end_headers()
         try:
             for _ in range(THINK_FRAMES):

@@ -2144,6 +2144,23 @@ button.attachmentName {
   color: var(--color-text-muted);
 }
 
+/* Beside "Queued": the waiting message sent at once, the turn stopped. A link's weight, not a button's - it is an aside to a line. */
+.sendNow {
+  margin-left: var(--space-8);
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--color-accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.sendNow:hover {
+  color: var(--color-text);
+}
+
 /* Beside the title while the chat's model is asked for one: a dot that breathes, and the words. */
 .naming {
   display: inline-flex;

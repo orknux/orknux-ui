@@ -16,6 +16,7 @@ const SELECT_KEY = 'orknux.selectShortcut';
 const JOINT_KEY = 'orknux.jointShortcut';
 const PUBLISH_KEY = 'orknux.publishShortcut';
 const VOICE_MUTE_KEY = 'orknux.voiceMuteShortcut';
+const SEND_NOW_KEY = 'orknux.sendNowShortcut';
 const ZOOM_IN_KEY = 'orknux.zoomInShortcut';
 const ZOOM_OUT_KEY = 'orknux.zoomOutShortcut';
 const ARRANGE_KEY = 'orknux.arrangeShortcut';
@@ -177,6 +178,17 @@ export const DEFAULT_PUBLISH_SHORTCUT = 'Ctrl+Enter';
  * profile menu. Nothing else here claims it.
  */
 export const DEFAULT_VOICE_MUTE_SHORTCUT = 'Alt+M';
+
+/**
+ * What sends a message now while an agent is still answering, when nothing has
+ * been chosen: the turn is stopped and what was typed - with anything already
+ * waiting for the agent's next step - goes as a turn of its own.
+ *
+ * Ctrl+Enter, because Enter is what sends and the modifier is the "harder"
+ * send. Heard only in the chat's composer while a turn runs; otherwise it sends
+ * as Enter does. Plain Enter keeps waiting for the agent's next step.
+ */
+export const DEFAULT_SEND_NOW_SHORTCUT = 'Ctrl+Enter';
 
 /**
  * Zooming the image editor's canvas in and out.
@@ -355,6 +367,7 @@ const selecting = remembered(SELECT_KEY, DEFAULT_SELECT_SHORTCUT);
 const jointing = remembered(JOINT_KEY, DEFAULT_JOINT_SHORTCUT);
 const publishing = remembered(PUBLISH_KEY, DEFAULT_PUBLISH_SHORTCUT);
 const voiceMuting = remembered(VOICE_MUTE_KEY, DEFAULT_VOICE_MUTE_SHORTCUT);
+const sendingNow = remembered(SEND_NOW_KEY, DEFAULT_SEND_NOW_SHORTCUT);
 const zoomingIn = remembered(ZOOM_IN_KEY, DEFAULT_ZOOM_IN_SHORTCUT);
 const zoomingOut = remembered(ZOOM_OUT_KEY, DEFAULT_ZOOM_OUT_SHORTCUT);
 const arranging = remembered(ARRANGE_KEY, DEFAULT_ARRANGE_SHORTCUT);
@@ -559,6 +572,18 @@ export function setVoiceMuteShortcut(next: Shortcut): void {
 
 export function useVoiceMuteShortcut(): Shortcut {
   return voiceMuting.use();
+}
+
+export function sendNowShortcut(): Shortcut {
+  return sendingNow.get();
+}
+
+export function setSendNowShortcut(next: Shortcut): void {
+  sendingNow.set(next);
+}
+
+export function useSendNowShortcut(): Shortcut {
+  return sendingNow.use();
 }
 
 export function zoomInShortcut(): Shortcut {

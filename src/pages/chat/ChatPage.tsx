@@ -15,6 +15,7 @@ import {
   fetchChatCompletion,
   fetchChatReplySuggestions,
   postChatMessageDuringTurn,
+  takeBackChatMessages,
   fetchChatSession,
   fetchChatSessions,
   markChatRead,
@@ -129,6 +130,7 @@ import styles from './ChatPage.module.css';
 import { t, tf } from '../../i18n';
 import { ChatEffort } from './ChatEffort';
 import { zoned } from '../../session/timeZone';
+import { matches, useSendNowShortcut } from '../../session/shortcut';
 
 export interface ChatPageProps {
   session: SessionUser;
@@ -447,6 +449,20 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const wroteDuringTurn = useRef(false);
   /** A message written as the turn ended, too late for it: sent as a turn of its own once the page is free. */
   const sendAfterTurn = useRef<{ text: string; files: typeof attached } | null>(null);
+  /**
+   * What the person wrote into the running turn that the agent has not read
+   * yet, as typed and with its files: what Send now takes back and sends as a
+   * turn of its own. `shown` is the line drawn among the turn's calls.
+   */
+  const queued = useRef<{ shown: string; typed: string; files: typeof attached }[]>([]);
+  /**
+   * How many turns this page has begun. A read-back started before a turn and
+   * landing after it is about the chat as it was, and drawn would wipe the new
+   * turn off the screen - which is what Send now, stopping one turn and
+   * starting the next at once, would otherwise do every time.
+   */
+  const turnsBegun = useRef(0);
+  const sendNowKey = useSendNowShortcut();
   const composerForm = useRef<HTMLFormElement>(null);
   /*
    * When the turn is over: a message written into it is in the history now,
@@ -456,10 +472,13 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    */
   useEffect(() => {
     if (sending) return;
+    // Nothing is waiting for a step once there is no turn to take it.
+    queued.current = [];
+    let settled: Promise<unknown> = stopping.current;
     if (wroteDuringTurn.current && currentId !== null) {
       wroteDuringTurn.current = false;
       // The history holds the calls and asides too, so the turn's live account of them goes.
-      readBack(currentId)
+      settled = readBack(currentId)
         .then((held) => {
           setMessages(held);
           setWorking(NOTHING_YET);
@@ -471,7 +490,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       sendAfterTurn.current = null;
       setDraft(late.text);
       setAttached(late.files);
-      window.setTimeout(() => composerForm.current?.requestSubmit(), 0);
+      // After the history is back, or the turn it begins would be drawn and then read over.
+      void settled.then(() => window.setTimeout(() => composerForm.current?.requestSubmit(), 0));
     }
   }, [sending, currentId]);
   /**
@@ -495,7 +515,16 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    */
   const stopping = useRef<Promise<void>>(Promise.resolve());
   /** The chat as the server holds it, read once a Stop pressed here has been heard. */
-  const readBack = (id: string) => stopping.current.then(() => fetchChatMessages(id));
+  const readBack = (id: string) => {
+    const begun = turnsBegun.current;
+    return stopping.current
+      .then(() => fetchChatMessages(id))
+      .then((held) => {
+        // A turn begun since is on the screen and not in what was read; see turnsBegun.
+        if (turnsBegun.current !== begun) throw new Error('read before the turn on screen began');
+        return held;
+      });
+  };
   /**
    * Which chat is on screen, for a turn that ends after the page has moved on.
    *
@@ -2496,6 +2525,9 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
        */
       onPersonRead: (text) => {
         const now = Date.now();
+        // Read: it is the agent's now, and no longer Send now's to take back.
+        const read = queued.current.findIndex((one) => one.shown === text);
+        if (read >= 0) queued.current = queued.current.filter((_, index) => index !== read);
         setWorking((held) => {
           const at = held.calls.findIndex((call) => call.person === text && call.personRead !== true);
           const line =
@@ -2801,11 +2833,14 @@ ${named}`;
         setError(cause instanceof Error ? cause.message : t('Could not send that.'));
         return null;
       });
+      // Waiting for the agent's next step, where Send now can still take it back.
+      if (taken === true) queued.current = [...queued.current, { shown, typed, files }];
       // The turn ended before it arrived: it goes as a turn of its own, once this one is put away.
       if (taken === false) sendAfterTurn.current = { text: typed, files };
       return;
     }
     if (sending) return;
+    turnsBegun.current += 1;
     setSending(true);
     setDraft('');
     setAttached([]);
@@ -3164,6 +3199,43 @@ ${named}`;
   }
 
   /**
+   * Send now: stops the turn and sends, as a turn of its own, what is waiting
+   * for the agent's next step - and `typed`, from the composer's shortcut.
+   *
+   * What waits is taken back from the server first, and only then is the turn
+   * stopped: a turn that ends with something unread wakes the chat to answer it,
+   * and the page's send would be a second answer to the same words. Where the
+   * agent read it meanwhile it is the agent's, and the turn goes on unless
+   * something new was typed. The turn's work so far stays - Stop's own path,
+   * which waits for the server before reading the chat back.
+   */
+  async function sendNow(typed?: { text: string; files: typeof attached }) {
+    const id = currentId;
+    if (id === null || !sending) return;
+    const waiting = queued.current;
+    const taken = waiting.length === 0 ? 0 : await takeBackChatMessages(id).catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : t('Could not send that.'));
+      return 0;
+    });
+    const going = [...(taken > 0 ? waiting : []), ...(typed !== undefined ? [{ typed: typed.text, files: typed.files }] : [])];
+    if (going.length === 0 || openChat.current !== id) return;
+    if (taken > 0) {
+      queued.current = [];
+      // Taken back, so no longer waiting among the turn's calls; the turn of their own draws them.
+      setWorking((held) => ({ ...held, calls: held.calls.filter((call) => call.person === undefined || call.personRead === true) }));
+    }
+    if (typed !== undefined) {
+      setDraft('');
+      setAttached([]);
+    }
+    sendAfterTurn.current = {
+      text: going.map((one) => one.typed.trim()).filter((one) => one !== '').join('\n\n'),
+      files: going.flatMap((one) => one.files),
+    };
+    handleStop();
+  }
+
+  /**
    * The commands the draft is asking for, or none.
    *
    * A slash only opens the menu at the very start of the box. Mid-sentence a
@@ -3445,6 +3517,19 @@ ${named}`;
     if (ghost !== null && event.key === 'Escape') {
       event.preventDefault();
       setSuggestion(null);
+      return;
+    }
+
+    /*
+     * Send now, while a turn runs: what is typed goes at once, the turn
+     * stopped, rather than waiting for the agent's next step as Enter's does.
+     * Its own key, chosen on Preferences; with no turn running it sends as
+     * Enter does.
+     */
+    if (sending && matches(event.nativeEvent, sendNowKey) && (draft.trim() !== '' || attached.length > 0 || queued.current.length > 0)) {
+      event.preventDefault();
+      const typed = draft.trim() !== '' || attached.length > 0 ? { text: draft, files: attached } : undefined;
+      void sendNow(typed);
       return;
     }
 
@@ -4642,6 +4727,16 @@ ${named}`;
                                   {call.personRead === true
                                     ? t('Read by the agent')
                                     : t('Queued - the agent reads it at its next step')}
+                                  {/* Or now, as a turn of its own: the agent's answer stops, keeping what it did. */}
+                                  {call.personRead !== true && sending && (
+                                    <button
+                                      type="button"
+                                      className={styles.sendNow}
+                                      data-send-now=""
+                                      title={tf('Stop the answer and send this now ({key})', { key: sendNowKey })}
+                                      onClick={() => void sendNow()}
+                                    >{t('Send now')}</button>
+                                  )}
                                 </span>
                               </div>
                             ) : call.thought !== undefined ? (

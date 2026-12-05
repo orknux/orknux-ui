@@ -50,6 +50,7 @@ import {
   usePasteShortcut,
   DEFAULT_PUBLISH_SHORTCUT,
   DEFAULT_VOICE_MUTE_SHORTCUT,
+  DEFAULT_SEND_NOW_SHORTCUT,
   DEFAULT_RECENT_SHORTCUT,
   DEFAULT_SAVE_SHORTCUT,
   setFormatShortcut,
@@ -70,6 +71,7 @@ import {
   setDuplicateShortcut,
   setPublishShortcut,
   setVoiceMuteShortcut,
+  setSendNowShortcut,
   setPaletteShortcut,
   setRecentShortcut,
   setSaveShortcut,
@@ -92,6 +94,7 @@ import {
   useDuplicateShortcut,
   usePublishShortcut,
   useVoiceMuteShortcut,
+  useSendNowShortcut,
   usePaletteShortcut,
   useRecentShortcut,
   useSaveShortcut,
@@ -125,6 +128,7 @@ import {
   duplicateShortcut,
   publishShortcut,
   voiceMuteShortcut,
+  sendNowShortcut,
   DEFAULT_NEXT_TAB_SHORTCUT,
   DEFAULT_PREVIOUS_TAB_SHORTCUT,
   nextTabShortcut,
@@ -181,6 +185,7 @@ type ShortcutKey =
   | 'cut'
   | 'paste'
   | 'voiceMute'
+  | 'sendNow'
   | 'zoomIn'
   | 'zoomOut'
   | 'arrange'
@@ -266,6 +271,7 @@ const SHORTCUTS: { key: ShortcutKey; stored: () => string; store: (next: string)
   { key: 'cut', stored: cutShortcut, store: setCutShortcut },
   { key: 'paste', stored: pasteShortcut, store: setPasteShortcut },
   { key: 'voiceMute', stored: voiceMuteShortcut, store: setVoiceMuteShortcut },
+  { key: 'sendNow', stored: sendNowShortcut, store: setSendNowShortcut },
   { key: 'zoomIn', stored: zoomInShortcut, store: setZoomInShortcut },
   { key: 'zoomOut', stored: zoomOutShortcut, store: setZoomOutShortcut },
   { key: 'arrange', stored: arrangeShortcut, store: setArrangeShortcut },
@@ -381,6 +387,8 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
   const publish = shortcutDrafts.publish ?? storedPublish;
   const storedVoiceMute = useVoiceMuteShortcut();
   const voiceMute = shortcutDrafts.voiceMute ?? storedVoiceMute;
+  const storedSendNow = useSendNowShortcut();
+  const sendNow = shortcutDrafts.sendNow ?? storedSendNow;
   /**
    * Which shortcut the next keystroke belongs to, or null while none is being
    * recorded. Not a boolean: there are ten of these now, and they share the one
@@ -403,6 +411,7 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
     | 'cut'
     | 'paste'
     | 'voiceMute'
+  | 'sendNow'
     | 'zoomIn'
     | 'zoomOut'
     | 'arrange'
@@ -473,6 +482,7 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
       else if (recording === 'cut') draftShortcut('cut', said);
       else if (recording === 'paste') draftShortcut('paste', said);
       else if (recording === 'voiceMute') draftShortcut('voiceMute', said);
+      else if (recording === 'sendNow') draftShortcut('sendNow', said);
       else if (recording === 'zoomIn') draftShortcut('zoomIn', said);
       else if (recording === 'zoomOut') draftShortcut('zoomOut', said);
       else if (recording === 'arrange') draftShortcut('arrange', said);
@@ -2167,6 +2177,43 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
                 )}
               </div>
               {recording === 'voiceMute' && (
+                <p className={styles.settingNote}>
+                  {t('Press the combination you want. Escape leaves it as it is.')}
+                </p>
+              )}
+            </div>
+
+            <div className={styles.setting} data-send-now-setting="">
+              <span className={styles.labelWithHint}>
+                <span className={styles.settingLabel} id="send-now-shortcut">
+                  {t('Send Now Shortcut')}
+                </span>
+                <FieldHint label={t('Send Now Shortcut')}>
+                  {t('While an agent is answering, Enter leaves your message for its next step. This sends it now instead: the answer is stopped, keeping what it did so far, and your message - with any still waiting - goes as a turn of its own.')}
+                </FieldHint>
+              </span>
+              <div className={styles.options}>
+                <button
+                  type="button"
+                  className={recording === 'sendNow' ? styles.optionCurrent : styles.option}
+                  aria-labelledby="send-now-shortcut"
+                  data-send-now-record=""
+                  onClick={() => {
+                    setRefused(null);
+                    setRecording((held) => (held === 'sendNow' ? null : 'sendNow'));
+                  }}
+                >
+                  {recording === 'sendNow' ? t('Press any keys…') : sendNow}
+                </button>
+                {sendNow !== DEFAULT_SEND_NOW_SHORTCUT && recording !== 'sendNow' && (
+                  <button
+                    type="button"
+                    className={styles.option}
+                    onClick={() => draftShortcut('sendNow', DEFAULT_SEND_NOW_SHORTCUT)}
+                  >{t('Reset')}</button>
+                )}
+              </div>
+              {recording === 'sendNow' && (
                 <p className={styles.settingNote}>
                   {t('Press the combination you want. Escape leaves it as it is.')}
                 </p>

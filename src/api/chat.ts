@@ -690,6 +690,17 @@ export async function postChatMessageDuringTurn(id: string, text: string, attach
   return data.postChatMessageDuringTurn;
 }
 
+/**
+ * Send now: takes back what this person wrote into the running turn and the
+ * agent has not read yet, answering how many messages went - nought where the
+ * agent already has them. Taken back before Stop, so the server does not wake
+ * the chat to answer them after the page has sent them as a turn of its own.
+ */
+export async function takeBackChatMessages(id: string): Promise<number> {
+  const data = await graphql<{ takeBackChatMessages: number }>(`mutation ($id: ID!) { takeBackChatMessages(id: $id) }`, { id });
+  return data.takeBackChatMessages;
+}
+
 export async function interruptChat(id: string): Promise<void> {
   await fetch(`/api/chats/${id}/interrupt`, { method: 'POST', credentials: 'same-origin' });
 }

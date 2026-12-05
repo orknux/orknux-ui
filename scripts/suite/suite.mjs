@@ -3984,6 +3984,18 @@ export const TESTS = [
      */
   },
   {
+    name: 'chat-send-now-check',
+    what: 'a message written while the agent thinks waits for its next step; Send now beside it stops the turn and sends it as a turn of its own, answered, with the stopped turn kept and the message said once; Ctrl+Enter does the same for what is typed',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * The same stub and the same reason as chat-stop-keeps-check: a model the
+     * server calls, which thinks long enough to queue a message in, and then
+     * really answers - which it does only since it closes its stream at the
+     * end, so restart a stub started before that.
+     */
+  },
+  {
     name: 'recipe-parameters-check',
     what: 'a recipe based on another, with a parameter, written on its page with the parent drawn above; the parameter filled on an agent\'s settings; Preview as this agent shows both texts and the value in place',
     needs: ['workspace'],
