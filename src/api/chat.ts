@@ -679,10 +679,13 @@ export async function streamChatMessage(
  * False where no turn is running any more - it ended between the press and this
  * arriving - and the message is then to be sent as a turn of its own.
  */
-export async function postChatMessageDuringTurn(id: string, text: string): Promise<boolean> {
+export async function postChatMessageDuringTurn(id: string, text: string, attachmentIds: string[] = []): Promise<boolean> {
+  // The files only where there are some, so a message of text alone is the request it always was.
   const data = await graphql<{ postChatMessageDuringTurn: boolean }>(
-    `mutation ($id: ID!, $text: String!) { postChatMessageDuringTurn(id: $id, text: $text) }`,
-    { id, text },
+    attachmentIds.length === 0
+      ? `mutation ($id: ID!, $text: String!) { postChatMessageDuringTurn(id: $id, text: $text) }`
+      : `mutation ($id: ID!, $text: String!, $files: [ID!]) { postChatMessageDuringTurn(id: $id, text: $text, attachmentIds: $files) }`,
+    attachmentIds.length === 0 ? { id, text } : { id, text, files: attachmentIds },
   );
   return data.postChatMessageDuringTurn;
 }

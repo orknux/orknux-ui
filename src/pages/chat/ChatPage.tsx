@@ -446,7 +446,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   /** Whether the person wrote into the turn now running; the history then holds it where the agent read it. */
   const wroteDuringTurn = useRef(false);
   /** A message written as the turn ended, too late for it: sent as a turn of its own once the page is free. */
-  const sendAfterTurn = useRef<string | null>(null);
+  const sendAfterTurn = useRef<{ text: string; files: typeof attached } | null>(null);
   const composerForm = useRef<HTMLFormElement>(null);
   /*
    * When the turn is over: a message written into it is in the history now,
@@ -469,7 +469,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     const late = sendAfterTurn.current;
     if (late !== null) {
       sendAfterTurn.current = null;
-      setDraft(late);
+      setDraft(late.text);
+      setAttached(late.files);
       window.setTimeout(() => composerForm.current?.requestSubmit(), 0);
     }
   }, [sending, currentId]);
@@ -2782,6 +2783,9 @@ ${named}`;
      */
     if (sending && current?.agentId != null) {
       const text = said;
+      // Pictures and files go with it: the agent is told where they are kept, and a picture how to look at it.
+      const files = going;
+      const shown = text !== '' ? text : files.map((file) => file.filename).join(', ');
       setDraft('');
       setAttached([]);
       setError(null);
@@ -2790,15 +2794,15 @@ ${named}`;
         ...held,
         calls: [
           ...held.calls,
-          { at: -1 - held.calls.length, tool: '', arguments: '', result: '', failed: false, person: text, seenAt: Date.now() },
+          { at: -1 - held.calls.length, tool: '', arguments: '', result: '', failed: false, person: shown, seenAt: Date.now() },
         ],
       }));
-      const taken = await postChatMessageDuringTurn(currentId, text).catch((cause: unknown) => {
+      const taken = await postChatMessageDuringTurn(currentId, text, files.map((file) => file.id)).catch((cause: unknown) => {
         setError(cause instanceof Error ? cause.message : t('Could not send that.'));
         return null;
       });
       // The turn ended before it arrived: it goes as a turn of its own, once this one is put away.
-      if (taken === false) sendAfterTurn.current = text;
+      if (taken === false) sendAfterTurn.current = { text: typed, files };
       return;
     }
     if (sending) return;

@@ -1,107 +1,122 @@
 /**
- * A picture a tool drew is drawn where it was drawn in the turn, not below a
- * message the person wrote into the turn afterwards.
+ * A picture pasted while the agent works reaches it.
  *
- * Chat 974: the agent drew a mockup, the person wrote "ok, but I want
- * wireframe" while the turn was still running, and the mockup was drawn under
- * that message and the "Writing the answer…" line - reading as the answer to
- * it, though it came before it. Pictures were carried to the end of the
- * working rather than kept among its lines.
+ * The composer queued it and the server refused it - "There is nothing to
+ * send" - because a message written mid-turn carried its text and nothing
+ * else, and a picture alone has no text. The bubble stayed empty and the agent
+ * never had the picture.
  *
- * The stream, the post and the agent on the chat list are stubbed, as in
- * chat-midturn-check: no real model can be held mid-turn on cue.
+ * So this attaches a picture while the stand-in model is still thinking and
+ * sends it: no refusal, the request carries the file, and once the turn is
+ * stopped the picture is drawn under the person's message.
+ *
+ * Needs the stub, as chat-stop-keeps-check does:
+ *
+ *   python scripts/suite/stop-midturn-stub.py 8198
+ *
+ * with ORKNUX_STOP_MIDTURN_STUB set to it as the server reaches it.
  */
-import { BASE, open, record, finish } from './suite/harness.mjs';
+import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';
 
-const { browser, context, page } = await open({ viewport: { width: 1440, height: 1000 } });
+const STUB = process.env.ORKNUX_STOP_MIDTURN_STUB ?? 'http://localhost:8198';
+const PREFIX = 'zzMidTurnPicture';
+const stamp = Date.now();
 
-const SAID = 'ok, but I want wireframe';
-const PICTURE = '/api/attachments/90310';
+const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 1000 } });
 
-/** One red pixel, so the picture has bytes to draw. */
-const PIXEL = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64',
-);
-await page.route('**/api/attachments/*', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL }));
+/* ----------------------------------------------------------- the fixture */
 
-await context.addInitScript((picture) => {
-  const real = window.fetch.bind(window);
-  const encode = new TextEncoder();
-  const frame = (event, data) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-  window.__drawn = { release: null };
-  window.fetch = async (input, init) => {
-    const address = typeof input === 'string' ? input : input.url;
-    const body = typeof init?.body === 'string' ? init.body : '';
-    if (address.includes('/graphql') && body.includes('postChatMessageDuringTurn')) {
-      return new Response(JSON.stringify({ data: { postChatMessageDuringTurn: true } }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-    if (address.includes('/graphql') && (body.includes('chatSessions(') || body.includes('chatSession('))) {
-      const answered = await real(input, init);
-      const json = await answered.json();
-      const stamp = (one) => (one && typeof one === 'object' && 'agentId' in one ? { ...one, agentId: '1', agentName: 'Designer' } : one);
-      if (Array.isArray(json?.data?.chatSessions)) json.data.chatSessions = json.data.chatSessions.map(stamp);
-      if (json?.data?.chatSession) json.data.chatSession = stamp(json.data.chatSession);
-      return new Response(JSON.stringify(json), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    }
-    if (/\/api\/chats\/[^/]+\/stream/.test(address)) {
-      return new Response(
-        new ReadableStream({
-          start(controller) {
-            const send = (event, data) => controller.enqueue(encode.encode(frame(event, data)));
-            window.setTimeout(() => send('call', { at: 0, tool: 'svg_draw', arguments: '{}' }), 100);
-            window.setTimeout(() => send('called', { at: 0, result: 'drawn', failed: false }), 150);
-            window.setTimeout(() => send('drew', { markdown: `![](${picture})` }), 200);
-            window.__drawn.read = (text) => send('personRead', { text });
-            window.__drawn.writing = () => send('writing', { tool: null, chars: 1520 });
-            window.__drawn.release = () => {
-              send('chunk', { text: 'Rebuilt as a wireframe.' });
-              send('done', { millis: 1000 });
-              controller.close();
-            };
-          },
-        }),
-        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
-      );
-    }
-    return real(input, init);
-  };
-}, PICTURE);
+async function sweep() {
+  const found = await graphql(
+    `query ($w: ID!) {
+       modelProviders(workspaceId: $w) { id name }
+       workspaceAgents(workspaceId: $w, page: 0, size: 200) { content { id name } }
+       chatSessions(workspaceId: $w) { id title }
+     }`,
+    { w: WORKSPACE },
+  );
+  for (const old of found.chatSessions.filter((one) => (one.title ?? '').startsWith(PREFIX))) {
+    await graphql('mutation($id: ID!) { deleteChat(id: $id) }', { id: old.id }).catch(() => undefined);
+  }
+  for (const old of found.workspaceAgents.content.filter((one) => one.name.startsWith(PREFIX))) {
+    await graphql('mutation($id: ID!) { deleteAgent(id: $id) }', { id: old.id }).catch(() => undefined);
+  }
+  for (const old of found.modelProviders.filter((one) => one.name.startsWith(PREFIX))) {
+    await graphql('mutation($id: ID!) { removeModelProvider(id: $id) }', { id: old.id }).catch(() => undefined);
+  }
+}
 
-await page.goto(`${BASE}/chat`, { waitUntil: 'domcontentloaded' });
-const composer = page.locator('#chat-composer');
-await composer.waitFor({ state: 'visible', timeout: 20_000 });
-await page.waitForTimeout(700);
-await composer.click();
-await page.keyboard.type('draw me a mockup of a sign-up form');
+await sweep();
+
+const provider = (
+  await graphql('mutation ($input: CreateModelProviderInput!) { createModelProvider(input: $input) { id } }', {
+    input: { workspaceId: WORKSPACE, name: `${PREFIX}Provider${stamp}`, endpoint: STUB, secret: 'sk-scratch' },
+  })
+).createModelProvider;
+const model = (
+  await graphql('mutation ($input: CreateModelInput!) { createModel(input: $input) { id } }', {
+    input: { providerId: provider.id, name: `${PREFIX}Model${stamp}`, modelId: 'stub-stop', kind: 'CHAT' },
+  })
+).createModel;
+const agent = (await graphql('mutation ($m: ID!) { createAgentForModel(modelId: $m) { id } }', { m: model.id }))
+  .createAgentForModel;
+const chat = (
+  await graphql('mutation($input: StartChatInput!) { startChat(input: $input) { id } }', {
+    input: { workspaceId: WORKSPACE, title: `${PREFIX} ${stamp}` },
+  })
+).startChat.id;
+await graphql('mutation($id: ID!, $a: ID!) { chooseChatAgent(id: $id, agentId: $a) { id } }', { id: chat, a: agent.id });
+
+/* --------------------------------------------------------------- driving */
+
+const stopOffered = () =>
+  page.evaluate(() => [...document.querySelectorAll('form button')].some((one) => (one.textContent ?? '').trim() === 'Stop'));
+
+async function until(what, ms) {
+  const stop = Date.now() + ms;
+  while (Date.now() < stop) {
+    if (await what().catch(() => false)) return true;
+    await page.waitForTimeout(200);
+  }
+  return false;
+}
+
+const posted = [];
+page.on('request', (request) => {
+  if (request.url().endsWith('/graphql') && (request.postData() ?? '').includes('postChatMessageDuringTurn')) posted.push(request.postData());
+});
+
+await page.goto(`${BASE}/chat/${chat}`, { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('#chat-composer', { state: 'visible', timeout: 25_000 });
+await page.waitForTimeout(500);
+await page.fill('#chat-composer', 'Look it up and think hard about it');
 await page.keyboard.press('Enter');
-await page.locator(`img[src*="${PICTURE}"]`).first().waitFor({ timeout: 10_000 }).catch(() => {});
+record(await until(stopOffered, 20_000), 'the agent is working');
+await page.waitForTimeout(3_000);
 
-// The person writes into the running turn, after the picture was drawn.
-await composer.click();
-await page.keyboard.type(SAID);
+// A small PNG, as a screenshot pasted from the clipboard arrives.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+await page.locator('input[type="file"]').first().setInputFiles({ name: 'image.png', mimeType: 'image/png', buffer: PNG });
+await until(() => page.evaluate(() => document.body.innerText.includes('image.png')), 10_000);
+await page.locator('#chat-composer').focus();
 await page.keyboard.press('Enter');
-await page.locator('[data-person-in-turn]').filter({ hasText: SAID }).first().waitFor({ timeout: 5_000 }).catch(() => {});
-await page.evaluate((said) => window.__drawn.read?.(said), SAID);
-await page.evaluate(() => window.__drawn.writing?.());
-await page.waitForTimeout(400);
+await page.waitForTimeout(2_000);
 
-const placed = await page.evaluate(({ said, picture }) => {
-  const pictures = [...document.querySelectorAll(`img[src*="${picture}"]`)];
-  const person = [...document.querySelectorAll('[data-person-in-turn]')].find((one) => (one.textContent ?? '').includes(said));
-  if (pictures.length === 0 || person === undefined) return { pictures: pictures.length, person: person !== undefined, above: null };
-  // DOCUMENT_POSITION_FOLLOWING: the person's line comes after the picture.
-  const above = pictures.every((one) => (one.compareDocumentPosition(person) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
-  return { pictures: pictures.length, person: true, above };
-}, { said: SAID, picture: PICTURE });
-record(placed.pictures === 1, `the picture is drawn once during the turn (${JSON.stringify(placed)})`);
-record(placed.above === true, `the picture drawn before the person wrote is above what they wrote, not under it (${JSON.stringify(placed)})`);
+const refused = await page.evaluate(() => document.body.innerText.includes('There is nothing to send'));
+record(!refused, 'a picture sent while the agent works is not refused as nothing');
+record(posted.some((body) => body.includes('attachmentIds')), `and the message carries the picture (${posted.length} sent)`);
+const bubble = await page.evaluate(() => document.body.innerText.includes('image.png'));
+record(bubble, 'and what was sent is named where it was said, not an empty bubble');
+await page.screenshot({ path: shot('chat-midturn-picture.png') });
 
-await page.evaluate(() => window.__drawn.release?.());
-await page.getByText('Rebuilt as a wireframe.').first().waitFor({ timeout: 10_000 }).catch(() => {});
-record((await page.getByText('Rebuilt as a wireframe.').count()) > 0, 'and the turn still finishes');
+await page.click('form button:text-is("Stop")');
+await until(async () => !(await stopOffered()), 15_000);
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.waitForSelector('#chat-composer', { state: 'visible', timeout: 25_000 });
+await page.waitForTimeout(1_500);
+const held = await graphql('query($id: ID!) { chatMessages(id: $id) { role attachments { filename } } }', { id: chat });
+record(held.chatMessages.some((one) => one.role === 'user' && (one.attachments ?? []).some((file) => file.filename === 'image.png')),
+  `the picture is kept under the person's message (${JSON.stringify(held.chatMessages.map((one) => [one.role, (one.attachments ?? []).length]))})`);
 
+await sweep();
 await finish(browser);

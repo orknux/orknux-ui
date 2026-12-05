@@ -3957,6 +3957,18 @@ export const TESTS = [
      */
   },
   {
+    name: 'chat-midturn-picture-check',
+    what: 'a picture sent while the agent works reaches it and is kept under the message, not refused as nothing',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * A message written mid-turn carried its text alone, so a picture with no
+     * text was refused. Needs the same stub as chat-stop-keeps-check:
+     *
+     *   python scripts/suite/stop-midturn-stub.py 8198
+     */
+  },
+  {
     name: 'chat-stop-keeps-check',
     what: 'Stop pressed while the agent thinks: what it said and looked up stays drawn, without a reload',
     needs: ['workspace'],
