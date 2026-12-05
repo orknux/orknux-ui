@@ -179,7 +179,8 @@ export function FeedDiscover({ workspaceId, sources, onAdded }: FeedDiscoverProp
 
       {peek !== '' && <FeedLookBox look={look} asked={peek} />}
       <p className={styles.discoverAttribution} data-testid="feed-discover-attribution">
-        {catalog.attribution}
+        {/* The licence is its own field, and the attribution need not repeat it. */}
+        {catalog.attribution} ({catalog.license})
       </p>
     </div>
   );
