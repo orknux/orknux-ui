@@ -5132,4 +5132,6 @@ export const PL: Record<string, string> = {
   "(the query when empty)": "(zapytanie, gdy puste)",
   "Digest": "Przegląd",
   "How long the digest is; an entry is summarized at the same length": "Długość przeglądu; wpis streszcza się z tą samą długością",
+  "via search “{query}”": "przez wyszukiwanie „{query}”",
+  "via {name}": "przez {name}",
 };

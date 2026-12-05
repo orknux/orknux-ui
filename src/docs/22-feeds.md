@@ -200,3 +200,21 @@ An agent granted the Orknux tools can read the feeds: `orknux_feeds` lists the
 sources, and `orknux_feed_items` the newest entries of all of them or of one -
 enough to answer *what is new this morning*. Neither changes anything: adding a
 source is a person's decision, and what has been read is a person's own.
+They come with **Orknux access** on the agent's settings, not by default;
+`orknux_feed_items` takes a source by its name or its id.
+
+**`feed_read`** reads any other feed, one the workspace does not follow: an
+RSS or Atom address, or a site's that names one, with or without `https://`,
+answered with the feed's title and its latest entries - title, link, date and
+a trimmed line of each - and `limit` and `since` to narrow them. It reaches
+outside, so it starts off: switch it on for an agent on its Tools list. It reads
+through the same reader as this page, and **Admin → Settings → HTTP tools**
+governs where it may go, as it does `http_get`.
+
+### Where an entry came from
+
+An RSS entry names its feed. A web search's entries would all name the same
+query, so each names the **site** its result is on instead - `unsloth.ai`,
+`x.com` - with the search in its tooltip and in the reading pane's header:
+*lmstudio.ai · via search “qwen” · date*. A workflow's entries that carry a link
+do the same, with the workflow's source after the site.

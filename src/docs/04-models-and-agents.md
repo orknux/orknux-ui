@@ -1166,6 +1166,17 @@ provider's limit. Under that, every tool it holds is carried anyway.
   `midi_read`, `midi_write` and `midi_render`; and the readers `svg_read`,
   `svg_measure`, `xml_query`, `pdf_search` and `validate_format`.
 
+**The tools that reach outside start off** - `http_get`, `http_request`,
+`http_download`, `web_search`, `web_searchImages` and `feed_read` - and are
+switched on per agent on its Tools list, because they make requests somewhere
+else. `feed_read` reads any RSS or Atom feed, by its address or a site's that
+names one: the feed's title and its latest entries, newest first - title,
+link, date and a trimmed line of each - with `limit` and `since` to narrow
+them. It goes through the same reader as the Feeds page and is fenced by
+**Admin → Settings → HTTP tools** as `http_get` is. The workspace's own feeds
+are `orknux_feeds` and `orknux_feed_items`, which come with Orknux access and
+take a source by its name or its id.
+
 Two built-ins are neither: `flag_session` and `unflag_session`, with which an
 agent flags a conversation for the installation's administrators (see *Flags*
 under Reports), are held at **Always** on every agent and kept off the Tools

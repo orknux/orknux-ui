@@ -587,6 +587,22 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     }
   }
 
+  /**
+   * Where an entry came from, as a reader means it. For an RSS source that is
+   * the feed. For a web search, every entry would say the query - so the site
+   * the result is on is named instead, and the search is said after it, "via
+   * search “qwen”" - and the same for a workflow's entries that carry a link.
+   */
+  function originOf(item: FeedItem): { site: string; via: string | null } {
+    const source = sources?.find((one) => one.id === item.sourceId);
+    const site = item.link === null ? null : siteOf(item.link);
+    if (source === undefined || source.kind === 'RSS' || site === null) return { site: item.sourceName, via: null };
+    return {
+      site,
+      via: source.kind === 'SEARCH' ? tf('via search “{query}”', { query: source.query ?? source.name }) : tf('via {name}', { name: source.name }),
+    };
+  }
+
   const totalUnread = sources?.reduce((sum, one) => sum + one.unreadCount, 0) ?? 0;
   const heading = current?.name ?? t('All');
 
@@ -855,8 +871,8 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                   <img src={item.bookmarked ? bookmarkFilledIcon : bookmarkIcon} alt="" width={12} height={12} />
                 </button>
                 <button type="button" className={styles.rowMain} onClick={() => void openItem(item)} data-testid="feed-row-open">
-                  <span className={styles.rowSource} data-testid="feed-row-source">
-                    {item.sourceName}
+                  <span className={styles.rowSource} title={originOf(item).via ?? undefined} data-testid="feed-row-source">
+                    {originOf(item).site}
                   </span>
                   <span className={styles.rowTitle} data-testid="feed-row-title">
                     {item.title}
@@ -884,7 +900,13 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
           <aside className={styles.reader} data-testid="feed-reader">
             <header className={styles.readerHeader}>
               <p className={styles.readerMeta}>
-                <span>{open.sourceName}</span>
+                <span data-testid="feed-reader-site">{originOf(open).site}</span>
+                {originOf(open).via !== null && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span data-testid="feed-reader-via">{originOf(open).via}</span>
+                  </>
+                )}
                 <span aria-hidden="true">·</span>
                 <span>{new Date(open.publishedAt).toLocaleString()}</span>
                 {open.author !== null && (
@@ -1045,6 +1067,16 @@ function pageUpdateSecondsOverride(): number | null {
   try {
     const held = Number(window.localStorage.getItem(PAGE_UPDATE_SECONDS_KEY) ?? Number.NaN);
     return Number.isFinite(held) && held > 0 ? held : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The site an address is on, as a person names it: its host without `www.`; null where it is not an address. */
+function siteOf(link: string): string | null {
+  try {
+    const host = new URL(link).hostname;
+    return host === '' ? null : host.replace(/^www\./i, '');
   } catch {
     return null;
   }

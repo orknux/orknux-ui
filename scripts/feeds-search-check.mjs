@@ -5,7 +5,9 @@
  * before anything is kept, and Add making a source named after the query. Its
  * items are the results - opened in the reading pane as an RSS entry is, the
  * page read and reduced to its text, Open original to the result's own page -
- * and Refresh running the search again adds what is new without repeating
+ * - each entry naming the site its result is on, in the list (and in All) and
+ * the pane's header, the search said after it rather than repeated on every
+ * row - and Refresh running the search again adds what is new without repeating
  * what was found before. The Edit dialog shows the query. A workspace with no
  * web search is told so in the dialog, with the way to its settings (answered
  * here by page.route, so the workspace's real settings are left alone).
@@ -117,7 +119,31 @@ if (kept) {
   record(read, 'opened, the result is read in the pane as an RSS entry is: its page reduced to its text');
   const href = await page.getAttribute('[data-testid="feed-open-original"]', 'href').catch(() => null);
   record(href === `${STUB}/article/search-1`, `Open original goes to the result's own page (${href})`);
+  // Where each entry came from is the site it is on, not the query every row would repeat.
+  const site = new URL(STUB).hostname;
+  const origins = await page.$$eval('[data-testid="feed-row-source"]', (all) => all.map((one) => ({ text: one.textContent, title: one.getAttribute('title') })));
+  record(
+    origins.length > 0 && origins.every((one) => one.text === site && (one.title ?? '').includes(`via search “${'zzstub harbour'}”`)),
+    `each row names the site its result is on, the search in its tooltip (${origins[0]?.text} / ${origins[0]?.title})`,
+  );
+  const header = {
+    site: await page.textContent('[data-testid="feed-reader-site"]').catch(() => null),
+    via: await page.textContent('[data-testid="feed-reader-via"]').catch(() => null),
+  };
+  record(header.site === site && header.via === `via search “${QUERY}”`, `the reading pane says the site, then the search (${header.site} · ${header.via})`);
   await page.screenshot({ path: shot('feeds-search-read.png') });
+
+  await page.click('[data-testid="feed-source-row"][data-source="all"]');
+  await page.waitForFunction(() => document.querySelector('[data-testid="feed-heading"]')?.textContent === 'All');
+  await page.waitForTimeout(800);
+  const inAll = await page.$$eval('[data-testid="feed-row"]', (rows) =>
+    rows
+      .filter((row) => (row.querySelector('[data-testid="feed-row-title"]')?.textContent ?? '').includes('zzstub'))
+      .map((row) => row.querySelector('[data-testid="feed-row-source"]')?.textContent),
+  );
+  record(inAll.length === 3 && inAll.every((one) => one === new URL(STUB).hostname), `and the same in All (${inAll.join(', ')})`);
+  await row.click();
+  await page.waitForTimeout(800);
 
   await fetch(`${STUB}/bump-search`, { method: 'POST' });
   await page.click('[data-testid="feed-refresh"]');
