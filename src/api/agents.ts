@@ -191,6 +191,8 @@ export type BuiltInToolGovernance =
   | 'MAY_ASK_FOR_TOOLS'
   /** Any model the agent may create agents with: agent_create and agent_dismiss. */
   | 'CREATABLE_MODELS'
+  /** Any email inbox (IMAP) connection granted: the mail_* tools that read it. */
+  | 'MAIL_CONNECTIONS'
   /** The agent's workspace is an admin workspace with this tool switched on, in Admin > Workspaces. */
   | 'ADMIN_WORKSPACE';
 

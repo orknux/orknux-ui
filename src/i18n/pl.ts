@@ -5163,4 +5163,10 @@ export const PL: Record<string, string> = {
   "(r/name, u/name or the search when empty)": "(r/nazwa, u/nazwa albo wyszukiwanie, gdy puste)",
   "{author} · {points} points · {comments} comments": "{author} · punkty: {points} · komentarze: {comments}",
   "Reddit": "Reddit",
+  // An email inbox (IMAP) connection, read by the mail_* tools.
+  "Email inbox (IMAP)": "Skrzynka pocztowa (IMAP)",
+  "IMAP Host": "Host IMAP",
+  "Folder": "Folder",
+  "For Gmail this is imap.gmail.com, port 993, with an app password (Google account → Security → App passwords, which needs 2-step verification). Outlook.com is outlook.office365.com and Fastmail imap.fastmail.com, both on 993.": "Dla Gmaila to imap.gmail.com, port 993, z hasłem aplikacji (Konto Google → Bezpieczeństwo → Hasła aplikacji, co wymaga weryfikacji dwuetapowej). Outlook.com to outlook.office365.com, a Fastmail imap.fastmail.com, oba na porcie 993.",
+  "Granted with an email inbox (IMAP) connection — grant one under Connections.": "Przyznane razem z połączeniem ze skrzynką pocztową (IMAP) — przyznaj je w Połączeniach.",
 };

@@ -42,12 +42,13 @@ export interface WorkspaceConnectionDialogProps {
   onCreated: (connection: WorkspaceConnection) => void;
 }
 
-const TYPES: ConnectionType[] = ['SLACK', 'SMTP', 'HTTP'];
+const TYPES: ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'HTTP'];
 const AUTH_TYPES: AuthType[] = ['NONE', 'API_KEY', 'BEARER_TOKEN', 'BASIC'];
 
 const TYPE_LABELS: Record<ConnectionType, string> = {
   SLACK: 'Slack',
   SMTP: t('Email (SMTP)'),
+  IMAP: t('Email inbox (IMAP)'),
   HTTP: t('HTTP endpoint'),
 };
 
@@ -62,6 +63,16 @@ const SECURITY: { value: MailSecurity; label: string; port: number }[] = [
   { value: 'STARTTLS', label: 'STARTTLS', port: 587 },
   { value: 'TLS', label: t('TLS (implicit)'), port: 465 },
   { value: 'NONE', label: t('None'), port: 25 },
+];
+
+/**
+ * The same three for reading a mailbox, on IMAP's ports - TLS first, because
+ * 993 is what every public mailbox provider listens on.
+ */
+const IMAP_SECURITY: { value: MailSecurity; label: string; port: number }[] = [
+  { value: 'TLS', label: t('TLS (implicit)'), port: 993 },
+  { value: 'STARTTLS', label: 'STARTTLS', port: 143 },
+  { value: 'NONE', label: t('None'), port: 143 },
 ];
 
 /**
@@ -122,6 +133,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   const [smtpFrom, setSmtpFrom] = useState('');
   const [smtpSecurity, setSmtpSecurity] = useState<MailSecurity>('STARTTLS');
   const [smtpPort, setSmtpPort] = useState('587');
+  /** The folder an IMAP connection reads; empty is the inbox. */
+  const [mailFolder, setMailFolder] = useState('');
   const [headers, setHeaders] = useState<HttpHeader[]>([{ name: '', value: '' }]);
   const [agentHttpPaths, setAgentHttpPaths] = useState(false);
   const [agentHttpMethods, setAgentHttpMethods] = useState<string[]>(READING_METHODS);
@@ -206,6 +219,10 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   const defaulted = (pluginKind?.defaultUrl ?? '') !== '';
   const slack = type === 'SLACK';
   const mail = type === 'SMTP';
+  /** A mailbox to read: a mail server too, with a login it cannot do without. */
+  const imap = type === 'IMAP';
+  const mailServer = mail || imap;
+  const securities = imap ? IMAP_SECURITY : SECURITY;
   const complete =
     name.trim() !== '' &&
     type !== '' &&
@@ -226,7 +243,10 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         // required: a relay inside a network often authenticates nobody.
         mail
         ? url.trim() !== '' && smtpFrom.trim() !== ''
-        : url.trim() !== '' || defaulted);
+        : // A mailbox is somebody's: there is always a login, and its password.
+          imap
+          ? url.trim() !== '' && smtpUsername.trim() !== '' && secret.answered
+          : url.trim() !== '' || defaulted);
 
   /**
    * The secrets this workspace keeps, and only those: a VALUE is read with the
@@ -248,12 +268,28 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
 
   /** Changing how the session is secured moves the port with it, until it is typed over. */
   function changeSecurity(next: MailSecurity) {
-    const previous = SECURITY.find((candidate) => candidate.value === smtpSecurity);
+    const previous = securities.find((candidate) => candidate.value === smtpSecurity);
     setSmtpSecurity(next);
     if (smtpPort === '' || smtpPort === String(previous?.port)) {
-      setSmtpPort(String(SECURITY.find((candidate) => candidate.value === next)?.port ?? ''));
+      setSmtpPort(String(securities.find((candidate) => candidate.value === next)?.port ?? ''));
     }
   }
+
+  /*
+   * Switching between sending and reading mail moves the security and the port
+   * to that kind's default, unless the port was typed over: 587 is nobody's
+   * IMAP port, and 993 nobody's SMTP one.
+   */
+  useEffect(() => {
+    if (!mailServer) return;
+    const defaults = [...SECURITY, ...IMAP_SECURITY].map((candidate) => String(candidate.port));
+    if (smtpPort !== '' && !defaults.includes(smtpPort)) return;
+    const first = securities[0];
+    setSmtpSecurity(first.value);
+    setSmtpPort(String(first.port));
+    // Only when the kind changes; the security and port are this effect's to set, not to follow.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type]);
 
   // A result stays only while it describes what is on the form.
   useEffect(() => {
@@ -295,7 +331,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         // in itself, last, so anything sent here would only be overwritten. A
         // mail server has a login of its own and no auth type to choose.
         url: slack ? undefined : url.trim(),
-        authType: slack ? undefined : mail ? 'NONE' : authType,
+        authType: slack ? undefined : mailServer ? 'NONE' : authType,
         /*
          * Each field's answer, in the names this mutation gives it: one of the
          * two, never both. Sending the pair is refused rather than resolved by
@@ -332,12 +368,13 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
           : 'variable' in sendingKeyPassword
             ? { clientKeyPasswordVariableId: sendingKeyPassword.variable }
             : { clientKeyPassword: sendingKeyPassword.value || undefined }),
-        smtpPort: mail ? Number(smtpPort) : undefined,
-        smtpUsername: mail ? smtpUsername.trim() || undefined : undefined,
+        smtpPort: mailServer ? Number(smtpPort) : undefined,
+        smtpUsername: mailServer ? smtpUsername.trim() || undefined : undefined,
         smtpFrom: mail ? smtpFrom.trim() : undefined,
-        smtpSecurity: mail ? smtpSecurity : undefined,
-        headers: slack || mail ? [] : sendable(headers),
-        ...(mail ? {} : { agentHttpPaths, agentHttpMethods }),
+        smtpSecurity: mailServer ? smtpSecurity : undefined,
+        ...(imap ? { mailFolder: mailFolder.trim() || undefined } : {}),
+        headers: slack || mailServer ? [] : sendable(headers),
+        ...(mailServer ? {} : { agentHttpPaths, agentHttpMethods }),
         ...(pluginKind?.fields?.length ? { pluginFields: pluginFieldValues(pluginKind.fields, fieldValues) } : {}),
     };
   }
@@ -471,23 +508,31 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
 
           {!slack && (
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="workspace-connection-url">
-              {/* A mail server is named, not addressed: there is no URL to type. */}
-              {mail ? t('SMTP Host') : 'URL'}
-              {/* Where the kind names an address of its own, leaving this empty takes it. */}
-              {defaulted && <span className={styles.optional}> {t('(optional)')}</span>}
-            </label>
+            <span className={styles.labelWithHint}>
+              <label className={styles.label} htmlFor="workspace-connection-url">
+                {/* A mail server is named, not addressed: there is no URL to type. */}
+                {mail ? t('SMTP Host') : imap ? t('IMAP Host') : 'URL'}
+                {/* Where the kind names an address of its own, leaving this empty takes it. */}
+                {defaulted && <span className={styles.optional}> {t('(optional)')}</span>}
+              </label>
+              {/* Where the common providers' mailboxes are, which is the question somebody adding one has. */}
+              {imap && (
+                <FieldHint label={t('IMAP Host')}>
+                  {t('For Gmail this is imap.gmail.com, port 993, with an app password (Google account → Security → App passwords, which needs 2-step verification). Outlook.com is outlook.office365.com and Fastmail imap.fastmail.com, both on 993.')}
+                </FieldHint>
+              )}
+            </span>
             <div className={styles.inputWrapper}>
               <input
                 id="workspace-connection-url"
                 name="connectionUrl"
                 className={`${styles.input} ${styles.inputMono}`}
                 type="text"
-                placeholder={mail ? 'smtp.example.com' : (pluginKind?.defaultUrl ?? pluginKind?.urlPlaceholder ?? 'api.example.com')}
+                placeholder={mail ? 'smtp.example.com' : imap ? 'imap.gmail.com' : (pluginKind?.defaultUrl ?? pluginKind?.urlPlaceholder ?? 'api.example.com')}
                 value={url}
                 onChange={(event) => setUrl(event.target.value)}
                 onBlur={() => {
-                  if (!mail) setUrl(withScheme(url));
+                  if (!mailServer) setUrl(withScheme(url));
                 }}
                 // Not where the kind has an address of its own: left empty, the server fills that in.
                 required={!defaulted}
@@ -496,7 +541,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
           </div>
           )}
 
-          {mail && (
+          {mailServer && (
             <>
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="workspace-connection-security">
@@ -511,7 +556,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
                     onChange={(picked) => changeSecurity(picked as MailSecurity)}
                     chevron={false}
                   >
-                    {SECURITY.map((candidate) => (
+                    {securities.map((candidate) => (
                       <option key={candidate.value} value={candidate.value}>
                         {candidate.label}
                       </option>
@@ -539,6 +584,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
                 </div>
               </div>
 
+              {mail && (
               <div className={styles.field}>
                 <span className={styles.labelWithHint}>
                   <label className={styles.label} htmlFor="workspace-connection-from">
@@ -561,6 +607,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
                   />
                 </div>
               </div>
+              )}
 
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="workspace-connection-username">
@@ -572,14 +619,35 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
                     name="smtpUsername"
                     className={styles.input}
                     type="text"
-                    placeholder={t('Leave empty to send without authenticating')}
+                    placeholder={imap ? 'you@gmail.com' : t('Leave empty to send without authenticating')}
                     value={smtpUsername}
                     onChange={(event) => setSmtpUsername(event.target.value)}
+                    required={imap}
                   />
                 </div>
               </div>
 
-              {smtpUsername.trim() !== '' && (
+              {imap && (
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="workspace-connection-folder">
+                    {t('Folder')}
+                    <span className={styles.optional}> {t('(optional)')}</span>
+                  </label>
+                  <div className={styles.inputWrapper}>
+                    <input
+                      id="workspace-connection-folder"
+                      name="mailFolder"
+                      className={`${styles.input} ${styles.inputMono}`}
+                      type="text"
+                      placeholder="INBOX"
+                      value={mailFolder}
+                      onChange={(event) => setMailFolder(event.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {(imap || smtpUsername.trim() !== '') && (
                 <SecretField
                   id="workspace-connection-password"
                   label={t('Password')}
@@ -667,7 +735,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
             </>
           )}
 
-          {!slack && !mail && (
+          {!slack && !mailServer && (
           <div className={styles.field}>
             <label className={styles.label} htmlFor="workspace-connection-auth">
               {t('Auth Type')}
@@ -692,7 +760,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
           </div>
           )}
 
-          {!slack && !mail && authType !== 'NONE' && (
+          {!slack && !mailServer && authType !== 'NONE' && (
             <SecretField
               id="workspace-connection-secret"
               label={t('Token / Key')}
@@ -730,8 +798,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
             />
           )}
 
-          {!slack && !mail && <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} compact />}
-          {!mail && type !== '' && (
+          {!slack && !mailServer && <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} compact />}
+          {!mailServer && type !== '' && (
             <AgentHttpPathsField
               allowed={agentHttpPaths}
               onAllowed={setAgentHttpPaths}

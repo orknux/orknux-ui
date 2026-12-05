@@ -6267,6 +6267,18 @@ export const TESTS = [
     // Canned kinds and a captured test mutation, so nothing reaches the database.
   },
   {
+    name: 'connection-imap-check',
+    what: 'an email inbox (IMAP) connection: offered in Add Connection with the Gmail line and port 993, and its Test signing in to a real mailbox and counting it',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * `ci: false` because Test signs in to a real IMAP server the Orknux server
+     * can reach, and CI runs none. GreenMail standalone is one command - the
+     * check's own note has it - and ORKNUX_IMAP_STUB says where it listens.
+     * It makes its own connection and removes it.
+     */
+  },
+  {
     name: 'plugin-connection-kind-check',
     what: "a plugin's connection kinds: offered by label in the dialog and on the page, worn by a row in the list, and the only thing the plugin's own picker offers",
     needs: ['workspace'],

@@ -11,9 +11,9 @@ import { t } from '../i18n';
  * is something this installation exposes and somebody else calls, which is what
  * a webhook *trigger* is and now the only thing that word means here.
  */
-export type ConnectionType = 'SLACK' | 'SMTP' | 'HTTP';
+export type ConnectionType = 'SLACK' | 'SMTP' | 'IMAP' | 'HTTP';
 /** The kinds the server itself knows, which is what `ConnectionType` spells. */
-export const CORE_CONNECTION_TYPES: readonly ConnectionType[] = ['SLACK', 'SMTP', 'HTTP'];
+export const CORE_CONNECTION_TYPES: readonly ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'HTTP'];
 
 /**
  * A kind of connection a plugin declares. Issue #363.
@@ -187,6 +187,8 @@ export interface WorkspaceConnection {
   smtpUsername: string | null;
   smtpFrom: string | null;
   smtpSecurity: MailSecurity;
+  /** The folder an IMAP connection reads, INBOX where none was chosen; null on any other kind. */
+  mailFolder: string | null;
   status: ConnectionStatus;
   lastCheckMessage: string | null;
   lastCheckedAt: string | null;
@@ -237,7 +239,7 @@ export const WORKSPACE_CONNECTION_FIELDS =
   'userTokenSet userTokenVariableId userTokenVariableName userTokenVariableCatalog userTokenVariableMissing ' +
   'clientCertificate clientCertificateVariableId clientCertificateVariableName clientCertificateVariableCatalog clientCertificateVariableMissing clientKeySet clientKeyVariableId clientKeyVariableName clientKeyVariableCatalog clientKeyVariableMissing ' +
   'clientKeyPasswordSet clientKeyPasswordVariableId clientKeyPasswordVariableName clientKeyPasswordVariableCatalog clientKeyPasswordVariableMissing ' +
-  'smtpPort smtpUsername smtpFrom smtpSecurity status lastCheckMessage lastCheckedAt';
+  'smtpPort smtpUsername smtpFrom smtpSecurity mailFolder status lastCheckMessage lastCheckedAt';
 const MCP_SERVER_FIELDS =
   'id workspaceId name address description authType headers { name value variableId variableName } secretSet ' +
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing ' +
@@ -532,6 +534,8 @@ export async function createWorkspaceConnection(input: {
   smtpUsername?: string;
   smtpFrom?: string;
   smtpSecurity?: MailSecurity;
+  /** The folder an IMAP connection reads; omitted reads INBOX. */
+  mailFolder?: string;
   headers?: HttpHeader[];
   /** Whether agents granted it may call it at a path through the HTTP tools, and with which methods. */
   agentHttpPaths?: boolean;
@@ -577,6 +581,8 @@ export async function updateWorkspaceConnection(
     smtpUsername?: string;
     smtpFrom?: string;
     smtpSecurity?: MailSecurity;
+    /** Omitted leaves it alone; empty goes back to INBOX. */
+    mailFolder?: string;
     urlOverride?: string;
     grantNewAgents?: boolean;
     agentHttpPaths?: boolean;
@@ -1086,6 +1092,8 @@ export function connectionTypeLabel(type: ConnectionType): string {
       return 'Slack';
     case 'SMTP':
       return t('Email (SMTP)');
+    case 'IMAP':
+      return t('Email inbox (IMAP)');
     case 'HTTP':
       return t('HTTP endpoint');
   }

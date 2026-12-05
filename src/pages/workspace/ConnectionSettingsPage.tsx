@@ -76,6 +76,13 @@ const SECURITY: { value: MailSecurity; label: string; port: number }[] = [
   { value: 'NONE', label: t('None'), port: 25 },
 ];
 
+/** The same for reading a mailbox, on IMAP's ports. */
+const IMAP_SECURITY: { value: MailSecurity; label: string; port: number }[] = [
+  { value: 'TLS', label: t('TLS (implicit)'), port: 993 },
+  { value: 'STARTTLS', label: 'STARTTLS', port: 143 },
+  { value: 'NONE', label: t('None'), port: 143 },
+];
+
 /**
  * A connection as one workspace holds it. What the admin defines stays locked;
  * the credentials and the endpoint override are the workspace's own.
@@ -85,7 +92,7 @@ const SECURITY: { value: MailSecurity; label: string; port: number }[] = [
  * them - so choosing here and choosing there are the same list in the same
  * order rather than two lists that drift.
  */
-const CONNECTION_TYPES: ConnectionType[] = ['SLACK', 'SMTP', 'HTTP'];
+const CONNECTION_TYPES: ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'HTTP'];
 
 /**
  * What this field is called, which is what the service filling it calls it.
@@ -97,6 +104,7 @@ const CONNECTION_TYPES: ConnectionType[] = ['SLACK', 'SMTP', 'HTTP'];
 function secretLabel(kind: ConnectionType | null): string {
   switch (kind) {
     case 'SMTP':
+    case 'IMAP':
       return 'Password';
     case 'SLACK':
       return t('Bot token');
@@ -127,6 +135,13 @@ function secretHint(kind: ConnectionType | null) {
         <>
           The password for the mailbox above. Where the provider offers one, use an app password
           rather than the account&apos;s own - it can be withdrawn on its own.
+        </>
+      );
+    case 'IMAP':
+      return (
+        <>
+          The mailbox&apos;s password. For Gmail and Outlook.com an app password, not the account&apos;s
+          own: Google account → Security → App passwords, which needs 2-step verification.
         </>
       );
     default:
@@ -200,6 +215,8 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const [smtpFrom, setSmtpFrom] = useState('');
   const [smtpSecurity, setSmtpSecurity] = useState<MailSecurity>('STARTTLS');
   const [smtpPort, setSmtpPort] = useState('');
+  /** The folder an IMAP connection reads; empty is the inbox. */
+  const [mailFolder, setMailFolder] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -249,6 +266,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
         setSmtpFrom(found.smtpFrom ?? '');
         setSmtpSecurity(found.smtpSecurity);
         setSmtpPort(found.smtpPort === null ? '' : String(found.smtpPort));
+        setMailFolder(found.mailFolder ?? '');
         secret.reset({ stored: found.secretSet, variable: found.secretVariableId });
         appToken.reset({ stored: found.appTokenSet, variable: found.appTokenVariableId });
         userToken.reset({ stored: found.userTokenSet, variable: found.userTokenVariableId });
@@ -302,6 +320,10 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
     setPluginChoice(labelled ? picked : '');
   }
   const mail = kind === 'SMTP';
+  /** A mailbox to read: a mail server too, without a from-address. */
+  const imap = kind === 'IMAP';
+  const mailServer = mail || imap;
+  const securities = imap ? IMAP_SECURITY : SECURITY;
   /*
    * One Slack kind, where there were two.
    *
@@ -391,10 +413,10 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
 
   /** Changing how the session is secured moves the port with it, until it is typed over. */
   function changeSecurity(next: MailSecurity) {
-    const previous = SECURITY.find((candidate) => candidate.value === smtpSecurity);
+    const previous = securities.find((candidate) => candidate.value === smtpSecurity);
     setSmtpSecurity(next);
     if (smtpPort === '' || smtpPort === String(previous?.port)) {
-      setSmtpPort(String(SECURITY.find((candidate) => candidate.value === next)?.port ?? ''));
+      setSmtpPort(String(securities.find((candidate) => candidate.value === next)?.port ?? ''));
     }
   }
 
@@ -544,7 +566,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
     const userTokenSending = userToken.sending;
     const clientKeySending = clientKey.sending;
     // Thrown in words where a Reference row has nothing chosen; the save and the test both show it.
-    const sentHeaders = slack || mail ? null : headersToSend(headers);
+    const sentHeaders = slack || mailServer ? null : headersToSend(headers);
     if (sentHeaders !== null && 'refused' in sentHeaders) throw new Error(sentHeaders.refused);
     return {
       ...(sentHeaders === null ? {} : { headers: sentHeaders.headers }),
@@ -604,14 +626,16 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
           : { clientKeyPassword: clientKeyPassword.sending.value }),
       urlOverride: slack ? undefined : urlOverride.trim(),
       grantNewAgents,
-      ...(mail ? {} : { agentHttpPaths, agentHttpMethods }),
+      ...(mailServer ? {} : { agentHttpPaths, agentHttpMethods }),
       ...(declaredFields.length > 0 ? { pluginFields: pluginFieldValues(declaredFields, fieldValues) } : {}),
       // Only for a mail connection: sending these for a Slack one would write
       // settings nothing reads and clear what somebody typed elsewhere.
-      smtpPort: mail ? Number(smtpPort) : undefined,
-      smtpUsername: mail ? smtpUsername.trim() : undefined,
+      smtpPort: mailServer ? Number(smtpPort) : undefined,
+      smtpUsername: mailServer ? smtpUsername.trim() : undefined,
       smtpFrom: mail ? smtpFrom.trim() : undefined,
-      smtpSecurity: mail ? smtpSecurity : undefined,
+      smtpSecurity: mailServer ? smtpSecurity : undefined,
+      // Empty is an answer: back to the inbox.
+      ...(imap ? { mailFolder: mailFolder.trim() } : {}),
     };
   }
 
@@ -729,7 +753,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
    * what the page last agreed with the server. Save and Discard are off while
    * there is not.
    */
-  const changed = useDirty({ name, address, description, type, pluginChoice, authType, urlOverride, grantNewAgents, agentHttpPaths, agentHttpMethods, headers, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
+  const changed = useDirty({ name, address, description, type, pluginChoice, authType, urlOverride, grantNewAgents, agentHttpPaths, agentHttpMethods, headers, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, mailFolder, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
   /** What Test found about the unsaved form, while the form still holds exactly that. */
   const shownEdited = changed && editedCheck !== null && connection !== null && editedCheck.asked === JSON.stringify(editedInput()) ? editedCheck : null;
 
@@ -885,7 +909,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
             {addressEditable ? (
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="connection-url">
-                  {mail ? t('Mail Server') : t('URL')}
+                  {mailServer ? t('Mail Server') : t('URL')}
                 </label>
                 <div className={styles.inputWrapper}>
                   <input
@@ -896,15 +920,15 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
                     value={address}
                     onChange={(event) => setAddress(event.target.value)}
                     onBlur={() => {
-                      if (!mail) setAddress(withScheme(address));
+                      if (!mailServer) setAddress(withScheme(address));
                     }}
-                    placeholder={mail ? 'smtp.example.com' : 'api.example.com'}
+                    placeholder={mail ? 'smtp.example.com' : imap ? 'imap.gmail.com' : 'api.example.com'}
                   />
                 </div>
               </div>
             ) : (
               <ReadOnlyField
-                label={mail ? t('Mail Server') : t('Default API Host URL')}
+                label={mailServer ? t('Mail Server') : t('Default API Host URL')}
                 value={connection?.url ?? ''}
                 locked={locked}
               />
@@ -920,7 +944,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               * BEARER_TOKEN on every save regardless of what arrives, so a
               * chooser here offers four answers and keeps one.
               */}
-            {!slack && !mail && (
+            {!slack && !mailServer && (
             <div className={styles.field}>
               <label className={styles.label} htmlFor="connection-auth">{t('Auth Type')}</label>
               <div className={styles.inputWrapper}>
@@ -943,8 +967,9 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
             </div>
             )}
 
-            {mail && (
+            {mailServer && (
               <>
+                {mail && (
                 <div className={styles.field}>
                   <span className={styles.labelWithHint}>
                     <label className={styles.label} htmlFor="connection-smtp-from">
@@ -966,6 +991,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
                     />
                   </div>
                 </div>
+                )}
 
                 <div className={styles.field}>
                   <label className={styles.label} htmlFor="connection-smtp-security">
@@ -980,7 +1006,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
                       onChange={(picked) => changeSecurity(picked as MailSecurity)}
                       chevron={false}
                     >
-                      {SECURITY.map((candidate) => (
+                      {securities.map((candidate) => (
                         <option key={candidate.value} value={candidate.value}>
                           {candidate.label}
                         </option>
@@ -1016,12 +1042,31 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
                       name="smtpUsername"
                       className={styles.input}
                       type="text"
-                      placeholder={t('Leave empty to send without authenticating')}
+                      placeholder={imap ? 'you@gmail.com' : t('Leave empty to send without authenticating')}
                       value={smtpUsername}
                       onChange={(event) => setSmtpUsername(event.target.value)}
                     />
                   </div>
                 </div>
+
+                {imap && (
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="connection-mail-folder">
+                      {t('Folder')}
+                    </label>
+                    <div className={styles.inputWrapper}>
+                      <input
+                        id="connection-mail-folder"
+                        name="mailFolder"
+                        className={`${styles.input} ${styles.inputMono}`}
+                        type="text"
+                        placeholder="INBOX"
+                        value={mailFolder}
+                        onChange={(event) => setMailFolder(event.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
               </>
             )}
 
@@ -1041,7 +1086,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               asks for something no request will carry. One already stored stays
               in view, so it can be seen and cleared.
             */}
-            {(slack || mail || authType !== 'NONE' || secret.stored || secret.variableId !== '') && (
+            {(slack || mailServer || authType !== 'NONE' || secret.stored || secret.variableId !== '') && (
             <SecretField
               id="connection-secret"
               label={secretLabel(kind)}
@@ -1052,7 +1097,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
                 connection?.secretVariableCatalog ?? null,
               )}
               variablesPath={`/workspace/${workspaceId}/variables`}
-              placeholder={mail ? t('Enter password...') : secretPlaceholder(authType)}
+              placeholder={mailServer ? t('Enter password...') : secretPlaceholder(authType)}
               hint={secretHint(kind)}
               onSource={(next) => chooseSource(secret, next)}
               onValue={touched}
@@ -1177,7 +1222,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               idPrefix="connection-field"
             />
 
-            {!slack && !mail && (!addressEditable || urlOverride.trim() !== '') && (
+            {!slack && !mailServer && (!addressEditable || urlOverride.trim() !== '') && (
             <div className={styles.field}>
               <label className={styles.label} htmlFor="connection-url-override">
                 {t('URL Override')}
@@ -1197,7 +1242,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
             </div>
             )}
 
-            {!slack && !mail && (
+            {!slack && !mailServer && (
               <div className={styles.field} data-testid="connection-headers">
                 <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} />
               </div>
@@ -1216,7 +1261,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               </span>
             </label>
 
-            {!mail && (
+            {!mailServer && (
               <AgentHttpPathsField
                 allowed={agentHttpPaths}
                 onAllowed={setAgentHttpPaths}

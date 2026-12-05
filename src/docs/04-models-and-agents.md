@@ -1898,8 +1898,9 @@ reach](/screens/integrations.png)
 endpoints. A connection made in the admin section can be marked as the default
 for new workspaces; that setting lives on the connection's own page.
 
-A connection has a kind — **Slack**, **Email (SMTP)** or **HTTP endpoint**, or
-one a loaded plugin brings — and the kind decides what it asks for.
+A connection has a kind — **Slack**, **Email (SMTP)**, **Email inbox (IMAP)** or
+**HTTP endpoint**, or one a loaded plugin brings — and the kind decides what it
+asks for.
 
 **The Add Connection dialog has Test Connection**, which checks what is typed
 and stores nothing, so a token or an address is known to work before anything is
@@ -1992,6 +1993,81 @@ already settled and a field offering to change them would be showing you a
 decision it is not making. Either token can be revealed from its own field
 afterwards, which is the only way to tell which one is stored, and the audit log
 says which of the two was revealed rather than only that something was.
+
+### Reading a mailbox (IMAP)
+
+**Email inbox (IMAP)** connects one mailbox so that agents can read it — "what
+came in today", "find the mail from the bank", "open the link in the
+confirmation mail". It reads and never writes: nothing is sent, moved, flagged
+or deleted, and a message an agent reads **stays unread** in your own mail
+program, because the mailbox is opened read-only and every message is fetched
+with IMAP's `BODY.PEEK`.
+
+It asks for the server, its port and security, the user name, the password and,
+optionally, a **Folder** to read instead of `INBOX` (as your server spells it —
+`Archive`, `[Gmail]/All Mail`). **Test Connection** signs in, opens the folder
+and says how many messages it holds and how many are unread; a wrong password
+is said as one, with a reminder that most providers want an app password. The
+password is stored encrypted, or read from a workspace secret, like every other
+credential.
+
+| Provider    | Server                   | Port and security |
+|-------------|--------------------------|-------------------|
+| Gmail       | `imap.gmail.com`         | 993, TLS          |
+| Outlook.com | `outlook.office365.com`  | 993, TLS          |
+| Fastmail    | `imap.fastmail.com`      | 993, TLS          |
+
+**Gmail, step by step.** Gmail does not take your Google password over IMAP; it
+takes an *app password*, which you can withdraw on its own at any time.
+
+1. In Gmail, open **Settings → See all settings → Forwarding and POP/IMAP** and
+   make sure **IMAP access** is enabled (newer accounts have it on already).
+2. Open your Google Account at myaccount.google.com, go to **Security**, and turn
+   on **2-Step Verification** if it is not on: app passwords exist only behind
+   it.
+3. Still under **Security**, open **App passwords** (or search for "App
+   passwords" at the top of the account page), give it a name such as "Orknux",
+   and press **Create**. Google shows a 16-letter password once — copy it.
+4. In Orknux, **Integrations → + Add Connection**, kind **Email inbox (IMAP)**:
+   server `imap.gmail.com`, **TLS (implicit)**, port `993`, user name your full
+   Gmail address, and the app password (spaces or none, either works).
+5. Press **Test Connection**. "Connected: Signed in to imap.gmail.com: INBOX
+   holds … messages" means it works; add the connection.
+
+A Google Workspace account whose administrator has switched app passwords off
+cannot be connected this way; that is the administrator's to change. Outlook.com
+asks for an app password the same way, under **Microsoft account → Security →
+Advanced security options**.
+
+**An agent reads it once it is granted the connection.** Tick it under the
+agent's **Connections**, and the agent is offered three tools; an agent holding
+no mailbox is offered none of them, and on its Tools list they read as granted
+by the connection:
+
+- **`mail_list`** — the newest messages, newest first: uid, from, subject, date,
+  whether it is unread, and a line of text. It narrows by `since`, `unreadOnly`
+  and words in `from`, `subject` or `text`, which the mail server searches.
+- **`mail_read`** — one message by its uid, as text: an HTML mail is made
+  readable, and every link in it is numbered `[n]` in the text and listed with
+  its address **exactly as written** — not followed, since mail is full of
+  tracking redirects. Attachments are listed by index.
+- **`mail_attachment`** — keeps one attachment in the conversation and answers
+  its key, which any tool that reads or uploads a file takes.
+
+"Click the link in that mail" is the agent reading the message and opening the
+link with a tool it already has for pages — `http_get`, the person's Chrome
+through the extension, or a browser in its box — and the answer to `mail_read`
+names whichever of those the agent holds. An agent holding more than one mailbox
+says which with the tool's `connection` argument; it can never read a mailbox it
+was not granted.
+
+**Proxy rules reach it.** A rule written against `imap://host:port` — or one
+naming the host — carries the connection through that web proxy with a
+`CONNECT`, as a sending mail server's `smtp://` address is; a proxy has to allow
+`CONNECT` to port 993 for it to work.
+
+New mail does not start a workflow: there is no "new mail" trigger yet, because
+nothing watches the mailbox between an agent's reads.
 
 ### Recommended integrations
 
