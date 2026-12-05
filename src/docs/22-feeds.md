@@ -31,8 +31,22 @@ With a source chosen, the pencil beside its name edits it - its name, and an RSS
 it, with its entries and everything anybody kept of them.
 
 RSS sources are read again on their own every 30 minutes
-(`feed.fetch.minutes` in Admin Settings → Limits). Each source keeps its newest
-500 entries (`feed.items.kept`); older ones go, bookmarks and all.
+(`feed.fetch.minutes` in Admin Settings → Limits), unless a source says
+otherwise: **Server reads the feed** in its Edit dialog chooses every 15 or 30
+minutes, hourly, every 6 hours, daily, or Off - read only on **Refresh** - and
+says when it was last read; the source's tooltip in the list says so too. Each
+source keeps its newest 500 entries (`feed.items.kept`); older ones go,
+bookmarks and all.
+
+The page catches up by itself while it is open and its tab is in view, and at
+once when you come back to the tab: what the server has read since appears in
+the list, in its place by date, while the entry you are reading stays open as
+it was. Scrolled down the list, nothing moves under you - a **new entries**
+pill appears at the top instead, and takes you there. How often the page looks
+is the choice beside **Refresh** - off, or every 1, 5 (the default), 15 or 30
+minutes - remembered in this browser; Refresh's tooltip says which. It is
+separate from how often the server reads each feed: the page only shows what
+the server already has.
 
 ## Reading an entry
 

@@ -7,7 +7,8 @@ fetch the article page and reduce it to its text - which is what the check
 reads in the reading pane. `POST /bump` adds an entry to the feed, standing for
 the publisher's next edition, so Refresh has something new to find; `/moved.xml`
 is the same paper at a new address, for `feeds-discover-check` to edit a source
-to. The model
+to; `/long.xml` is forty entries, more than a list shows, and `POST /bump-long`
+adds one late entry on top each time - for `feeds-auto-update-check`. The model
 answers every chat completion with the same summary, so the check can look for
 it word for word. Stateless but for the bump, and threaded.
 
@@ -31,6 +32,23 @@ SUMMARY = "The harbour reopened after six days; ferries sail again from Monday."
 ARTICLE_LINE = "The harbour master said the quay would be open to ferries again from Monday morning."
 
 bumped = threading.Event()
+
+# How many late entries the long feed has gained since the last reset; see /bump-long.
+late = [0]
+
+
+def long_feed(base):
+    """Forty entries an hour apart, longer than a list fits, and the late ones on top - for the page's own catch-up."""
+    now = time.time()
+    entries = [(f"late-{n}", f"Late news {n}", now - n * 60) for n in range(late[0], 0, -1)]
+    entries += [(f"old-{n}", f"Archive entry {n}", now - (n + 1) * 3600) for n in range(1, 41)]
+    items = "".join(
+        f"<item><title>{title}</title><link>{base}/article/{key}</link><guid>{key}</guid>"
+        f"<description>{title}.</description><pubDate>{formatdate(at, usegmt=True)}</pubDate></item>"
+        for key, title, at in entries
+    )
+    return f"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
+<title>Harbour Archive</title><link>{base}/archive/</link><description>Everything</description>{items}</channel></rss>"""
 
 
 def article(title, line):
@@ -90,7 +108,9 @@ class Stub(BaseHTTPRequestHandler):
         return "http://" + (self.headers.get("Host") or "localhost")
 
     def do_GET(self):
-        if self.path.startswith("/moved.xml"):
+        if self.path.startswith("/long.xml"):
+            self.send(200, "application/rss+xml", long_feed(self.base()))
+        elif self.path.startswith("/moved.xml"):
             self.send(200, "application/rss+xml", moved(self.base()))
         elif self.path.startswith("/feed.xml"):
             self.send(200, "application/rss+xml", feed(self.base()))
@@ -104,11 +124,15 @@ class Stub(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
         self.rfile.read(length)
-        if self.path.startswith("/bump"):
+        if self.path == "/bump":
             bumped.set()
             self.send(200, "text/plain", "bumped")
+        elif self.path.startswith("/bump-long"):
+            late[0] += 1
+            self.send(200, "text/plain", str(late[0]))
         elif self.path.startswith("/reset"):
             bumped.clear()
+            late[0] = 0
             self.send(200, "text/plain", "reset")
         elif "chat/completions" in self.path:
             self.send(200, "application/json", json.dumps({

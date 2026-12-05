@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { fetchWorkspaceAgents } from '../../api/agents';
@@ -9,6 +9,7 @@ import {
   fetchFeedArticle,
   fetchFeedItems,
   fetchFeedSources,
+  minutesSaid,
   fetchFeedSummary,
   markFeedItemRead,
   markFeedRead,
@@ -49,7 +50,7 @@ import { currentLanguage } from '../../session/language';
 import { shellUser } from '../../session/user';
 import rail from '../workspace/WorkspaceMemoryPage.module.css';
 import { AddFeedSourceDialog } from './AddFeedSourceDialog';
-import { EditFeedSourceDialog } from './EditFeedSourceDialog';
+import { EditFeedSourceDialog, updatedSaid } from './EditFeedSourceDialog';
 import styles from './FeedsPage.module.css';
 
 export interface FeedsPageProps {
@@ -65,6 +66,30 @@ const ALL = 'all';
 
 /** Where the last choice of who summarizes is remembered, per browser: a convenience, not a setting. */
 const ANSWERER_KEY = 'orknux.feeds.answeredBy';
+
+/**
+ * How often an open Feeds page shows what the server has read since, as the
+ * picker beside Refresh offers it: minutes, 0 for never (only Refresh). Five by
+ * default - the server reads a feed every half hour unless a source says
+ * otherwise, so asking much more often finds nothing, and much less leaves a
+ * page that looks stale. This is only the page catching up; how often the
+ * server reads each feed is the source's own, in its Edit dialog.
+ */
+const PAGE_UPDATE_CHOICES = [0, 1, 5, 15, 30] as const;
+const PAGE_UPDATE_DEFAULT = 5;
+
+/** Where the person's choice of the above is remembered, per browser. */
+const PAGE_UPDATE_KEY = 'orknux.feeds.pageUpdateMinutes';
+
+/**
+ * A browser check's override, in seconds, so it need not wait minutes: set in
+ * localStorage by `feeds-auto-update-check`, it shortens whatever interval is
+ * chosen, and Off stays off. Nobody sets it by hand.
+ */
+const PAGE_UPDATE_SECONDS_KEY = 'orknux.feeds.pageUpdateSeconds';
+
+/** How far down the list counts as "reading further down": new entries then wait behind a pill rather than appear. */
+const SCROLLED_PX = 40;
 
 /** After Refresh on a workflow source, when to look for what its run returned: its items arrive when the run ends. */
 const WORKFLOW_LOOKS_MS = [3_000, 10_000, 30_000];
@@ -133,6 +158,17 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const sourceFilter = selected === ALL || (sources !== null && current === null) ? null : selected;
   const open = items?.find((one) => one.id === openId) ?? null;
   const listEnd = useRef<HTMLDivElement>(null);
+  const listBox = useRef<HTMLElement>(null);
+
+  // ---- The page's own auto-update ----
+  const [pageEvery, setPageEvery] = useState<number>(pageUpdateBefore);
+  const [freshAbove, setFreshAbove] = useState(0);
+  /** The row a person was looking at when new ones arrived, and where it was, to hold it in place once they are drawn. */
+  const anchor = useRef<{ id: string; top: number } | null>(null);
+  const itemsNow = useRef<FeedItem[] | null>(null);
+  itemsNow.current = items;
+  const filterNow = useRef<string | null>(null);
+  filterNow.current = sourceFilter;
 
   const loadSources = useCallback(async () => {
     try {
@@ -204,6 +240,81 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     watcher.observe(end);
     return () => watcher.disconnect();
   }, [hasMore, loadMore]);
+
+  /**
+   * What the server has read since, shown without disturbing what is being
+   * read: the sources' counts, and the list's first page merged into what is
+   * held - new rows in their place by date, the open entry and its pane as
+   * they were. Where the list is scrolled down, the row at the top of the view
+   * is held where it is and the new rows wait above it behind a pill.
+   */
+  const catchUp = useCallback(async () => {
+    if (workspaceId === '' || itemsNow.current === null) return;
+    try {
+      const [found, first] = await Promise.all([fetchFeedSources(workspaceId), fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE)]);
+      setSources(found);
+      // Another source chosen while this was asked: its list is being read afresh, and this page of the old one is not it.
+      if (filterNow.current !== sourceFilter) return;
+      const held = itemsNow.current;
+      if (held === null) return;
+      const seen = new Set(held.map((one) => one.id));
+      const fresh = first.items.filter((one) => !seen.has(one.id));
+      if (fresh.length === 0) return;
+      const box = listBox.current;
+      if (box !== null && box.scrollTop > SCROLLED_PX) {
+        const view = box.getBoundingClientRect().top;
+        const row = [...box.querySelectorAll<HTMLElement>('[data-testid="feed-row"]')].find((one) => one.getBoundingClientRect().bottom > view);
+        if (row?.dataset.itemId !== undefined) anchor.current = { id: row.dataset.itemId, top: row.getBoundingClientRect().top };
+        setFreshAbove((was) => was + fresh.length);
+      }
+      const merged = [...fresh, ...held].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || Number(b.id) - Number(a.id));
+      setItems(merged);
+    } catch {
+      // A missed catch-up is caught up by the next; the page keeps what it has.
+    }
+  }, [workspaceId, sourceFilter]);
+
+  // Hold the row that was at the top of the view where it was, once the new rows above it are drawn.
+  useLayoutEffect(() => {
+    const held = anchor.current;
+    const box = listBox.current;
+    if (held === null || box === null) return;
+    anchor.current = null;
+    const row = box.querySelector<HTMLElement>(`[data-testid="feed-row"][data-item-id="${held.id}"]`);
+    if (row !== null) box.scrollTop += row.getBoundingClientRect().top - held.top;
+  }, [items]);
+
+  // Every few minutes while the tab is seen, and at once when it is seen again; nothing while hidden or once the page is left.
+  useEffect(() => {
+    if (pageEvery === 0) return;
+    const override = pageUpdateSecondsOverride();
+    const every = override ?? pageEvery * 60;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void catchUp();
+    }, every * 1000);
+    const seen = () => {
+      if (document.visibilityState === 'visible') void catchUp();
+    };
+    document.addEventListener('visibilitychange', seen);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', seen);
+    };
+  }, [pageEvery, catchUp]);
+
+  function choosePageEvery(minutes: number) {
+    setPageEvery(minutes);
+    try {
+      window.localStorage.setItem(PAGE_UPDATE_KEY, String(minutes));
+    } catch {
+      // Not remembered, then: the choice still holds while the page is open.
+    }
+  }
+
+  function toTop() {
+    listBox.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    setFreshAbove(0);
+  }
 
   // The article and any summary kept for it, as an entry opens.
   useEffect(() => {
@@ -506,7 +617,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                   className={chosen ? rail.catalogCurrent : rail.catalog}
                   onClick={() => select(source.id)}
                   aria-current={chosen ? 'true' : undefined}
-                  title={source.lastError ?? source.siteUrl ?? source.url ?? source.workflowName ?? source.name}
+                  title={`${source.lastError ?? source.siteUrl ?? source.url ?? source.workflowName ?? source.name}\n${updatedSaid(source.lastFetchedAt)}`}
                   data-testid="feed-source-row"
                   data-source={source.name}
                 >
@@ -524,7 +635,14 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
           </div>
         </aside>
 
-        <section className={styles.list} data-testid="feed-list">
+        <section
+          className={styles.list}
+          data-testid="feed-list"
+          ref={listBox}
+          onScroll={(event) => {
+            if (freshAbove > 0 && event.currentTarget.scrollTop <= SCROLLED_PX) setFreshAbove(0);
+          }}
+        >
           <header className={styles.listHeader}>
             <div className={styles.titleGroup}>
               <h1 className={styles.heading} data-testid="feed-heading">
@@ -556,9 +674,31 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               >
                 <img src={sparklesIcon} alt="" width={16} height={16} className={digesting ? styles.spinning : undefined} />
               </button>
-              <button type="button" className={styles.tool} onClick={() => void refresh()} disabled={refreshing} title={t('Refresh')} aria-label={t('Refresh')} data-testid="feed-refresh">
+              <button
+                type="button"
+                className={styles.tool}
+                onClick={() => void refresh()}
+                disabled={refreshing}
+                title={`${t('Refresh')} - ${pageEvery === 0 ? t('this page updates only on Refresh') : tf('this page updates every {interval}', { interval: minutesSaid(pageEvery) })}`}
+                aria-label={t('Refresh')}
+                data-testid="feed-refresh"
+              >
                 <img src={refreshIcon} alt="" width={14} height={14} className={refreshing ? styles.spinning : undefined} />
               </button>
+              <Select
+                value={pageEvery}
+                onChange={(value) => choosePageEvery(Number(value))}
+                className={styles.pageEvery}
+                aria-label={t('How often this page shows new entries')}
+                title={t('How often this page shows what the server has read. How often the server reads each feed is set in the source\'s Edit.')}
+                data-testid="feed-page-every"
+              >
+                {PAGE_UPDATE_CHOICES.map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes === 0 ? t('Page updates: off') : tf('Page updates: {interval}', { interval: minutesSaid(minutes) })}
+                  </option>
+                ))}
+              </Select>
             </div>
           </header>
 
@@ -591,6 +731,11 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
           )}
 
           <p className={styles.section}>{t('Latest')}</p>
+          {freshAbove > 0 && (
+            <button type="button" className={styles.freshPill} onClick={toTop} data-testid="feed-fresh-pill">
+              {freshAbove === 1 ? t('1 new entry') : tf('{count} new entries', { count: freshAbove })}
+            </button>
+          )}
           <div className={styles.rows} role="list">
             {items === null && error === null && (
               <p className={rail.sidebarNote}>
@@ -823,4 +968,24 @@ function rememberSummaryFolded(folded: boolean) {
 function firstLineOf(markdown: string): string {
   const line = markdown.split('\n').find((one) => one.trim() !== '') ?? '';
   return line.replace(/^\s*([#>*-]+|\d+\.)\s*/, '').replace(/[*_`]/g, '').trim();
+}
+
+/** The person's choice of how often this page updates itself; the default where none, or where storage cannot be read. */
+function pageUpdateBefore(): number {
+  try {
+    const held = Number(window.localStorage.getItem(PAGE_UPDATE_KEY) ?? Number.NaN);
+    return (PAGE_UPDATE_CHOICES as readonly number[]).includes(held) ? held : PAGE_UPDATE_DEFAULT;
+  } catch {
+    return PAGE_UPDATE_DEFAULT;
+  }
+}
+
+/** A browser check's shortened interval, in seconds; null for everybody else. */
+function pageUpdateSecondsOverride(): number | null {
+  try {
+    const held = Number(window.localStorage.getItem(PAGE_UPDATE_SECONDS_KEY) ?? Number.NaN);
+    return Number.isFinite(held) && held > 0 ? held : null;
+  } catch {
+    return null;
+  }
 }

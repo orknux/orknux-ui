@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { updateFeedSource } from '../../api/feeds';
-import type { FeedSource } from '../../api/feeds';
+import { minutesSaid, updateFeedSource } from '../../api/feeds';
+import type { FeedSource, FeedUpdateEvery } from '../../api/feeds';
 import dialog from '../../components/Dialog.module.css';
-import { t } from '../../i18n';
+import { Select } from '../../components/Select';
+import { t, tf } from '../../i18n';
 import { FeedLookBox, useFeedLook } from './FeedPreview';
 
 export interface EditFeedSourceDialogProps {
@@ -23,11 +24,16 @@ export interface EditFeedSourceDialogProps {
  * refused here in words. The items the source holds stay, with what anybody
  * read of them; the new feed's entries join them. A workflow source has no
  * address, so its dialog asks only for the name.
+ *
+ * How often the server reads an RSS source again is chosen here too, beside
+ * when it last did - the page's own auto-update, beside Refresh, is a different
+ * thing: how often this browser shows what the server already has.
  */
 export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourceDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
+  const [every, setEvery] = useState<FeedUpdateEvery>('DEFAULT');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = source !== null;
@@ -41,6 +47,7 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
     if (open && !element.open) {
       setName(source.name);
       setUrl(source.url ?? '');
+      setEvery(source.updateEvery);
       setError(null);
       setBusy(false);
       element.showModal();
@@ -58,6 +65,7 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
       const saved = await updateFeedSource(source.id, {
         name: name.trim() !== '' && name.trim() !== source.name ? name.trim() : null,
         url: moved ? (look.preview?.url ?? url.trim()) : null,
+        updateEvery: rss && every !== source.updateEvery ? every : null,
       });
       await onSaved(saved);
     } catch (cause) {
@@ -109,6 +117,26 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
           </div>
         )}
 
+        {rss && source !== null && (
+          <div className={dialog.field}>
+            <label className={dialog.label} htmlFor="feed-edit-every">
+              {t('Server reads the feed')}
+            </label>
+            <Select id="feed-edit-every" value={every} onChange={(value) => setEvery(value as FeedUpdateEvery)} className={dialog.select} data-testid="feed-edit-every">
+              <option value="DEFAULT">{tf('Default - every {interval}', { interval: minutesSaid(source.defaultUpdateMinutes) })}</option>
+              <option value="MINUTES_15">{t('Every 15 minutes')}</option>
+              <option value="MINUTES_30">{t('Every 30 minutes')}</option>
+              <option value="HOUR">{t('Every hour')}</option>
+              <option value="HOURS_6">{t('Every 6 hours')}</option>
+              <option value="DAY">{t('Daily')}</option>
+              <option value="OFF">{t('Off - only on Refresh')}</option>
+            </Select>
+            <p className={dialog.fieldHint} data-testid="feed-edit-updated">
+              {updatedSaid(source.lastFetchedAt)}
+            </p>
+          </div>
+        )}
+
         {error !== null && (
           <p className={dialog.error} role="alert" data-testid="feed-edit-error">
             {error}
@@ -126,4 +154,14 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
       </form>
     </dialog>
   );
+}
+
+/** When the server last read a source, as the Edit dialog and the source's tooltip say it: "Updated 5 min ago". */
+export function updatedSaid(at: string | null, now: number = Date.now()): string {
+  if (at === null) return t('Not read yet');
+  const minutes = Math.max(0, Math.floor((now - new Date(at).getTime()) / 60_000));
+  if (minutes < 1) return t('Updated just now');
+  if (minutes < 60) return tf('Updated {count} min ago', { count: minutes });
+  if (minutes < 1440) return tf('Updated {count} h ago', { count: Math.floor(minutes / 60) });
+  return tf('Updated {count} d ago', { count: Math.floor(minutes / 1440) });
 }

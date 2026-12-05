@@ -762,3 +762,38 @@
   display: flex;
   gap: var(--space-4);
 }
+
+/* How often the page shows new entries: a quiet box beside Refresh, as small as the icons around it. */
+.pageEvery {
+  height: 28px;
+  padding: 0 var(--space-8);
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+
+/*
+ * "3 new entries": the new rows waiting above somebody who is reading further
+ * down. Sticky at the top of the list's scroll, so it is seen where they are
+ * reading, and it takes them up to the new rows when pressed.
+ */
+.freshPill {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  align-self: center;
+  margin: 0 0 var(--space-6);
+  padding: var(--space-4) var(--space-12);
+  background: var(--color-accent-brand);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: var(--shadow-modal);
+  color: var(--color-accent-foreground);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}

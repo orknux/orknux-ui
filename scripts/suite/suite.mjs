@@ -4011,6 +4011,21 @@ export const TESTS = [
      */
   },
   {
+    name: 'feeds-auto-update-check',
+    what: 'Explore -> Feeds catching up by itself: a new entry shown without Refresh, the one being read left in place, a pill when scrolled down, Off, and a source\'s own update interval',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * The feeds stub, as feeds-check:
+     *
+     *   python3 scripts/suite/feeds-stub.py 8231
+     *
+     * The page's interval is shortened to seconds with the
+     * orknux.feeds.pageUpdateSeconds localStorage override, which the check
+     * sets and removes.
+     */
+  },
+  {
     name: 'voice-queue-check',
     what: 'what is said or typed while voice mode is busy: held, shown, and sent when the turn comes round',
     needs: ['workspace'],

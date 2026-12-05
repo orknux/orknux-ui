@@ -3,6 +3,9 @@ import { graphql } from './client';
 /** Where a source's items come from: an RSS or Atom address, or a workflow returning a list (`FeedSourceKind`). */
 export type FeedSourceKind = 'RSS' | 'WORKFLOW';
 
+/** How often the server reads an RSS source again (`FeedUpdateEvery`); DEFAULT is the installation's `feed.fetch.minutes`. */
+export type FeedUpdateEvery = 'DEFAULT' | 'MINUTES_15' | 'MINUTES_30' | 'HOUR' | 'HOURS_6' | 'DAY' | 'OFF';
+
 export interface FeedSource {
   id: string;
   workspaceId: string;
@@ -16,6 +19,9 @@ export interface FeedSource {
   lastError: string | null;
   itemCount: number;
   unreadCount: number;
+  updateEvery: FeedUpdateEvery;
+  /** What DEFAULT means on this installation, in minutes. */
+  defaultUpdateMinutes: number;
 }
 
 export interface FeedItem {
@@ -60,7 +66,7 @@ export interface FeedWorkflow {
   returnsOutput: boolean;
 }
 
-const SOURCE_FIELDS = 'id workspaceId kind name url siteUrl workflowId workflowName lastFetchedAt lastError itemCount unreadCount';
+const SOURCE_FIELDS = 'id workspaceId kind name url siteUrl workflowId workflowName lastFetchedAt lastError itemCount unreadCount updateEvery defaultUpdateMinutes';
 const ITEM_FIELDS = 'id sourceId sourceName title link summary author imageUrl publishedAt read bookmarked';
 
 export async function fetchFeedSources(workspaceId: string): Promise<FeedSource[]> {
@@ -314,10 +320,21 @@ export function sameFeedAddress(url: string): string {
 }
 
 /** Changes a source's name, its address, or both; a new address is read first, and the items held are kept. */
-export async function updateFeedSource(id: string, changes: { name?: string | null; url?: string | null }): Promise<FeedSource> {
+export async function updateFeedSource(
+  id: string,
+  changes: { name?: string | null; url?: string | null; updateEvery?: FeedUpdateEvery | null },
+): Promise<FeedSource> {
   const data = await graphql<{ updateFeedSource: FeedSource }>(
-    `mutation UpdateFeedSource($id: ID!, $name: String, $url: String) { updateFeedSource(id: $id, name: $name, url: $url) { ${SOURCE_FIELDS} } }`,
-    { id, name: changes.name ?? null, url: changes.url ?? null },
+    `mutation UpdateFeedSource($id: ID!, $name: String, $url: String, $updateEvery: FeedUpdateEvery) {
+       updateFeedSource(id: $id, name: $name, url: $url, updateEvery: $updateEvery) { ${SOURCE_FIELDS} } }`,
+    { id, name: changes.name ?? null, url: changes.url ?? null, updateEvery: changes.updateEvery ?? null },
   );
   return data.updateFeedSource;
+}
+
+/** A span of minutes as the interface says it: "15 min", "6 h", "1 d". */
+export function minutesSaid(minutes: number): string {
+  if (minutes % 1440 === 0) return `${minutes / 1440} d`;
+  if (minutes % 60 === 0) return `${minutes / 60} h`;
+  return `${minutes} min`;
 }
