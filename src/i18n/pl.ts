@@ -5078,4 +5078,6 @@ export const PL: Record<string, string> = {
   "Searching…": "Szukam…",
   "Nothing found for that yet.": "Na razie nic nie znaleziono.",
   "(the query when empty)": "(zapytanie, gdy puste)",
+  "Digest": "Przegląd",
+  "How long the digest is; an entry is summarized at the same length": "Długość przeglądu; wpis streszcza się z tą samą długością",
 };

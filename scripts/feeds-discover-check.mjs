@@ -253,6 +253,21 @@ if (discoverTab) {
   await page.waitForSelector('[data-testid="feed-discover-row"]', { timeout: 20_000 });
   const every = await page.locator('[data-testid="feed-discover-row"]').count();
   record(every === 7, `Discover lists the whole directory orknux.ai serves - the stub's seven feeds (${every})`);
+  const sizes = await page.evaluate(() => {
+    const picker = document.querySelector('[data-testid="feed-discover-category"]');
+    const search = document.querySelector('[data-testid="feed-discover-search"]')?.parentElement;
+    if (picker === null || search === null || search === undefined) return null;
+    return {
+      picker: picker.getBoundingClientRect().height,
+      search: search.getBoundingClientRect().height,
+      pickerFont: parseFloat(getComputedStyle(picker).fontSize),
+      searchFont: parseFloat(getComputedStyle(search.querySelector('input')).fontSize),
+    };
+  });
+  record(
+    sizes !== null && Math.abs(sizes.picker - sizes.search) <= 1 && Math.abs(sizes.pickerFont - sizes.searchFont) <= 1,
+    `the topic picker and the search box are one height and one size (${sizes?.picker}px / ${sizes?.search}px, ${sizes?.pickerFont}px / ${sizes?.searchFont}px type)`,
+  );
   const width = await page.$eval('[data-testid="feed-add-dialog"]', (one) => one.getBoundingClientRect().width);
   record(width >= 540, `and the dialog widens for it (${Math.round(width)}px)`);
   const attribution = await page.textContent('[data-testid="feed-discover-attribution"]');

@@ -54,6 +54,9 @@ DETAILED = (
 
 
 def answer_for(prompt):
+    # A second model, for a check that changes who writes: the same answers, said to be its own.
+    if "stub-feeds-2" in prompt:
+        return "Second model: " + answer_for(prompt.replace("stub-feeds-2", "stub-feeds"))
     if "in one or two sentences" in prompt:
         return GIST
     if "a few short paragraphs" in prompt or "as a short digest" in prompt:

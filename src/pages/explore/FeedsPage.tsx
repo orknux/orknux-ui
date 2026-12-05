@@ -26,7 +26,6 @@ import type { Model } from '../../api/models';
 import type { SessionUser } from '../../api/session';
 import bookmarkIcon from '../../assets/bookmark.svg';
 import bookmarkFilledIcon from '../../assets/bookmark-filled.svg';
-import chevronIcon from '../../assets/chevron-down.svg';
 import downloadIcon from '../../assets/download.svg';
 import externalLinkIcon from '../../assets/external-link.svg';
 import globeIcon from '../../assets/globe.svg';
@@ -43,7 +42,6 @@ import xIcon from '../../assets/x.svg';
 import { AppShell } from '../../components/AppShell';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Loader } from '../../components/Loader';
-import { Markdown } from '../../components/Markdown';
 import { Select } from '../../components/Select';
 import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { t, tf } from '../../i18n';
@@ -52,6 +50,7 @@ import { shellUser } from '../../session/user';
 import rail from '../workspace/WorkspaceMemoryPage.module.css';
 import { AddFeedSourceDialog } from './AddFeedSourceDialog';
 import { EditFeedSourceDialog, updatedSaid } from './EditFeedSourceDialog';
+import { SummarizeControls, SummaryBox } from './FeedSummaryParts';
 import styles from './FeedsPage.module.css';
 
 export interface FeedsPageProps {
@@ -179,8 +178,18 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const [summaryFolded, setSummaryFolded] = useState(summaryFoldedBefore);
   const [summarizing, setSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
-  const [digest, setDigest] = useState<string | null>(null);
+  /** Whether the list's digest panel is open: the sparkle over the list opens it, its cross closes it. */
+  const [digestOpen, setDigestOpen] = useState(false);
+  /**
+   * The digests written while the page is open, by list, answerer and length,
+   * so changing the length back shows the one already written. Kept here and
+   * not on the server: a list is whatever arrived since, and a digest of it
+   * from yesterday would be of a different list under the same name.
+   */
+  const [digests, setDigests] = useState<Record<string, string>>({});
   const [digesting, setDigesting] = useState(false);
+  const [digestError, setDigestError] = useState<string | null>(null);
+  const [digestFolded, setDigestFolded] = useState(false);
 
   const language = currentLanguage();
   const current = sources?.find((one) => one.id === selected) ?? null;
@@ -226,7 +235,8 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   useEffect(() => {
     if (workspaceId === '') return;
     setItems(null);
-    setDigest(null);
+    setDigestOpen(false);
+    setDigestError(null);
     void loadItems();
   }, [workspaceId, loadItems]);
 
@@ -546,18 +556,32 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     }
   }
 
+  /** Which digest is the one for what is chosen now: this list, this answerer, this length. */
+  const digestKey = `${sourceFilter ?? ALL}|${answeredBy}|${depth}`;
+  const digest = digests[digestKey] ?? null;
+
+  /** The sparkle over the list: opens the digest, and writes one where none is kept for what is chosen. */
+  function openDigest() {
+    setDigestOpen(true);
+    if (digest === null && answeredBy !== '') void summarizeList();
+  }
+
   async function summarizeList() {
     if (digesting || items === null || items.length === 0) return;
     if (answeredBy === '') {
-      setError(t('Choose a model or an agent to summarize with.'));
+      setDigestError(t('Choose a model or an agent to summarize with.'));
       return;
     }
+    const key = digestKey;
     setDigesting(true);
-    setError(null);
+    setDigestError(null);
     try {
-      setDigest(await summarizeFeedItems(workspaceId, items.map((one) => one.id), answeredBy, language, depth));
+      const written = await summarizeFeedItems(workspaceId, items.map((one) => one.id), answeredBy, language, depth);
+      setDigests((held) => ({ ...held, [key]: written }));
+      // What was just asked for is shown whole.
+      setDigestFolded(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('The summary could not be written.'));
+      setDigestError(cause instanceof Error ? cause.message : t('The summary could not be written.'));
     } finally {
       setDigesting(false);
     }
@@ -706,8 +730,9 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               <button
                 type="button"
                 className={styles.tool}
-                onClick={() => void summarizeList()}
+                onClick={openDigest}
                 disabled={digesting}
+                aria-expanded={digestOpen}
                 title={t('Summarize the list')}
                 aria-label={t('Summarize the list')}
                 data-testid="feed-summarize-list"
@@ -761,12 +786,34 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
             </p>
           )}
 
-          {digest !== null && (
+          {digestOpen && (
             <section className={styles.digest} data-testid="feed-digest">
-              <button type="button" className={styles.digestClose} onClick={() => setDigest(null)} aria-label={t('Close')} title={t('Close')}>
+              <button type="button" className={styles.digestClose} onClick={() => setDigestOpen(false)} aria-label={t('Close')} title={t('Close')} data-testid="feed-digest-close">
                 <img src={xIcon} alt="" width={12} height={12} />
               </button>
-              <Markdown>{digest}</Markdown>
+              <div className={styles.readerActions}>
+                <SummarizeControls
+                  testId="feed-digest"
+                  depthTestId="feed-digest-depth"
+                  answeredBy={answeredBy}
+                  onAnswerer={choose}
+                  answerers={answerers}
+                  depth={depth}
+                  onDepth={chooseDepth}
+                  summarizing={digesting}
+                  shown={digest !== null}
+                  onSummarize={() => void summarizeList()}
+                  depthHint={t('How long the digest is; an entry is summarized at the same length')}
+                />
+              </div>
+              {digestError !== null && (
+                <p className={rail.error} role="alert" data-testid="feed-digest-error">
+                  {digestError}
+                </p>
+              )}
+              {digest !== null && (
+                <SummaryBox testId="feed-digest-summary" label={t('Digest')} text={digest} folded={digestFolded} onFold={setDigestFolded} />
+              )}
             </section>
           )}
 
@@ -861,38 +908,19 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                   {t('Open original')}
                 </a>
               )}
-              <button
-                type="button"
-                className={styles.summarize}
-                onClick={() => void summarize(summary !== null)}
-                disabled={summarizing}
-                data-testid="feed-summarize"
-              >
-                <img src={sparklesIcon} alt="" width={14} height={14} className={summarizing ? styles.spinning : undefined} />
-                {summarizing ? t('Summarizing…') : summary !== null ? t('Summarize again') : t('Summarize')}
-              </button>
-              <Select
-                value={answeredBy}
-                onChange={choose}
-                className={styles.answerer}
-                aria-label={t('Who summarizes')}
-                title={t('Who summarizes')}
-                data-testid="feed-answerer"
-              >
-                {answerers}
-              </Select>
-              <Select
-                value={depth}
-                onChange={(value) => chooseDepth(value as FeedSummaryDepth)}
-                className={styles.depth}
-                aria-label={t('How long the summary is')}
-                title={t('How long the summary is; the sparkle over the list summarizes at the same length')}
-                data-testid="feed-summary-depth"
-              >
-                <option value="GIST">{t('Gist')}</option>
-                <option value="BRIEF">{t('Brief')}</option>
-                <option value="DETAILED">{t('Detailed')}</option>
-              </Select>
+              <SummarizeControls
+                testId="feed"
+                depthTestId="feed-summary-depth"
+                answeredBy={answeredBy}
+                onAnswerer={choose}
+                answerers={answerers}
+                depth={depth}
+                onDepth={chooseDepth}
+                summarizing={summarizing}
+                shown={summary !== null}
+                onSummarize={() => void summarize(summary !== null)}
+                depthHint={t('How long the summary is; the sparkle over the list summarizes at the same length')}
+              />
               <button type="button" className={styles.linkButton} onClick={() => void toggleRead(open)} data-testid="feed-toggle-read">
                 {open.read ? t('Mark as unread') : t('Mark as read')}
               </button>
@@ -903,30 +931,16 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               </p>
             )}
             {summary !== null && (
-              <section className={summaryFolded ? styles.summaryFolded : styles.summary} data-testid="feed-summary" data-folded={summaryFolded ? 'true' : 'false'}>
-                <button
-                  type="button"
-                  className={styles.summaryLabel}
-                  aria-expanded={!summaryFolded}
-                  aria-controls="feed-summary-body"
-                  onClick={() => {
-                    setSummaryFolded(!summaryFolded);
-                    rememberSummaryFolded(!summaryFolded);
-                  }}
-                  title={summaryFolded ? t('Show the summary') : t('Hide the summary')}
-                  data-testid="feed-summary-toggle"
-                >
-                  <img src={chevronIcon} alt="" width={14} height={14} className={summaryFolded ? styles.summaryChevronFolded : styles.summaryChevron} />
-                  <img src={sparklesIcon} alt="" width={12} height={12} />
-                  <span>{t('Summary')}</span>
-                  {summaryFolded && <span className={styles.summaryFirstLine}>{firstLineOf(summary)}</span>}
-                </button>
-                {!summaryFolded && (
-                  <div id="feed-summary-body" data-testid="feed-summary-body">
-                    <Markdown>{summary}</Markdown>
-                  </div>
-                )}
-              </section>
+              <SummaryBox
+                testId="feed-summary"
+                label={t('Summary')}
+                text={summary}
+                folded={summaryFolded}
+                onFold={(folded) => {
+                  setSummaryFolded(folded);
+                  rememberSummaryFolded(folded);
+                }}
+              />
             )}
             {article === null && articleError === null && (
               <p className={rail.sidebarNote}>
@@ -1014,12 +1028,6 @@ function rememberSummaryFolded(folded: boolean) {
   } catch {
     // Not remembered, then: the fold still holds for this entry.
   }
-}
-
-/** The summary's first line as plain words, for the folded header to trail off with. */
-function firstLineOf(markdown: string): string {
-  const line = markdown.split('\n').find((one) => one.trim() !== '') ?? '';
-  return line.replace(/^\s*([#>*-]+|\d+\.)\s*/, '').replace(/[*_`]/g, '').trim();
 }
 
 /** The person's choice of how often this page updates itself; the default where none, or where storage cannot be read. */

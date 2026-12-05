@@ -22,8 +22,12 @@ page arrives as you scroll to the end.
 The small buttons at the top right are, in order:
 
 - **Mark all as read** - every entry listed, of all sources or of the one chosen.
-- **Summarize the list** - a short digest of everything listed, from the model or
-  agent chosen in the reading pane's picker (see below). It is not kept.
+- **Summarize the list** - opens a digest of everything listed, with the same
+  choices as an entry's summary (see below): who writes it, and how long - Gist,
+  Brief or Detailed - shared with the reading pane, **Summarize again**, and a
+  header that folds it. Each list, writer and length's digest is kept while the
+  page is open, so switching back shows it again; it is not kept on the server,
+  because the list it was written of keeps changing.
 - **Refresh** - reads every RSS source now, or the chosen source. For a workflow
   source it runs the workflow, and its entries arrive when the run finishes.
 

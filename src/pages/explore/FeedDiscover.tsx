@@ -136,7 +136,7 @@ export function FeedDiscover({ workspaceId, sources, onAdded }: FeedDiscoverProp
   return (
     <div className={styles.discover} data-testid="feed-discover">
       <div className={styles.discoverFilters}>
-        <Select value={where} onChange={setWhere} className={dialog.select} aria-label={t('Topic or country')} data-testid="feed-discover-category">
+        <Select value={where} onChange={setWhere} className={styles.discoverPicker} aria-label={t('Topic or country')} data-testid="feed-discover-category">
           <option value="">{t('Every topic and country')}</option>
           {catalog.groups.map((group) => (
             <optgroup key={group.key} label={groupName(group.key, group.name)}>

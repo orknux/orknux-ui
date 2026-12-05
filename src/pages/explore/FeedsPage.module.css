@@ -583,11 +583,28 @@
   min-width: 0;
 }
 
+/*
+ * The picker and the search box side by side, one height: stretched to the
+ * row, which the search box sets, so neither can outgrow the other.
+ */
 .discoverFilters {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-8);
-  align-items: center;
+  align-items: stretch;
+}
+
+/*
+ * The topic or country picker, in the search box's size and type rather than
+ * the dialog's form select, which is set for a field of its own under a label
+ * and stood a size larger beside the search.
+ */
+.discoverPicker {
+  padding: var(--space-8) var(--space-12);
+  background-color: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font-size: var(--text-md);
 }
 
 .discoverCount {

@@ -11,7 +11,8 @@
  * (by mouse and keyboard), remembered folded for the next entry and opened
  * whole when it is written again; its length chosen beside who writes it -
  * the gist a line, Detailed the long one, each kept and shown again when its
- * depth is chosen; and Refresh finding the entry the publisher
+ * depth is chosen; the list's digest with the same choices, another writer
+ * and length giving a shorter one, folded alike; and Refresh finding the entry the publisher
  * added since.
  *
  * Needs the stub, started by hand where both the server and this browser reach
@@ -65,6 +66,12 @@ const provider = (
 const model = (
   await graphql('mutation ($input: CreateModelInput!) { createModel(input: $input) { id name } }', {
     input: { providerId: provider.id, name: `${PREFIX}Model${stamp}`, modelId: 'stub-feeds', kind: 'CHAT' },
+  })
+).createModel;
+/** A second model, which the stub answers as itself, for the digest's choice of who writes. */
+const second = (
+  await graphql('mutation ($input: CreateModelInput!) { createModel(input: $input) { id name } }', {
+    input: { providerId: provider.id, name: `${PREFIX}Second${stamp}`, modelId: 'stub-feeds-2', kind: 'CHAT' },
   })
 ).createModel;
 
@@ -244,6 +251,50 @@ if (hasDepth) {
   await chooseOption(page, '[data-testid="feed-summary-depth"]', 'BRIEF');
   await page.evaluate(() => window.localStorage.removeItem('orknux.feeds.summaryDepth'));
 }
+
+/* ------------------------------------------------ the list's digest, alike */
+
+await page.click('[data-testid="feed-summarize-list"]');
+const briefDigest = await page
+  .waitForFunction((said) => (document.querySelector('[data-testid="feed-digest-summary-body"]')?.textContent ?? '').includes(said), SUMMARY, { timeout: 30_000 })
+  .then(() => page.textContent('[data-testid="feed-digest-summary-body"]'))
+  .catch(() => null);
+record(briefDigest !== null, `the sparkle over the list writes a digest, at the length chosen (${briefDigest?.trim().slice(0, 60)})`);
+const digestControls = (await page.locator('[data-testid="feed-digest-answerer"]').count()) === 1 && (await page.locator('[data-testid="feed-digest-depth"]').count()) === 1;
+record(digestControls, 'the digest has the summary\'s own choices: who writes it, and how long');
+if (digestControls) {
+  const again = (await page.textContent('[data-testid="feed-digest-summarize"]'))?.trim();
+  record(again === 'Summarize again', `and offers to write it again (${again})`);
+  await chooseOption(page, '[data-testid="feed-digest-depth"]', 'GIST');
+  await chooseOption(page, '[data-testid="feed-digest-answerer"]', `model:${second.id}`);
+  await page.waitForTimeout(500);
+  record((await page.locator('[data-testid="feed-digest-summary"]').count()) === 0, 'another length and writer have none written yet');
+  await page.click('[data-testid="feed-digest-summarize"]');
+  const gistDigest = await page
+    .waitForFunction(() => (document.querySelector('[data-testid="feed-digest-summary-body"]')?.textContent ?? '').includes('Second model'), undefined, { timeout: 30_000 })
+    .then(() => page.textContent('[data-testid="feed-digest-summary-body"]'))
+    .catch(() => null);
+  record(
+    gistDigest?.trim() === 'Second model: Harbour open again.' && gistDigest.length < (briefDigest ?? '').length,
+    `the second model's gist of the list, shorter than the brief one (${gistDigest?.trim()})`,
+  );
+  await page.screenshot({ path: shot('feeds-digest-gist.png') });
+  await page.click('[data-testid="feed-digest-summary-toggle"]');
+  record(
+    (await page.getAttribute('[data-testid="feed-digest-summary-toggle"]', 'aria-expanded')) === 'false' &&
+      (await page.locator('[data-testid="feed-digest-summary-body"]').count()) === 0,
+    'its header folds it, as an entry\'s summary folds',
+  );
+  await chooseOption(page, '[data-testid="feed-digest-depth"]', 'BRIEF');
+  await chooseOption(page, '[data-testid="feed-digest-answerer"]', `model:${model.id}`);
+  const keptDigest = await page
+    .waitForFunction((said) => (document.querySelector('[data-testid="feed-digest-summary"]')?.textContent ?? '').includes(said), SUMMARY, { timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false);
+  record(keptDigest, 'back on the first, the digest already written is shown without asking');
+}
+await page.click('[data-testid="feed-digest-close"]').catch(() => undefined);
+await page.evaluate(() => window.localStorage.removeItem('orknux.feeds.summaryDepth'));
 
 /* --------------------------------------------------------------- refresh */
 
