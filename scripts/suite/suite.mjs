@@ -4042,6 +4042,19 @@ export const TESTS = [
      */
   },
   {
+    name: 'feeds-search-check',
+    what: 'Explore -> Feeds: a Web search source - its query previewed, kept, its results read in the pane, Refresh adding only what is new, and a workspace without search told so',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * The feeds stub as the server's Tavily: the server runs with
+     * ORKNUX_SEARCH_TAVILY_URL pointed at the stub's /tavily/search, which
+     * answers the check's own query and hands any other on to Tavily.
+     *
+     *   python3 scripts/suite/feeds-stub.py 8231
+     */
+  },
+  {
     name: 'voice-queue-check',
     what: 'what is said or typed while voice mode is busy: held, shown, and sent when the turn comes round',
     needs: ['workspace'],

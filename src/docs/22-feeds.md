@@ -118,7 +118,23 @@ already reads, is refused with the reason. The entries the source holds stay,
 with what anybody read or bookmarked of them, and the new feed's join them. A
 workflow source has no address; its dialog asks only for the name.
 
-### Discover
+### A web search
+
+**Web search**, the third kind, is a query the workspace's own web search runs
+on the source's schedule - the engine and key set under **Search** in the
+workspace's settings, Tavily or Brave. Each result becomes an entry: its title,
+its address, the index's text about it, and its date where the index gives
+one; a result found again on the next run is the entry already there, never a
+second one. **News only, from the past week** asks the index for recent news
+rather than the whole web. The dialog shows what the query finds now before
+it is added, and the source is named after the query unless you give it a
+name. A workspace with no search set up is told so in the dialog, with the way
+to its settings. An entry opens in the reading pane like any other - the page
+read and reduced to its text, **Open original**, **Summarize** - and the Edit
+dialog changes the query, news only and how often it runs; a new query keeps
+what the old one found. A run that fails is written on the source, as an RSS
+read that fails is.
+
 
 **Discover**, beside **Address**, is a directory of some 840 known feeds to
 browse rather than look up: pick a topic or a country - Tech, Science, Poland -

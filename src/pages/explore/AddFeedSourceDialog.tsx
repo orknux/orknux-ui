@@ -4,12 +4,14 @@ import type { FormEvent } from 'react';
 import { addFeedSource, createFeedWorkflow, fetchFeedWorkflows, importFeedOpml } from '../../api/feeds';
 import type { FeedSource, FeedWorkflow } from '../../api/feeds';
 import rssIcon from '../../assets/rss.svg';
+import globeIcon from '../../assets/globe.svg';
 import workflowIcon from '../../assets/workflow.svg';
 import dialog from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
 import { FeedDiscover } from './FeedDiscover';
 import { FeedOpmlImport } from './FeedOpmlImport';
+import { FeedSearchFields } from './FeedSearchSource';
 import { FeedLookBox, useFeedLook } from './FeedPreview';
 import styles from './FeedsPage.module.css';
 
@@ -27,7 +29,7 @@ export interface AddFeedSourceDialogProps {
   onAdded: (source: FeedSource, edit: boolean) => Promise<void> | void;
 }
 
-type Kind = 'RSS' | 'WORKFLOW';
+type Kind = 'RSS' | 'WORKFLOW' | 'SEARCH';
 
 /** How an RSS source is found: its address typed, picked from the directory, or read from another reader's OPML file. */
 type Way = 'ADDRESS' | 'DISCOVER' | 'OPML';
@@ -41,6 +43,10 @@ type Way = 'ADDRESS' | 'DISCOVER' | 'OPML';
  * source is one of the workspace's workflows, those whose graph marks an output
  * offered first; or a new one from the template, opened in the editor so its
  * prompt and agent can be set.
+ *
+ * A web search source is a query the workspace's own web search runs on the
+ * source's schedule; the dialog shows what it finds now, or - where the
+ * workspace has no search set up - says so, with the way to its settings.
  *
  * Beside the address, Discover offers a directory of known feeds and Import
  * reads another reader's OPML file; both are wider than an address needs, so
@@ -57,6 +63,9 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
   const [workflowId, setWorkflowId] = useState('');
   const [fromTemplate, setFromTemplate] = useState(false);
   const [topic, setTopic] = useState('');
+  const [query, setQuery] = useState('');
+  const [news, setNews] = useState(false);
+  const [searchReady, setSearchReady] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,6 +82,8 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
       setWorkflows(null);
       setFromTemplate(false);
       setTopic('');
+      setQuery('');
+      setNews(false);
       setError(null);
       setBusy(false);
       element.showModal();
@@ -107,6 +118,9 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
         if (opml.text === null) return;
         const result = await importFeedOpml(workspaceId, opml.text, opml.urls);
         await onImported(result.added);
+      } else if (kind === 'SEARCH') {
+        const made = await addFeedSource({ workspaceId, kind, query: query.trim(), news, name: name.trim() || null });
+        await onAdded(made, false);
       } else if (kind === 'RSS') {
         const made = await addFeedSource({ workspaceId, kind, url: preview?.url ?? url.trim(), name: name.trim() || null });
         await onAdded(made, false);
@@ -124,8 +138,17 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
   }
 
   const ready =
-    kind === 'WORKFLOW' ? fromTemplate || workflowId !== '' : way === 'ADDRESS' ? url.trim() !== '' : way === 'OPML' ? opml.text !== null && opml.urls.length > 0 : false;
-  const wide = kind === 'RSS' && way !== 'ADDRESS';
+    kind === 'SEARCH'
+      ? searchReady && query.trim() !== ''
+      : kind === 'WORKFLOW'
+        ? fromTemplate || workflowId !== ''
+        : way === 'ADDRESS'
+          ? url.trim() !== ''
+          : way === 'OPML'
+            ? opml.text !== null && opml.urls.length > 0
+            : false;
+  // Three kinds side by side need the room, and so do Discover's list and an OPML file's.
+  const wide = true;
 
   return (
     <dialog ref={ref} className={wide ? `${dialog.dialog} ${dialog.dialogWider}` : dialog.dialog} onCancel={onClose} onClose={onClose} data-testid="feed-add-dialog">
@@ -159,7 +182,23 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
             <span className={styles.kindName}>{t('Workflow')}</span>
             <span className={styles.kindHint}>{t('A workflow whose output is a list of items.')}</span>
           </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={kind === 'SEARCH'}
+            className={kind === 'SEARCH' ? styles.kindChosen : styles.kind}
+            onClick={() => setKind('SEARCH')}
+            data-testid="feed-kind-search"
+          >
+            <img src={globeIcon} alt="" width={16} height={16} />
+            <span className={styles.kindName}>{t('Web search')}</span>
+            <span className={styles.kindHint}>{t('A search run on a schedule; what it finds becomes items.')}</span>
+          </button>
         </div>
+
+        {kind === 'SEARCH' && (
+          <FeedSearchFields workspaceId={workspaceId} query={query} news={news} onQuery={setQuery} onNews={setNews} onConfigured={setSearchReady} />
+        )}
 
         {kind === 'RSS' && (
           <div className={styles.ways} role="tablist" aria-label={t('How to find the feed')}>
@@ -259,11 +298,11 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
           </>
         )}
 
-        {(kind === 'WORKFLOW' || way === 'ADDRESS') && (
+        {(kind !== 'RSS' || way === 'ADDRESS') && (kind !== 'SEARCH' || searchReady) && (
           <div className={dialog.field}>
             <label className={dialog.label} htmlFor="feed-name">
               {t('Name')}
-              <span className={dialog.optional}> {kind === 'RSS' ? t('(the feed\'s own title when empty)') : t('(the workflow\'s name when empty)')}</span>
+              <span className={dialog.optional}> {kind === 'RSS' ? t('(the feed\'s own title when empty)') : kind === 'SEARCH' ? t('(the query when empty)') : t('(the workflow\'s name when empty)')}</span>
             </label>
             <div className={dialog.inputWrapper}>
               <input id="feed-name" className={dialog.input} type="text" value={name} onChange={(event) => setName(event.target.value)} data-testid="feed-name" />

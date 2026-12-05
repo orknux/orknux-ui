@@ -6,6 +6,7 @@ import type { FeedSource, FeedUpdateEvery } from '../../api/feeds';
 import dialog from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
+import { FeedSearchFields } from './FeedSearchSource';
 import { FeedLookBox, useFeedLook } from './FeedPreview';
 
 export interface EditFeedSourceDialogProps {
@@ -38,6 +39,11 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
   const [error, setError] = useState<string | null>(null);
   const open = source !== null;
   const rss = source?.kind === 'RSS';
+  const searching = source?.kind === 'SEARCH';
+  /** What the clock reads, and so what has an interval: an address, or a query. */
+  const clocked = rss || searching;
+  const [query, setQuery] = useState('');
+  const [news, setNews] = useState(false);
   const moved = rss && url.trim() !== '' && url.trim() !== (source?.url ?? '');
   const look = useFeedLook(source?.workspaceId ?? '', url, open && moved);
 
@@ -48,6 +54,8 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
       setName(source.name);
       setUrl(source.url ?? '');
       setEvery(source.updateEvery);
+      setQuery(source.query ?? '');
+      setNews(source.news);
       setError(null);
       setBusy(false);
       element.showModal();
@@ -65,7 +73,9 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
       const saved = await updateFeedSource(source.id, {
         name: name.trim() !== '' && name.trim() !== source.name ? name.trim() : null,
         url: moved ? (look.preview?.url ?? url.trim()) : null,
-        updateEvery: rss && every !== source.updateEvery ? every : null,
+        updateEvery: clocked && every !== source.updateEvery ? every : null,
+        query: searching && query.trim() !== '' && query.trim() !== source.query ? query.trim() : null,
+        news: searching && news !== source.news ? news : null,
       });
       await onSaved(saved);
     } catch (cause) {
@@ -117,7 +127,11 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
           </div>
         )}
 
-        {rss && source !== null && (
+        {searching && source !== null && (
+          <FeedSearchFields workspaceId={source.workspaceId} query={query} news={news} onQuery={setQuery} onNews={setNews} />
+        )}
+
+        {clocked && source !== null && (
           <div className={dialog.field}>
             <label className={dialog.label} htmlFor="feed-edit-every">
               {t('Server reads the feed')}
@@ -147,7 +161,7 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
           <button type="button" className={dialog.ghost} onClick={onClose} disabled={busy}>
             {t('Cancel')}
           </button>
-          <button type="submit" className={dialog.filled} disabled={busy || name.trim() === '' || (rss && url.trim() === '')} data-testid="feed-edit-save">
+          <button type="submit" className={dialog.filled} disabled={busy || name.trim() === '' || (rss && url.trim() === '') || (searching && query.trim() === '')} data-testid="feed-edit-save">
             {busy ? t('Saving…') : t('Save')}
           </button>
         </div>

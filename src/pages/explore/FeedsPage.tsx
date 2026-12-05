@@ -29,6 +29,7 @@ import bookmarkFilledIcon from '../../assets/bookmark-filled.svg';
 import chevronIcon from '../../assets/chevron-down.svg';
 import downloadIcon from '../../assets/download.svg';
 import externalLinkIcon from '../../assets/external-link.svg';
+import globeIcon from '../../assets/globe.svg';
 import listChecksIcon from '../../assets/list-checks.svg';
 import newspaperIcon from '../../assets/newspaper.svg';
 import penIcon from '../../assets/pen.svg';
@@ -660,7 +661,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                   data-testid="feed-source-row"
                   data-source={source.name}
                 >
-                  <img src={source.kind === 'RSS' ? rssIcon : workflowIcon} alt="" width={14} height={14} />
+                  <img src={source.kind === 'RSS' ? rssIcon : source.kind === 'SEARCH' ? globeIcon : workflowIcon} alt="" width={14} height={14} />
                   <span className={rail.catalogName}>{source.name}</span>
                   {source.lastError !== null && <span className={styles.failedDot} aria-label={t('The last read failed')} data-testid="feed-source-failed" />}
                   {source.unreadCount > 0 && (

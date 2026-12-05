@@ -5061,4 +5061,13 @@ export const PL: Record<string, string> = {
   "Detailed": "Szczegółowo",
   "How long the summary is": "Długość streszczenia",
   "How long the summary is; the sparkle over the list summarizes at the same length": "Długość streszczenia; iskierka nad listą streszcza z tą samą długością",
+  "A search run on a schedule; what it finds becomes items.": "Wyszukiwanie uruchamiane według harmonogramu; to, co znajdzie, staje się wpisami.",
+  "This workspace has no web search set up yet.": "Ta przestrzeń robocza nie ma jeszcze skonfigurowanego wyszukiwania w sieci.",
+  "Choose an engine and its key in the workspace settings, under Search, and a web search source can be added.": "Wybierz wyszukiwarkę i jej klucz w ustawieniach przestrzeni roboczej, w sekcji Wyszukiwanie, a źródło z wyszukiwania będzie można dodać.",
+  "Open Search settings": "Otwórz ustawienia wyszukiwania",
+  "Search for": "Szukaj",
+  "News only, from the past week": "Tylko wiadomości z ostatniego tygodnia",
+  "Searching…": "Szukam…",
+  "Nothing found for that yet.": "Na razie nic nie znaleziono.",
+  "(the query when empty)": "(zapytanie, gdy puste)",
 };

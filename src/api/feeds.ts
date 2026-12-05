@@ -1,7 +1,7 @@
 import { graphql } from './client';
 
-/** Where a source's items come from: an RSS or Atom address, or a workflow returning a list (`FeedSourceKind`). */
-export type FeedSourceKind = 'RSS' | 'WORKFLOW';
+/** Where a source's items come from: an RSS or Atom address, a workflow returning a list, or a web search run on a schedule (`FeedSourceKind`). */
+export type FeedSourceKind = 'RSS' | 'WORKFLOW' | 'SEARCH';
 
 /** How often the server reads an RSS source again (`FeedUpdateEvery`); DEFAULT is the installation's `feed.fetch.minutes`. */
 export type FeedUpdateEvery = 'DEFAULT' | 'MINUTES_15' | 'MINUTES_30' | 'HOUR' | 'HOURS_6' | 'DAY' | 'OFF';
@@ -20,6 +20,9 @@ export interface FeedSource {
   itemCount: number;
   unreadCount: number;
   updateEvery: FeedUpdateEvery;
+  /** A SEARCH source's query, and whether it asks for recent news only. */
+  query: string | null;
+  news: boolean;
   /** What DEFAULT means on this installation, in minutes. */
   defaultUpdateMinutes: number;
 }
@@ -66,7 +69,7 @@ export interface FeedWorkflow {
   returnsOutput: boolean;
 }
 
-const SOURCE_FIELDS = 'id workspaceId kind name url siteUrl workflowId workflowName lastFetchedAt lastError itemCount unreadCount updateEvery defaultUpdateMinutes';
+const SOURCE_FIELDS = 'id workspaceId kind name url siteUrl workflowId workflowName lastFetchedAt lastError itemCount unreadCount updateEvery defaultUpdateMinutes query news';
 const ITEM_FIELDS = 'id sourceId sourceName title link summary author imageUrl publishedAt read bookmarked';
 
 export async function fetchFeedSources(workspaceId: string): Promise<FeedSource[]> {
@@ -116,6 +119,8 @@ export async function addFeedSource(input: {
   name?: string | null;
   url?: string | null;
   workflowId?: string | null;
+  query?: string | null;
+  news?: boolean | null;
 }): Promise<FeedSource> {
   const data = await graphql<{ addFeedSource: FeedSource }>(
     `mutation AddFeedSource($input: AddFeedSourceInput!) { addFeedSource(input: $input) { ${SOURCE_FIELDS} } }`,
@@ -332,12 +337,19 @@ export function sameFeedAddress(url: string): string {
 /** Changes a source's name, its address, or both; a new address is read first, and the items held are kept. */
 export async function updateFeedSource(
   id: string,
-  changes: { name?: string | null; url?: string | null; updateEvery?: FeedUpdateEvery | null },
+  changes: { name?: string | null; url?: string | null; updateEvery?: FeedUpdateEvery | null; query?: string | null; news?: boolean | null },
 ): Promise<FeedSource> {
   const data = await graphql<{ updateFeedSource: FeedSource }>(
-    `mutation UpdateFeedSource($id: ID!, $name: String, $url: String, $updateEvery: FeedUpdateEvery) {
-       updateFeedSource(id: $id, name: $name, url: $url, updateEvery: $updateEvery) { ${SOURCE_FIELDS} } }`,
-    { id, name: changes.name ?? null, url: changes.url ?? null, updateEvery: changes.updateEvery ?? null },
+    `mutation UpdateFeedSource($id: ID!, $name: String, $url: String, $updateEvery: FeedUpdateEvery, $query: String, $news: Boolean) {
+       updateFeedSource(id: $id, name: $name, url: $url, updateEvery: $updateEvery, query: $query, news: $news) { ${SOURCE_FIELDS} } }`,
+    {
+      id,
+      name: changes.name ?? null,
+      url: changes.url ?? null,
+      updateEvery: changes.updateEvery ?? null,
+      query: changes.query ?? null,
+      news: changes.news ?? null,
+    },
   );
   return data.updateFeedSource;
 }
@@ -347,4 +359,28 @@ export function minutesSaid(minutes: number): string {
   if (minutes % 1440 === 0) return `${minutes / 1440} d`;
   if (minutes % 60 === 0) return `${minutes / 60} h`;
   return `${minutes} min`;
+}
+
+/** One result a web search source would turn into an item. */
+export interface FeedSearchResult {
+  title: string;
+  url: string;
+  snippet: string | null;
+  publishedAt: string | null;
+}
+
+/** Whether the workspace has a web search set up - an engine and a key it can read. */
+export async function fetchFeedSearchConfigured(workspaceId: string): Promise<boolean> {
+  const data = await graphql<{ feedSearchConfigured: boolean }>(`query FeedSearchConfigured($workspaceId: ID!) { feedSearchConfigured(workspaceId: $workspaceId) }`, { workspaceId });
+  return data.feedSearchConfigured;
+}
+
+/** What a query finds now, as a web search source would read it; nothing is kept. */
+export async function previewFeedSearch(workspaceId: string, query: string, news: boolean): Promise<FeedSearchResult[]> {
+  const data = await graphql<{ feedSearchPreview: FeedSearchResult[] }>(
+    `query FeedSearchPreview($workspaceId: ID!, $query: String!, $news: Boolean) {
+       feedSearchPreview(workspaceId: $workspaceId, query: $query, news: $news) { title url snippet publishedAt } }`,
+    { workspaceId, query, news },
+  );
+  return data.feedSearchPreview;
 }

@@ -726,6 +726,12 @@ const IN_THE_OPEN = [
   },
   {
     file: 'src/pages/explore/AddFeedSourceDialog.tsx',
+    says: 'A search run on a schedule; what it finds becomes items.',
+    because: 'status',
+    why: 'the line on the third kind of source, for the same reason as the other two',
+  },
+  {
+    file: 'src/pages/explore/AddFeedSourceDialog.tsx',
     says: 'A workflow whose output is a list of items.',
     because: 'status',
     why: 'the line on the other kind of source, for the same reason',
