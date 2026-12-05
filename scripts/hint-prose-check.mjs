@@ -726,6 +726,12 @@ const IN_THE_OPEN = [
   },
   {
     file: 'src/pages/explore/AddFeedSourceDialog.tsx',
+    says: 'A subreddit, a user’s posts, or a search, read with the workspace’s Reddit app.',
+    because: 'status',
+    why: 'the line on the fourth kind of source, for the same reason as the other three',
+  },
+  {
+    file: 'src/pages/explore/AddFeedSourceDialog.tsx',
     says: 'A search run on a schedule; what it finds becomes items.',
     because: 'status',
     why: 'the line on the third kind of source, for the same reason as the other two',

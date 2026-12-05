@@ -19,7 +19,12 @@ unchanged, with the install key, so the marketplace still works.
 ORKNUX_SEARCH_TAVILY_URL: a query holding "zzstub" is answered with three
 results whose pages are this stub's articles (and one more per
 `POST /bump-search`); any other query is handed on to Tavily as it came, key
-and all, so the server's real web search keeps working. The model
+and all, so the server's real web search keeps working.
+
+`POST /reddit/api/v1/access_token` and `GET /reddit-api/...` stand in for
+Reddit's OAuth API for a server pointed here with ORKNUX_REDDIT_TOKEN_URL and
+ORKNUX_REDDIT_API_URL: any app is given a token, and any subreddit lists a link
+post, a self post and an NSFW post, one more per `POST /bump-reddit`. The model
 answers a summary by the depth its prompt asks for - one line for the gist,
 SUMMARY for brief, four paragraphs for detailed - so a check can look for each
 word for word. Stateless but for the bump, and threaded.
@@ -87,6 +92,35 @@ def search_results(base, query):
         results.insert(0, {"title": f"Fresh find {n + 1}", "url": f"{base}/article/fresh-{n + 1}",
                            "content": "Something new about the harbour.", "published_date": formatdate(time.time() - 60, usegmt=True)})
     return {"query": query, "results": results, "answer": None}
+
+
+# How many new posts the stub's subreddit has gained since the last reset; see /bump-reddit.
+reddit_more = [0]
+
+
+def reddit_listing(base, path):
+    """A subreddit's listing as Reddit's API answers one: a link post, a self post, an NSFW post, and one more per bump."""
+    sub = (path.split("/r/", 1)[1].split("/", 1)[0] if "/r/" in path else "zzstub")
+    now = time.time()
+
+    def post(pid, title, data):
+        return {"kind": "t3", "data": {"name": f"t3_{pid}", "id": pid, "title": title,
+                                        "permalink": f"/r/{sub}/comments/{pid}/{title.lower().replace(' ', '_')}/", **data}}
+
+    posts = [post(f"new{n}", f"Fresh post {n}", {"url": f"{base}/article/fresh-{n}", "is_self": False, "author": "newcomer",
+                                                 "score": 1, "num_comments": 0, "created_utc": now - 60, "over_18": False})
+             for n in range(reddit_more[0], 0, -1)]
+    posts += [
+        post("aaa", "Harbour model released", {"url": f"{base}/article/reddit-link", "is_self": False, "author": "someone",
+                                               "score": 120, "num_comments": 33, "created_utc": now - 3600, "over_18": False}),
+        post("bbb", "What I run at the harbour", {"url": f"https://www.reddit.com/r/{sub}/comments/bbb/", "is_self": True,
+                                                  "selftext": "I run it on two GPUs by the quay.",
+                                                  "selftext_html": "&lt;div class=\"md\"&gt;&lt;p&gt;I run it on &lt;strong&gt;two GPUs&lt;/strong&gt; by the quay.&lt;/p&gt;&lt;/div&gt;",
+                                                  "author": "someone", "score": 40, "num_comments": 12, "created_utc": now - 7200, "over_18": False}),
+        post("nsf", "Not for work", {"url": f"{base}/article/nsfw", "is_self": False, "author": "x", "score": 2,
+                                     "num_comments": 0, "created_utc": now - 9000, "over_18": True}),
+    ]
+    return {"kind": "Listing", "data": {"children": posts}}
 
 
 # Where every GraphQL question but feedCatalog goes on to, so a server pointed here keeps its marketplace.
@@ -195,6 +229,12 @@ class Stub(BaseHTTPRequestHandler):
         return "http://" + (self.headers.get("Host") or "localhost")
 
     def do_GET(self):
+        if self.path.startswith("/reddit-api/"):
+            if not (self.headers.get("Authorization") or "").startswith("bearer stub-token"):
+                self.send(401, "application/json", '{"message":"Unauthorized"}')
+                return
+            self.send(200, "application/json", json.dumps(reddit_listing(self.base(), self.path)))
+            return
         if self.path.startswith("/long.xml"):
             self.send(200, "application/rss+xml", long_feed(self.base()))
         elif self.path.startswith("/moved.xml"):
@@ -268,7 +308,15 @@ class Stub(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length)
         prompt = body.decode("utf-8", "replace")
-        if self.path.startswith("/tavily/search"):
+        if self.path.startswith("/reddit/api/v1/access_token"):
+            if not (self.headers.get("Authorization") or "").startswith("Basic ") or "grant_type=client_credentials" not in prompt:
+                self.send(401, "application/json", '{"error":"unauthorized"}')
+                return
+            self.send(200, "application/json", json.dumps({"access_token": "stub-token", "token_type": "bearer", "expires_in": 3600, "scope": "*"}))
+        elif self.path.startswith("/bump-reddit"):
+            reddit_more[0] += 1
+            self.send(200, "text/plain", str(reddit_more[0]))
+        elif self.path.startswith("/tavily/search"):
             self.tavily(body)
         elif self.path.startswith("/bump-search"):
             found_more[0] += 1
@@ -285,6 +333,7 @@ class Stub(BaseHTTPRequestHandler):
             bumped.clear()
             late[0] = 0
             found_more[0] = 0
+            reddit_more[0] = 0
             self.send(200, "text/plain", "reset")
         elif "chat/completions" in self.path:
             self.send(200, "application/json", json.dumps({

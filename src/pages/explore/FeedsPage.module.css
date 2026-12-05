@@ -206,6 +206,17 @@
   white-space: nowrap;
 }
 
+/* A Reddit post's score and comment count, small before its age: what the subreddit made of it. */
+.rowScore {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
 .rowAge {
   flex-shrink: 0;
   margin-left: auto;
@@ -471,7 +482,8 @@
 
 .kinds {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Four kinds: two by two, so each keeps room for its line. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-8);
 }
 
@@ -828,4 +840,13 @@
   align-items: flex-start;
   gap: var(--space-8);
   padding: var(--space-12) 0;
+}
+
+/* A Reddit source's fields two to a row: what it reads beside its search, the sort beside its range. */
+.redditGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: stretch;
+  margin-bottom: var(--space-8);
 }

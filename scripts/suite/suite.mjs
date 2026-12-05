@@ -4079,6 +4079,19 @@ export const TESTS = [
      */
   },
   {
+    name: 'feeds-reddit-check',
+    what: 'Explore -> Feeds: a Reddit source - the Reddit settings, no app said, a subreddit previewed and kept, posts read and opened, Refresh',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * The feeds stub as Reddit: the server runs with ORKNUX_REDDIT_TOKEN_URL
+     * and ORKNUX_REDDIT_API_URL pointed at the stub's /reddit/api/v1/access_token
+     * and /reddit-api.
+     *
+     *   python3 scripts/suite/feeds-stub.py 8231
+     */
+  },
+  {
     name: 'voice-queue-check',
     what: 'what is said or typed while voice mode is busy: held, shown, and sent when the turn comes round',
     needs: ['workspace'],

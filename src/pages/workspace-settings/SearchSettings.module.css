@@ -78,3 +78,10 @@
   align-items: center;
   gap: 6px;
 }
+
+/* A plain text box in a section - the Reddit app's client id - drawn as the select beside it is, wider. */
+.input {
+  composes: select;
+  max-width: 40ch;
+  font-family: var(--font-mono);
+}

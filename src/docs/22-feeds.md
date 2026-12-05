@@ -139,6 +139,7 @@ dialog changes the query, news only and how often it runs; a new query keeps
 what the old one found. A run that fails is written on the source, as an RSS
 read that fails is.
 
+### Discover
 
 **Discover**, beside **Address**, is a directory of some 840 known feeds to
 browse rather than look up: pick a topic or a country - Tech, Science, Poland -
@@ -153,6 +154,29 @@ its own. Where orknux.ai cannot be reached - an installation offline, or one
 with no marketplace - Discover says so and offers **Try again**; an address or
 an OPML file still adds a feed. The list says where its feeds come from, and
 under what licence.
+
+### Reddit
+
+**Reddit**, the fourth kind, reads a subreddit - `r/LocalLLaMA`, or its pasted
+reddit.com address - a user's posts (`u/name`), or a search, of all of Reddit or
+within the subreddit; sorted **Hot**, **New** or **Top** over a day, a week, a
+month, a year or all time. The dialog shows what it lists now before it is
+added, and the source is named after it - `r/LocalLLaMA` - unless you name it.
+
+Reddit answers no anonymous reader, so a workspace reads it with **its own
+Reddit app**: make a "script" app at reddit.com/prefs/apps, and put its client id
+(under its name) and its secret in the workspace settings, under **Reddit**,
+beside Search - the secret as its own copy or a workspace secret it reads. Until
+there is one, the dialog says so and links there. The server asks Reddit for a
+token with it, keeps the token until it lapses, and reads Reddit's rate limits:
+when Reddit says to wait it waits, and the source shows why rather than asking
+again.
+
+Each post is an entry: its title, its date, and its score and comment count small
+in the row. A link post opens on the article it links to; a self post opens on its
+own text; **Open original** goes to the post's Reddit thread either way. Posts
+Reddit marks NSFW are left out unless the source keeps them. The Edit dialog
+changes what it reads and how often; what it found before stays.
 
 ### Import and export OPML
 

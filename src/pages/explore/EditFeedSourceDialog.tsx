@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { minutesSaid, updateFeedSource } from '../../api/feeds';
-import type { FeedSource, FeedUpdateEvery } from '../../api/feeds';
+import type { FeedRedditListing, FeedSource, FeedUpdateEvery } from '../../api/feeds';
 import dialog from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
+import { FeedRedditFields, NO_REDDIT } from './FeedRedditSource';
 import { FeedSearchFields } from './FeedSearchSource';
 import { FeedLookBox, useFeedLook } from './FeedPreview';
 
@@ -40,8 +41,10 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
   const open = source !== null;
   const rss = source?.kind === 'RSS';
   const searching = source?.kind === 'SEARCH';
+  const onReddit = source?.kind === 'REDDIT';
+  const [reddit, setReddit] = useState<FeedRedditListing>(NO_REDDIT);
   /** What the clock reads, and so what has an interval: an address, or a query. */
-  const clocked = rss || searching;
+  const clocked = rss || searching || onReddit;
   const [query, setQuery] = useState('');
   const [news, setNews] = useState(false);
   const moved = rss && url.trim() !== '' && url.trim() !== (source?.url ?? '');
@@ -56,6 +59,7 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
       setEvery(source.updateEvery);
       setQuery(source.query ?? '');
       setNews(source.news);
+      setReddit(source.reddit ?? NO_REDDIT);
       setError(null);
       setBusy(false);
       element.showModal();
@@ -76,6 +80,7 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
         updateEvery: clocked && every !== source.updateEvery ? every : null,
         query: searching && query.trim() !== '' && query.trim() !== source.query ? query.trim() : null,
         news: searching && news !== source.news ? news : null,
+        reddit: onReddit ? { ...reddit, target: reddit.target?.trim() || null, query: reddit.query?.trim() || null } : null,
       });
       await onSaved(saved);
     } catch (cause) {
@@ -130,6 +135,8 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
         {searching && source !== null && (
           <FeedSearchFields workspaceId={source.workspaceId} query={query} news={news} onQuery={setQuery} onNews={setNews} />
         )}
+
+        {onReddit && source !== null && <FeedRedditFields workspaceId={source.workspaceId} listing={reddit} onListing={setReddit} />}
 
         {clocked && source !== null && (
           <div className={dialog.field}>

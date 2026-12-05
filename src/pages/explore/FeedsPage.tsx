@@ -29,6 +29,7 @@ import bookmarkFilledIcon from '../../assets/bookmark-filled.svg';
 import downloadIcon from '../../assets/download.svg';
 import externalLinkIcon from '../../assets/external-link.svg';
 import globeIcon from '../../assets/globe.svg';
+import messageIcon from '../../assets/message-circle.svg';
 import listChecksIcon from '../../assets/list-checks.svg';
 import newspaperIcon from '../../assets/newspaper.svg';
 import penIcon from '../../assets/pen.svg';
@@ -596,7 +597,8 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   function originOf(item: FeedItem): { site: string; via: string | null } {
     const source = sources?.find((one) => one.id === item.sourceId);
     const site = item.link === null ? null : siteOf(item.link);
-    if (source === undefined || source.kind === 'RSS' || site === null) return { site: item.sourceName, via: null };
+    // A Reddit post is the subreddit's, as the source names it: the site it links to is not where it came from.
+    if (source === undefined || source.kind === 'RSS' || source.kind === 'REDDIT' || site === null) return { site: item.sourceName, via: null };
     return {
       site,
       via: source.kind === 'SEARCH' ? tf('via search “{query}”', { query: source.query ?? source.name }) : tf('via {name}', { name: source.name }),
@@ -701,7 +703,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                   data-testid="feed-source-row"
                   data-source={source.name}
                 >
-                  <img src={source.kind === 'RSS' ? rssIcon : source.kind === 'SEARCH' ? globeIcon : workflowIcon} alt="" width={14} height={14} />
+                  <img src={source.kind === 'RSS' ? rssIcon : source.kind === 'SEARCH' ? globeIcon : source.kind === 'REDDIT' ? messageIcon : workflowIcon} alt="" width={14} height={14} />
                   <span className={rail.catalogName}>{source.name}</span>
                   {source.lastError !== null && <span className={styles.failedDot} aria-label={t('The last read failed')} data-testid="feed-source-failed" />}
                   {source.unreadCount > 0 && (
@@ -878,6 +880,15 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                     {item.title}
                   </span>
                   {item.summary !== null && <span className={styles.rowSummary}>{item.summary}</span>}
+                  {item.points !== null && (
+                    <span
+                      className={styles.rowScore}
+                      title={tf('{author} · {points} points · {comments} comments', { author: item.author ?? '', points: item.points, comments: item.commentCount ?? 0 })}
+                      data-testid="feed-row-score"
+                    >
+                      {`▲ ${item.points}`} <img src={messageIcon} alt="" width={10} height={10} /> {item.commentCount ?? 0}
+                    </span>
+                  )}
                   <span className={styles.rowAge} title={new Date(item.publishedAt).toLocaleString()} data-testid="feed-row-age">
                     {shortAge(item.publishedAt)}
                   </span>
@@ -924,8 +935,9 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               {open.title}
             </h2>
             <div className={styles.readerActions}>
-              {open.link !== null && (
-                <a className={styles.original} href={open.link} target="_blank" rel="noreferrer" data-testid="feed-open-original">
+              {(open.discussionUrl ?? open.link) !== null && (
+                /* A Reddit post's thread is where it is - the link it points at is what the pane reads. */
+                <a className={styles.original} href={open.discussionUrl ?? open.link ?? undefined} target="_blank" rel="noreferrer" data-testid="feed-open-original">
                   <img src={externalLinkIcon} alt="" width={14} height={14} />
                   {t('Open original')}
                 </a>

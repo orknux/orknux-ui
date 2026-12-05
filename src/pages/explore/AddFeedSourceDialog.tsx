@@ -2,15 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { addFeedSource, createFeedWorkflow, fetchFeedWorkflows, importFeedOpml } from '../../api/feeds';
-import type { FeedSource, FeedWorkflow } from '../../api/feeds';
+import type { FeedRedditListing, FeedSource, FeedWorkflow } from '../../api/feeds';
 import rssIcon from '../../assets/rss.svg';
 import globeIcon from '../../assets/globe.svg';
+import messageIcon from '../../assets/message-circle.svg';
 import workflowIcon from '../../assets/workflow.svg';
 import dialog from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
 import { FeedDiscover } from './FeedDiscover';
 import { FeedOpmlImport } from './FeedOpmlImport';
+import { FeedRedditFields, NO_REDDIT } from './FeedRedditSource';
 import { FeedSearchFields } from './FeedSearchSource';
 import { FeedLookBox, useFeedLook } from './FeedPreview';
 import styles from './FeedsPage.module.css';
@@ -29,7 +31,7 @@ export interface AddFeedSourceDialogProps {
   onAdded: (source: FeedSource, edit: boolean) => Promise<void> | void;
 }
 
-type Kind = 'RSS' | 'WORKFLOW' | 'SEARCH';
+type Kind = 'RSS' | 'WORKFLOW' | 'SEARCH' | 'REDDIT';
 
 /** How an RSS source is found: its address typed, picked from the directory, or read from another reader's OPML file. */
 type Way = 'ADDRESS' | 'DISCOVER' | 'OPML';
@@ -66,6 +68,8 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
   const [query, setQuery] = useState('');
   const [news, setNews] = useState(false);
   const [searchReady, setSearchReady] = useState(true);
+  const [reddit, setReddit] = useState<FeedRedditListing>(NO_REDDIT);
+  const [redditReady, setRedditReady] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,6 +88,7 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
       setTopic('');
       setQuery('');
       setNews(false);
+      setReddit(NO_REDDIT);
       setError(null);
       setBusy(false);
       element.showModal();
@@ -118,6 +123,18 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
         if (opml.text === null) return;
         const result = await importFeedOpml(workspaceId, opml.text, opml.urls);
         await onImported(result.added);
+      } else if (kind === 'REDDIT') {
+        const made = await addFeedSource({
+          workspaceId,
+          kind,
+          name: name.trim() || null,
+          redditTarget: reddit.target?.trim() || null,
+          redditQuery: reddit.query?.trim() || null,
+          redditSort: reddit.sort,
+          redditTime: reddit.sort === 'TOP' ? reddit.time : null,
+          redditNsfw: reddit.nsfw === true,
+        });
+        await onAdded(made, false);
       } else if (kind === 'SEARCH') {
         const made = await addFeedSource({ workspaceId, kind, query: query.trim(), news, name: name.trim() || null });
         await onAdded(made, false);
@@ -138,7 +155,9 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
   }
 
   const ready =
-    kind === 'SEARCH'
+    kind === 'REDDIT'
+      ? redditReady && ((reddit.target?.trim() ?? '') !== '' || (reddit.query?.trim() ?? '') !== '')
+      : kind === 'SEARCH'
       ? searchReady && query.trim() !== ''
       : kind === 'WORKFLOW'
         ? fromTemplate || workflowId !== ''
@@ -194,7 +213,21 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
             <span className={styles.kindName}>{t('Web search')}</span>
             <span className={styles.kindHint}>{t('A search run on a schedule; what it finds becomes items.')}</span>
           </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={kind === 'REDDIT'}
+            className={kind === 'REDDIT' ? styles.kindChosen : styles.kind}
+            onClick={() => setKind('REDDIT')}
+            data-testid="feed-kind-reddit"
+          >
+            <img src={messageIcon} alt="" width={16} height={16} />
+            <span className={styles.kindName}>{t('Reddit')}</span>
+            <span className={styles.kindHint}>{t('A subreddit, a user’s posts, or a search, read with the workspace’s Reddit app.')}</span>
+          </button>
         </div>
+
+        {kind === 'REDDIT' && <FeedRedditFields workspaceId={workspaceId} listing={reddit} onListing={setReddit} onConfigured={setRedditReady} />}
 
         {kind === 'SEARCH' && (
           <FeedSearchFields workspaceId={workspaceId} query={query} news={news} onQuery={setQuery} onNews={setNews} onConfigured={setSearchReady} />
@@ -298,11 +331,11 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
           </>
         )}
 
-        {(kind !== 'RSS' || way === 'ADDRESS') && (kind !== 'SEARCH' || searchReady) && (
+        {(kind !== 'RSS' || way === 'ADDRESS') && (kind !== 'SEARCH' || searchReady) && (kind !== 'REDDIT' || redditReady) && (
           <div className={dialog.field}>
             <label className={dialog.label} htmlFor="feed-name">
               {t('Name')}
-              <span className={dialog.optional}> {kind === 'RSS' ? t('(the feed\'s own title when empty)') : kind === 'SEARCH' ? t('(the query when empty)') : t('(the workflow\'s name when empty)')}</span>
+              <span className={dialog.optional}> {kind === 'RSS' ? t('(the feed\'s own title when empty)') : kind === 'SEARCH' ? t('(the query when empty)') : kind === 'REDDIT' ? t('(r/name, u/name or the search when empty)') : t('(the workflow\'s name when empty)')}</span>
             </label>
             <div className={dialog.inputWrapper}>
               <input id="feed-name" className={dialog.input} type="text" value={name} onChange={(event) => setName(event.target.value)} data-testid="feed-name" />
