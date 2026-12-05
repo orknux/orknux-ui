@@ -45,7 +45,49 @@ export interface SheetTab {
   cells: Record<string, string>;
   widths?: Record<string, number>;
   formats?: Record<string, CellFormat>;
+  /** The blocks formatted as tables; none where absent. */
+  tables?: SheetTable[];
+  /** The rows at the top and the columns at the left kept in view while the rest scrolls; none where absent. */
+  freeze?: SheetFreeze;
 }
+
+/** One of the looks a table is drawn in, each an Excel built-in table style of that colour. */
+export type TableStyle = 'blue' | 'orange' | 'grey' | 'gold' | 'green';
+
+/**
+ * A block formatted as a table: its first row the header, the rest its body.
+ * Its look is drawn from [style], not written into the cells, so removing the
+ * table leaves the data and whatever the cells were given by hand. [filters]
+ * is a view: by column letter, the values a body row may show there to be
+ * shown at all - kept, so a filter is still on when the sheet is opened again.
+ */
+export interface SheetTable {
+  name: string;
+  /** Corner to corner, such as `A1:F58`. */
+  range: string;
+  style: TableStyle;
+  bandedRows: boolean;
+  filterButtons: boolean;
+  filters?: Record<string, string[]>;
+}
+
+export interface SheetFreeze {
+  rows: number;
+  columns: number;
+}
+
+/**
+ * The looks, in the order the picker offers them, each with the colour of its
+ * Excel style's header. The sheet's own colours, the same in either theme, as a
+ * cell's fill is - an export is drawn by Excel in these.
+ */
+export const TABLE_STYLES: { style: TableStyle; colour: string }[] = [
+  { style: 'blue', colour: '#4472c4' },
+  { style: 'orange', colour: '#ed7d31' },
+  { style: 'grey', colour: '#a5a5a5' },
+  { style: 'gold', colour: '#ffc000' },
+  { style: 'green', colour: '#70ad47' },
+];
 
 export interface Workbook {
   tabs: SheetTab[];
@@ -112,6 +154,10 @@ export function workbookOf(sheet: Pick<Sheet, 'workbook'>): Workbook {
           cells: { ...(tab.cells ?? {}) },
           widths: { ...(tab.widths ?? {}) },
           formats: { ...(tab.formats ?? {}) },
+          ...(Array.isArray(tab.tables) && tab.tables.length > 0 ? { tables: tab.tables.map(tableOf) } : {}),
+          ...(tab.freeze !== undefined && tab.freeze !== null && (tab.freeze.rows > 0 || tab.freeze.columns > 0)
+            ? { freeze: { rows: tab.freeze.rows ?? 0, columns: tab.freeze.columns ?? 0 } }
+            : {}),
         })),
       };
     }
@@ -121,7 +167,21 @@ export function workbookOf(sheet: Pick<Sheet, 'workbook'>): Workbook {
   return { tabs: [{ name: FIRST_TAB, cells: {}, widths: {}, formats: {} }] };
 }
 
-/** The workbook as it is sent: tabs without widths or formatting say so by leaving the field out. */
+/** A table as stored, its keys in the server's order so a table sent and one read back are the same text. */
+export function tableOf(table: SheetTable): SheetTable {
+  // Column by column as the server writes them: by length, then by letter, so B comes before AA.
+  const filters = Object.entries(table.filters ?? {}).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
+  return {
+    name: table.name,
+    range: table.range,
+    style: table.style,
+    bandedRows: table.bandedRows !== false,
+    filterButtons: table.filterButtons !== false,
+    ...(filters.length > 0 ? { filters: Object.fromEntries(filters) } : {}),
+  };
+}
+
+/** The workbook as it is sent: tabs without widths, formatting, tables or a freeze say so by leaving the field out. */
 export function workbookText(workbook: Workbook): string {
   return JSON.stringify({
     tabs: workbook.tabs.map((tab) => ({
@@ -129,6 +189,8 @@ export function workbookText(workbook: Workbook): string {
       cells: tab.cells,
       ...(tab.widths !== undefined && Object.keys(tab.widths).length > 0 ? { widths: tab.widths } : {}),
       ...(tab.formats !== undefined && Object.keys(tab.formats).length > 0 ? { formats: tab.formats } : {}),
+      ...(tab.tables !== undefined && tab.tables.length > 0 ? { tables: tab.tables.map(tableOf) } : {}),
+      ...(tab.freeze !== undefined && (tab.freeze.rows > 0 || tab.freeze.columns > 0) ? { freeze: { rows: tab.freeze.rows, columns: tab.freeze.columns } } : {}),
     })),
   });
 }

@@ -1780,7 +1780,7 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
               <span className={styles.labelWithHint}>
                 <span className={styles.settingLabel} id="find-shortcut">{t('Find Shortcut')}</span>
                 <FieldHint label={t('Find Shortcut')}>
-                  {t('Opens Find in a document, in its editor and its view, instead of the browser’s own.')}
+                  {t('Opens Find in a document, in its editor and its view, and in a sheet’s editor, instead of the browser’s own.')}
                 </FieldHint>
               </span>
               <div className={styles.options}>

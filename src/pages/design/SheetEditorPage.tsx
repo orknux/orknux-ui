@@ -15,11 +15,12 @@ import {
   saveSheet,
   sheetExportUrl,
   sheetValues,
+  TABLE_STYLES,
   valuesOf,
   workbookOf,
   workbookText,
 } from '../../api/sheets';
-import type { CellFormat, CellValue, NumberFormat, SheetExportFormat, SheetTurn, SheetWithValues, Workbook, WorkbookValues } from '../../api/sheets';
+import type { CellFormat, CellValue, NumberFormat, SheetExportFormat, SheetTable, SheetTurn, SheetWithValues, TableStyle, Workbook, WorkbookValues } from '../../api/sheets';
 import alignCenterIcon from '../../assets/align-center.svg';
 import alignLeftIcon from '../../assets/align-left.svg';
 import alignRightIcon from '../../assets/align-right.svg';
@@ -45,7 +46,7 @@ import { Loader } from '../../components/Loader';
 import { UnsavedWorkDialog } from '../../components/UnsavedWorkDialog';
 import { askBeforeLeaving, useLeaveGuard } from '../../components/leaveGuard';
 import { t, tf } from '../../i18n';
-import { matches, matchesCommand, useRedoShortcut, useSaveShortcut, useSheetEditorShortcuts, useUndoShortcut } from '../../session/shortcut';
+import { matches, matchesCommand, useFindShortcut, useRedoShortcut, useSaveShortcut, useSheetEditorShortcuts, useUndoShortcut } from '../../session/shortcut';
 import type { SheetEditorShortcut } from '../../session/shortcut';
 import { shellUser } from '../../session/user';
 import { CLAUDE_CODE_MODEL, DesignChat, askThroughClaudeCode, useChatFiles, useChatModels } from './DesignChat';
@@ -82,8 +83,24 @@ import {
   ROW_HEIGHT,
   withCells,
   writeTsv,
+  extendTables,
+  findCells,
+  freshTableName,
+  hiddenRowsOf,
+  overlapping,
+  placedTables,
+  rangeText,
+  regionAround,
+  RowAxis,
+  sortedBody,
+  tableAt,
+  tableColour,
+  tableLook,
+  tableNameRefusal,
+  withFreeze,
+  withTables,
 } from './sheetGrid';
-import type { BorderChoice, Cell, FormatPatch, FormulaRef, Range } from './sheetGrid';
+import type { BorderChoice, Bounds, Cell, FormatPatch, FormulaRef, PlacedTable, Range, SortKey } from './sheetGrid';
 import { askKept, keptAskOf, resumeKept } from '../../api/editorAsks';
 import { SheetBorders } from './SheetBorders';
 
@@ -159,6 +176,25 @@ const TIDY: ChatIdea = {
   prompt: () => t('Read this sheet and explain what it holds and how its formulas work, in a few sentences.'),
 };
 
+/** What each table look is called on the picker. */
+function styleName(style: TableStyle): string {
+  switch (style) {
+    case 'blue':
+      return t('Blue');
+    case 'orange':
+      return t('Orange');
+    case 'grey':
+      return t('Grey');
+    case 'gold':
+      return t('Gold');
+    case 'green':
+      return t('Green');
+  }
+}
+
+/** A header within this many rows of the top is offered a freeze when its table is made: far enough down, nobody wants it held. */
+const FREEZE_OFFER_ROWS = 10;
+
 const talkKey = (id: string) => `orknux.sheet.talk.${id}`;
 const modelKey = (workspaceId: string) => `orknux.sheet.model.${workspaceId}`;
 
@@ -223,6 +259,19 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
   /** Where the selection's corner is being dragged to, drawn until it is let go. */
   const [fillTo, setFillTo] = useState<FormulaRef | null>(null);
   const fillOn = useRef(false);
+  /** The table menu, the freeze menu, and the header whose filter menu is open, with where its button is. */
+  const [tableOpen, setTableOpen] = useState(false);
+  const [tableNaming, setTableNaming] = useState<string | null>(null);
+  const [freezeOpen, setFreezeOpen] = useState(false);
+  const [filterMenu, setFilterMenu] = useState<{ table: string; column: number; left: number; top: number } | null>(null);
+  /** A header made near the top, offered a freeze: how many rows would be frozen. */
+  const [freezeOffer, setFreezeOffer] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  /** The search box: what is looked for, whether in every tab, and which match is on. */
+  const [finding, setFinding] = useState<{ query: string; everywhere: boolean; at: number } | null>(null);
+  const findBox = useRef<HTMLInputElement | null>(null);
+  /** A cell to bring into view once the tab it is on has been drawn. */
+  const [revealing, setRevealing] = useState<Cell | null>(null);
 
   const { models, modelId, choose } = useChatModels(workspaceId, modelKey, true);
   const [talk, setTalk] = useState<SheetTurn[]>([]);
@@ -240,6 +289,7 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
   const redoKey = useRedoShortcut();
   const saveKey = useSaveShortcut();
   const formatKeys = useSheetEditorShortcuts();
+  const findKey = useFindShortcut();
 
   const text = useMemo(() => workbookText(workbook), [workbook]);
   const unsaved = sheet !== null && text !== saved;
@@ -339,6 +389,11 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
     if (held === null || saving.current) return;
     const found = await fetchSheet(held.id).catch(() => null);
     if (found === null || found.revision === now.current.sheet?.revision) return;
+    takeUp(found);
+  }
+
+  /** The server's copy put on the screen, with anything unsaved here merged into it rather than thrown away. */
+  function takeUp(found: SheetWithValues) {
     const theirs = workbookOf(found);
     const merged = now.current.unsaved ? mergeWorkbooks(workbookOf({ workbook: now.current.saved }), now.current.workbook, theirs) : theirs;
     setSheet(found);
@@ -346,6 +401,30 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
     setWorkbook(merged);
     setValues({ of: workbookText(theirs), values: valuesOf(found.values) });
     setTab((was) => Math.min(was, merged.tabs.length - 1));
+  }
+
+  /**
+   * Refresh: the sheet read again from the server and drawn - for a sheet an
+   * agent is writing to while it is open here, when the live room has not
+   * said so. Anything unsaved here is merged into it, as a save somebody else
+   * made is, so pressing it never loses what was typed.
+   */
+  async function refresh() {
+    const held = now.current.sheet;
+    if (held === null || refreshing) return;
+    setRefreshing(true);
+    setError(null);
+    try {
+      // A cell being typed in is put down by the press itself; what it wrote reaches `now` once that has been drawn.
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      const found = await fetchSheet(held.id);
+      if (found === null) setError(t('This sheet is no longer there.'));
+      else takeUp(found);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not refresh the sheet.'));
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   // -- Changing it ----------------------------------------------------------
@@ -378,13 +457,20 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
     const tabNow = workbook.tabs[tab];
     if (tabNow === undefined) return;
     if (Object.entries(written).every(([address, value]) => (tabNow.cells[address] ?? '') === value)) return;
-    change(withCells(workbook, tab, written));
+    change(grown(withCells(workbook, tab, written), written));
+  }
+
+  /** [next] with this tab's tables grown over what was just written next to them, as Excel's are. */
+  function grown(next: Workbook, written: Record<string, string>): Workbook {
+    const tabNow = workbook.tabs[tab];
+    const tables = tabNow === undefined ? null : extendTables(tabNow, written);
+    return tables === null ? next : withTables(next, tab, tables);
   }
 
   /** Cells and their formatting written as one change, so one undo takes back a paste or a drag whole. */
   function writeWith(written: Record<string, string>, formats: Record<string, CellFormat | null>) {
     if (workbook.tabs[tab] === undefined) return;
-    const next = withFormats(withCells(workbook, tab, written), tab, formats);
+    const next = grown(withFormats(withCells(workbook, tab, written), tab, formats), written);
     if (workbookText(next) !== text) change(next);
   }
 
@@ -525,7 +611,23 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
   }, [columnCount, current.widths]);
   const widthOf = (column: number) => lefts[column + 1] - lefts[column];
   const totalWidth = lefts[columnCount];
-  const totalHeight = rowCount * ROW_HEIGHT;
+
+  /** The tab's tables, edges worked out once a render; the rows their filters hide; and where each row is drawn because of them. */
+  const placed = useMemo(() => placedTables(current), [current.tables]);
+  const filtered = placed.some((one) => Object.keys(one.table.filters ?? {}).length > 0);
+  const hiddenRows = filtered ? hiddenRowsOf(current, (address) => shownOf(address).text) : [];
+  const hiddenKey = hiddenRows.join(',');
+  const axis = useMemo(() => new RowAxis(hiddenRows), [hiddenKey]);
+  const topOf = (row: number) => axis.top(row);
+  /** How tall a block of rows is drawn, rows a filter hides taking no room. */
+  const heightOf = (top: number, bottom: number) => axis.top(bottom + 1) - axis.top(top);
+  const totalHeight = axis.top(rowCount);
+
+  /** The rows and columns that stay in view, and how much of the grid they take. */
+  const frozenRows = Math.min(current.freeze?.rows ?? 0, rowCount - 1);
+  const frozenColumns = Math.min(current.freeze?.columns ?? 0, columnCount - 1);
+  const frozenHeight = topOf(frozenRows);
+  const frozenWidth = lefts[frozenColumns];
 
   /** The column a distance from the grid's left edge falls in. */
   function columnAtX(x: number): number {
@@ -541,8 +643,8 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
 
   const firstColumn = Math.max(0, columnAtX(scroll.x) - OVERSCAN);
   const lastColumn = Math.min(columnCount - 1, columnAtX(scroll.x + area.width) + OVERSCAN);
-  const firstRow = Math.max(0, Math.floor(scroll.y / ROW_HEIGHT) - OVERSCAN);
-  const lastRow = Math.min(rowCount - 1, Math.ceil((scroll.y + area.height) / ROW_HEIGHT) + OVERSCAN);
+  const firstRow = Math.max(0, axis.rowAt(scroll.y) - OVERSCAN);
+  const lastRow = Math.min(rowCount - 1, axis.rowAt(scroll.y + area.height) + OVERSCAN);
 
   useLayoutEffect(() => {
     const box = scroller.current;
@@ -558,22 +660,38 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
   function reveal(cell: Cell) {
     const box = scroller.current;
     if (box === null) return;
-    const left = lefts[cell.column];
-    const right = lefts[cell.column + 1];
-    const top = cell.row * ROW_HEIGHT;
-    const bottom = top + ROW_HEIGHT;
-    if (left < box.scrollLeft) box.scrollLeft = left;
-    else if (right > box.scrollLeft + box.clientWidth) box.scrollLeft = right - box.clientWidth;
-    if (top < box.scrollTop) box.scrollTop = top;
-    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
+    // A frozen cell is always in view; any other is kept out from under the frozen rows and columns.
+    if (cell.column >= frozenColumns) {
+      const left = lefts[cell.column] - frozenWidth;
+      const right = lefts[cell.column + 1];
+      if (left < box.scrollLeft) box.scrollLeft = left;
+      else if (right > box.scrollLeft + box.clientWidth) box.scrollLeft = right - box.clientWidth;
+    }
+    if (cell.row >= frozenRows) {
+      const top = topOf(cell.row) - frozenHeight;
+      const bottom = topOf(cell.row) + ROW_HEIGHT;
+      if (top < box.scrollTop) box.scrollTop = top;
+      else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
+    }
   }
+
+  useEffect(() => {
+    if (revealing === null) return;
+    reveal(revealing);
+    setRevealing(null);
+    // Once the tab the cell is on has been drawn, with that tab's widths.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealing, tab]);
 
   /** The cell under the pointer. */
   function cellAtPointer(event: { clientX: number; clientY: number }): Cell {
     const box = scroller.current?.getBoundingClientRect();
-    const x = (box === undefined ? 0 : event.clientX - box.left) + scroll.x;
-    const y = (box === undefined ? 0 : event.clientY - box.top) + scroll.y;
-    return { column: Math.max(0, Math.min(columnCount - 1, columnAtX(x))), row: Math.max(0, Math.min(rowCount - 1, Math.floor(y / ROW_HEIGHT))) };
+    const across = box === undefined ? 0 : event.clientX - box.left;
+    const down = box === undefined ? 0 : event.clientY - box.top;
+    // Over the frozen rows and columns, the grid has not moved.
+    const x = across < frozenWidth ? across : across + scroll.x;
+    const y = down < frozenHeight ? down : down + scroll.y;
+    return { column: Math.max(0, Math.min(columnCount - 1, columnAtX(x))), row: Math.max(0, Math.min(rowCount - 1, axis.rowAt(y))) };
   }
 
   // -- Selecting and typing ---------------------------------------------------
@@ -740,13 +858,19 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
   }
 
   // Undo, redo and save from anywhere on the page but a field being typed in.
-  const keys = useRef({ undo, redo, save });
-  keys.current = { undo, redo, save };
+  const keys = useRef({ undo, redo, save, openFind });
+  keys.current = { undo, redo, save, openFind };
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
       if (matches(event, saveKey)) {
         event.preventDefault();
         void keys.current.save();
+        return;
+      }
+      // The sheet's own find rather than the browser's, which cannot see a cell that is not drawn; the chat keeps the browser's.
+      if (matchesCommand(event, findKey) && !(event.target instanceof Element && event.target.closest('[data-testid="sheet-panel"]') !== null)) {
+        event.preventDefault();
+        keys.current.openFind();
         return;
       }
       const typing = event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement;
@@ -761,7 +885,7 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
     };
     document.addEventListener('keydown', pressed);
     return () => document.removeEventListener('keydown', pressed);
-  }, [undoKey, redoKey, saveKey]);
+  }, [undoKey, redoKey, saveKey, findKey]);
 
   function editorKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
     // A whole cell is formatted, never a word of it, so the keys format the cell being typed in.
@@ -935,6 +1059,194 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
     setResizing(null);
   }
 
+  // -- Tables ---------------------------------------------------------------------
+
+  /** The table the cell in focus is in, if any: what the table menu works on. */
+  const focusTable = tableAt(placed, range.focus.column, range.focus.row);
+
+  /** The tables of this tab with [table] put in place of the one called [name]; or taken away, given null. */
+  function changeTable(name: string, table: SheetTable | null) {
+    const tables = (current.tables ?? []).flatMap((one) => (one.name === name ? (table === null ? [] : [table]) : [one]));
+    change(withTables(workbook, tab, tables));
+  }
+
+  /**
+   * Format as table: the selection made a table in [style]. One cell selected
+   * takes the filled block round it, as Excel does; one row is given a row
+   * under it, since a table is a header and a body. A header near the top is
+   * offered a freeze, since a long table is what one is for, but not given one.
+   */
+  function makeTable(style: TableStyle) {
+    setTableOpen(false);
+    if (sheet === null || answering) return;
+    if (editing !== null) commit();
+    const single = range.anchor.column === range.focus.column && range.anchor.row === range.focus.row;
+    const chosen: Bounds = single ? regionAround(current, range.focus) : boundsOf(range);
+    const bounds = chosen.bottom === chosen.top ? { ...chosen, bottom: chosen.top + 1 } : chosen;
+    const crossed = overlapping(current, bounds);
+    if (crossed !== undefined) {
+      setError(tf('That block overlaps table {name}; a cell can be in one table only.', { name: crossed.name }));
+      return;
+    }
+    const table: SheetTable = { name: freshTableName(workbook), range: rangeText(bounds), style, bandedRows: true, filterButtons: true };
+    change(withTables(workbook, tab, [...(current.tables ?? []), table]));
+    setRange({ anchor: { column: bounds.left, row: bounds.top }, focus: { column: bounds.right, row: bounds.bottom } });
+    setFreezeOffer(frozenRows === 0 && bounds.top < FREEZE_OFFER_ROWS ? bounds.top + 1 : null);
+    grid.current?.focus();
+  }
+
+  function renameTable(held: PlacedTable) {
+    const called = (tableNaming ?? '').trim();
+    setTableNaming(null);
+    if (called === '' || called === held.table.name) return;
+    const refusal = tableNameRefusal(called);
+    if (refusal !== null) {
+      setError(
+        refusal === 'address'
+          ? tf('{name} reads as a cell address; a table needs another name.', { name: called })
+          : tf('{name} cannot name a table: start with a letter or an underscore, then letters, digits, underscores and periods, no spaces.', { name: called }),
+      );
+      return;
+    }
+    if (workbook.tabs.some((one) => (one.tables ?? []).some((other) => other !== held.table && other.name.toLowerCase() === called.toLowerCase()))) {
+      setError(tf('There is already a table called {name}.', { name: called }));
+      return;
+    }
+    changeTable(held.table.name, { ...held.table, name: called });
+  }
+
+  function freeze(rows: number, columns: number) {
+    setFreezeOpen(false);
+    setFreezeOffer(null);
+    if (sheet === null || answering) return;
+    change(withFreeze(workbook, tab, rows, columns));
+    if (rows > 0 || columns > 0) scroller.current?.scrollTo(0, 0);
+  }
+
+  /** What a cell sorts by: the number it comes to, else what it shows; an empty cell, nothing. */
+  function sortKeyOf(address: string): SortKey {
+    const raw = current.cells[address];
+    if (raw === undefined) return null;
+    const { text: shownText, value } = shownOf(address);
+    if (value !== null && value.t === 'n' && typeof value.v === 'number') return value.v;
+    if (value === null && looksNumeric(raw) && !Number.isNaN(Number(raw))) return Number(raw);
+    return shownText === '' ? null : shownText;
+  }
+
+  /** A table's body sorted on a column, rewritten in place, formulas and formats moving with their rows. */
+  function sortTable(held: PlacedTable, column: number, descending: boolean) {
+    setFilterMenu(null);
+    if (sheet === null || answering) return;
+    const sorted = sortedBody(current, held.bounds, column, descending, sortKeyOf);
+    writeWith(sorted.cells, sorted.formats);
+    grid.current?.focus();
+  }
+
+  /** The different things a column of a table's body shows, empty included, for its filter menu. */
+  function valuesIn(held: PlacedTable, column: number): string[] {
+    const seen = new Set<string>();
+    for (let row = held.bounds.top + 1; row <= held.bounds.bottom; row++) seen.add(shownOf(cellName(column, row)).text);
+    return [...seen].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })));
+  }
+
+  /** A column's filter with [value] shown or hidden; a column showing everything again has no filter at all. */
+  function filterValue(held: PlacedTable, column: number, value: string, shown: boolean) {
+    const letters = columnName(column);
+    const all = valuesIn(held, column);
+    const before = held.table.filters?.[letters] ?? all;
+    const after = shown ? [...new Set([...before, value])] : before.filter((one) => one !== value);
+    const filters = { ...(held.table.filters ?? {}) };
+    if (all.every((one) => after.includes(one))) delete filters[letters];
+    else filters[letters] = after;
+    changeTable(held.table.name, { ...held.table, filters });
+  }
+
+  function showAll(held: PlacedTable, column: number) {
+    const filters = { ...(held.table.filters ?? {}) };
+    delete filters[columnName(column)];
+    changeTable(held.table.name, { ...held.table, filters });
+  }
+
+  // Menus close on a press anywhere else.
+  useEffect(() => {
+    if (!tableOpen && !freezeOpen && filterMenu === null) return;
+    const away = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest('[data-menu="sheet"]') !== null) return;
+      setTableOpen(false);
+      setFreezeOpen(false);
+      setFilterMenu(null);
+    };
+    window.addEventListener('mousedown', away);
+    return () => window.removeEventListener('mousedown', away);
+  }, [tableOpen, freezeOpen, filterMenu]);
+
+  // -- Finding --------------------------------------------------------------------
+
+  /** What a cell of any tab shows: this tab's as it is drawn, another's as the server last said. */
+  function shownIn(at: number, address: string): string {
+    if (at === tab) return shownOf(address).text;
+    const other = workbook.tabs[at];
+    const raw = other?.cells[address] ?? '';
+    const worked = values.values.tabs.find((one) => one.name === other?.name)?.values[address];
+    return worked?.f ?? (raw.startsWith('=') ? '' : raw);
+  }
+
+  /** Every match, tab by tab from this one when the search is in every tab, each in reading order. */
+  const matchList = useMemo(() => {
+    if (finding === null || finding.query.trim() === '') return [];
+    const order = finding.everywhere ? workbook.tabs.map((_, at) => (tab + at) % workbook.tabs.length) : [tab];
+    return order.flatMap((at) => {
+      const one = workbook.tabs[at];
+      return one === undefined ? [] : findCells(one, finding.query, (address) => shownIn(at, address)).map((address) => ({ tab: at, address }));
+    });
+    // shownIn reads the values and the tab on screen, both named here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finding?.query, finding?.everywhere, workbook, values, tab]);
+  const matchOn = finding === null || matchList.length === 0 ? null : matchList[Math.min(finding.at, matchList.length - 1)];
+  const foundHere = useMemo(() => new Set(matchList.filter((one) => one.tab === tab).map((one) => one.address)), [matchList, tab]);
+
+  /** A match selected and brought into view, its tab opened first where it is on another. */
+  function goToMatch(match: { tab: number; address: string } | undefined) {
+    const cell = match === undefined ? null : cellAt(match.address);
+    if (match === undefined || cell === null) return;
+    if (match.tab !== tab) {
+      if (editing !== null) commit();
+      setTab(match.tab);
+    }
+    setRange({ anchor: cell, focus: cell });
+    setRevealing(cell);
+  }
+
+  function findAgain(by: number) {
+    if (finding === null || matchList.length === 0) return;
+    const at = (Math.min(finding.at, matchList.length - 1) + by + matchList.length) % matchList.length;
+    setFinding({ ...finding, at });
+    goToMatch(matchList[at]);
+  }
+
+  // The first match is selected as the words are typed, as a find box does.
+  useEffect(() => {
+    if (finding === null) return;
+    goToMatch(matchList[0]);
+    // Only when what is looked for changes, not each time a match moves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finding?.query, finding?.everywhere]);
+
+  function openFind() {
+    if (sheet === null) return;
+    if (editing !== null) commit();
+    setFinding((held) => held ?? { query: '', everywhere: false, at: 0 });
+    window.requestAnimationFrame(() => {
+      findBox.current?.focus();
+      findBox.current?.select();
+    });
+  }
+
+  function closeFind() {
+    setFinding(null);
+    grid.current?.focus();
+  }
+
   // -- Tabs -----------------------------------------------------------------------
 
   function addTab() {
@@ -1087,44 +1399,126 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
   }
 
   const block = boundsOf(range);
-  const cells: ReactNode[] = [];
-  for (let row = firstRow; row <= lastRow; row++) {
-    for (let column = firstColumn; column <= lastColumn; column++) {
-      const address = cellName(column, row);
-      const raw = current.cells[address];
-      const look = current.formats?.[address];
-      // An empty cell is drawn only where it has something to show: a fill, say.
-      if (raw === undefined && look === undefined) continue;
-      const { text: shown, value } = shownOf(address);
-      const numeric = raw !== undefined && (value === null ? looksNumeric(raw) : value.t === 'n');
-      const failed = value?.t === 'e';
-      cells.push(
-        <div
-          key={address}
-          className={`${styles.cell} ${numeric ? styles.cellNumber : ''} ${failed ? styles.cellError : ''} ${value?.t === 'b' ? styles.cellBoolean : ''}`}
-          style={{ left: lefts[column], top: row * ROW_HEIGHT, width: widthOf(column), height: ROW_HEIGHT, ...cellStyleOf(look) }}
-          data-cell={address}
-          data-testid="sheet-cell"
-          title={failed ? shown : undefined}
-        >
-          {shown}
-        </div>,
-      );
-    }
+
+  /** The rows from [from] to [to] that are drawn: a row a filter hides is not. */
+  function rowsBetween(from: number, to: number): number[] {
+    const rows: number[] = [];
+    for (let row = from; row <= to; row++) if (!axis.isHidden(row)) rows.push(row);
+    return rows;
+  }
+  function columnsBetween(from: number, to: number): number[] {
+    const columns: number[] = [];
+    for (let column = from; column <= to; column++) columns.push(column);
+    return columns;
   }
 
-  // One per column on show rather than an edge of each cell: only a filled cell is drawn, so an empty sheet had none.
-  const columnLines: ReactNode[] = [];
-  for (let column = firstColumn; column <= lastColumn; column++) {
-    columnLines.push(
-      <div key={column} className={styles.columnLine} style={{ left: lefts[column + 1] - 1 }} data-testid="sheet-column-line" />,
+  /** A table's header cell's filter button, and the menu it opens. */
+  function filterButton(held: PlacedTable, column: number): ReactNode {
+    const on = held.table.filters?.[columnName(column)] !== undefined;
+    return (
+      <button
+        type="button"
+        className={`${styles.filterButton} ${on ? styles.filterButtonOn : ''}`}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        onDoubleClick={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          const box = event.currentTarget.getBoundingClientRect();
+          setFilterMenu((was) =>
+            was?.table === held.table.name && was.column === column ? null : { table: held.table.name, column, left: box.left, top: box.bottom + 2 },
+          );
+        }}
+        aria-label={tf('Sort and filter {column}', { column: shownOf(cellName(column, held.bounds.top)).text || columnName(column) })}
+        title={on ? t('Filtered: sort, or choose what is shown') : t('Sort, or choose what is shown')}
+        data-menu="sheet"
+        data-testid="sheet-filter-button"
+        data-column={columnName(column)}
+      >
+        {on ? '⏷' : '▾'}
+      </button>
     );
   }
 
-  const columnHeads: ReactNode[] = [];
-  for (let column = firstColumn; column <= lastColumn; column++) {
+  /** The cells of some rows and columns, as one pane of the grid draws them. */
+  function drawCells(rows: number[], columns: number[]): ReactNode[] {
+    const drawn: ReactNode[] = [];
+    for (const row of rows) {
+      for (const column of columns) {
+        const address = cellName(column, row);
+        const raw = current.cells[address];
+        const look = current.formats?.[address];
+        const held = tableAt(placed, column, row);
+        // An empty cell is drawn only where it has something to show: a fill, say, or a table's.
+        if (raw === undefined && look === undefined && held === undefined) continue;
+        const { text: shown, value } = shownOf(address);
+        const numeric = raw !== undefined && (value === null ? looksNumeric(raw) : value.t === 'n');
+        const failed = value?.t === 'e';
+        const header = held !== undefined && row === held.bounds.top;
+        const band = held === undefined ? 0 : row - held.bounds.top - 1 - (axis.hiddenBefore(row) - axis.hiddenBefore(held.bounds.top + 1));
+        const found = foundHere.has(address);
+        drawn.push(
+          <div
+            key={address}
+            className={`${styles.cell} ${numeric ? styles.cellNumber : ''} ${failed ? styles.cellError : ''} ${value?.t === 'b' ? styles.cellBoolean : ''} ${
+              found ? (matchOn?.tab === tab && matchOn.address === address ? styles.cellFoundOn : styles.cellFound) : ''
+            } ${header && held.table.filterButtons ? styles.cellFiltered : ''}`}
+            style={{
+              left: lefts[column],
+              top: topOf(row),
+              width: widthOf(column),
+              height: ROW_HEIGHT,
+              // A cell's own format wins over its table's look.
+              ...(held === undefined ? {} : tableLook(held.table, held.bounds, row, band)),
+              ...cellStyleOf(look),
+            }}
+            data-cell={address}
+            data-testid="sheet-cell"
+            data-table={header ? 'header' : held === undefined ? undefined : 'body'}
+            title={failed ? shown : undefined}
+          >
+            {shown}
+            {header && held.table.filterButtons && filterButton(held, column)}
+          </div>,
+        );
+      }
+    }
+    return drawn;
+  }
+
+  /** The tables' outlines, drawn over their cells in the style's colour. */
+  const outlines = placed.map(({ table, bounds }) => (
+    <div
+      key={`outline-${table.name}`}
+      className={styles.tableOutline}
+      style={{
+        left: lefts[Math.min(bounds.left, columnCount - 1)],
+        top: topOf(bounds.top),
+        width: lefts[Math.min(bounds.right + 1, columnCount)] - lefts[Math.min(bounds.left, columnCount - 1)],
+        height: heightOf(bounds.top, Math.min(bounds.bottom, rowCount - 1)),
+        borderColor: tableColour(table),
+      }}
+      aria-hidden="true"
+      data-testid="sheet-table-outline"
+      data-table-name={table.name}
+    />
+  ));
+
+  const cells = drawCells(rowsBetween(firstRow, lastRow), columnsBetween(firstColumn, lastColumn));
+
+  // One per column on show rather than an edge of each cell: only a filled cell is drawn, so an empty sheet had none.
+  function columnLinesOf(columns: number[]): ReactNode[] {
+    return columns.map((column) => (
+      <div key={column} className={styles.columnLine} style={{ left: lefts[column + 1] - 1 }} data-testid="sheet-column-line" />
+    ));
+  }
+  const columnLines = columnLinesOf(columnsBetween(firstColumn, lastColumn));
+
+  function columnHead(column: number): ReactNode {
     const chosen = column >= block.left && column <= block.right;
-    columnHeads.push(
+    return (
       <div
         key={column}
         className={`${styles.columnHead} ${chosen ? styles.headOn : ''}`}
@@ -1152,18 +1546,23 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
           title={t('Drag to resize; double-click to fit what is in it')}
           data-testid={`sheet-resize-${columnName(column)}`}
         />
-      </div>,
+      </div>
     );
   }
+  const columnHeads = columnsBetween(Math.max(firstColumn, frozenColumns), lastColumn).map(columnHead);
+  const frozenColumnHeads = columnsBetween(0, frozenColumns - 1).map(columnHead);
 
-  const rowHeads: ReactNode[] = [];
-  for (let row = firstRow; row <= lastRow; row++) {
+  function rowHead(row: number): ReactNode {
     const chosen = row >= block.top && row <= block.bottom;
-    rowHeads.push(
+    // A row after rows a filter hides is marked, so the gap in the numbers is seen as one.
+    const afterGap = row > 0 && axis.isHidden(row - 1);
+    return (
       <div
         key={row}
-        className={`${styles.rowHead} ${chosen ? styles.headOn : ''}`}
-        style={{ top: row * ROW_HEIGHT, height: ROW_HEIGHT }}
+        className={`${styles.rowHead} ${chosen ? styles.headOn : ''} ${afterGap ? styles.rowHeadGap : ''}`}
+        style={{ top: topOf(row), height: ROW_HEIGHT }}
+        data-row={row + 1}
+        data-testid="sheet-row-head"
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           if (editing !== null) commit();
@@ -1172,9 +1571,11 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
         }}
       >
         {row + 1}
-      </div>,
+      </div>
     );
   }
+  const rowHeads = rowsBetween(Math.max(firstRow, frozenRows), lastRow).map(rowHead);
+  const frozenRowHeads = rowsBetween(0, frozenRows - 1).map(rowHead);
 
   // The cells the formula being typed reads, each block in a colour of its own.
   const formulaBlocks = formulaRefs(editing?.text ?? '')
@@ -1185,9 +1586,9 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
         className={styles.formulaBlock}
         style={{
           left: lefts[one.left],
-          top: one.top * ROW_HEIGHT,
+          top: topOf(one.top),
           width: lefts[one.right + 1] - lefts[one.left],
-          height: (one.bottom - one.top + 1) * ROW_HEIGHT,
+          height: heightOf(one.top, one.bottom),
           '--block': BLOCK_COLOURS[index % BLOCK_COLOURS.length],
         } as CSSProperties}
         aria-hidden="true"
@@ -1241,16 +1642,89 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
 
   const selection = {
     left: lefts[block.left],
-    top: block.top * ROW_HEIGHT,
+    top: topOf(block.top),
     width: lefts[block.right + 1] - lefts[block.left],
-    height: (block.bottom - block.top + 1) * ROW_HEIGHT,
+    height: heightOf(block.top, block.bottom),
   };
   const focusBox = {
     left: lefts[range.focus.column],
-    top: range.focus.row * ROW_HEIGHT,
+    top: topOf(range.focus.row),
     width: widthOf(range.focus.column),
-    height: ROW_HEIGHT,
+    height: axis.isHidden(range.focus.row) ? 0 : ROW_HEIGHT,
   };
+
+  /** Which pane of the grid the cell in focus is drawn in: frozen rows and columns are panes of their own. */
+  const focusPane = range.focus.row < frozenRows ? (range.focus.column < frozenColumns ? 'corner' : 'top') : range.focus.column < frozenColumns ? 'left' : 'main';
+
+  /** The box a cell is typed into in place, over the cell; the function hints under it only where there is room for them. */
+  function inPlace(hinting: boolean): ReactNode {
+    return (
+      <>
+        {hinting && editing !== null && !editing.inBar && functionHints({ left: focusBox.left, top: focusBox.top + focusBox.height })}
+        {editing !== null && !editing.inBar && (
+          <input
+            className={styles.inPlace}
+            style={{
+              left: focusBox.left,
+              top: focusBox.top,
+              minWidth: focusBox.width,
+              height: focusBox.height,
+              fontWeight: focusFormat?.bold === true ? 700 : undefined,
+              fontStyle: focusFormat?.italic === true ? 'italic' : undefined,
+              textDecoration: cellStyleOf(focusFormat).textDecoration,
+            }}
+            value={editing.text}
+            onChange={(event) => retype(event.target.value, false, event.target.selectionStart)}
+            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+            onKeyDown={editorKeyDown}
+            onBlur={() => commit()}
+            onPointerDown={(event) => event.stopPropagation()}
+            spellCheck={false}
+            ref={(field) => {
+              if (field === null || document.activeElement === field) return;
+              field.focus();
+              field.setSelectionRange(field.value.length, field.value.length);
+            }}
+            aria-label={tf('Cell {address}', { address: focusAddress })}
+            data-testid="sheet-cell-input"
+          />
+        )}
+      </>
+    );
+  }
+
+  /**
+   * One frozen pane: the rows or columns that stay in view, drawn again over
+   * the scrolling grid and moved with it only the other way - the top rows
+   * across, the left columns down. It takes no presses itself; the grid under
+   * it works out which cell a press was on, frozen or not.
+   */
+  function pane(kind: 'top' | 'left' | 'corner'): ReactNode {
+    const rows = kind === 'left' ? rowsBetween(Math.max(firstRow, frozenRows), lastRow) : rowsBetween(0, frozenRows - 1);
+    const columns = kind === 'top' ? columnsBetween(Math.max(firstColumn, frozenColumns), lastColumn) : columnsBetween(0, frozenColumns - 1);
+    const size = {
+      width: kind === 'top' ? Math.max(0, area.width) : frozenWidth,
+      height: kind === 'left' ? Math.max(0, area.height) : frozenHeight,
+    };
+    const shift = kind === 'top' ? `translateX(${-scroll.x}px)` : kind === 'left' ? `translateY(${-scroll.y}px)` : 'none';
+    return (
+      <div
+        className={`${styles.frozen} ${kind !== 'left' ? styles.frozenRows : ''} ${kind !== 'top' ? styles.frozenColumns : ''}`}
+        style={{ top: HEAD_HEIGHT, left: HEAD_WIDTH, ...size }}
+        data-testid={`sheet-frozen-${kind}`}
+      >
+        <div className={styles.paper} style={{ width: totalWidth, height: totalHeight, transform: shift }}>
+          <div className={styles.lines} />
+          {columnLinesOf(columns)}
+          {drawCells(rows, columns)}
+          {outlines}
+          <div className={styles.selection} style={selection} aria-hidden="true" />
+          <div className={styles.focus} style={focusBox} aria-hidden="true" />
+          {focusPane === kind && inPlace(false)}
+        </div>
+      </div>
+    );
+  }
 
   if (missing) {
     return (
@@ -1330,6 +1804,17 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
           </button>
           <button type="button" className={shell.tool} onClick={redo} disabled={future.length === 0} title={`${t('Redo')} (${redoKey})`} aria-label={t('Redo')} data-testid="sheet-redo">
             <img src={redoIcon} alt="" width={16} height={16} />
+          </button>
+          <button
+            type="button"
+            className={`${form.ghost} ${shell.toolbarButton}`}
+            onClick={() => void refresh()}
+            disabled={sheet === null || refreshing || answering}
+            aria-busy={refreshing}
+            title={t('Read the sheet again from the server - what an agent wrote since it was opened. What you have not saved is kept.')}
+            data-testid="sheet-refresh"
+          >
+            {refreshing ? t('Refreshing…') : t('Refresh')}
           </button>
           <span className={shell.toolbarGap} aria-hidden="true" />
           <div className={shell.exportMenu}>
@@ -1440,6 +1925,152 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
             </button>
             <span className={shell.toolbarGap} aria-hidden="true" />
             {tool(t('Clear formatting'), eraserIcon, false, () => format(null), 'sheet-clear-format')}
+            <span className={shell.toolbarGap} aria-hidden="true" />
+            <div className={shell.exportMenu} data-menu="sheet">
+              <button
+                type="button"
+                className={`${shell.tool} ${documentStyles.wordTool} ${focusTable !== undefined ? wire.toolOn : ''}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setTableOpen((was) => !was);
+                  setFreezeOpen(false);
+                  setTableNaming(null);
+                }}
+                disabled={!formattable}
+                aria-haspopup="menu"
+                aria-expanded={tableOpen}
+                title={focusTable === undefined ? t('Format the selection as a table: a header, banded rows, sorting and filters') : tf('Table {name}: its style, banding, filters and name', { name: focusTable.table.name })}
+                data-testid="sheet-table"
+              >
+                {focusTable === undefined ? t('Format as table') : t('Table')} ▾
+              </button>
+              {tableOpen && (
+                <div className={`${shell.exportItems} ${styles.menu}`} role="menu" data-testid="sheet-table-menu">
+                  {focusTable === undefined ? null : (
+                    <input
+                      className={styles.menuInput}
+                      value={tableNaming ?? focusTable.table.name}
+                      onFocus={() => setTableNaming(focusTable.table.name)}
+                      onChange={(event) => setTableNaming(event.target.value)}
+                      onBlur={() => renameTable(focusTable)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') renameTable(focusTable);
+                        if (event.key === 'Escape') setTableNaming(null);
+                      }}
+                      aria-label={t('Table name')}
+                      title={t('The table’s name; a letter or an underscore first, no spaces')}
+                      data-testid="sheet-table-name"
+                    />
+                  )}
+                  <div
+                    className={styles.swatches}
+                    role="group"
+                    aria-label={t('Table style')}
+                    title={focusTable === undefined ? t('Make the selection a table, its first row the header. One cell takes the filled block round it.') : t('Table style')}
+                  >
+                    {TABLE_STYLES.map(({ style, colour }) => (
+                      <button
+                        key={style}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={focusTable?.table.style === style}
+                        className={`${styles.swatch} ${focusTable?.table.style === style ? styles.swatchOn : ''}`}
+                        style={{ '--swatch': colour } as CSSProperties}
+                        onClick={() => {
+                          if (focusTable === undefined) makeTable(style);
+                          else changeTable(focusTable.table.name, { ...focusTable.table, style });
+                        }}
+                        title={styleName(style)}
+                        aria-label={styleName(style)}
+                        data-testid={`sheet-table-style-${style}`}
+                      >
+                        <span />
+                        <span />
+                        <span />
+                      </button>
+                    ))}
+                  </div>
+                  {focusTable !== undefined && (
+                    <>
+                      <label className={styles.menuCheck}>
+                        <input
+                          type="checkbox"
+                          checked={focusTable.table.bandedRows}
+                          onChange={(event) => changeTable(focusTable.table.name, { ...focusTable.table, bandedRows: event.target.checked })}
+                          data-testid="sheet-table-banded"
+                        />
+                        {t('Banded rows')}
+                      </label>
+                      <label className={styles.menuCheck}>
+                        <input
+                          type="checkbox"
+                          checked={focusTable.table.filterButtons}
+                          onChange={(event) =>
+                            // Buttons taken away take their filters with them, as Excel's do: a filter nobody can see is a row nobody can find.
+                            changeTable(focusTable.table.name, event.target.checked ? { ...focusTable.table, filterButtons: true } : { ...focusTable.table, filterButtons: false, filters: {} })
+                          }
+                          data-testid="sheet-table-filters"
+                        />
+                        {t('Filter buttons')}
+                      </label>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setTableOpen(false);
+                          changeTable(focusTable.table.name, null);
+                        }}
+                        title={t('The table goes; its cells and their own formatting stay')}
+                        data-testid="sheet-table-remove"
+                      >
+                        {t('Remove table')}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className={shell.exportMenu} data-menu="sheet">
+              <button
+                type="button"
+                className={`${shell.tool} ${documentStyles.wordTool} ${frozenRows > 0 || frozenColumns > 0 ? wire.toolOn : ''}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setFreezeOpen((was) => !was);
+                  setTableOpen(false);
+                }}
+                disabled={!formattable}
+                aria-haspopup="menu"
+                aria-expanded={freezeOpen}
+                title={t('Keep rows at the top or columns at the left in view while the rest scrolls')}
+                data-testid="sheet-freeze"
+              >
+                {t('Freeze')} ▾
+              </button>
+              {freezeOpen && (
+                <div className={`${shell.exportItems} ${styles.menu}`} role="menu" data-testid="sheet-freeze-menu">
+                  <button type="button" role="menuitem" onClick={() => freeze(1, 0)} data-testid="sheet-freeze-row">
+                    {t('Freeze the top row')}
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => freeze(0, 1)} data-testid="sheet-freeze-column">
+                    {t('Freeze the first column')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => freeze(range.focus.row, range.focus.column)}
+                    disabled={range.focus.row === 0 && range.focus.column === 0}
+                    title={t('Everything above and to the left of the selected cell stays in view')}
+                    data-testid="sheet-freeze-here"
+                  >
+                    {t('Freeze up to here')}
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => freeze(0, 0)} disabled={frozenRows === 0 && frozenColumns === 0} data-testid="sheet-unfreeze">
+                    {t('Unfreeze')}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
           <div className={styles.formulaBar}>
             <span className={styles.address} data-testid="sheet-address">
@@ -1466,6 +2097,73 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
             />
             {editing?.inBar === true && functionHints({ left: 96, top: '100%' })}
           </div>
+          {freezeOffer !== null && (
+            <div className={styles.offer} role="status" data-testid="sheet-freeze-offer">
+              <span>{t('Keep the table’s header in view while scrolling?')}</span>
+              <button type="button" className={form.ghost} onClick={() => freeze(freezeOffer, 0)} data-testid="sheet-freeze-offer-yes">
+                {freezeOffer === 1 ? t('Freeze the top row') : tf('Freeze rows 1 to {row}', { row: freezeOffer })}
+              </button>
+              <button type="button" className={form.ghost} onClick={() => setFreezeOffer(null)} data-testid="sheet-freeze-offer-no">
+                {t('No, thanks')}
+              </button>
+            </div>
+          )}
+          {finding !== null && (
+            <div className={styles.findHolder}>
+              <div className={styles.find} role="search" data-testid="sheet-find">
+                <input
+                  ref={findBox}
+                  className={styles.findInput}
+                  value={finding.query}
+                  onChange={(event) => setFinding({ ...finding, query: event.target.value, at: 0 })}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      findAgain(event.shiftKey ? -1 : 1);
+                    } else if (event.key === 'Escape') {
+                      event.preventDefault();
+                      closeFind();
+                    }
+                  }}
+                  placeholder={t('Find in the sheet')}
+                  title={tf('Find a cell by what it shows or what was typed into it ({key}). Enter goes to the next, Shift+Enter to the one before.', { key: findKey })}
+                  aria-label={t('Find in the sheet')}
+                  spellCheck={false}
+                  data-testid="sheet-find-input"
+                />
+                <span className={styles.findCount} data-testid="sheet-find-count">
+                  {finding.query.trim() === ''
+                    ? ''
+                    : matchList.length === 0
+                      ? t('No matches')
+                      : tf('{at} of {count}', { at: Math.min(finding.at, matchList.length - 1) + 1, count: matchList.length })}
+                </span>
+                <button type="button" className={shell.tool} onClick={() => findAgain(-1)} disabled={matchList.length === 0} title={t('Previous match (Shift+Enter)')} aria-label={t('Previous match')} data-testid="sheet-find-previous">
+                  ↑
+                </button>
+                <button type="button" className={shell.tool} onClick={() => findAgain(1)} disabled={matchList.length === 0} title={t('Next match (Enter)')} aria-label={t('Next match')} data-testid="sheet-find-next">
+                  ↓
+                </button>
+                <label className={styles.findEverywhere} title={t('Look in every tab, not only this one')}>
+                  <input
+                    type="checkbox"
+                    checked={finding.everywhere}
+                    onChange={(event) => setFinding({ ...finding, everywhere: event.target.checked, at: 0 })}
+                    data-testid="sheet-find-everywhere"
+                  />
+                  {t('All tabs')}
+                </label>
+                <button type="button" className={shell.tool} onClick={closeFind} title={t('Close (Escape)')} aria-label={t('Close')} data-testid="sheet-find-close">
+                  ×
+                </button>
+                {matchOn !== null && matchOn.tab === tab && axis.isHidden(cellAt(matchOn.address)?.row ?? -1) && (
+                  <span className={styles.findNote} data-testid="sheet-find-hidden">
+                    {t('This match is in a row a filter hides.')}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           <div
             className={styles.grid}
@@ -1498,9 +2196,19 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
                 <div className={styles.corner} style={{ width: HEAD_WIDTH, height: HEAD_HEIGHT }} />
                 <div className={styles.columnHeads} style={{ left: HEAD_WIDTH, height: HEAD_HEIGHT }}>
                   <div style={{ position: 'relative', width: totalWidth, height: HEAD_HEIGHT, transform: `translateX(${-scroll.x}px)` }}>{columnHeads}</div>
+                  {frozenColumns > 0 && (
+                    <div className={styles.frozenHeads} style={{ width: frozenWidth, height: HEAD_HEIGHT }}>
+                      {frozenColumnHeads}
+                    </div>
+                  )}
                 </div>
                 <div className={styles.rowHeads} style={{ top: HEAD_HEIGHT, width: HEAD_WIDTH }}>
                   <div style={{ position: 'relative', width: HEAD_WIDTH, height: totalHeight, transform: `translateY(${-scroll.y}px)` }}>{rowHeads}</div>
+                  {frozenRows > 0 && (
+                    <div className={styles.frozenHeads} style={{ width: HEAD_WIDTH, height: frozenHeight }}>
+                      {frozenRowHeads}
+                    </div>
+                  )}
                 </div>
                 <div
                   className={styles.cells}
@@ -1522,6 +2230,7 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
                     <div className={styles.lines} />
                     {columnLines}
                     {cells}
+                    {outlines}
                     <div className={styles.selection} style={selection} aria-hidden="true" data-testid="sheet-selection" />
                     <div className={styles.focus} style={focusBox} aria-hidden="true" />
                     {formulaBlocks}
@@ -1530,9 +2239,9 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
                         className={styles.fillPreview}
                         style={{
                           left: lefts[fillTo.left],
-                          top: fillTo.top * ROW_HEIGHT,
+                          top: topOf(fillTo.top),
                           width: lefts[fillTo.right + 1] - lefts[fillTo.left],
-                          height: (fillTo.bottom - fillTo.top + 1) * ROW_HEIGHT,
+                          height: heightOf(fillTo.top, fillTo.bottom),
                         }}
                         aria-hidden="true"
                         data-testid="sheet-fill-preview"
@@ -1554,37 +2263,12 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
                         data-testid="sheet-fill-handle"
                       />
                     )}
-                    {editing !== null && !editing.inBar && functionHints({ left: focusBox.left, top: focusBox.top + focusBox.height })}
-                    {editing !== null && !editing.inBar && (
-                      <input
-                        className={styles.inPlace}
-                        style={{
-                          left: focusBox.left,
-                          top: focusBox.top,
-                          minWidth: focusBox.width,
-                          height: focusBox.height,
-                          fontWeight: focusFormat?.bold === true ? 700 : undefined,
-                          fontStyle: focusFormat?.italic === true ? 'italic' : undefined,
-                          textDecoration: cellStyleOf(focusFormat).textDecoration,
-                        }}
-                        value={editing.text}
-                        onChange={(event) => retype(event.target.value, false, event.target.selectionStart)}
-                        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-                        onKeyDown={editorKeyDown}
-                        onBlur={() => commit()}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        spellCheck={false}
-                        ref={(field) => {
-                          if (field === null || document.activeElement === field) return;
-                          field.focus();
-                          field.setSelectionRange(field.value.length, field.value.length);
-                        }}
-                        aria-label={tf('Cell {address}', { address: focusAddress })}
-                        data-testid="sheet-cell-input"
-                      />
-                    )}
+                    {focusPane === 'main' && inPlace(true)}
                   </div>
                 </div>
+                {frozenRows > 0 && pane('top')}
+                {frozenColumns > 0 && pane('left')}
+                {frozenRows > 0 && frozenColumns > 0 && pane('corner')}
                 <LivePointers pointers={live.pointers} place={(x, y) => ({ left: x - scroll.x + HEAD_WIDTH, top: y - scroll.y + HEAD_HEIGHT })} />
               </>
             )}
@@ -1675,6 +2359,47 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
           />
         </div>
       </div>
+      {filterMenu !== null &&
+        (() => {
+          const held = placed.find((one) => one.table.name === filterMenu.table);
+          if (held === undefined) return null;
+          const column = filterMenu.column;
+          const allowed = held.table.filters?.[columnName(column)];
+          return (
+            <div
+              className={`${shell.exportItems} ${styles.menu} ${styles.filterMenu}`}
+              style={{ left: Math.max(8, Math.min(filterMenu.left, window.innerWidth - 260)), top: filterMenu.top }}
+              role="menu"
+              data-menu="sheet"
+              data-testid="sheet-filter-menu"
+            >
+              <button type="button" role="menuitem" onClick={() => sortTable(held, column, false)} data-testid="sheet-sort-ascending">
+                {t('Sort A to Z')}
+              </button>
+              <button type="button" role="menuitem" onClick={() => sortTable(held, column, true)} data-testid="sheet-sort-descending">
+                {t('Sort Z to A')}
+              </button>
+              <p className={styles.menuNote}>{t('Show rows holding')}</p>
+              <button type="button" role="menuitem" onClick={() => showAll(held, column)} disabled={allowed === undefined} data-testid="sheet-filter-all">
+                {t('Show all')}
+              </button>
+              <div className={styles.filterValues}>
+                {valuesIn(held, column).map((value) => (
+                  <label key={value} className={styles.menuCheck}>
+                    <input
+                      type="checkbox"
+                      checked={allowed === undefined || allowed.includes(value)}
+                      onChange={(event) => filterValue(held, column, value, event.target.checked)}
+                      data-testid="sheet-filter-value"
+                      data-value={value}
+                    />
+                    {value === '' ? t('(Empty)') : value}
+                  </label>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
       <ConfirmDialog
         subject={removingTab === null ? null : (workbook.tabs[removingTab]?.name ?? null)}
         kind="removeSheetTab"

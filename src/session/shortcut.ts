@@ -718,9 +718,10 @@ export function usePreviousWindowShortcut(): Shortcut {
 }
 
 /**
- * What opens Find in a document, in the editor and the view: Ctrl+F, the
- * browser's own find, which the page then keeps from opening - its find cannot
- * see past the page layout, and does not replace.
+ * What opens Find in a document, in the editor and the view, and in a sheet's
+ * editor: Ctrl+F, the browser's own find, which the page then keeps from
+ * opening - its find cannot see past the page layout, does not replace, and
+ * cannot see a sheet's cells that are not drawn.
  */
 export const DEFAULT_FIND_SHORTCUT = 'Ctrl+F';
 

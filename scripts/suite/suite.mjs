@@ -2726,6 +2726,12 @@ export const TESTS = [
     /* Makes its own sheet and removes it. Grants the clipboard, which the paste reads. */
   },
   {
+    name: 'sheet-tables-check',
+    what: "Format as table on one cell takes the filled block round it, its header drawn in the style's colour, bold, in light ink, its body rows banded and outlined; the freeze it offers keeps row 1 at the top after a scroll; Sort Z to A reorders the body; Ctrl+F counts matches, Enter selects the second in view and Escape closes; a filter hides rows with the row numbers showing the gap; all still drawn after a reload; and a cell written through the API is drawn after Refresh",
+    needs: ['workspace'],
+    /* Makes its own sheet and removes it. Cuts off the live room, so Refresh is the only way the API's write arrives. */
+  },
+  {
     name: 'wireframe-export-check',
     what: "the wireframe editor's Export saves HTML, SVG and PNG named after the wireframe, each holding what is on the screen and drawn as the canvas draws it",
     needs: ['workspace'],

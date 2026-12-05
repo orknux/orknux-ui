@@ -61,6 +61,49 @@ below.
   a double-click renames one, and **×** on the open tab removes it after
   asking. Renaming a tab does not rewrite the formulas that name it.
 
+### Tables
+
+**Format as table** on the format bar makes the selection a table, as Excel's
+does: its first row is the header, drawn bold in the table's colour, and the
+rows under it are banded. With one cell selected it takes the filled block
+round that cell. Pick one of five looks - blue, orange, grey, gold or green.
+A cell's own formatting is drawn over the table's, and removing the table
+leaves the cells and that formatting as they were.
+
+With a cell of a table selected, the same button changes the table: its look,
+banded rows on or off, filter buttons on or off, its name, or **Remove
+table**. Typing in the row just under a table, or the column just right of it,
+takes the table in that far.
+
+The **▾** on each header cell sorts the table on that column - A to Z or Z to
+A, numbers before text and empty cells last, each row moving whole with its
+formulas and formatting - and filters it: untick a value and the rows holding
+it are hidden, the row numbers showing the gap. A filter is kept with the sheet,
+so it is still on when the sheet is opened again; **Show all** takes it off.
+
+### Freezing rows and columns
+
+**Freeze** keeps rows at the top, columns at the left, or both in view while
+the rest of the tab scrolls: the top row, the first column, or everything above
+and left of the selected cell. A table made near the top offers to freeze its
+header. **Unfreeze** lets them scroll again.
+
+### Finding
+
+**Ctrl+F** (Cmd+F on a Mac, and changed in Preferences with the documents'
+Find) opens a find box over the grid. It finds cells by what they show - a
+formula's result, a number as its format writes it - or by what was typed into
+them, and says how many it found. **Enter** and **Shift+Enter** go to the next
+and the one before, in reading order; **All tabs** looks in every tab. A match
+in a row a filter hides is gone to all the same, and the box says so. **Escape**
+closes it.
+
+### Refresh
+
+**Refresh** reads the sheet again from the server and draws it - for when an
+agent is writing to it while you have it open. Anything you have not saved yet
+is kept, merged into what came from the server.
+
 **Undo** and **Redo** go back over every change, and the sheet saves itself a
 moment after you stop typing, as every Design editor does. Somebody else with
 the same sheet open is shown at the top, their pointer moves over the grid,
@@ -79,7 +122,11 @@ or a workbook dropped there is read as its text.
 **Export** saves what is on the screen and downloads it, named after the sheet:
 
 - **XLSX** - every tab, with its formulas and formatting, for Excel,
-  LibreOffice or Google Sheets. An .xlsx or .xls brought in keeps its
+  LibreOffice or Google Sheets. A table goes out as a real Excel table, in the
+  matching built-in style, with its banding, its filter buttons and its filter;
+  a blank header is named Column1, Column2 in the file, as Excel requires. Frozen
+  rows and columns go out as a frozen pane. An .xlsx brought in keeps its tables
+  and its frozen pane. An .xlsx or .xls brought in keeps its
   formatting as far as the format bar can show it; an .ods comes in without.
 - **CSV** - the open tab, as its values.
 
@@ -93,7 +140,9 @@ with these tools:
   come to, a whole tab or one range of it.
 - `orknux_create_sheet` makes a sheet, empty or with cells.
 - `orknux_write_sheet_cells` writes cells in one tab - values, formulas and
-  formatting, in one call - and answers what they came to.
+  formatting, in one call - and answers what they came to. It also makes,
+  changes and removes tables and freezes rows, as `orknux_create_sheet` can.
+  `orknux_sheet` reports each tab's tables and frozen rows.
 - `orknux_change_sheet_tabs` adds, renames and removes tabs, and sets column
   widths.
 

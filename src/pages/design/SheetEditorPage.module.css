@@ -375,3 +375,247 @@
   color: var(--color-accent-brand);
   text-decoration: underline;
 }
+
+/* -- Tables ------------------------------------------------------------------ */
+
+/* A table's edge in its style's colour, over its cells; it takes no presses. */
+.tableOutline {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid;
+  pointer-events: none;
+}
+
+/* A header cell leaves room at its right for its filter button. */
+.cellFiltered {
+  padding-right: 22px;
+}
+
+.filterButton {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+  cursor: pointer;
+  /* Pressable in a frozen pane too, which otherwise lets every press through to the grid under it. */
+  pointer-events: auto;
+}
+
+.filterButtonOn {
+  border-color: var(--color-accent-brand);
+  background: var(--color-accent-brand);
+  color: var(--color-on-accent-brand);
+}
+
+/* A row after rows a filter hides: a line across its number, so the gap is seen. */
+.rowHeadGap {
+  border-top: 2px solid var(--color-accent-brand);
+}
+
+/* The menus of the format bar open to the right, under their button. */
+.menu {
+  left: 0;
+  right: auto;
+  gap: var(--space-2);
+  min-width: 220px;
+}
+
+.menuNote {
+  margin: var(--space-4) var(--space-8);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  white-space: normal;
+}
+
+.menuInput {
+  margin: var(--space-4);
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--color-field-border);
+  border-radius: var(--radius-4);
+  background: var(--color-field);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.menuCheck {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-12);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.swatches {
+  display: flex;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-8);
+}
+
+/* A look drawn as a small table of it: a header in its colour, a tinted row, a plain one. */
+.menu .swatch {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 30px;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+}
+
+.swatch span {
+  display: block;
+  height: 5px;
+}
+
+.swatch span:nth-child(1) {
+  background: var(--swatch);
+}
+
+.swatch span:nth-child(2) {
+  background: color-mix(in srgb, var(--swatch) 22%, transparent);
+}
+
+.menu .swatchOn {
+  border-color: var(--color-accent-brand);
+  box-shadow: 0 0 0 1px var(--color-accent-brand);
+}
+
+.filterMenu {
+  position: fixed;
+  z-index: 30;
+  max-width: 260px;
+}
+
+.filterValues {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow: auto;
+}
+
+/* -- Frozen panes ---------------------------------------------------------- */
+
+/* The rows and columns kept in view, drawn over the scrolling cells; presses go through to them. */
+.frozen {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  background: var(--color-bg);
+  pointer-events: none;
+}
+
+.frozenRows {
+  border-bottom: 2px solid var(--color-accent-brand);
+}
+
+.frozenColumns {
+  border-right: 2px solid var(--color-accent-brand);
+}
+
+.frozen .inPlace {
+  pointer-events: auto;
+}
+
+.frozenHeads {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: var(--color-surface-raised);
+}
+
+/* -- Offers and finding --------------------------------------------------- */
+
+.offer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-12);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-accent-brand-soft);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+}
+
+/* Holds the find box over the top right of the grid without taking a line of its own. */
+.findHolder {
+  position: relative;
+  z-index: 5;
+  height: 0;
+}
+
+.find {
+  position: absolute;
+  top: var(--space-6);
+  right: var(--space-16);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 460px;
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-card);
+}
+
+.findInput {
+  width: 180px;
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--color-field-border);
+  border-radius: var(--radius-4);
+  background: var(--color-field);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.findInput:focus {
+  outline: none;
+  border-color: var(--color-accent-brand);
+}
+
+.findCount {
+  min-width: 64px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.findEverywhere {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+
+.findNote {
+  flex-basis: 100%;
+  color: var(--color-amber);
+  font-size: var(--text-xs);
+}
+
+/* A cell the find box matched, and the one it is on. */
+.cellFound {
+  box-shadow: inset 0 0 0 1px var(--color-amber);
+}
+
+.cellFoundOn {
+  box-shadow: inset 0 0 0 2px var(--color-amber);
+}

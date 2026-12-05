@@ -1,7 +1,8 @@
 import type { CSSProperties } from 'react';
 
 import { cellAt, cellName, columnIndex, columnName } from '../../api/sheets';
-import type { BorderSide, CellFormat, SheetTab, Workbook } from '../../api/sheets';
+import { TABLE_STYLES } from '../../api/sheets';
+import type { BorderSide, CellFormat, SheetTab, SheetTable, Workbook } from '../../api/sheets';
 
 /** A cell, by its column and row, both from 0. */
 export type Cell = { column: number; row: number };
@@ -313,7 +314,17 @@ export function mergeWorkbooks(base: Workbook, mine: Workbook, theirs: Workbook)
         if (mineFormat === undefined) delete formats[address];
         else formats[address] = mineFormat;
       }
-      return { name: tab.name, cells, widths, formats };
+      // A table or a freeze is one thing: mine where I changed it, else theirs.
+      const tables = JSON.stringify(was.tables ?? []) !== JSON.stringify(mineTab.tables ?? []) ? mineTab.tables : theirTab.tables;
+      const freeze = JSON.stringify(was.freeze ?? null) !== JSON.stringify(mineTab.freeze ?? null) ? mineTab.freeze : theirTab.freeze;
+      return {
+        name: tab.name,
+        cells,
+        widths,
+        formats,
+        ...(tables !== undefined && tables.length > 0 ? { tables } : {}),
+        ...(freeze !== undefined ? { freeze } : {}),
+      };
     }),
   };
 }
@@ -547,4 +558,284 @@ export function numberShown(value: number, format: CellFormat | undefined): stri
 /** Whether two formats write a number the same way. */
 export function sameNumberFormat(a: CellFormat | undefined, b: CellFormat | undefined): boolean {
   return a?.number === b?.number && a?.decimals === b?.decimals && a?.currency === b?.currency && a?.ungrouped === b?.ungrouped;
+}
+
+// -- Tables -----------------------------------------------------------------------
+
+/** A block of cells by its edges, columns and rows from 0. */
+export type Bounds = { left: number; top: number; right: number; bottom: number };
+
+/** `A1:F58` as its edges; null where it is not a block. */
+export function boundsOfText(range: string): Bounds | null {
+  const [a, b] = range.split(':');
+  const first = a === undefined ? null : cellAt(a);
+  const last = b === undefined ? null : cellAt(b);
+  if (first === null || last === null) return null;
+  return boundsOf({ anchor: first, focus: last });
+}
+
+export function rangeText(bounds: Bounds): string {
+  return `${cellName(bounds.left, bounds.top)}:${cellName(bounds.right, bounds.bottom)}`;
+}
+
+/** A tab's tables with their edges worked out once, for drawing a frame of cells. */
+export type PlacedTable = { table: SheetTable; bounds: Bounds };
+
+export function placedTables(tab: SheetTab): PlacedTable[] {
+  return (tab.tables ?? []).flatMap((table) => {
+    const bounds = boundsOfText(table.range);
+    return bounds === null ? [] : [{ table, bounds }];
+  });
+}
+
+export function holds(bounds: Bounds, column: number, row: number): boolean {
+  return column >= bounds.left && column <= bounds.right && row >= bounds.top && row <= bounds.bottom;
+}
+
+function crosses(a: Bounds, b: Bounds): boolean {
+  return a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom;
+}
+
+/** The table a cell is in, if any. */
+export function tableAt(placed: PlacedTable[], column: number, row: number): PlacedTable | undefined {
+  return placed.find((one) => holds(one.bounds, column, row));
+}
+
+/** The first table of [tab] a block would overlap, but for [except]. */
+export function overlapping(tab: SheetTab, bounds: Bounds, except?: string): SheetTable | undefined {
+  return placedTables(tab).find((one) => one.table.name !== except && crosses(one.bounds, bounds))?.table;
+}
+
+/**
+ * The filled block round a cell, as Excel's Format as Table takes it from one
+ * cell: grown a row or a column at a time while anything next to it, corners
+ * included, holds something.
+ */
+export function regionAround(tab: SheetTab, cell: Cell): Bounds {
+  const filled = new Set(Object.keys(tab.cells));
+  const has = (column: number, row: number) => column >= 0 && row >= 0 && filled.has(cellName(column, row));
+  const block = { left: cell.column, top: cell.row, right: cell.column, bottom: cell.row };
+  for (let grown = true; grown; ) {
+    grown = false;
+    const across = (row: number) => {
+      for (let column = block.left - 1; column <= block.right + 1; column++) if (has(column, row)) return true;
+      return false;
+    };
+    const down = (column: number) => {
+      for (let row = block.top - 1; row <= block.bottom + 1; row++) if (has(column, row)) return true;
+      return false;
+    };
+    if (block.top > 0 && across(block.top - 1)) (block.top--, (grown = true));
+    if (across(block.bottom + 1)) (block.bottom++, (grown = true));
+    if (block.left > 0 && down(block.left - 1)) (block.left--, (grown = true));
+    if (down(block.right + 1)) (block.right++, (grown = true));
+  }
+  return block;
+}
+
+/** A name for a new table that no table in the workbook has: Table1, Table2, ... */
+export function freshTableName(workbook: Workbook): string {
+  const taken = new Set(workbook.tabs.flatMap((tab) => (tab.tables ?? []).map((table) => table.name.toLowerCase())));
+  for (let at = 1; ; at++) if (!taken.has(`table${at}`)) return `Table${at}`;
+}
+
+/** Why a table cannot be called [name], in Excel's rules, or null where it can. */
+export function tableNameRefusal(name: string): string | null {
+  if (name === '') return 'empty';
+  if (name.length > 255) return 'long';
+  if (!/^[\p{L}_][\p{L}\p{N}_.]*$/u.test(name)) return 'shape';
+  if (cellAt(name) !== null || /^([RrCc]|[Rr][0-9]*[Cc][0-9]*)$/.test(name)) return 'address';
+  return null;
+}
+
+/** A tab with its tables replaced. */
+export function withTables(workbook: Workbook, tab: number, tables: SheetTable[]): Workbook {
+  return {
+    tabs: workbook.tabs.map((one, at) => {
+      if (at !== tab) return one;
+      const { tables: _gone, ...rest } = one;
+      return tables.length > 0 ? { ...rest, tables } : rest;
+    }),
+  };
+}
+
+/** A tab frozen at so many rows and columns; none at all where both are 0. */
+export function withFreeze(workbook: Workbook, tab: number, rows: number, columns: number): Workbook {
+  return {
+    tabs: workbook.tabs.map((one, at) => {
+      if (at !== tab) return one;
+      const { freeze: _gone, ...rest } = one;
+      return rows > 0 || columns > 0 ? { ...rest, freeze: { rows, columns } } : rest;
+    }),
+  };
+}
+
+/** Whether body row [row] of a table is shown by its filters, [shown] giving what a cell shows. */
+export function rowShown(table: SheetTable, row: number, shown: (address: string) => string): boolean {
+  return Object.entries(table.filters ?? {}).every(([letters, values]) => values.includes(shown(`${letters}${row + 1}`)));
+}
+
+/** Every row a tab's filters hide, in order. */
+export function hiddenRowsOf(tab: SheetTab, shown: (address: string) => string): number[] {
+  const hidden = new Set<number>();
+  for (const { table, bounds } of placedTables(tab)) {
+    if (Object.keys(table.filters ?? {}).length === 0) continue;
+    for (let row = bounds.top + 1; row <= bounds.bottom; row++) if (!rowShown(table, row, shown)) hidden.add(row);
+  }
+  return [...hidden].sort((a, b) => a - b);
+}
+
+/**
+ * The tables of a tab grown by what was just written, as Excel's are: a cell
+ * filled in the row just under a table, within its columns, takes the table
+ * down a row, and one in the column just right of it, within its rows, takes
+ * it a column wider - again and again, so a block pasted under one is taken in
+ * whole. A table that would grow over another stays as it is. Null where none grew.
+ */
+export function extendTables(tab: SheetTab, written: Record<string, string>): SheetTable[] | null {
+  const filled = Object.entries(written)
+    .filter(([, text]) => text !== '')
+    .map(([address]) => cellAt(address))
+    .filter((at): at is Cell => at !== null);
+  if (filled.length === 0 || (tab.tables ?? []).length === 0) return null;
+  let tables = tab.tables ?? [];
+  let changed = false;
+  for (let again = true; again; ) {
+    again = false;
+    tables = tables.map((table) => {
+      const bounds = boundsOfText(table.range);
+      if (bounds === null) return table;
+      let grown: Bounds | null = null;
+      if (filled.some((at) => at.row === bounds.bottom + 1 && at.column >= bounds.left && at.column <= bounds.right)) grown = { ...bounds, bottom: bounds.bottom + 1 };
+      else if (filled.some((at) => at.column === bounds.right + 1 && at.row >= bounds.top && at.row <= bounds.bottom)) grown = { ...bounds, right: bounds.right + 1 };
+      if (grown === null) return table;
+      const next = grown;
+      const others = tables.filter((one) => one.name !== table.name).map((one) => boundsOfText(one.range));
+      if (others.some((one) => one !== null && crosses(one, next))) return table;
+      again = true;
+      changed = true;
+      return { ...table, range: rangeText(next) };
+    });
+  }
+  return changed ? tables : null;
+}
+
+/** What a cell is sorted by: a number as one, anything else as its text, and an empty cell as nothing. */
+export type SortKey = number | string | null;
+
+/**
+ * A table's body sorted on one column, as cells and formats to write: every
+ * row moved whole within the table's columns, its formulas moved with it so
+ * each goes on reading its own row, and its formatting with it. Numbers come
+ * before text, as a spreadsheet sorts them, and empty cells last either way.
+ */
+export function sortedBody(
+  tab: SheetTab,
+  bounds: Bounds,
+  column: number,
+  descending: boolean,
+  keyOf: (address: string) => SortKey,
+): { cells: Record<string, string>; formats: Record<string, CellFormat | null> } {
+  const rows: number[] = [];
+  for (let row = bounds.top + 1; row <= bounds.bottom; row++) rows.push(row);
+  const rank = (key: SortKey) => (key === null ? 2 : typeof key === 'number' ? 0 : 1);
+  const order = [...rows].sort((a, b) => {
+    const ka = keyOf(cellName(column, a));
+    const kb = keyOf(cellName(column, b));
+    if (rank(ka) !== rank(kb)) return rank(ka) - rank(kb);
+    if (ka === null || kb === null) return a - b;
+    const by = typeof ka === 'number' && typeof kb === 'number' ? ka - kb : String(ka).localeCompare(String(kb), undefined, { sensitivity: 'base', numeric: true });
+    return (descending ? -by : by) || a - b;
+  });
+  const cells: Record<string, string> = {};
+  const formats: Record<string, CellFormat | null> = {};
+  order.forEach((from, at) => {
+    const to = rows[at];
+    for (let lane = bounds.left; lane <= bounds.right; lane++) {
+      const source = cellName(lane, from);
+      const target = cellName(lane, to);
+      cells[target] = shiftFormula(tab.cells[source] ?? '', 0, to - from);
+      formats[target] = tab.formats?.[source] ?? null;
+    }
+  });
+  return { cells, formats };
+}
+
+/** The colour of a table's look; the first where a stored one is not known here. */
+export function tableColour(table: SheetTable): string {
+  return (TABLE_STYLES.find((one) => one.style === table.style) ?? TABLE_STYLES[0]).colour;
+}
+
+/**
+ * How a cell of a table is drawn, beneath whatever the cell's own format says:
+ * the header in the style's colour, bold, in whichever ink reads on it, and
+ * every other shown body row a tint of it. The tint is the colour seen through,
+ * not a colour of its own, so it reads on the dark grid and on the light one.
+ * [band] is the body row's place among those shown, so a filter does not leave
+ * two tinted rows together.
+ */
+export function tableLook(table: SheetTable, bounds: Bounds, row: number, band: number): CSSProperties {
+  const colour = tableColour(table);
+  if (row === bounds.top) return { background: colour, color: lightness(colour) > 0.55 ? INK_ON_LIGHT : INK_ON_DARK, fontWeight: 700 };
+  if (table.bandedRows && band % 2 === 0) return { background: `${colour}38` };
+  return {};
+}
+
+/** The rows of a tab some of which are hidden: where each row is drawn, and which row is at a height. */
+export class RowAxis {
+  constructor(private readonly hidden: number[]) {}
+
+  /** How many hidden rows come before [row]. */
+  hiddenBefore(row: number): number {
+    let low = 0;
+    let high = this.hidden.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.hidden[middle] < row) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  isHidden(row: number): boolean {
+    const at = this.hiddenBefore(row);
+    return this.hidden[at] === row;
+  }
+
+  /** Where a row starts from the grid's top; a hidden row starts where the next shown one does. */
+  top(row: number): number {
+    return (row - this.hiddenBefore(row)) * ROW_HEIGHT;
+  }
+
+  /** The shown row at a height from the grid's top. */
+  rowAt(y: number): number {
+    let row = Math.max(0, Math.floor(y / ROW_HEIGHT));
+    for (const one of this.hidden) {
+      if (one <= row) row++;
+      else break;
+    }
+    return row;
+  }
+
+  get count(): number {
+    return this.hidden.length;
+  }
+}
+
+// -- Finding --------------------------------------------------------------------
+
+/**
+ * The cells of a tab holding [query], in reading order - row by row, then
+ * column by column - matched without regard to case against what each shows
+ * and what was typed into it, so a total is found by its sum and by its formula.
+ */
+export function findCells(tab: SheetTab, query: string, shown: (address: string) => string): string[] {
+  const wanted = query.trim().toLocaleLowerCase();
+  if (wanted === '') return [];
+  return Object.keys(tab.cells)
+    .filter((address) => shown(address).toLocaleLowerCase().includes(wanted) || (tab.cells[address] ?? '').toLocaleLowerCase().includes(wanted))
+    .map((address) => ({ address, at: cellAt(address) }))
+    .filter((one): one is { address: string; at: Cell } => one.at !== null)
+    .sort((a, b) => a.at.row - b.at.row || a.at.column - b.at.column)
+    .map((one) => one.address);
 }
