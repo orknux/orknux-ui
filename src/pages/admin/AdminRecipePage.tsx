@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { deleteRecipe, fetchRecipe, fetchRecipeCatalogs, setRecipeEnabled, updateRecipe } from '../../api/recipes';
-import type { Recipe, RecipeCatalog } from '../../api/recipes';
+import { deleteRecipe, fetchRecipe, fetchRecipeCatalogs, fetchRecipes, setRecipeEnabled, updateRecipe } from '../../api/recipes';
+import type { Recipe, RecipeBinding, RecipeCatalog, RecipeParameter } from '../../api/recipes';
+import { BasedOnField, InheritedBindingsField, ParametersField } from './RecipeShapeFields';
+import shape from './RecipeShapeFields.module.css';
 import type { SessionUser } from '../../api/session';
 import { timeAgo } from '../../api/tools';
 import chevronDown12Icon from '../../assets/chevron-down-12.svg';
@@ -38,6 +40,10 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
   const [description, setDescription] = useState('');
   const [catalogId, setCatalogId] = useState('');
   const [content, setContent] = useState('');
+  const [all, setAll] = useState<Recipe[]>([]);
+  const [extendsKey, setExtendsKey] = useState('');
+  const [parameters, setParameters] = useState<RecipeParameter[]>([]);
+  const [bindings, setBindings] = useState<RecipeBinding[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -66,12 +72,16 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
     setDescription(found.description ?? '');
     setCatalogId(found.catalogId);
     setContent(found.content);
+    setExtendsKey(found.extendsKey ?? '');
+    setParameters(found.parameters ?? []);
+    setBindings(found.bindings ?? []);
   }
 
   useEffect(() => {
     let current = true;
-    Promise.all([fetchRecipe(recipeId), fetchRecipeCatalogs()])
-      .then(([found, held]) => {
+    Promise.all([fetchRecipe(recipeId), fetchRecipeCatalogs(), fetchRecipes()])
+      .then(([found, held, every]) => {
+        if (current) setAll(every);
         if (!current) return;
         if (found === null) {
           setLoadError(t('There is no such recipe.'));
@@ -91,7 +101,19 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
     setSaving(true);
     setSaveError(null);
     try {
-      apply(await updateRecipe(recipe.id, { catalogId, name, key, description: description.trim() || null, content }));
+      apply(
+        await updateRecipe(recipe.id, {
+          catalogId,
+          name,
+          key,
+          description: description.trim() || null,
+          content,
+          extendsKey,
+          parameters,
+          // A value given and then emptied is no value: the parameter stays open.
+          bindings: bindings.filter((one) => (one.value ?? '') !== '' || ((one.catalog ?? '') !== '' && (one.variable ?? '') !== '')),
+        }),
+      );
       setSaved(true);
     } catch (cause) {
       setSaveError(cause instanceof Error ? cause.message : t('Could not save the recipe.'));
@@ -167,6 +189,17 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
                   {t('Recipe')}
                 </span>
               </header>
+              {/*
+                What it inherits, read whole as an agent reads it, above its
+                own text and not editable here: it is the parent's, and is
+                changed there.
+              */}
+              {recipe.inheritedText !== null && recipe.inheritedText !== undefined && (
+                <details className={shape.inherited} open data-recipe-inherited="">
+                  <summary className={shape.inheritedHead}>{`${t('Inherited from')} ${recipe.extendsName ?? ''}`}</summary>
+                  <pre className={shape.inheritedText}>{recipe.inheritedText}</pre>
+                </details>
+              )}
               <div className={styles.proseStack}>
                 <pre className={styles.proseHighlight} aria-hidden="true" ref={highlightRef}>
                   <code dangerouslySetInnerHTML={{ __html: highlighted }} />
@@ -236,6 +269,18 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
                     <img src={chevronDown12Icon} alt="" width={12} height={12} />
                   </div>
                 </div>
+                <BasedOnField
+                  recipe={recipe}
+                  all={all}
+                  value={extendsKey}
+                  onChange={(key) => {
+                    setExtendsKey(key);
+                    // What was given to one parent's parameters means nothing to another's.
+                    setBindings(key === (recipe.extendsKey ?? '') ? (recipe.bindings ?? []) : []);
+                    changed();
+                  }}
+                  styles={styles}
+                />
                 <div className={styles.field}>
                   <label className={styles.label} htmlFor="recipe-description">{t('Description')}</label>
                   <textarea
@@ -246,6 +291,29 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
                     placeholder={t('What an agent reads to decide whether this is the recipe it needs.')}
                   />
                 </div>
+              </div>
+              <div className={styles.panelSection}>
+                <ParametersField
+                  value={parameters}
+                  onChange={(next) => {
+                    setParameters(next);
+                    changed();
+                  }}
+                  styles={styles}
+                />
+                {(recipe.extendsKey ?? '') === extendsKey ? (
+                  <InheritedBindingsField
+                    recipe={recipe}
+                    value={bindings}
+                    onChange={(next) => {
+                      setBindings(next);
+                      changed();
+                    }}
+                    styles={styles}
+                  />
+                ) : (
+                  extendsKey !== '' && <p className={shape.note}>{t('Save to give values to what the recipe it extends asks for.')}</p>
+                )}
               </div>
               <div className={styles.metadata}>
                 <span className={styles.metadataLabel}>{t('Last modified')}</span>

@@ -15,6 +15,8 @@ export interface RecipeVariableBinding {
   parameter: string;
   catalog: string;
   variable: string;
+  /** A value typed here instead of a variable; catalog and variable are then empty. */
+  literal?: string;
 }
 
 export interface RecipeVariablesFieldProps {
@@ -67,7 +69,7 @@ export function RecipeVariablesField({ workspaceId, boxLabels, value, onChange }
 
   const held = new Map(value.map((binding) => [binding.parameter, binding]));
   const orphans = value.filter((binding) => !slots.some((slot) => slot.name === binding.parameter));
-  const rows: { name: string; environment: string; recipes: string[] }[] = [
+  const rows: RecipeVariableSlot[] = [
     ...slots,
     ...orphans.map((binding) => ({ name: binding.parameter, environment: binding.parameter.toUpperCase(), recipes: [] })),
   ];
@@ -85,6 +87,12 @@ export function RecipeVariablesField({ workspaceId, boxLabels, value, onChange }
     );
   }
 
+  /** A typed value, which takes the place of any variable; emptied, the parameter is not set here. */
+  function type(parameter: string, typed: string) {
+    const rest = value.filter((binding) => binding.parameter !== parameter);
+    onChange(typed === '' ? rest : [...rest, { parameter, catalog: '', variable: '', literal: typed }]);
+  }
+
   return (
     <div className={styles.block} data-recipe-variables="">
       <span className={styles.headingRow}>
@@ -97,22 +105,49 @@ export function RecipeVariablesField({ workspaceId, boxLabels, value, onChange }
       </span>
       {rows.map((row) => {
         const binding = held.get(row.name);
-        const variable = variableOf(binding);
+        const typed = binding?.literal;
+        const variable = typed === undefined ? variableOf(binding) : undefined;
+        const declared = row.kind !== null && row.kind !== undefined;
+        const secret = row.kind === 'SECRET';
+        // What fills it when this agent says nothing: a recipe's binding, then the parameter's default.
+        const otherwise = row.boundBy ? tf('set by {recipe}', { recipe: row.boundBy }) : row.default ? tf('default: {value}', { value: row.default }) : null;
         return (
           <div className={styles.row} key={row.name} data-recipe-variable={row.name}>
             <div className={styles.slot}>
-              <code className={styles.name}>{`{{var:${row.name}}}`}</code>
+              {row.label ? (
+                <span className={styles.label}>
+                  {row.label}
+                  {row.required && <span className={styles.required} title={t('Required')}> *</span>}
+                </span>
+              ) : null}
+              <code className={styles.name}>{declared ? `{{param:${row.name}}}` : `{{var:${row.name}}}`}</code>
+              {row.description ? <span className={styles.meta}>{row.description}</span> : null}
               <span className={styles.meta}>
                 {row.recipes.length > 0
                   ? tf('in {recipes}', { recipes: row.recipes.join(', ') })
                   : t('no recipe on these boxes uses it any more')}
-                {variable?.kind === 'SECRET' && <> · {tf('set as ${name}', { name: row.environment })}</>}
+                {(secret || variable?.kind === 'SECRET') && <> · {tf('set as ${name}', { name: row.environment })}</>}
+                {otherwise !== null && typed === undefined && variable === undefined && binding === undefined && (
+                  <> · <span data-recipe-variable-otherwise="">{otherwise}</span></>
+                )}
               </span>
             </div>
             <div className={styles.picker}>
+              {/* A text parameter may be typed rather than read from a variable; a secret never is. */}
+              {!secret && (
+                <input
+                  className={styles.typed}
+                  type="text"
+                  value={typed ?? ''}
+                  placeholder={variable === undefined ? t('Type a value, or choose a variable') : t('Or type a value instead')}
+                  aria-label={tf('Value for {name}', { name: row.name })}
+                  onChange={(event) => type(row.name, event.target.value)}
+                  data-recipe-variable-typed={row.name}
+                />
+              )}
               <FieldPicker
-                options={options}
-                value={variable?.id ?? (binding === undefined ? '' : `gone:${binding.catalog}/${binding.variable}`)}
+                options={secret ? options.filter((option) => option.type === t('secret')) : options}
+                value={variable?.id ?? (binding === undefined || typed !== undefined ? '' : `gone:${binding.catalog}/${binding.variable}`)}
                 label={tf('Variable for {name}', { name: row.name })}
                 labels={LABELS}
                 onChange={(option) => set(row.name, own.find((one) => one.id === option.expression) ?? null)}

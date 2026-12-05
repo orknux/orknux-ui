@@ -1649,6 +1649,44 @@ form, and a conversation already running is told in a message what changed
 rather than starting over. Deleting the recipe or the box takes the agent's
 mark with it; exporting the agent carries its marks by box name and recipe id.
 
+#### Recipes built on recipes, and their parameters
+
+A recipe can be **based on** another, picked on its page. An agent reading it
+reads the other one whole first - as it is now, so a change to it, or an update
+from orknux.ai, reaches every recipe built on it - and then this one under its
+name. The page shows what is inherited above the recipe's own text, read-only;
+it is edited where it is written. Chains may go several deep. A recipe cannot
+be based on itself or on anything built on it, and one that others are built on
+cannot be deleted until they are deleted or based on something else - the
+refusal names them. A recipe's Offer, Always and Hide on a box are its own:
+showing one does not show what it is built on.
+
+A recipe can also ask for things: its **parameters**, each with a name, a label,
+a description, a kind - text or secret - and, for text, a default; one can be
+marked required. The text writes `{{param:name}}` where the value belongs. A
+value comes from, nearest first:
+
+1. the agent's settings, under **Boxes**, where each parameter of the recipes on
+   its boxes is listed - typed, or chosen from the workspace's variables and
+   secrets;
+2. a recipe built on the one that asks, which can give some of its parameters a
+   value and leave the rest open for each agent;
+3. the parameter's default.
+
+A secret is never written into what the agent reads. The text says `$NAME` - the
+parameter's name in capitals - and the secret is set as that environment
+variable on every command the agent runs in a box, and masked in what they
+print; a secret cannot be typed in, only chosen. A required parameter nothing
+fills is said to the agent, which is told to ask for it. **Preview as this
+agent**, under the recipe lists on the agent's settings, shows a recipe exactly
+as the agent will be handed it.
+
+For example, *Open reddit.com* is based on *Chromium in a box* and asks for
+`reddit_user` (text) and `reddit_password` (secret); its text says to log in as
+`{{param:reddit_user}}` with `$REDDIT_PASSWORD`, and each agent's settings pick
+the variable and the secret. `{{var:name}}`, how recipes asked for something
+before parameters existed, still works: it is a parameter nobody declared.
+
 #### Official recipes from orknux.ai
 
 Some work is the same on every installation - driving a headless Chromium, say -

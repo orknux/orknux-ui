@@ -3984,6 +3984,12 @@ export const TESTS = [
      */
   },
   {
+    name: 'recipe-parameters-check',
+    what: 'a recipe based on another, with a parameter, written on its page with the parent drawn above; the parameter filled on an agent\'s settings; Preview as this agent shows both texts and the value in place',
+    needs: ['workspace'],
+    /* Makes two recipes in General, a scratch box at a .invalid address and a scratch agent, and removes them. */
+  },
+  {
     name: 'agent-recipe-marks-check',
     what: "an agent's settings: a box's recipe listed under Boxes with the box's mark, set Offer, Always and Hide for this agent alone on the press, and still Hide after a reload",
     needs: ['workspace'],

@@ -51,3 +51,41 @@
   flex: 1 1 260px;
   min-width: 0;
 }
+
+.label {
+  font-weight: 600;
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+}
+
+.required {
+  color: var(--color-amber);
+}
+
+/* A value typed here, above the variable picker it stands in for. */
+.typed {
+  width: 100%;
+  margin-bottom: var(--space-6);
+  padding: var(--space-6) var(--space-10);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+}
+
+.typed:focus {
+  outline: none;
+  border-color: var(--color-accent-brand);
+}
+
+/* A recipe as one agent reads it, parameters filled. */
+.preview {
+  max-height: 360px;
+  overflow: auto;
+  padding: var(--space-12);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+}

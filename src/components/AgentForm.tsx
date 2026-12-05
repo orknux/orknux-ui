@@ -2940,5 +2940,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
 
 /** The recipe slots an agent holds, as the form sends them back: by catalog and name, in a fixed order so an untouched form is unchanged. */
 function bindingsOf(agent: Agent): RecipeVariableBinding[] {
-  return (agent.recipeVariables ?? []).map(({ parameter, catalog, variable }) => ({ parameter, catalog, variable }));
+  return (agent.recipeVariables ?? []).map(({ parameter, catalog, variable, literal }) =>
+    literal === null || literal === undefined ? { parameter, catalog, variable } : { parameter, catalog, variable, literal },
+  );
 }

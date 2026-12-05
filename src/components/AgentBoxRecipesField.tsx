@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 
-import { fetchAgentBoxRecipes, setAgentRecipeMark } from '../api/recipes';
+import { fetchAgentBoxRecipes, fetchAgentRecipePreview, setAgentRecipeMark } from '../api/recipes';
+import { Markdown } from './Markdown';
+import { Select } from './Select';
 import type { AgentBoxRecipe, AgentBoxRecipes, RecipeVisibility } from '../api/recipes';
 import { GrantList } from './AgentForm';
 import type { AgentFormStyles, GrantChoice } from './AgentForm';
@@ -39,7 +41,24 @@ function listed<T>(items: T[]): Catalogue<T> {
 export function AgentBoxRecipesField({ agentId, boxLabels, styles }: AgentBoxRecipesFieldProps) {
   const [boxes, setBoxes] = useState<AgentBoxRecipes[]>([]);
   const [error, setError] = useState<string | null>(null);
+  /** The recipe shown as this agent reads it, and that text; asked again when its bindings are saved and the page is read again. */
+  const [previewing, setPreviewing] = useState('');
+  const [preview, setPreview] = useState<string | null>(null);
   const labelsKey = boxLabels.join('\n');
+
+  useEffect(() => {
+    if (previewing === '') {
+      setPreview(null);
+      return;
+    }
+    let current = true;
+    fetchAgentRecipePreview(agentId, previewing)
+      .then((text) => current && setPreview(text))
+      .catch((cause: unknown) => current && setPreview(cause instanceof Error ? cause.message : t('Could not read the recipe.')));
+    return () => {
+      current = false;
+    };
+  }, [agentId, previewing]);
 
   useEffect(() => {
     let current = true;
@@ -106,6 +125,31 @@ export function AgentBoxRecipesField({ agentId, boxLabels, styles }: AgentBoxRec
           />
         </div>
       ))}
+      {/*
+        The whole text one recipe hands this agent - what it extends, then its
+        own - with the parameters filled as they are saved: a secret as its
+        $NAME, one nothing fills as it was written. What the agent's settings
+        decide, read rather than imagined.
+      */}
+      <div className={own.block} data-agent-recipe-preview="">
+        <span className={own.headingRow}>
+          <span className={own.heading}>{t('Preview as this agent')}</span>
+        </span>
+        <Select value={previewing} onChange={setPreviewing} aria-label={t('Recipe to preview')} data-agent-recipe-preview-pick="">
+          <option value="">{t('Choose a recipe')}</option>
+          {boxes.flatMap((box) => box.recipes).filter((one, at, list) => list.findIndex((other) => other.recipeId === one.recipeId) === at).map((one) => (
+            <option key={one.recipeId} value={one.recipeId}>
+              {one.name}
+            </option>
+          ))}
+        </Select>
+        {preview !== null && (
+          <div className={own.preview} data-agent-recipe-preview-text="">
+            <Markdown>{preview}</Markdown>
+          </div>
+        )}
+        <span className={own.meta}>{t('As saved: save the form to see a value changed above.')}</span>
+      </div>
       {error !== null && (
         <p className={own.meta} role="alert">
           {error}

@@ -35,6 +35,45 @@ export interface Recipe {
   marketVersion: number | null;
   /** Edited here since that version was copied, so an update would overwrite the edits. */
   marketEdited: boolean;
+  /** The id (key) and name of the recipe it extends; null for none. */
+  extendsKey?: string | null;
+  extendsName?: string | null;
+  /** Only on one recipe read whole (fetchRecipe and the saves): */
+  parameters?: RecipeParameter[];
+  bindings?: RecipeBinding[];
+  /** What it inherits, as an agent reads it above its own text. */
+  inheritedText?: string | null;
+  chainParameters?: RecipeChainParameter[];
+  /** The recipes extending it, by name. */
+  children?: string[];
+}
+
+export type RecipeParameterKind = 'TEXT' | 'SECRET';
+
+/** Something a recipe asks for, written {{param:name}} in its text. */
+export interface RecipeParameter {
+  name: string;
+  label: string | null;
+  description: string | null;
+  kind: RecipeParameterKind;
+  default: string | null;
+  required: boolean;
+}
+
+/** A value a recipe gives a parameter of the recipe it extends: typed, or a workspace variable by catalog and name. */
+export interface RecipeBinding {
+  name: string;
+  value: string | null;
+  catalog: string | null;
+  variable: string | null;
+}
+
+export interface RecipeChainParameter {
+  parameter: RecipeParameter;
+  declaredIn: string | null;
+  binding: RecipeBinding | null;
+  boundBy: string | null;
+  implicit: boolean;
 }
 
 export type RecipeVisibility = 'ALWAYS' | 'OFFER' | 'HIDE';
@@ -51,11 +90,20 @@ export interface RecipeInput {
   key?: string;
   description?: string | null;
   content?: string;
+  /** The id (key) of the recipe it extends; '' for none; left out to keep. */
+  extendsKey?: string;
+  parameters?: RecipeParameter[];
+  bindings?: RecipeBinding[];
 }
 
 const CATALOG_FIELDS = 'id name recipeCount grantedTo createdAt createdBy isDefault';
 const RECIPE_FIELDS =
-  'id catalogId catalogName name key description content enabled lastModifiedAt lastModifiedBy marketSlug marketVersion marketEdited';
+  'id catalogId catalogName name key description content enabled lastModifiedAt lastModifiedBy marketSlug marketVersion marketEdited extendsKey extendsName';
+/** One recipe read whole, for its editor: its parameters, what it gives its parents, and what it inherits. */
+const PARAMETER_FIELDS = 'name label description kind default required';
+const BINDING_FIELDS = 'name value catalog variable';
+const RECIPE_DETAIL_FIELDS = `${RECIPE_FIELDS} parameters { ${PARAMETER_FIELDS} } bindings { ${BINDING_FIELDS} } inheritedText children
+  chainParameters { parameter { ${PARAMETER_FIELDS} } declaredIn binding { ${BINDING_FIELDS} } boundBy implicit }`;
 const GRANT_FIELDS = `boxId catalogIds recipes { recipe { ${RECIPE_FIELDS} } visibility }`;
 
 export async function fetchRecipeCatalogs(): Promise<RecipeCatalog[]> {
@@ -72,7 +120,7 @@ export async function fetchRecipes(catalogId?: string): Promise<Recipe[]> {
 }
 
 export async function fetchRecipe(id: string): Promise<Recipe | null> {
-  return (await graphql<{ boxRecipe: Recipe | null }>(`query ($id: ID!) { boxRecipe(id: $id) { ${RECIPE_FIELDS} } }`, { id })).boxRecipe;
+  return (await graphql<{ boxRecipe: Recipe | null }>(`query ($id: ID!) { boxRecipe(id: $id) { ${RECIPE_DETAIL_FIELDS} } }`, { id })).boxRecipe;
 }
 
 export async function createRecipeCatalog(name: string): Promise<RecipeCatalog> {
@@ -101,7 +149,7 @@ export async function deleteRecipeCatalog(id: string): Promise<boolean> {
 export async function createRecipe(input: RecipeInput): Promise<Recipe> {
   return (
     await graphql<{ createBoxRecipe: Recipe }>(
-      `mutation ($input: BoxRecipeInput!) { createBoxRecipe(input: $input) { ${RECIPE_FIELDS} } }`,
+      `mutation ($input: BoxRecipeInput!) { createBoxRecipe(input: $input) { ${RECIPE_DETAIL_FIELDS} } }`,
       { input },
     )
   ).createBoxRecipe;
@@ -110,7 +158,7 @@ export async function createRecipe(input: RecipeInput): Promise<Recipe> {
 export async function updateRecipe(id: string, input: RecipeInput): Promise<Recipe> {
   return (
     await graphql<{ updateBoxRecipe: Recipe }>(
-      `mutation ($id: ID!, $input: BoxRecipeInput!) { updateBoxRecipe(id: $id, input: $input) { ${RECIPE_FIELDS} } }`,
+      `mutation ($id: ID!, $input: BoxRecipeInput!) { updateBoxRecipe(id: $id, input: $input) { ${RECIPE_DETAIL_FIELDS} } }`,
       { id, input },
     )
   ).updateBoxRecipe;
@@ -249,4 +297,10 @@ export async function setAgentRecipeMark(agentId: string, boxId: string, recipeI
       { a: agentId, b: boxId, r: recipeId, m: mark },
     )
   ).setAgentRecipeMark;
+}
+
+/** [recipeId]'s whole text as one agent reads it, parameters filled: what orkbox_recipe would hand it. */
+export async function fetchAgentRecipePreview(agentId: string, recipeId: string): Promise<string> {
+  return (await graphql<{ agentRecipePreview: string }>('query ($a: ID!, $r: ID!) { agentRecipePreview(agentId: $a, recipeId: $r) }', { a: agentId, r: recipeId }))
+    .agentRecipePreview;
 }
