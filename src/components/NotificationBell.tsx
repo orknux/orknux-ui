@@ -17,17 +17,17 @@ import { t } from '../i18n';
  */
 export const ASK_EVERY_MS = 60_000;
 
-/** What each kind reads as, in the words somebody would use about it. */
+/** What each kind reads as, in the words somebody would use about it; each a literal `t`, so the catalogue check can find it. */
 export const SAYS: Record<Notification['kind'], string> = {
-  OPENED: 'new issue',
-  ASSIGNED: 'assigned to you',
-  STATUS: 'changed state',
-  COMMENT: 'new comment',
-  MENTIONED: 'mentioned you',
-  OBSERVING: 'you are now an observer',
-  LINKED: 'linked',
-  TASK_WAITING: 'a task needs you',
-  TASK_FINISHED: 'a task finished',
+  OPENED: t('new issue'),
+  ASSIGNED: t('assigned to you'),
+  STATUS: t('changed state'),
+  COMMENT: t('new comment'),
+  MENTIONED: t('mentioned you'),
+  OBSERVING: t('you are now an observer'),
+  LINKED: t('linked'),
+  TASK_WAITING: t('a task needs you'),
+  TASK_FINISHED: t('a task finished'),
 };
 
 /**

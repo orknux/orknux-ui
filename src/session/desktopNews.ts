@@ -83,8 +83,8 @@ export function noticeOfNews(item: Notification): DesktopNotice {
         : null;
   return {
     id: `news:${item.id}`,
-    title: onTask ? (item.taskTitle ?? t(SAYS[item.kind])) : `#${item.issueNumber} ${item.issueTitle ?? ''}`.trim(),
-    body: `${item.actor} · ${t(SAYS[item.kind])}${words === null ? '' : `: ${words}`}`,
+    title: onTask ? (item.taskTitle ?? SAYS[item.kind]) : `#${item.issueNumber} ${item.issueTitle ?? ''}`.trim(),
+    body: `${item.actor} · ${SAYS[item.kind]}${words === null ? '' : `: ${words}`}`,
     url: onTask ? `/workspace/${item.workspaceId}/tasks/${item.taskId}` : `/workspace/${item.workspaceId}/issues/${item.issueNumber}`,
   };
 }
