@@ -669,9 +669,17 @@
   pointer-events: none;
 }
 
-/* A choice in a dialog is drawn as its text fields are: their size of type and their height. */
 .select {
   width: 100%;
+  padding-right: var(--space-20);
+}
+
+/*
+ * A choice in a dialog is drawn as its text fields are: their size of type and
+ * their height. Only in a dialog: the class is borrowed by editors' side panels
+ * and by the model pill under an editor's chat, which are compact on purpose.
+ */
+.dialog .select {
   min-height: 42px;
   padding: var(--space-8) var(--space-20) var(--space-8) var(--space-12);
   font-size: var(--text-base);
