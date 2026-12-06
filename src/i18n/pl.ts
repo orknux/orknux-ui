@@ -4844,6 +4844,8 @@ export const PL: Record<string, string> = {
   "Hide the chat": "Ukryj czat",
   "Show the chat": "Pokaż czat",
   "Width of the chat": "Szerokość czatu",
+  "Width of the feed sources": "Szerokość listy źródeł",
+  "Width of the article": "Szerokość artykułu",
   "Drag to bend the line here": "Przeciągnij, aby zgiąć tu linię",
   "Drag to move this bend; double-click to take it out": "Przeciągnij, aby przesunąć zgięcie; kliknij dwukrotnie, aby je usunąć",
   "Take this bend out": "Usuń to zgięcie",
