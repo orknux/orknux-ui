@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 
 import { Link } from 'react-router-dom';
 
@@ -93,39 +93,48 @@ export function FieldPicker({ options, value, onChange, label, labels = FIELD_LA
   /** Whether the list opens above the box rather than below it. */
   const [up, setUp] = useState(false);
 
+  /** Where the open list is drawn: fixed to the window, beside the box. */
+  const [placed, setPlaced] = useState<CSSProperties | undefined>(undefined);
+
   /*
-   * Above the box when there is no room for the list below it, as
-   * DefinitionPicker does: the Save strip is fixed over the foot of the window
-   * and the list hangs over the page rather than lengthening it, so a field at
-   * the foot of a form had its rows behind Save with no scrolling them out.
-   * Measured as it opens, before paint, and kept while typing narrows the list.
+   * The list is fixed to the window rather than hung off the box, so no box
+   * around it can cut it off: inside a dialog that scrolls, and inside the
+   * agent's recipe list - a scrolling box of its own - it was clipped to a
+   * row and a half. Above the box when there is no room below, as
+   * DefinitionPicker does: the Save strip is fixed over the foot of the window,
+   * so a field at the foot of a form had its rows behind Save. Measured as it
+   * opens, before paint, and again as anything scrolls or the window resizes.
    */
   useLayoutEffect(() => {
     if (!open) {
       setUp(false);
+      setPlaced(undefined);
       return;
     }
-    const trigger = boxRef.current?.getBoundingClientRect();
-    const list = menuRef.current;
-    if (trigger === undefined || list === null) return;
-    const strip = document.querySelector<HTMLElement>('[data-save-bar]')?.getBoundingClientRect();
-    let floor = strip !== undefined && strip.height > 0 ? Math.min(window.innerHeight, strip.top) : window.innerHeight;
-    let ceiling = 0;
-    /*
-     * And the box it stands in: inside a dialog that scrolls, the list was cut
-     * off at the dialog's foot - the dialog clips what hangs out of it - so
-     * there is no more room below than the nearest scrolling box has left.
-     */
-    for (let up = boxRef.current?.parentElement ?? null; up !== null && up !== document.body; up = up.parentElement) {
-      const { overflowY } = getComputedStyle(up);
-      if (overflowY === 'visible') continue;
-      const box = up.getBoundingClientRect();
-      floor = Math.min(floor, box.bottom);
-      ceiling = Math.max(ceiling, box.top);
-      break;
-    }
-    const below = floor - trigger.bottom;
-    setUp(list.offsetHeight > below && trigger.top - ceiling > below);
+    const place = () => {
+      const trigger = boxRef.current?.getBoundingClientRect();
+      const list = menuRef.current;
+      if (trigger === undefined || list === null) return;
+      const strip = document.querySelector<HTMLElement>('[data-save-bar]')?.getBoundingClientRect();
+      const floor = strip !== undefined && strip.height > 0 ? Math.min(window.innerHeight, strip.top) : window.innerHeight;
+      const below = floor - trigger.bottom;
+      const above = list.offsetHeight > below && trigger.top > below;
+      setUp(above);
+      setPlaced({
+        position: 'fixed',
+        left: trigger.left,
+        width: trigger.width,
+        right: 'auto',
+        ...(above ? { top: 'auto', bottom: window.innerHeight - trigger.top + 4 } : { top: trigger.bottom + 4, bottom: 'auto' }),
+      });
+    };
+    place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
   }, [open]);
   const listId = useId();
 
@@ -325,7 +334,7 @@ export function FieldPicker({ options, value, onChange, label, labels = FIELD_LA
       </div>
 
       {open && (
-        <div ref={menuRef} className={up ? `${styles.menu} ${styles.menuUp}` : styles.menu} data-field-menu="" data-opens={up ? 'up' : 'down'}>
+        <div ref={menuRef} className={up ? `${styles.menu} ${styles.menuUp}` : styles.menu} style={placed} data-field-menu="" data-opens={up ? 'up' : 'down'}>
           <input
             className={styles.search}
             value={search}

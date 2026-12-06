@@ -769,8 +769,15 @@
   }
 }
 
+/*
+ * Filled backwards, not both: an animation that goes on holding its last
+ * frame keeps a transform on the page's content - `none`, but held by an
+ * animation - and that alone makes the content the frame every fixed element
+ * inside it is placed against. A variable list fixed beside its box opened
+ * thousands of pixels above the window.
+ */
 .contentEnter {
-  animation: contentEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: contentEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* The sidebar and top bar stay put across a navigation, so they only ease
