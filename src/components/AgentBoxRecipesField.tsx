@@ -9,12 +9,18 @@ import type { AgentFormStyles, GrantChoice } from './AgentForm';
 import type { Catalogue } from './Catalogue';
 import { t } from '../i18n';
 import own from './RecipeVariablesField.module.css';
+import { RecipeSlots, useRecipeSlots } from './RecipeVariablesField';
+import type { RecipeVariableBinding } from './RecipeVariablesField';
 
 export interface AgentBoxRecipesFieldProps {
   agentId: string;
   /** The labels ticked above, saved or not: the boxes carrying them are the ones listed. */
   boxLabels: string[];
   styles: AgentFormStyles;
+  workspaceId: string;
+  /** What this agent gives the recipes' parameters, drawn under each recipe's row and saved with the form. */
+  variables: RecipeVariableBinding[];
+  onVariables: (value: RecipeVariableBinding[]) => void;
 }
 
 const WORD: Record<RecipeVisibility, string> = { ALWAYS: 'Always', OFFER: 'Offer', HIDE: 'Hide' };
@@ -38,7 +44,8 @@ function listed<T>(items: T[]): Catalogue<T> {
  * conversation is told a mark that changed in a message, and the form's save
  * makes every conversation of the agent start its frame again.
  */
-export function AgentBoxRecipesField({ agentId, boxLabels, styles }: AgentBoxRecipesFieldProps) {
+export function AgentBoxRecipesField({ agentId, boxLabels, styles, workspaceId, variables, onVariables }: AgentBoxRecipesFieldProps) {
+  const { slots, own: ownVariables } = useRecipeSlots(workspaceId, boxLabels);
   const [boxes, setBoxes] = useState<AgentBoxRecipes[]>([]);
   const [error, setError] = useState<string | null>(null);
   /** The recipe shown as this agent reads it, and that text; asked again when its bindings are saved and the page is read again. */
@@ -117,6 +124,14 @@ export function AgentBoxRecipesField({ agentId, boxLabels, styles }: AgentBoxRec
                 </strong>
               </span>
             )}
+            belowOf={(recipe) => {
+              const asked = slots.filter((slot) => slot.recipes.includes(recipe.name));
+              return asked.length === 0 ? null : (
+                <div className={own.under} data-agent-recipe-parameters={recipe.name}>
+                  <RecipeSlots workspaceId={workspaceId} slots={asked} own={ownVariables} value={variables} onChange={onVariables} />
+                </div>
+              );
+            }}
             granted={box.recipes.filter((one) => one.visibility !== 'HIDE').map((one) => one.recipeId)}
             onChange={() => undefined}
             choiceOf={choiceOf}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -405,6 +405,8 @@ interface GrantListProps<Item> {
   storedAs?: (item: Item) => string;
   /** The muted word at the end of a row: how much it holds, or `off`. */
   metaOf?: (item: Item) => ReactNode;
+  /** What a row carries under it, inside the list - a recipe's parameters, filled for this agent. */
+  belowOf?: (item: Item) => ReactNode;
   /**
    * Where the row's own page is, or null where it has none.
    *
@@ -555,6 +557,7 @@ export function GrantList<Item>({
   titleOf,
   storedAs,
   metaOf,
+  belowOf,
   linkOf,
   hint,
   groupOf,
@@ -984,8 +987,8 @@ export function GrantList<Item>({
                 would grant it - which is the rule the (?) beside Orknux is
                 already written to.
               */
+              <Fragment key={keyOf(row.item)}>
               <div
-                key={keyOf(row.item)}
                 className={[
                   own.checkRow,
                   row.matches ? '' : own.checkRowKept,
@@ -1181,6 +1184,8 @@ export function GrantList<Item>({
                   </Link>
                 )}
               </div>
+              {belowOf?.(row.item)}
+              </Fragment>
             );
           })}
 
@@ -2865,14 +2870,22 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
             onChange={setBoxLabels}
           />
         </div>
+        {/* Each recipe's parameters under its own row; a save of the form keeps what is given them. */}
+        <AgentBoxRecipesField
+          agentId={agent.id}
+          boxLabels={boxLabels}
+          styles={styles}
+          workspaceId={workspaceId}
+          variables={recipeVariables}
+          onVariables={setRecipeVariables}
+        />
+        {/* Only what is still given to parameters no recipe asks for any more. */}
         <RecipeVariablesField
           workspaceId={workspaceId}
           boxLabels={boxLabels}
           value={recipeVariables}
           onChange={setRecipeVariables}
         />
-        {/* Below the slots: both are about the recipes of the boxes above, and the slots are what a save asks for. */}
-        <AgentBoxRecipesField agentId={agent.id} boxLabels={boxLabels} styles={styles} />
 
 
 
