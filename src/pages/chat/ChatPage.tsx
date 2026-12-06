@@ -16,7 +16,6 @@ import {
   fetchChatCompletion,
   fetchChatReplySuggestions,
   postChatMessageDuringTurn,
-  takeBackChatMessages,
   fetchChatSession,
   fetchChatSessions,
   markChatRead,
@@ -2567,6 +2566,13 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
        */
       onPersonRead: (text) => {
         const now = Date.now();
+        /*
+         * A turn that read a person's message ends with the chat read back, whoever started it - Send now's is the
+         * server's own, woken for what was waiting - so the message is drawn where the history holds it, once. Read
+         * back only when this page had sent, a woken turn left it both in the turn's working and as a bubble a
+         * read-back racing that turn had already brought.
+         */
+        wroteDuringTurn.current = true;
         // Read: it is the agent's now, and no longer Send now's to take back.
         /*
          * The frame carries what the person typed. Files sent alone are shown
@@ -3247,39 +3253,44 @@ ${named}`;
   }
 
   /**
-   * Send now: stops the turn and sends, as a turn of its own, what is waiting
-   * for the agent's next step - and `typed`, from the composer's shortcut.
+   * Send now: stops the turn, and what is waiting for the agent's next step is
+   * answered at once, as a turn of its own - with `typed`, from the composer's
+   * shortcut, written into the turn first.
    *
-   * What waits is taken back from the server first, and only then is the turn
-   * stopped: a turn that ends with something unread wakes the chat to answer it,
-   * and the page's send would be a second answer to the same words. Where the
-   * agent read it meanwhile it is the agent's, and the turn goes on unless
-   * something new was typed. The turn's work so far stays - Stop's own path,
-   * which waits for the server before reading the chat back.
+   * The server answers it, not this page. A turn that ends with something
+   * unread wakes the chat to answer it (ChatWake), and this page follows that
+   * turn as it follows any the server starts. It used to take the waiting
+   * message back from the server and send it again itself once the stop was
+   * through - so when anything on the page went wrong in between, the message
+   * was gone from everywhere, the session's log included. Left where it is, it
+   * is answered whatever the page does. The turn's work so far stays - Stop's
+   * own path, which waits for the server before reading the chat back.
    */
   async function sendNow(typed?: { text: string; files: typeof attached }) {
     const id = currentId;
     if (id === null || !sending) return;
-    const waiting = queued.current;
-    const taken = waiting.length === 0 ? 0 : await takeBackChatMessages(id).catch((cause: unknown) => {
-      setError(cause instanceof Error ? cause.message : t('Could not send that.'));
-      return 0;
-    });
-    const going = [...(taken > 0 ? waiting : []), ...(typed !== undefined ? [{ typed: typed.text, files: typed.files }] : [])];
-    if (going.length === 0 || openChat.current !== id) return;
-    if (taken > 0) {
-      queued.current = [];
-      // Taken back, so no longer waiting among the turn's calls; the turn of their own draws them.
-      setWorking((held) => ({ ...held, calls: held.calls.filter((call) => call.person === undefined || call.personRead === true) }));
-    }
-    if (typed !== undefined) {
+    if (typed !== undefined && (typed.text.trim() !== '' || typed.files.length > 0)) {
+      const posted = await postChatMessageDuringTurn(id, typed.text, typed.files.map((file) => file.id)).catch((cause: unknown) => {
+        setError(cause instanceof Error ? cause.message : t('Could not send that.'));
+        return null;
+      });
+      if (posted === null || openChat.current !== id) return;
       setDraft('');
       setAttached([]);
+      // The turn ended before it arrived: it goes as a turn of its own, as a message written then does.
+      if (posted === false) {
+        sendAfterTurn.current = { text: typed.text, files: typed.files };
+        return;
+      }
+      const shown = typed.text.trim() !== '' ? typed.text.trim() : typed.files.map((file) => file.filename).join(', ');
+      wroteDuringTurn.current = true;
+      setWorking((held) => ({
+        ...held,
+        calls: [...held.calls, { at: -1 - held.calls.length, tool: '', arguments: '', result: '', failed: false, person: shown, personFiles: typed.files, seenAt: Date.now() }],
+      }));
+    } else if (queued.current.length === 0) {
+      return;
     }
-    sendAfterTurn.current = {
-      text: going.map((one) => one.typed.trim()).filter((one) => one !== '').join('\n\n'),
-      files: going.flatMap((one) => one.files),
-    };
     handleStop();
   }
 

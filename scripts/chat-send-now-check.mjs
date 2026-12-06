@@ -22,6 +22,7 @@ const PREFIX = 'zzSendNow';
 const stamp = Date.now();
 const QUEUED = `Forget that, answer this instead ${stamp}`;
 const TYPED = `And now this one ${stamp}`;
+const LEFT = `Answer me even if I leave ${stamp}`;
 
 const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 1000 } });
 
@@ -157,6 +158,29 @@ await page.waitForSelector('#chat-composer', { state: 'visible', timeout: 25_000
 await page.waitForTimeout(1_500);
 const reloaded = await text();
 record(reloaded.includes(REMARK) && count(reloaded, QUEUED) === 1, 'a reload draws the same: the stopped turn and the message, once');
+
+// Send now, and the page gone at once: the message is answered all the same, by the server.
+await page.fill('#chat-composer', 'Look once more and think hard');
+await page.keyboard.press('Enter');
+await until(stopOffered, 15_000);
+await page.waitForTimeout(3_000);
+await page.fill('#chat-composer', LEFT);
+await page.keyboard.press('Enter');
+const leaving = page.locator('[data-person-in-turn]', { hasText: LEFT }).locator('[data-send-now]');
+await leaving.waitFor({ timeout: 10_000 }).catch(() => undefined);
+await leaving.click().catch(() => undefined);
+await page.goto('about:blank');
+const kept = await (async () => {
+  const stop = Date.now() + 75_000;
+  while (Date.now() < stop) {
+    const held = await history();
+    const at = held.findIndex((one) => one.role === 'user' && one.content.includes(LEFT));
+    if (at >= 0 && held.slice(at + 1).some((one) => one.role === 'assistant' && one.content.includes(ANSWER))) return true;
+    await new Promise((done) => setTimeout(done, 1_000));
+  }
+  return false;
+})();
+record(kept, 'with the page gone the moment Send now was pressed, the server still holds the message and answers it');
 
 await sweep();
 await finish(browser);
