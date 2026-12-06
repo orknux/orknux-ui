@@ -100,11 +100,12 @@ export async function fetchFeedSources(workspaceId: string): Promise<FeedSource[
   return data.feedSources;
 }
 
-export async function fetchFeedItems(workspaceId: string, sourceId: string | null, page: number, size: number): Promise<FeedItemPage> {
+/** A page of the list, newest first; `query` keeps the items holding every one of its words. */
+export async function fetchFeedItems(workspaceId: string, sourceId: string | null, page: number, size: number, query = ''): Promise<FeedItemPage> {
   const data = await graphql<{ feedItems: FeedItemPage }>(
-    `query FeedItems($workspaceId: ID!, $sourceId: ID, $page: Int, $size: Int) {
-       feedItems(workspaceId: $workspaceId, sourceId: $sourceId, page: $page, size: $size) { items { ${ITEM_FIELDS} } page size hasMore } }`,
-    { workspaceId, sourceId, page, size },
+    `query FeedItems($workspaceId: ID!, $sourceId: ID, $page: Int, $size: Int, $query: String) {
+       feedItems(workspaceId: $workspaceId, sourceId: $sourceId, page: $page, size: $size, query: $query) { items { ${ITEM_FIELDS} } page size hasMore } }`,
+    { workspaceId, sourceId, page, size, query: query === '' ? null : query },
   );
   return data.feedItems;
 }

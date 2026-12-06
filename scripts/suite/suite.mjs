@@ -4085,6 +4085,17 @@ export const TESTS = [
      */
   },
   {
+    name: 'feeds-find-check',
+    what: 'Explore -> Feeds: the list searched - every word, in any case, in a title or a summary, bounded by the chosen source, nothing found said in words, Escape bringing the list back',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * The feeds stub, as feeds-check:
+     *
+     *   python3 scripts/suite/feeds-stub.py 8231
+     */
+  },
+  {
     name: 'feeds-search-check',
     what: 'Explore -> Feeds: a Web search source - its query previewed, kept, its results read in the pane, Refresh adding only what is new, and a workspace without search told so',
     needs: ['workspace'],

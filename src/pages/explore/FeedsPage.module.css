@@ -22,6 +22,11 @@
   min-height: 28px;
 }
 
+/* The list's search, under its heading and as wide as the list. */
+.listSearch {
+  margin: var(--space-8) 0 var(--space-4);
+}
+
 .titleGroup {
   display: flex;
   align-items: center;

@@ -36,6 +36,7 @@ import penIcon from '../../assets/pen.svg';
 import plusIcon from '../../assets/plus.svg';
 import refreshIcon from '../../assets/refresh-cw.svg';
 import rssIcon from '../../assets/rss.svg';
+import searchIcon from '../../assets/search.svg';
 import sparklesIcon from '../../assets/sparkles.svg';
 import trashIcon from '../../assets/trash-grey.svg';
 import workflowIcon from '../../assets/workflow.svg';
@@ -62,6 +63,8 @@ export interface FeedsPageProps {
 
 /** Rows asked for at a time; the next page is asked for as the last row scrolls into view. */
 const PAGE_SIZE = 50;
+/** How long the list's search waits after the last key before asking the server. */
+const SEARCH_PAUSE_MS = 300;
 
 /** The menu's row for every source at once; not a source id. */
 const ALL = 'all';
@@ -205,6 +208,15 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   );
   const listEnd = useRef<HTMLDivElement>(null);
   const listBox = useRef<HTMLElement>(null);
+  /** What is typed in the list's search, and what the list was last asked for - a moment after typing stops. */
+  const [search, setSearch] = useState('');
+  const [searched, setSearched] = useState('');
+  useEffect(() => {
+    const words = search.trim();
+    if (words === searched) return;
+    const timer = window.setTimeout(() => setSearched(words), words === '' ? 0 : SEARCH_PAUSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [search, searched]);
 
   // ---- The page's own auto-update ----
   const [pageEvery, setPageEvery] = useState<number>(pageUpdateBefore);
@@ -213,8 +225,10 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const itemsNow = useRef<FeedItem[] | null>(null);
   itemsNow.current = items;
+  /** Which list is being shown: the source and the search, so an answer for another one is not merged into it. */
+  const listKey = `${sourceFilter ?? ALL}|${searched}`;
   const filterNow = useRef<string | null>(null);
-  filterNow.current = sourceFilter;
+  filterNow.current = listKey;
 
   const loadSources = useCallback(async () => {
     try {
@@ -226,14 +240,14 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
 
   const loadItems = useCallback(async () => {
     try {
-      const first = await fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE);
+      const first = await fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched);
       setItems(first.items);
       setPage(0);
       setHasMore(first.hasMore);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not load the feeds.'));
     }
-  }, [workspaceId, sourceFilter]);
+  }, [workspaceId, sourceFilter, searched]);
 
   useEffect(() => {
     if (workspaceId === '') return;
@@ -263,7 +277,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
-      const next = await fetchFeedItems(workspaceId, sourceFilter, page + 1, PAGE_SIZE);
+      const next = await fetchFeedItems(workspaceId, sourceFilter, page + 1, PAGE_SIZE, searched);
       setItems((held) => {
         const seen = new Set((held ?? []).map((one) => one.id));
         return [...(held ?? []), ...next.items.filter((one) => !seen.has(one.id))];
@@ -275,7 +289,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     } finally {
       setLoadingMore(false);
     }
-  }, [workspaceId, sourceFilter, page, hasMore, loadingMore]);
+  }, [workspaceId, sourceFilter, searched, page, hasMore, loadingMore]);
 
   // The next page as the end of the list comes into view.
   useEffect(() => {
@@ -298,10 +312,10 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const catchUp = useCallback(async () => {
     if (workspaceId === '' || itemsNow.current === null) return;
     try {
-      const [found, first] = await Promise.all([fetchFeedSources(workspaceId), fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE)]);
+      const [found, first] = await Promise.all([fetchFeedSources(workspaceId), fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched)]);
       setSources(found);
-      // Another source chosen while this was asked: its list is being read afresh, and this page of the old one is not it.
-      if (filterNow.current !== sourceFilter) return;
+      // Another source or search chosen while this was asked: its list is being read afresh, and this page of the old one is not it.
+      if (filterNow.current !== listKey) return;
       const held = itemsNow.current;
       if (held === null) return;
       const seen = new Set(held.map((one) => one.id));
@@ -319,7 +333,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     } catch {
       // A missed catch-up is caught up by the next; the page keeps what it has.
     }
-  }, [workspaceId, sourceFilter]);
+  }, [workspaceId, sourceFilter, searched, listKey]);
 
   // Hold the row that was at the top of the view where it was, once the new rows above it are drawn.
   useLayoutEffect(() => {
@@ -565,7 +579,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   }
 
   /** Which digest is the one for what is chosen now: this list, this answerer, this length. */
-  const digestKey = `${sourceFilter ?? ALL}|${answeredBy}|${depth}`;
+  const digestKey = `${listKey}|${answeredBy}|${depth}`;
   const digest = digests[digestKey] ?? null;
 
   /** The sparkle over the list: opens the digest, and writes one where none is kept for what is chosen. */
@@ -792,6 +806,25 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
             </div>
           </header>
 
+          <div className={`${rail.railSearch} ${styles.listSearch}`}>
+            <img src={searchIcon} alt="" width={14} height={14} />
+            <input
+              className={rail.searchInput}
+              type="search"
+              placeholder={current === null ? t('Search the entries…') : tf('Search {name}…', { name: current.name })}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && search !== '') {
+                  event.preventDefault();
+                  setSearch('');
+                }
+              }}
+              aria-label={t('Search the entries')}
+              data-testid="feed-search"
+            />
+          </div>
+
           {current?.lastError != null && (
             <p className={styles.sourceProblem} role="status" data-testid="feed-source-error">
               {current.lastError}
@@ -856,7 +889,11 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
             )}
             {items?.length === 0 && (
               <p className={rail.empty} data-testid="feed-empty">
-                {sources?.length === 0 ? t('Add a source with the + beside FEED SOURCES.') : t('Nothing here yet.')}
+                {searched !== ''
+                  ? tf('No entry here holds “{words}”.', { words: searched })
+                  : sources?.length === 0
+                    ? t('Add a source with the + beside FEED SOURCES.')
+                    : t('Nothing here yet.')}
               </p>
             )}
             {items?.map((item) => (
