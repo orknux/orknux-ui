@@ -5070,6 +5070,7 @@ export const PL: Record<string, string> = {
   "Search feeds…": "Szukaj kanałów…",
   "Search feeds": "Szukaj kanałów",
   "Or a workspace variable": "Albo zmienna przestrzeni roboczej",
+  "Parameters ({given} of {count} set)": "Parametry (ustawione: {given} z {count})",
   "Recipe variables no longer used": "Zmienne przepisów, których nic już nie używa",
   "What this agent still gives parameters that no recipe on its boxes asks for any more. Clear them, or leave them for a recipe that comes back.": "Co ten agent nadal podaje parametrom, o które nie prosi już żaden przepis na jego boksach. Wyczyść je albo zostaw dla przepisu, który wróci.",
   "Search the entries…": "Szukaj we wpisach…",

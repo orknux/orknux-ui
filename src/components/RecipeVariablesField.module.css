@@ -128,7 +128,37 @@
 
 /* What a recipe row carries under it, inside the list. */
 .under {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
   margin: calc(-1 * var(--space-4)) 0 var(--space-4) var(--space-24);
-  padding: var(--space-10) var(--space-12);
+  padding: var(--space-6) var(--space-12);
   border-left: 2px solid var(--color-border);
+}
+
+/* The fold over a recipe row's parameters. */
+.unfold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: var(--text-xs, 12px);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.unfold:hover {
+  color: var(--color-text-primary);
+}
+
+.unfoldMark {
+  display: inline-block;
+  transition: transform 120ms ease;
+}
+
+.unfoldMarkClosed {
+  transform: rotate(-90deg);
 }

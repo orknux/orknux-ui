@@ -7,7 +7,7 @@ import type { AgentBoxRecipe, AgentBoxRecipes, RecipeVisibility } from '../api/r
 import { GrantList } from './AgentForm';
 import type { AgentFormStyles, GrantChoice } from './AgentForm';
 import type { Catalogue } from './Catalogue';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
 import own from './RecipeVariablesField.module.css';
 import { RecipeSlots, useRecipeSlots } from './RecipeVariablesField';
 import type { RecipeVariableBinding } from './RecipeVariablesField';
@@ -50,6 +50,8 @@ export function AgentBoxRecipesField({ agentId, boxLabels, styles, workspaceId, 
   const [error, setError] = useState<string | null>(null);
   /** The recipe shown as this agent reads it, and that text; asked again when its bindings are saved and the page is read again. */
   const [previewing, setPreviewing] = useState('');
+  /** The recipe rows, per box, whose parameters are unfolded; every one starts folded. */
+  const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<string | null>(null);
   const labelsKey = boxLabels.join('\n');
 
@@ -126,9 +128,31 @@ export function AgentBoxRecipesField({ agentId, boxLabels, styles, workspaceId, 
             )}
             belowOf={(recipe) => {
               const asked = slots.filter((slot) => slot.recipes.includes(recipe.name));
-              return asked.length === 0 ? null : (
+              if (asked.length === 0) return null;
+              const at = `${box.boxId}/${recipe.recipeId}`;
+              const open = unfolded.has(at);
+              const given = asked.filter((slot) => variables.some((one) => one.parameter === slot.name)).length;
+              return (
                 <div className={own.under} data-agent-recipe-parameters={recipe.name}>
-                  <RecipeSlots workspaceId={workspaceId} slots={asked} own={ownVariables} value={variables} onChange={onVariables} />
+                  {/* Folded until asked for: most rows are read for their mark, and the fields under each made the list four times as long. */}
+                  <button
+                    type="button"
+                    className={own.unfold}
+                    aria-expanded={open}
+                    onClick={() =>
+                      setUnfolded((held) => {
+                        const next = new Set(held);
+                        if (open) next.delete(at);
+                        else next.add(at);
+                        return next;
+                      })
+                    }
+                    data-agent-recipe-parameters-toggle={recipe.name}
+                  >
+                    <span className={open ? own.unfoldMark : `${own.unfoldMark} ${own.unfoldMarkClosed}`} aria-hidden="true">▾</span>
+                    {tf('Parameters ({given} of {count} set)', { given, count: asked.length })}
+                  </button>
+                  {open && <RecipeSlots workspaceId={workspaceId} slots={asked} own={ownVariables} value={variables} onChange={onVariables} />}
                 </div>
               );
             }}
