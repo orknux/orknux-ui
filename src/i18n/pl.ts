@@ -218,11 +218,6 @@ export const PL: Record<string, string> = {
   "Save to give values to what the recipe it extends asks for.": "Zapisz, aby nadać wartości temu, czego potrzebuje rozszerzany przepis.",
   "set by {recipe}": "ustawia {recipe}",
   "default: {value}": "domyślnie: {value}",
-  "Could not read the recipe.": "Nie udało się odczytać przepisu.",
-  "Preview as this agent": "Podgląd jako ten agent",
-  "Recipe to preview": "Przepis do podglądu",
-  "Choose a recipe": "Wybierz przepis",
-  "As saved: save the form to see a value changed above.": "Według zapisanych ustawień: zapisz formularz, aby zobaczyć zmienioną wyżej wartość.",
   // An agent's own marks on its boxes' recipes, on its settings.
   "Recipes on": "Przepisy w skrzynce",
   "For this agent": "Dla tego agenta",

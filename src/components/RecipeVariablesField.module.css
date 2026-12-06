@@ -80,16 +80,6 @@
   border-color: var(--color-accent-brand);
 }
 
-/* A recipe as one agent reads it, parameters filled. */
-.preview {
-  max-height: 360px;
-  overflow: auto;
-  padding: var(--space-12);
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-8);
-}
-
 /* The parameters under a recipe's row: indented to its name, one block each. */
 .slots {
   display: flex;

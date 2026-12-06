@@ -6,9 +6,11 @@
  * Based on the parent, a required text parameter `check_user`, and text that
  * uses it. Saved, the page draws the parent's text above the child's,
  * read-only. A scratch box at a .invalid address carries a label the scratch
- * agent holds; the agent's settings list `check_user` under Boxes with its
- * label, a value is typed and the form saved, and Preview as this agent shows
- * the parent's text, the child's under its name, and the value in place.
+ * agent holds; the agent's settings list `check_user` in the recipe's row
+ * under Boxes, folded until its Parameters line is opened, with its label; a
+ * value is typed and the form saved, and the recipe as the agent is handed it
+ * (`agentRecipePreview`) has the parent's text, the child's under its name,
+ * and the value in place.
  * Removes what it made, sweeping what a killed run left behind.
  */
 import { BASE, WORKSPACE, open, record, drawn, finish, shot, chooseOption } from './suite/harness.mjs';
@@ -86,25 +88,43 @@ if (editorReady) {
 
   await page.goto(`${BASE}/workspace/${WORKSPACE}/agents/${agent.id}/settings`, { waitUntil: 'domcontentloaded' });
   record(await drawn(page, "the agent's settings"), "the agent's settings open");
+  // Folded in the recipe's row until its Parameters line is opened.
+  const fold = page.locator(`[data-agent-recipe-parameters-toggle="${childName}"]`).first();
+  await fold.waitFor({ timeout: 15_000 }).catch(() => undefined);
+  record((await page.locator('[data-recipe-variable="check_user"]').count()) === 0, 'the recipe\'s parameters are folded at first');
+  await fold.click().catch(() => undefined);
   const slot = page.locator('[data-recipe-variable="check_user"]');
   const listed = await slot.waitFor({ timeout: 15_000 }).then(() => true, () => false);
   record(listed, 'the parameter is listed under Boxes on the agent\'s settings');
   if (listed) {
     record((await slot.innerText()).includes('Reddit user'), 'with its label');
+    // Its variable list opens whole: the recipe list is a scrolling box, and it cut the list to a row and a half.
+    await slot.locator('button').last().click();
+    await page.waitForSelector('[data-field-menu]', { timeout: 5_000 }).catch(() => undefined);
+    await page.waitForTimeout(300);
+    const menu = await page.evaluate(() => {
+      const list = document.querySelector('[data-field-menu]');
+      if (list === null) return null;
+      const box = list.getBoundingClientRect();
+      const probe = list.querySelector('input');
+      const at = probe?.getBoundingClientRect();
+      const hit = at === undefined ? null : document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
+      return { top: Math.round(box.top), bottom: Math.round(box.bottom), inWindow: box.top >= 0 && box.bottom <= innerHeight, reachable: hit !== null && list.contains(hit) };
+    });
+    record(menu !== null && menu.inWindow && menu.reachable, `its variable list opens whole, inside the window (${JSON.stringify(menu)})`);
+    await page.keyboard.press('Escape');
+    await page.mouse.click(5, 5);
     await slot.locator('[data-recipe-variable-typed="check_user"]').fill('check_bot');
     // The preview reads what is saved, so wait for the save to land.
     const saved = page.waitForResponse((answer) => answer.url().includes('/graphql') && answer.request().postData()?.includes('updateAgent') === true, { timeout: 10_000 }).catch(() => undefined);
     await page.getByRole('button', { name: 'Save Changes' }).first().click();
     await saved;
-    const pick = page.locator('[data-agent-recipe-preview-pick]');
-    await pick.scrollIntoViewIfNeeded();
-    await chooseOption(page, '[data-agent-recipe-preview-pick]', child.id);
-    const preview = page.locator('[data-agent-recipe-preview-text]');
-    await preview.waitFor({ timeout: 10_000 });
-    await page.waitForFunction(() => document.querySelector('[data-agent-recipe-preview-text]')?.textContent?.includes('check_bot'), null, { timeout: 10_000 }).catch(() => undefined);
-    previewText = (await preview.innerText()).replace(/\s+/g, ' ');
-    await preview.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: shot('recipe-parameters-preview.png') });
+    // What the agent is handed, as saved.
+    previewText = (
+      await graphql('query ($a: ID!, $r: ID!) { agentRecipePreview(agentId: $a, recipeId: $r) }', { a: agent.id, r: child.id })
+    ).agentRecipePreview.replace(/\s+/g, ' ');
+    await slot.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: shot('recipe-parameters-agent.png') });
   }
   await graphql('mutation ($id: ID!) { deleteBox(id: $id) }', { id: box.id }).catch(() => undefined);
 }
