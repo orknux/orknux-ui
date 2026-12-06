@@ -4096,6 +4096,17 @@ export const TESTS = [
      */
   },
   {
+    name: 'feeds-resize-check',
+    what: 'Explore -> Feeds: the sources rail and the article dragged to a width by their inner edges, the list giving way, kept after a reload, never over the list, and a double-click putting the rail back',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * The feeds stub, as feeds-check:
+     *
+     *   python3 scripts/suite/feeds-stub.py 8231
+     */
+  },
+  {
     name: 'feeds-find-check',
     what: 'Explore -> Feeds: the list searched - every word, in any case, in a title or a summary, bounded by the chosen source, nothing found said in words, Escape bringing the list back',
     needs: ['workspace'],

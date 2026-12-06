@@ -3,6 +3,18 @@
  * list in the middle, and the entry being read on the right.
  */
 
+/*
+ * The handles the rail and the article are dragged by: a narrow target laid
+ * over the border between two panes rather than a 24px band of its own, so the
+ * panes still meet at one line.
+ */
+.paneHandle.paneHandle {
+  position: relative;
+  z-index: 5;
+  width: 8px;
+  margin-inline: -4px;
+}
+
 /* ---- The list ---- */
 
 .list {

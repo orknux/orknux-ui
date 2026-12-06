@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ResizeHandle, useDragSize, useRoom } from '../../components/DragSize';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { fetchWorkspaceAgents } from '../../api/agents';
@@ -154,6 +155,12 @@ function rememberAnswerer(value: string) {
  * gist, in the reader's language, and the sparkle over the list does the same
  * for everything listed.
  */
+/** How narrow the sources rail and the article may be dragged, how wide the rail may go, and what the list between them keeps. */
+const SOURCES_NARROWEST = 180;
+const SOURCES_WIDEST = 520;
+const READER_NARROWEST = 360;
+const LIST_NARROWEST = 320;
+
 export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const { workspaceId = '' } = useParams();
   const navigate = useNavigate();
@@ -208,6 +215,18 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   );
   const listEnd = useRef<HTMLDivElement>(null);
   const listBox = useRef<HTMLElement>(null);
+  /*
+   * The sources rail and the article are dragged wider or narrower by their
+   * inner edges, and each browser keeps what it was given. The list between
+   * them keeps at least LIST_NARROWEST; the article opens at the 40% its
+   * stylesheet gives it until somebody drags it.
+   */
+  const [splitRef, splitWidth] = useRoom('width');
+  const [readerRef, readerWidth] = useRoom('width', 'border');
+  const sourcesWidest = splitWidth > 0 ? Math.max(SOURCES_NARROWEST, Math.min(SOURCES_WIDEST, splitWidth - LIST_NARROWEST - READER_NARROWEST)) : null;
+  const sourcesWidth = useDragSize({ storageKey: 'orknux.feeds.sources-width', initial: 280, min: SOURCES_NARROWEST, max: sourcesWidest, edge: 'right' });
+  const readerWidest = splitWidth > 0 ? Math.max(READER_NARROWEST, splitWidth - sourcesWidth.size - LIST_NARROWEST) : null;
+  const readerSize = useDragSize({ storageKey: 'orknux.feeds.reader-width', initial: null, measured: readerWidth, min: READER_NARROWEST, max: readerWidest, edge: 'left' });
   /** What is typed in the list's search, and what the list was last asked for - a moment after typing stops. */
   const [search, setSearch] = useState('');
   const [searched, setSearched] = useState('');
@@ -668,8 +687,8 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
       onSignOut={onSignOut}
       sidebar={<WorkspaceSidebar workspaceId={workspaceId} />}
     >
-      <div className={rail.split}>
-        <aside className={rail.catalogs} data-testid="feed-sources">
+      <div className={rail.split} ref={splitRef}>
+        <aside className={rail.catalogs} style={{ width: sourcesWidth.size }} id="feed-sources" data-testid="feed-sources">
           <header className={rail.catalogsHeader}>
             <p className={rail.catalogsTitle}>{t('FEED SOURCES')}</p>
             <div className={styles.headButtons}>
@@ -741,6 +760,18 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
             })}
           </div>
         </aside>
+        <ResizeHandle
+          className={styles.paneHandle}
+          orientation="vertical"
+          label={t('Width of the feed sources')}
+          controls="feed-sources"
+          valueNow={sourcesWidth.size}
+          valueMin={SOURCES_NARROWEST}
+          valueMax={sourcesWidest ?? sourcesWidth.size}
+          title={t('Drag to change the width; double-click to put it back')}
+          dragging={sourcesWidth.dragging}
+          handlers={sourcesWidth.handlers}
+        />
 
         <section
           className={styles.list}
@@ -956,7 +987,28 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
         </section>
 
         {open !== null && (
-          <aside className={styles.reader} data-testid="feed-reader">
+          <ResizeHandle
+            className={styles.paneHandle}
+            orientation="vertical"
+            label={t('Width of the article')}
+            controls="feed-reader"
+            valueNow={readerSize.size ?? Math.round(readerWidth)}
+            valueMin={READER_NARROWEST}
+            valueMax={readerWidest ?? readerSize.size ?? Math.round(readerWidth)}
+            title={t('Drag to change the width; double-click to put it back')}
+            dragging={readerSize.dragging}
+            handlers={readerSize.handlers}
+          />
+        )}
+        {open !== null && (
+          <aside
+            className={styles.reader}
+            ref={readerRef}
+            id="feed-reader"
+            // Dragged, it is that wide: no share of the row and no stylesheet cap.
+            style={readerSize.size === null ? undefined : { flex: `0 0 ${readerSize.size}px`, maxWidth: 'none' }}
+            data-testid="feed-reader"
+          >
             <header className={styles.readerHeader}>
               <p className={styles.readerMeta}>
                 <span data-testid="feed-reader-site">{originOf(open).site}</span>
