@@ -109,9 +109,23 @@ export function FieldPicker({ options, value, onChange, label, labels = FIELD_LA
     const list = menuRef.current;
     if (trigger === undefined || list === null) return;
     const strip = document.querySelector<HTMLElement>('[data-save-bar]')?.getBoundingClientRect();
-    const floor = strip !== undefined && strip.height > 0 ? Math.min(window.innerHeight, strip.top) : window.innerHeight;
+    let floor = strip !== undefined && strip.height > 0 ? Math.min(window.innerHeight, strip.top) : window.innerHeight;
+    let ceiling = 0;
+    /*
+     * And the box it stands in: inside a dialog that scrolls, the list was cut
+     * off at the dialog's foot - the dialog clips what hangs out of it - so
+     * there is no more room below than the nearest scrolling box has left.
+     */
+    for (let up = boxRef.current?.parentElement ?? null; up !== null && up !== document.body; up = up.parentElement) {
+      const { overflowY } = getComputedStyle(up);
+      if (overflowY === 'visible') continue;
+      const box = up.getBoundingClientRect();
+      floor = Math.min(floor, box.bottom);
+      ceiling = Math.max(ceiling, box.top);
+      break;
+    }
     const below = floor - trigger.bottom;
-    setUp(list.offsetHeight > below && trigger.top > below);
+    setUp(list.offsetHeight > below && trigger.top - ceiling > below);
   }, [open]);
   const listId = useId();
 
