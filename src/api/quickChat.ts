@@ -1,5 +1,6 @@
 import type { PageSubject } from '../session/pageSubject';
 import { t } from '../i18n';
+import { refusalOf } from './client';
 /** One turn of the panel's conversation. Kept on the server, which draws it again when the panel opens. */
 export interface QuickChatTurn {
   role: 'user' | 'assistant';
@@ -77,7 +78,11 @@ export async function askQuickChat(
    * rather than as a failure.
    */
   signal?: AbortSignal,
-  /** 'CLAUDE_CODE' to have the person's own Claude Code answer, where it is offered; absent for the workspace's model. */
+  /**
+   * Who answers: 'CLAUDE_CODE' for the person's own Claude Code, where it is
+   * offered, `model:<id>` or `agent:<id>` for another chat model or an agent of
+   * the workspace, and absent for the workspace's quick chat model.
+   */
   answeredBy?: string,
 ): Promise<QuickChatAnswer> {
   const answer = await fetch(`/api/workspaces/${workspaceId}/quick-chat`, {
@@ -117,8 +122,14 @@ export interface QuickChatThread {
 }
 
 async function said<T>(answer: Response): Promise<T> {
-  const body = (await answer.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!answer.ok || body === null) throw new Error(body?.error ?? t('That could not be answered.'));
+  const body = (await answer.json().catch(() => null)) as
+    | (T & { error?: string; message?: string; code?: string; arguments?: Record<string, unknown> })
+    | null;
+  if (!answer.ok || body === null) {
+    // A refusal with a code is said in the reader's language; one without, as the server said it.
+    const message = body?.message ?? body?.error;
+    throw new Error(message === undefined ? t('That could not be answered.') : refusalOf(message, body?.code, body?.arguments));
+  }
   return body;
 }
 
@@ -131,6 +142,7 @@ export async function beginQuickChat(
   workspaceId: string,
   messages: QuickChatTurn[],
   page: QuickChatPage,
+  /** Who answers, as `askQuickChat` takes it; absent for the workspace's quick chat model. */
   answeredBy?: string,
 ): Promise<QuickChatAsked> {
   return said<QuickChatAsked>(

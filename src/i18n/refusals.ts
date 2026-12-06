@@ -263,6 +263,7 @@ const PL: Record<string, string> = {
     'To przesłanie jest większe, niż ten serwer czyta w jednym żądaniu - administrator ustawia to zmienną ORKNUX_UPLOAD_MAX_FILE_SIZE',
   AttachmentsDisabled: 'Załączniki są wyłączone w tej instalacji',
   ChatAgentMissing: 'Ta przestrzeń robocza nie ma agenta do rozmowy; najpierw dodaj jednego',
+  QuickChatAnswererInvalid: 'Wybierz model czatu lub agenta tej przestrzeni roboczej, który ma odpowiedzieć; „{answeredBy}” nim nie jest.',
   ChatDisabled: 'Czat jest wyłączony w tej instalacji',
   ChatMessageEmpty: 'Nie ma czego wysłać',
   ChatCannotBeToldMidTurn: 'Model tego czatu odpowiada jednym wywołaniem i nie przeczyta niczego w trakcie; wyślij, gdy odpowiedź będzie gotowa.',

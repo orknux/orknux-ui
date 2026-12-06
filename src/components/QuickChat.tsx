@@ -10,6 +10,10 @@ import { CodeSuggestion } from './CodeSuggestion';
 import { ToolSuggestion } from './ToolSuggestion';
 import type { QuickChatToolSuggestion, QuickChatTurn } from '../api/quickChat';
 import { fetchWorkspace } from '../api/workspaces';
+import { fetchModels } from '../api/models';
+import type { Model } from '../api/models';
+import { fetchWorkspaceAgents } from '../api/agents';
+import type { Agent } from '../api/agents';
 import activityIcon from '../assets/activity.svg';
 import alertIcon from '../assets/alert-triangle.svg';
 import botIcon from '../assets/bot.svg';
@@ -104,15 +108,37 @@ function labelFor(pathname: string): string | null {
  * A small chat that opens over whatever is on screen.
  *
  * Not the Chat page shrunk: there is one conversation, kept on the server and
- * drawn again wherever the panel opens, no model picker, no files and no voice. It is for the question somebody has *while looking at something* —
+ * drawn again wherever the panel opens, a choice of who answers rather than of a chat, no files and no voice. It is for the question somebody has *while looking at something* —
  * why did this fail, what is this page for — so the one thing it carries that
  * the Chat page does not is where they are.
  *
  * It appears only where the workspace has chosen a model for it. A button that
  * opens onto an apology is worse than no button.
  */
-/** Where this browser remembers that Quick Chat is answered by the person's own Claude Code. */
+/**
+ * Where this browser remembered that Quick Chat is answered by the person's own
+ * Claude Code, for every workspace at once. Still read where a workspace has no
+ * choice of its own yet, so a choice made before there was one is kept.
+ */
 const BY_CLAUDE_KEY = 'orknux.quickChat.claudeCode';
+/** Where this browser remembers who answers Quick Chat, per workspace: the key, a dot, the workspace's id. */
+const ANSWERER_KEY = 'orknux.quickChat.answeredBy';
+/** The answerer that is the person's own Claude Code, as the server spells it. */
+const CLAUDE_CODE = 'CLAUDE_CODE';
+/** The workspace's own quick chat model: what is sent is no answerer at all, which every server reads as that. */
+const WORKSPACE_MODEL = '';
+
+/** Who answers in [workspaceId], as this browser last chose it; the workspace's model where it never chose. */
+function rememberedAnswerer(workspaceId: string | undefined): string {
+  if (workspaceId === undefined) return WORKSPACE_MODEL;
+  try {
+    const held = localStorage.getItem(`${ANSWERER_KEY}.${workspaceId}`);
+    if (held !== null) return held;
+    return localStorage.getItem(BY_CLAUDE_KEY) === 'true' ? CLAUDE_CODE : WORKSPACE_MODEL;
+  } catch {
+    return WORKSPACE_MODEL;
+  }
+}
 
 export function QuickChat({ workspacePath, userName }: QuickChatProps) {
   const firstName = userName?.trim().split(/\s+/)[0] ?? '';
@@ -122,20 +148,39 @@ export function QuickChat({ workspacePath, userName }: QuickChatProps) {
   const [offered, setOffered] = useState(false);
   /** Whether the workspace has a quick chat model of its own; My Claude Code alone can still offer the panel. */
   const [modelOffered, setModelOffered] = useState(false);
-  /** Whether My Claude Code is offered to this person, and whether they chose it here. Kept in this browser. */
+  /** Whether My Claude Code is offered to this person. */
   const [claudeOffered, setClaudeOffered] = useState(false);
-  const [byClaude, setByClaude] = useState<boolean>(() => {
+  /** The workspace's chat models and its agents that are switched on and have a model: what else may answer. */
+  const [models, setModels] = useState<Model[]>([]);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  /** Who this person chose to answer here, as remembered: `model:<id>`, `agent:<id>`, CLAUDE_CODE, or '' for the workspace's model. */
+  const [chosen, setChosen] = useState<string>(() => rememberedAnswerer(workspaceId));
+  useEffect(() => setChosen(rememberedAnswerer(workspaceId)), [workspaceId]);
+  /*
+   * What may answer, in the picker's order: the workspace's own model, its
+   * other chat models, its agents - only where the workspace offers Ask AI on
+   * its models at all - and My Claude Code where that is offered.
+   */
+  const choices: string[] = [
+    ...(modelOffered
+      ? [WORKSPACE_MODEL, ...models.map((model) => `model:${model.id}`), ...agents.map((agent) => `agent:${agent.id}`)]
+      : []),
+    ...(claudeOffered ? [CLAUDE_CODE] : []),
+  ];
+  /*
+   * Who answers: the one value the picker shows and every question is sent
+   * with. They were two readings of a flag and what was offered, and a choice
+   * that is not offered here - a model since removed, an agent switched off,
+   * Claude Code in a workspace that lost it - falls back to the first choice
+   * in both places at once rather than in one of them.
+   */
+  const answeredBy = choices.includes(chosen) ? chosen : (choices[0] ?? WORKSPACE_MODEL);
+  function choose(answerer: string) {
+    setChosen(answerer);
     try {
-      return localStorage.getItem(BY_CLAUDE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const answeredByClaude = claudeOffered && (byClaude || !modelOffered);
-  function chooseClaude(on: boolean) {
-    setByClaude(on);
-    try {
-      localStorage.setItem(BY_CLAUDE_KEY, on ? 'true' : 'false');
+      if (workspaceId !== undefined) localStorage.setItem(`${ANSWERER_KEY}.${workspaceId}`, answerer);
+      // Kept up for a workspace with no choice of its own, as it always was.
+      localStorage.setItem(BY_CLAUDE_KEY, answerer === CLAUDE_CODE ? 'true' : 'false');
     } catch {
       // Remembered for this visit only.
     }
@@ -174,10 +219,18 @@ export function QuickChat({ workspacePath, userName }: QuickChatProps) {
       return;
     }
     let live = true;
-    Promise.all([fetchWorkspace(workspaceId), fetchClaudeCodeChat().catch(() => null)])
-      .then(([held, claudeCode]) => {
+    Promise.all([
+      fetchWorkspace(workspaceId),
+      fetchClaudeCodeChat().catch(() => null),
+      // The same choices a chat and a feed summary are held with.
+      fetchModels(workspaceId).catch(() => [] as Model[]),
+      fetchWorkspaceAgents(workspaceId, 0, 200).then((found) => found.content).catch(() => [] as Agent[]),
+    ])
+      .then(([held, claudeCode, foundModels, foundAgents]) => {
         if (!live) return;
         const claude = claudeCode?.available === true;
+        setModels(foundModels.filter((one) => one.kind === 'CHAT' && one.enabled));
+        setAgents(foundAgents.filter((one) => one.enabled && one.modelId !== null));
         setModelOffered(held?.quickChatAvailable === true);
         setClaudeOffered(claude);
         setOffered(held?.quickChatAvailable === true || claude);
@@ -241,7 +294,7 @@ export function QuickChat({ workspacePath, userName }: QuickChatProps) {
         label: labelFor(pathname),
         path: pathname,
         ...(subject !== null ? { subject } : {}),
-      }, answeredByClaude ? 'CLAUDE_CODE' : undefined);
+      }, answeredBy === WORKSPACE_MODEL ? undefined : answeredBy);
       await follow(workspaceId, asked.id, conversation);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('That could not be answered.'));
@@ -552,20 +605,34 @@ export function QuickChat({ workspacePath, userName }: QuickChatProps) {
               ×
             </button>
           </header>
-          {claudeOffered && modelOffered && (
+          {choices.length > 1 && (
             <label className={styles.answeredBy} data-testid="quick-chat-answered-by-row">
               <span>{t('Answered by')}</span>
-              <select
-                value={answeredByClaude ? 'claude' : 'model'}
-                onChange={(event) => chooseClaude(event.target.value === 'claude')}
-                data-testid="quick-chat-answered-by"
-              >
-                <option value="model">{t("The workspace's model")}</option>
-                <option value="claude">{t('My Claude Code')}</option>
+              <select value={answeredBy} onChange={(event) => choose(event.target.value)} data-testid="quick-chat-answered-by">
+                {modelOffered && <option value={WORKSPACE_MODEL}>{t("The workspace's model")}</option>}
+                {modelOffered && models.length > 0 && (
+                  <optgroup label={t('Models')}>
+                    {models.map((model) => (
+                      <option key={model.id} value={`model:${model.id}`}>
+                        {`${model.name} · ${model.providerName}`}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {modelOffered && agents.length > 0 && (
+                  <optgroup label={t('Agents')}>
+                    {agents.map((agent) => (
+                      <option key={agent.id} value={`agent:${agent.id}`}>
+                        {agent.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {claudeOffered && <option value={CLAUDE_CODE}>{t('My Claude Code')}</option>}
               </select>
             </label>
           )}
-          {claudeOffered && !modelOffered && (
+          {choices.length === 1 && answeredBy === CLAUDE_CODE && (
             <p className={styles.answeredBy} data-testid="quick-chat-answered-by-row">
               {t('Answered by')} <strong>{t('My Claude Code')}</strong>
             </p>

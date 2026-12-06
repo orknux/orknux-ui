@@ -125,6 +125,12 @@ export const TESTS = [
     /* It stands in for the clientUses query with a route; nothing is written. */
   },
   {
+    name: 'quick-chat-answerer-check',
+    what: "Quick Chat's Answered by offers the workspace's model, its chat models, its agents and My Claude Code, sends the question to the one it shows, and remembers it per workspace",
+    needs: ['workspace'],
+    /* It sets the workspace's quick-chat model and puts it back; the lists are added to and the question answered by routes, so no model is asked. */
+  },
+  {
     name: 'quick-chat-kept-check',
     what: "the quick chat opens on the conversation the server keeps, waits again for a question still being answered, and New conversation puts it away",
     needs: ['workspace'],
