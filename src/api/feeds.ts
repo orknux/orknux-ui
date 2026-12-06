@@ -14,6 +14,8 @@ export interface FeedRedditListing {
   sort: FeedRedditSort | null;
   time: FeedRedditTime | null;
   nsfw: boolean | null;
+  /** The Reddit connection it reads with; null where none was chosen, which reads with the workspace's first. */
+  connectionId?: string | null;
 }
 
 /** How often the server reads an RSS source again (`FeedUpdateEvery`); DEFAULT is the installation's `feed.fetch.minutes`. */
@@ -89,7 +91,7 @@ export interface FeedWorkflow {
   returnsOutput: boolean;
 }
 
-const SOURCE_FIELDS = 'id workspaceId kind name url siteUrl workflowId workflowName lastFetchedAt lastError itemCount unreadCount updateEvery defaultUpdateMinutes query news reddit { target query sort time nsfw }';
+const SOURCE_FIELDS = 'id workspaceId kind name url siteUrl workflowId workflowName lastFetchedAt lastError itemCount unreadCount updateEvery defaultUpdateMinutes query news reddit { target query sort time nsfw connectionId }';
 const ITEM_FIELDS = 'id sourceId sourceName title link summary author imageUrl publishedAt read bookmarked discussionUrl points commentCount';
 
 export async function fetchFeedSources(workspaceId: string): Promise<FeedSource[]> {
@@ -147,6 +149,8 @@ export async function addFeedSource(input: {
   redditSort?: FeedRedditSort | null;
   redditTime?: FeedRedditTime | null;
   redditNsfw?: boolean | null;
+  /** A REDDIT source's Reddit connection; left out, the workspace's first. */
+  connectionId?: string | null;
 }): Promise<FeedSource> {
   const data = await graphql<{ addFeedSource: FeedSource }>(
     `mutation AddFeedSource($input: AddFeedSourceInput!) { addFeedSource(input: $input) { ${SOURCE_FIELDS} } }`,

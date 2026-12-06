@@ -2,6 +2,7 @@ import type { ConnectionType } from '../api/integrations';
 import inboxIcon from '../assets/inbox.svg';
 import mailIcon from '../assets/mail.svg';
 import plugIcon from '../assets/plug.svg';
+import rssIcon from '../assets/rss.svg';
 import slackIcon from '../assets/slack.svg';
 import styles from './ConnectionIcon.module.css';
 
@@ -9,6 +10,8 @@ const ICONS: Record<ConnectionType, string> = {
   SLACK: slackIcon,
   SMTP: mailIcon,
   IMAP: inboxIcon,
+  // What a Reddit connection is for: the feeds it reads. No vendor's mark, as for every kind but Slack.
+  REDDIT: rssIcon,
   HTTP: plugIcon,
 };
 

@@ -72,7 +72,6 @@ import { useInstallation } from '../../session/installation';
 import { shellUser } from '../../session/user';
 import { forgetWorkspaces } from '../../session/workspaces';
 import styles from './WorkspaceSettingsPage.module.css';
-import { RedditSettings, useRedditSettings } from '../workspace-settings/RedditSettings';
 import { SearchSettings, useSearchSettings } from '../workspace-settings/SearchSettings';
 import { INHERITED_MODEL, ModelPicker } from '../../components/ModelPicker';
 import { t, tf } from '../../i18n';
@@ -514,8 +513,6 @@ export function WorkspaceSettingsPage({ session, onSignOut }: WorkspaceSettingsP
 
   /** The web search section's draft, written by Save Changes with the rest. */
   const search = useSearchSettings(workspaceId, () => touch('search'));
-  /** The Reddit section's draft: the app the workspace's Reddit feeds read with, written by Save Changes with the rest. */
-  const reddit = useRedditSettings(workspaceId, () => touch('reddit'));
   /** The share chosen in Sharing and not yet pressed, which Save Changes makes too. */
   const sharing = useSharingDraft(workspaceId, () => touch('sharing'), () => untouch('sharing'));
 
@@ -892,9 +889,6 @@ export function WorkspaceSettingsPage({ session, onSignOut }: WorkspaceSettingsP
       if (touched.has('search')) {
         await search.save();
       }
-      if (touched.has('reddit')) {
-        await reddit.save();
-      }
       if (touched.has('sharing')) {
         await sharing.save();
       }
@@ -940,7 +934,6 @@ export function WorkspaceSettingsPage({ session, onSignOut }: WorkspaceSettingsP
     if (workspace === null) return;
     rebuild(workspace);
     search.discard();
-    reddit.discard();
     sharing.discard();
     setMemberRoles({});
     setTouched(new Set());
@@ -2149,9 +2142,6 @@ export function WorkspaceSettingsPage({ session, onSignOut }: WorkspaceSettingsP
       */}
       {/* What the workspace searches the web with - Research and the search tools read it. Saved by Save Changes with the rest. */}
       <SearchSettings search={search} workspaceId={workspaceId} />
-
-      {/* The Reddit app the workspace's Reddit feeds read with, beside the search it is like. Saved by Save Changes. */}
-      <RedditSettings reddit={reddit} workspaceId={workspaceId} />
 
       {/* What a research here does, where the workspace says otherwise than the installation. Saved by Save Changes. */}
       <section className={styles.card} data-research-settings>

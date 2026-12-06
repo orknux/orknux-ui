@@ -4116,7 +4116,7 @@ export const TESTS = [
   },
   {
     name: 'feeds-reddit-check',
-    what: 'Explore -> Feeds: a Reddit source - the Reddit settings, no app said, a subreddit previewed and kept, posts read and opened, Refresh',
+    what: 'Explore -> Feeds: a Reddit source - a Reddit connection added and tested, no connection said, the picker, a subreddit previewed and kept, posts read and opened, Refresh',
     needs: ['workspace'],
     ci: false,
     /*

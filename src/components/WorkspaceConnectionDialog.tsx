@@ -42,13 +42,14 @@ export interface WorkspaceConnectionDialogProps {
   onCreated: (connection: WorkspaceConnection) => void;
 }
 
-const TYPES: ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'HTTP'];
+const TYPES: ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'REDDIT', 'HTTP'];
 const AUTH_TYPES: AuthType[] = ['NONE', 'API_KEY', 'BEARER_TOKEN', 'BASIC'];
 
 const TYPE_LABELS: Record<ConnectionType, string> = {
   SLACK: 'Slack',
   SMTP: t('Email (SMTP)'),
   IMAP: t('Email inbox (IMAP)'),
+  REDDIT: 'Reddit',
   HTTP: t('HTTP endpoint'),
 };
 
@@ -135,6 +136,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   const [smtpPort, setSmtpPort] = useState('587');
   /** The folder an IMAP connection reads; empty is the inbox. */
   const [mailFolder, setMailFolder] = useState('');
+  /** A Reddit app's client id; its secret is `secret`. */
+  const [clientId, setClientId] = useState('');
   const [headers, setHeaders] = useState<HttpHeader[]>([{ name: '', value: '' }]);
   const [agentHttpPaths, setAgentHttpPaths] = useState(false);
   const [agentHttpMethods, setAgentHttpMethods] = useState<string[]>(READING_METHODS);
@@ -167,6 +170,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
       setSmtpFrom('');
       setSmtpSecurity('STARTTLS');
       setSmtpPort('587');
+      setClientId('');
       setHeaders([{ name: '', value: '' }]);
       setFieldValues({});
       setError(null);
@@ -222,6 +226,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   /** A mailbox to read: a mail server too, with a login it cannot do without. */
   const imap = type === 'IMAP';
   const mailServer = mail || imap;
+  /** A Reddit app: Reddit's one API, so no address, and an id and a secret to ask it with. */
+  const reddit = type === 'REDDIT';
   const securities = imap ? IMAP_SECURITY : SECURITY;
   const complete =
     name.trim() !== '' &&
@@ -239,6 +245,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         // makes the connection listen as well as send, and a connection that
         // only sends is a whole half of what people use this for.
         secret.answered
+      : reddit
+        ? clientId.trim() !== '' && secret.answered
       : // A mail server has to be told who it sends as. The login is not
         // required: a relay inside a network often authenticates nobody.
         mail
@@ -294,10 +302,11 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   // A result stays only while it describes what is on the form.
   useEffect(() => {
     setTested(null);
-  }, [choice, url, authType, headers, smtpPort, smtpSecurity, smtpUsername, JSON.stringify(clientCertificate.sending), JSON.stringify(clientKey.sending), JSON.stringify(clientKeyPassword.sending)]);
+  }, [choice, url, authType, headers, smtpPort, smtpSecurity, smtpUsername, clientId, JSON.stringify(clientCertificate.sending), JSON.stringify(clientKey.sending), JSON.stringify(clientKeyPassword.sending)]);
 
   /** Whether there is enough to ask about: a kind, and where it is. The name is not needed to test. */
-  const testable = type !== '' && !secret.unchosen && (slack ? secret.answered : url.trim() !== '' || defaulted);
+  const testable =
+    type !== '' && !secret.unchosen && (slack ? secret.answered : reddit ? clientId.trim() !== '' && secret.answered : url.trim() !== '' || defaulted);
 
   /**
    * The header rows as a save sends them, or a refusal thrown in words - caught
@@ -330,8 +339,10 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         // Neither is sent for Slack: the server fills the URL and the auth type
         // in itself, last, so anything sent here would only be overwritten. A
         // mail server has a login of its own and no auth type to choose.
-        url: slack ? undefined : url.trim(),
-        authType: slack ? undefined : mailServer ? 'NONE' : authType,
+        // Nor for Reddit, whose address is Reddit's API and whose app asks for its own token.
+        url: slack || reddit ? undefined : url.trim(),
+        authType: slack || reddit ? undefined : mailServer ? 'NONE' : authType,
+        ...(reddit ? { clientId: clientId.trim() } : {}),
         /*
          * Each field's answer, in the names this mutation gives it: one of the
          * two, never both. Sending the pair is refused rather than resolved by
@@ -373,8 +384,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         smtpFrom: mail ? smtpFrom.trim() : undefined,
         smtpSecurity: mailServer ? smtpSecurity : undefined,
         ...(imap ? { mailFolder: mailFolder.trim() || undefined } : {}),
-        headers: slack || mailServer ? [] : sendable(headers),
-        ...(mailServer ? {} : { agentHttpPaths, agentHttpMethods }),
+        headers: slack || mailServer || reddit ? [] : sendable(headers),
+        ...(mailServer || reddit ? {} : { agentHttpPaths, agentHttpMethods }),
         ...(pluginKind?.fields?.length ? { pluginFields: pluginFieldValues(pluginKind.fields, fieldValues) } : {}),
     };
   }
@@ -506,7 +517,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
             </div>
           </div>
 
-          {!slack && (
+          {!slack && !reddit && (
           <div className={styles.field}>
             <span className={styles.labelWithHint}>
               <label className={styles.label} htmlFor="workspace-connection-url">
@@ -735,7 +746,47 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
             </>
           )}
 
-          {!slack && !mailServer && (
+          {reddit && (
+            <>
+              <div className={styles.field}>
+                <span className={styles.labelWithHint}>
+                  <label className={styles.label} htmlFor="workspace-connection-client-id">
+                    {t('Client ID')}
+                  </label>
+                  <FieldHint label={t('Client ID')}>
+                    {t('Make a "script" app at reddit.com/prefs/apps. Its client id is the line under its name; its secret is beside "secret".')}
+                  </FieldHint>
+                </span>
+                <div className={styles.inputWrapper}>
+                  <input
+                    id="workspace-connection-client-id"
+                    name="clientId"
+                    className={`${styles.input} ${styles.inputMono}`}
+                    type="text"
+                    value={clientId}
+                    onChange={(event) => setClientId(event.target.value)}
+                    spellCheck={false}
+                    required
+                    data-testid="workspace-connection-client-id"
+                  />
+                </div>
+              </div>
+              <SecretField
+                id="workspace-connection-reddit-secret"
+                label={t('Secret')}
+                field={secret}
+                options={secrets}
+                variablesPath={`/workspace/${workspaceId}/variables`}
+                placeholder={t('Enter secret...')}
+                hint={t("The app's secret, from the same page. Stored encrypted, and never shown again.")}
+                onSource={(next) => chooseSource(secret, next)}
+                onValue={() => setError(null)}
+                onVariable={() => setError(null)}
+              />
+            </>
+          )}
+
+          {!slack && !mailServer && !reddit && (
           <div className={styles.field}>
             <label className={styles.label} htmlFor="workspace-connection-auth">
               {t('Auth Type')}
@@ -760,7 +811,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
           </div>
           )}
 
-          {!slack && !mailServer && authType !== 'NONE' && (
+          {!slack && !mailServer && !reddit && authType !== 'NONE' && (
             <SecretField
               id="workspace-connection-secret"
               label={t('Token / Key')}
@@ -798,8 +849,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
             />
           )}
 
-          {!slack && !mailServer && <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} compact />}
-          {!mailServer && type !== '' && (
+          {!slack && !mailServer && !reddit && <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} compact />}
+          {!mailServer && !reddit && type !== '' && (
             <AgentHttpPathsField
               allowed={agentHttpPaths}
               onAllowed={setAgentHttpPaths}

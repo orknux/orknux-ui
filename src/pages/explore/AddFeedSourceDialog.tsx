@@ -133,6 +133,7 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
           redditSort: reddit.sort,
           redditTime: reddit.sort === 'TOP' ? reddit.time : null,
           redditNsfw: reddit.nsfw === true,
+          connectionId: reddit.connectionId || null,
         });
         await onAdded(made, false);
       } else if (kind === 'SEARCH') {
@@ -156,7 +157,7 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
 
   const ready =
     kind === 'REDDIT'
-      ? redditReady && ((reddit.target?.trim() ?? '') !== '' || (reddit.query?.trim() ?? '') !== '')
+      ? redditReady && (reddit.connectionId ?? '') !== '' && ((reddit.target?.trim() ?? '') !== '' || (reddit.query?.trim() ?? '') !== '')
       : kind === 'SEARCH'
       ? searchReady && query.trim() !== ''
       : kind === 'WORKFLOW'
@@ -223,7 +224,7 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
           >
             <img src={messageIcon} alt="" width={16} height={16} />
             <span className={styles.kindName}>{t('Reddit')}</span>
-            <span className={styles.kindHint}>{t('A subreddit, a user’s posts, or a search, read with the workspace’s Reddit app.')}</span>
+            <span className={styles.kindHint}>{t('A subreddit, a user’s posts, or a search, read with one of the workspace’s Reddit connections.')}</span>
           </button>
         </div>
 

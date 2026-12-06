@@ -1,15 +1,20 @@
 /**
- * Explore -> Feeds: a source on Reddit, read through Reddit's OAuth API with the
- * workspace's Reddit app.
+ * Explore -> Feeds: a source on Reddit, read through Reddit's OAuth API with one
+ * of the workspace's Reddit connections.
  *
- * - The workspace settings page has a Reddit section, beside Search, holding the
- *   app's client id and its secret.
- * - Without an app the Add dialog says so, with the way to those settings and
- *   how to make one (answered here by page.route, so the workspace's real
- *   settings are left alone).
+ * - A Reddit app is a connection: Integrations' Add Connection offers Reddit as
+ *   a kind, asking for a client id and a secret and for no address, auth type
+ *   or headers; its Test gets a token from Reddit, and it is added.
+ * - The workspace settings page has no Reddit section any more.
+ * - Without a Reddit connection the Add dialog says so, with the way to
+ *   Integrations and how to make an app (answered here by page.route, so the
+ *   workspace's real connections are left alone).
+ * - The Reddit kind's picker lists the workspace's Reddit connections, the
+ *   first preselected; the one this run added is chosen.
  * - A subreddit typed as r/name is previewed before it is kept, and Add keeps a
- *   source named after it. Its rows name the subreddit and carry each post's
- *   score and comments; a post marked NSFW is left out.
+ *   source named after it, reading with the connection chosen. Its rows name
+ *   the subreddit and carry each post's score and comments; a post marked NSFW
+ *   is left out.
  * - A link post opens on the article it links to, and Open original goes to its
  *   Reddit thread; a self post opens on its own text.
  * - Refresh adds what was posted since, and lists nothing twice.
@@ -17,70 +22,84 @@
  * **The server is pointed at the feeds stub as Reddit**: 8101 runs with
  * ORKNUX_REDDIT_TOKEN_URL=http://192.168.0.190:8231/reddit/api/v1/access_token
  * and ORKNUX_REDDIT_API_URL=http://192.168.0.190:8231/reddit-api
- * (recreate8101.sh). A workspace with no Reddit app is lent a placeholder one
- * for the run and has it taken away after; one with an app keeps it untouched.
+ * (recreate8101.sh). The connection this run adds is removed after it, with any
+ * a previous run left behind; the workspace's own are left untouched.
  *
  *   python3 scripts/suite/feeds-stub.py 8231
  *
  * with ORKNUX_FEEDS_STUB set to its address (default http://localhost:8231).
  */
-import { BASE, WORKSPACE, chooseOption, finish, open, record, shot } from './suite/harness.mjs';
+import { BASE, WORKSPACE, chooseOption, chosenOption, finish, open, optionsOffered, record, shot } from './suite/harness.mjs';
 
 const STUB = process.env.ORKNUX_FEEDS_STUB ?? 'http://localhost:8231';
 const SUB = 'r/zzstub';
+const PREFIX = 'zzRedditCheck';
 const ARTICLE_LINE = 'The harbour master said the quay would be open to ferries again from Monday morning.';
 
 const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 900 } });
+
+const listed = async () =>
+  (await graphql(`query ($w: ID!) { workspaceConnections(workspaceId: $w) { id name type } }`, { w: WORKSPACE })).workspaceConnections;
 
 async function sweep() {
   const found = await graphql(`query ($w: ID!) { feedSources(workspaceId: $w) { id name } }`, { w: WORKSPACE });
   for (const old of found.feedSources.filter((one) => one.name.startsWith(SUB))) {
     await graphql('mutation($id: ID!) { deleteFeedSource(id: $id) }', { id: old.id }).catch(() => undefined);
   }
+  for (const old of (await listed()).filter((one) => one.name.startsWith(PREFIX))) {
+    await graphql('mutation ($id: ID!) { disconnectWorkspaceConnection(id: $id) }', { id: old.id }).catch(() => undefined);
+  }
   await fetch(`${STUB}/reset`, { method: 'POST' }).catch(() => undefined);
-}
-
-const app = await graphql(`query ($w: ID!) { workspaceReddit(workspaceId: $w) { ready clientId } }`, { w: WORKSPACE })
-  .then((answer) => answer.workspaceReddit)
-  .catch(() => null);
-const lent = app !== null && !app.ready;
-if (lent) {
-  await graphql('mutation ($w: ID!) { setWorkspaceReddit(workspaceId: $w, clientId: "stub-app", clientSecret: "stub-secret") { ready } }', { w: WORKSPACE });
 }
 await sweep();
 
-/* ------------------------------------------------- the settings section */
+/* ------------------------------------------------- the connection, added */
 
-await page.goto(`${BASE}/workspace/${WORKSPACE}/settings#reddit`, { waitUntil: 'domcontentloaded' });
-const section = await page
-  .waitForSelector('[data-testid="reddit-settings"]', { timeout: 20_000 })
-  .then(() => true)
-  .catch(() => false);
-record(section, 'the workspace settings have a Reddit section');
-if (section) {
-  const shown = await page.inputValue('[data-testid="reddit-client-id"]');
-  record(shown !== '', `holding the app's client id (${shown})`);
-  await page.locator('[data-testid="reddit-settings"]').screenshot({ path: shot('feeds-reddit-settings.png') });
+const name = `${PREFIX} ${Date.now()}`;
+await page.goto(`${BASE}/workspace/${WORKSPACE}/integrations`, { waitUntil: 'domcontentloaded' });
+await page.locator('button', { hasText: /^\+ Add Connection$/ }).click();
+await page.waitForSelector('#workspace-connection-name', { timeout: 20_000 });
+const adding = page.locator('dialog[open]');
+const kinds = await optionsOffered(page, adding.locator('#workspace-connection-type'));
+const offered = JSON.stringify(kinds).includes('Reddit');
+record(offered, `Add Connection offers Reddit as a kind (${JSON.stringify(kinds)})`);
+if (offered) {
+  await adding.locator('#workspace-connection-name').fill(name);
+  await chooseOption(page, adding.locator('#workspace-connection-type'), 'REDDIT');
+  await page.waitForTimeout(300);
+  record((await adding.locator('#workspace-connection-client-id').count()) === 1, 'it asks for the app\'s client id');
+  record((await adding.locator('#workspace-connection-reddit-secret').count()) === 1, 'and its secret');
+  record(
+    (await adding.locator('#workspace-connection-url').count()) === 0 && (await adding.locator('#workspace-connection-auth').count()) === 0,
+    'and for no address and no auth type: there is one Reddit, asked with a token the app gets',
+  );
+  await adding.locator('#workspace-connection-client-id').fill('stub-app');
+  await adding.locator('#workspace-connection-reddit-secret').fill('stub-secret');
+  await adding.getByRole('button', { name: 'Test Connection' }).click();
+  const answer = adding.getByTestId('connection-draft-check');
+  await answer.waitFor({ timeout: 30_000 }).catch(() => undefined);
+  const answered = (await answer.count()) > 0 ? await answer.innerText() : '(no answer)';
+  record(/^Connected: Reddit gave the app stub-app a token/.test(answered), `Test asks Reddit for a token: "${answered}"`);
+  await adding.screenshot({ path: shot('feeds-reddit-connection.png') });
+  await adding.getByRole('button', { name: 'Add Connection' }).click();
+  await page.waitForTimeout(1500);
 }
+const made = (await listed()).find((one) => one.name === name);
+record(made !== undefined && made.type === 'REDDIT', 'the Reddit connection is added');
 
-/* ------------------------------------------------- no app, said */
+/* ------------------------------------------------- no settings section */
+
+await page.goto(`${BASE}/workspace/${WORKSPACE}/settings`, { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('[data-research-settings]', { timeout: 25_000 }).catch(() => undefined);
+record((await page.locator('[data-testid="reddit-settings"]').count()) === 0, 'the workspace settings have no Reddit section any more');
+
+/* ------------------------------------------------- no connection, said */
 
 await page.goto(`${BASE}/workspace/${WORKSPACE}/explore/feeds`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('[data-testid="feed-sources"]', { timeout: 25_000 });
 await page.route('**/graphql', async (route) => {
-  if ((route.request().postData() ?? '').includes('workspaceReddit')) {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        data: {
-          workspaceReddit: {
-            clientId: null, secretSet: false, clientSecretVariableId: null, clientSecretVariableName: null,
-            clientSecretVariableCatalog: null, clientSecretVariableMissing: false, ready: false,
-          },
-        },
-      }),
-    });
+  if ((route.request().postData() ?? '').includes('workspaceConnections')) {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { workspaceConnections: [] } }) });
   } else {
     await route.continue();
   }
@@ -95,9 +114,9 @@ if (kind) {
     .waitForSelector('[data-testid="feed-reddit-unconfigured"]', { timeout: 10_000 })
     .then((one) => one.textContent())
     .catch(() => null);
-  record((unset ?? '').includes('no Reddit app') && (unset ?? '').includes('reddit.com/prefs/apps'), 'without an app it says so, and how to make one');
-  const link = await page.getAttribute('[data-testid="feed-reddit-settings-link"]', 'href').catch(() => null);
-  record(link === `/workspace/${WORKSPACE}/settings#reddit`, `with the way to the Reddit settings (${link})`);
+  record((unset ?? '').includes('no Reddit connection') && (unset ?? '').includes('reddit.com/prefs/apps'), 'without a Reddit connection it says so, and how to make an app');
+  const link = await page.getAttribute('[data-testid="feed-reddit-integrations-link"]', 'href').catch(() => null);
+  record(link === `/workspace/${WORKSPACE}/integrations`, `with the way to Integrations (${link})`);
 }
 await page.keyboard.press('Escape');
 await page.waitForSelector('[data-testid="feed-add-dialog"]:not([open])', { state: 'attached' }).catch(() => undefined);
@@ -109,6 +128,19 @@ await page.click('[data-testid="feed-add-source"]');
 await page.waitForSelector('[data-testid="feed-add-dialog"][open]');
 if (kind) {
   await page.click('[data-testid="feed-kind-reddit"]');
+  const picker = page.locator('[data-testid="feed-reddit-connection"]');
+  await picker.waitFor({ timeout: 10_000 }).catch(() => undefined);
+  const choices = await optionsOffered(page, picker).catch(() => []);
+  const reddits = (await listed()).filter((one) => one.type === 'REDDIT');
+  record(
+    choices.length === reddits.length && choices.some((one) => one.label === name),
+    `the picker lists the workspace's Reddit connections (${JSON.stringify(choices)})`,
+  );
+  // The server lists them by name, and the dialog in the order it was given.
+  const first = reddits[0];
+  const preselected = await chosenOption(page, picker).catch(() => null);
+  record(first !== undefined && preselected === first.id, `the first is preselected (${preselected}, ${first?.name})`);
+  if (made !== undefined) await chooseOption(page, picker, made.id);
   await page.fill('[data-testid="feed-reddit-target"]', SUB);
   await chooseOption(page, '[data-testid="feed-reddit-sort"]', 'NEW');
   const previewed = await page
@@ -128,6 +160,12 @@ const kept = await sourceRow
   .then(() => true)
   .catch(() => false);
 record(kept, `Add keeps a source named ${SUB}`);
+if (kept && made !== undefined) {
+  const held = (await graphql(`query ($w: ID!) { feedSources(workspaceId: $w) { name reddit { connectionId } } }`, { w: WORKSPACE })).feedSources.find(
+    (one) => one.name === SUB,
+  );
+  record(held?.reddit?.connectionId === made.id, `reading with the connection chosen (${held?.reddit?.connectionId})`);
+}
 
 if (kept) {
   await sourceRow.click();
@@ -171,7 +209,4 @@ if (kept) {
 }
 
 await sweep();
-if (lent) {
-  await graphql('mutation ($w: ID!) { setWorkspaceReddit(workspaceId: $w, clientId: "", clientSecret: "") { ready } }', { w: WORKSPACE }).catch(() => undefined);
-}
 await finish(browser);

@@ -1898,9 +1898,12 @@ reach](/screens/integrations.png)
 endpoints. A connection made in the admin section can be marked as the default
 for new workspaces; that setting lives on the connection's own page.
 
-A connection has a kind — **Slack**, **Email (SMTP)**, **Email inbox (IMAP)** or
-**HTTP endpoint**, or one a loaded plugin brings — and the kind decides what it
-asks for.
+A connection has a kind — **Slack**, **Email (SMTP)**, **Email inbox (IMAP)**,
+**Reddit** or **HTTP endpoint**, or one a loaded plugin brings — and the kind
+decides what it asks for. A **Reddit** connection is a Reddit app — a "script"
+app made at reddit.com/prefs/apps — and asks for its client id and secret and
+nothing else: there is one Reddit API, and its Test asks Reddit for a token with
+them. It is what a Reddit feed source reads with; see Feeds.
 
 **The Add Connection dialog has Test Connection**, which checks what is typed
 and stores nothing, so a token or an address is known to work before anything is

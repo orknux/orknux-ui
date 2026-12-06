@@ -726,7 +726,7 @@ const IN_THE_OPEN = [
   },
   {
     file: 'src/pages/explore/AddFeedSourceDialog.tsx',
-    says: 'A subreddit, a user’s posts, or a search, read with the workspace’s Reddit app.',
+    says: 'A subreddit, a user’s posts, or a search, read with one of the workspace’s Reddit connections.',
     because: 'status',
     why: 'the line on the fourth kind of source, for the same reason as the other three',
   },

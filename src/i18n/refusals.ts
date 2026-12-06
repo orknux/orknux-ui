@@ -34,7 +34,7 @@ const PL: Record<string, string> = {
   FeedSummaryAnswererInvalid: 'Wybierz model czatu lub agenta tej przestrzeni roboczej, który ma streścić.',
   FeedSummaryNothing: 'W tym wpisie nie ma tekstu do streszczenia.',
   FeedSearchUnavailable: 'Ta przestrzeń robocza nie ma wyszukiwania w sieci, którego dałoby się użyć. Wyszukiwarkę i jej klucz ustawia się w ustawieniach przestrzeni roboczej, w sekcji Wyszukiwanie.',
-  RedditUnavailable: 'Ta przestrzeń robocza nie ma aplikacji Reddita, której dałoby się użyć. Client id i sekret ustawia się w ustawieniach przestrzeni roboczej, w sekcji Reddit.',
+  RedditUnavailable: 'Ta przestrzeń robocza nie ma połączenia z Redditem, którego dałoby się użyć. Dodaje się je w Integracjach jako połączenie typu Reddit, z client id i sekretem aplikacji.',
   FeedCatalogUnavailable: 'Katalog kanałów na orknux.ai jest teraz nieosiągalny.',
   RecipeMarketUnavailable: 'Przepisy na orknux.ai są teraz nieosiągalne: {why}.',
   MarketRecipeNotFound: 'orknux.ai nie ma przepisu „{slug}”',

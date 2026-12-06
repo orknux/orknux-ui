@@ -11,9 +11,9 @@ import { t } from '../i18n';
  * is something this installation exposes and somebody else calls, which is what
  * a webhook *trigger* is and now the only thing that word means here.
  */
-export type ConnectionType = 'SLACK' | 'SMTP' | 'IMAP' | 'HTTP';
+export type ConnectionType = 'SLACK' | 'SMTP' | 'IMAP' | 'REDDIT' | 'HTTP';
 /** The kinds the server itself knows, which is what `ConnectionType` spells. */
-export const CORE_CONNECTION_TYPES: readonly ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'HTTP'];
+export const CORE_CONNECTION_TYPES: readonly ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'REDDIT', 'HTTP'];
 
 /**
  * A kind of connection a plugin declares. Issue #363.
@@ -189,6 +189,8 @@ export interface WorkspaceConnection {
   smtpSecurity: MailSecurity;
   /** The folder an IMAP connection reads, INBOX where none was chosen; null on any other kind. */
   mailFolder: string | null;
+  /** A Reddit connection's app's client id; null on any other kind. Not a secret. */
+  clientId: string | null;
   status: ConnectionStatus;
   lastCheckMessage: string | null;
   lastCheckedAt: string | null;
@@ -239,7 +241,7 @@ export const WORKSPACE_CONNECTION_FIELDS =
   'userTokenSet userTokenVariableId userTokenVariableName userTokenVariableCatalog userTokenVariableMissing ' +
   'clientCertificate clientCertificateVariableId clientCertificateVariableName clientCertificateVariableCatalog clientCertificateVariableMissing clientKeySet clientKeyVariableId clientKeyVariableName clientKeyVariableCatalog clientKeyVariableMissing ' +
   'clientKeyPasswordSet clientKeyPasswordVariableId clientKeyPasswordVariableName clientKeyPasswordVariableCatalog clientKeyPasswordVariableMissing ' +
-  'smtpPort smtpUsername smtpFrom smtpSecurity mailFolder status lastCheckMessage lastCheckedAt';
+  'smtpPort smtpUsername smtpFrom smtpSecurity mailFolder clientId status lastCheckMessage lastCheckedAt';
 const MCP_SERVER_FIELDS =
   'id workspaceId name address description authType headers { name value variableId variableName } secretSet ' +
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing ' +
@@ -536,6 +538,8 @@ export async function createWorkspaceConnection(input: {
   smtpSecurity?: MailSecurity;
   /** The folder an IMAP connection reads; omitted reads INBOX. */
   mailFolder?: string;
+  /** A Reddit connection's app's client id; its secret is `secret` or `secretVariableId`. */
+  clientId?: string;
   headers?: HttpHeader[];
   /** Whether agents granted it may call it at a path through the HTTP tools, and with which methods. */
   agentHttpPaths?: boolean;
@@ -583,6 +587,8 @@ export async function updateWorkspaceConnection(
     smtpSecurity?: MailSecurity;
     /** Omitted leaves it alone; empty goes back to INBOX. */
     mailFolder?: string;
+    /** A Reddit connection's client id. Omitted leaves it alone; empty takes it off. */
+    clientId?: string;
     urlOverride?: string;
     grantNewAgents?: boolean;
     agentHttpPaths?: boolean;
@@ -1094,6 +1100,8 @@ export function connectionTypeLabel(type: ConnectionType): string {
       return t('Email (SMTP)');
     case 'IMAP':
       return t('Email inbox (IMAP)');
+    case 'REDDIT':
+      return 'Reddit';
     case 'HTTP':
       return t('HTTP endpoint');
   }

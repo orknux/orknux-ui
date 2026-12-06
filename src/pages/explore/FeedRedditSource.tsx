@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 
 import { previewFeedReddit } from '../../api/feeds';
 import type { FeedRedditListing, FeedRedditSort, FeedRedditTime, FeedSearchResult } from '../../api/feeds';
-import { fetchWorkspaceReddit } from '../../api/reddit';
+import { fetchWorkspaceConnections } from '../../api/integrations';
+import type { WorkspaceConnection } from '../../api/integrations';
 import dialog from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
 import { t } from '../../i18n';
@@ -13,13 +14,13 @@ import styles from './FeedsPage.module.css';
 const ASK_PAUSE_MS = 900;
 
 /** What a Reddit source starts as in the dialog: nothing chosen, the hot posts, NSFW left out. */
-export const NO_REDDIT: FeedRedditListing = { target: '', query: '', sort: 'HOT', time: 'WEEK', nsfw: false };
+export const NO_REDDIT: FeedRedditListing = { target: '', query: '', sort: 'HOT', time: 'WEEK', nsfw: false, connectionId: null };
 
 export interface FeedRedditFieldsProps {
   workspaceId: string;
   listing: FeedRedditListing;
   onListing: (next: FeedRedditListing) => void;
-  /** Told whether the workspace has a Reddit app, so the dialog can refuse to save without one. */
+  /** Told whether the workspace has a Reddit connection, so the dialog can refuse to save without one. */
   onConfigured?: (configured: boolean) => void;
 }
 
@@ -29,23 +30,28 @@ export interface FeedRedditFieldsProps {
  * of all of Reddit or within the subreddit; how the posts are sorted; and
  * whether NSFW posts are kept.
  *
- * Reddit is read with the workspace's own Reddit app, set on its settings page,
- * so a workspace without one is told so here with the way there and how to make
- * one, rather than at Add.
+ * Reddit is read with one of the workspace's Reddit connections - an app made
+ * at reddit.com/prefs/apps, added under Integrations - chosen here, the first
+ * preselected; a workspace without one is told so here with the way there and
+ * how to make one, rather than at Add.
  */
 export function FeedRedditFields({ workspaceId, listing, onListing, onConfigured }: FeedRedditFieldsProps) {
   const [configured, setConfigured] = useState<boolean | null>(null);
+  /** The workspace's Reddit connections, by name; null until read. */
+  const [connections, setConnections] = useState<WorkspaceConnection[] | null>(null);
   const [results, setResults] = useState<FeedSearchResult[] | null>(null);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
     let left = false;
-    fetchWorkspaceReddit(workspaceId)
+    fetchWorkspaceConnections(workspaceId)
       .then((found) => {
         if (left) return;
-        setConfigured(found.ready);
-        onConfigured?.(found.ready);
+        const reddits = found.filter((one) => one.type === 'REDDIT');
+        setConnections(reddits);
+        setConfigured(reddits.length > 0);
+        onConfigured?.(reddits.length > 0);
       })
       .catch(() => {
         if (!left) setConfigured(null);
@@ -55,12 +61,25 @@ export function FeedRedditFields({ workspaceId, listing, onListing, onConfigured
     };
   }, [workspaceId, onConfigured]);
 
+  /*
+   * The first connection where none is chosen, or where the one chosen has
+   * since been removed - which is what the server reads with too when it is
+   * sent nothing, said here so the picker shows it.
+   */
+  const chosen = listing.connectionId ?? '';
+  useEffect(() => {
+    if (connections === null || connections.length === 0) return;
+    if (!connections.some((one) => one.id === chosen)) onListing({ ...listing, connectionId: connections[0].id });
+    // Only when the list arrives or the choice stops being on it; the listing is the parent's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connections, chosen]);
+
   const target = listing.target?.trim() ?? '';
   const query = listing.query?.trim() ?? '';
   useEffect(() => {
     setResults(null);
     setProblem(null);
-    if (configured !== true || (target.length < 3 && query.length < 2)) return;
+    if (configured !== true || chosen === '' || (target.length < 3 && query.length < 2)) return;
     let left = false;
     const timer = window.setTimeout(() => {
       setAsking(true);
@@ -81,18 +100,18 @@ export function FeedRedditFields({ workspaceId, listing, onListing, onConfigured
     };
     // The listing's parts are what is waited on; the object itself is new on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceId, configured, target, query, listing.sort, listing.time, listing.nsfw]);
+  }, [workspaceId, configured, chosen, target, query, listing.sort, listing.time, listing.nsfw]);
 
   if (configured === false) {
     return (
       <div className={styles.discoverUnavailable} data-testid="feed-reddit-unconfigured">
         <p className={dialog.error} role="alert">
-          {t('This workspace has no Reddit app set up yet.')}
+          {t('This workspace has no Reddit connection yet.')}
         </p>
         <p className={dialog.fieldHint}>
-          {t('Make a "script" app at reddit.com/prefs/apps, then put its client id and secret in the workspace settings, under Reddit.')}{' '}
-          <Link to={`/workspace/${workspaceId}/settings#reddit`} data-testid="feed-reddit-settings-link">
-            {t('Open Reddit settings')}
+          {t('Make a "script" app at reddit.com/prefs/apps, then add it under Integrations as a Reddit connection, with its client id and secret.')}{' '}
+          <Link to={`/workspace/${workspaceId}/integrations`} data-testid="feed-reddit-integrations-link">
+            {t('Open Integrations')}
           </Link>
         </p>
       </div>
@@ -101,6 +120,26 @@ export function FeedRedditFields({ workspaceId, listing, onListing, onConfigured
 
   return (
     <div className={dialog.field}>
+      {connections !== null && connections.length > 0 && (
+        <div className={dialog.field}>
+          <label className={dialog.label} htmlFor="feed-reddit-connection">
+            {t('Reddit connection')}
+          </label>
+          <Select
+            id="feed-reddit-connection"
+            value={chosen}
+            onChange={(value) => onListing({ ...listing, connectionId: value })}
+            className={styles.discoverPicker}
+            data-testid="feed-reddit-connection"
+          >
+            {connections.map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
       <div className={styles.redditGrid}>
         <div>
           <label className={dialog.label} htmlFor="feed-reddit-target">
