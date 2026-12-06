@@ -10,7 +10,7 @@
  *
  * What is asserted:
  *
- *   the dialog  - the Type menu offers SLACK, SMTP and HTTP and then the kinds,
+ *   the dialog  - the Type menu offers the core kinds and then the plugins',
  *                 each by its label; two plugins labelling a kind the same way
  *                 are told apart by the plugin's name; choosing a kind shows the
  *                 URL box with the kind's own placeholder, the Auth Type and the
@@ -140,6 +140,10 @@ await page.route('**/graphql', async (route) => {
 
     if (query.includes('pluginConnectionTypes')) {
       return await answer(route, { pluginConnectionTypes: KINDS });
+    }
+    // No presets in the canned half, so the menu holds the core kinds and these plugins' alone.
+    if (query.includes('pluginConnectionPresets')) {
+      return await answer(route, { pluginConnectionPresets: [] });
     }
     if (query.includes('mutation CreateWorkspaceConnection')) {
       sent.create = variables.input;
@@ -275,6 +279,8 @@ try {
   /* --------------------------------------------------- live: the menu as it is */
 
   const live = await graphql(`query { pluginConnectionTypes { id label pluginName } }`);
+  // A plugin's preset of a core kind (Gmail's SMTP and IMAP) is offered in the same menu, under the plugins' heading.
+  const presets = (await graphql(`query { pluginConnectionPresets { id } }`).catch(() => null))?.pluginConnectionPresets ?? [];
   console.log(
     `NOTE: the server declares ${live.pluginConnectionTypes.length} plugin connection kind(s)` +
       (live.pluginConnectionTypes.length > 0
@@ -290,6 +296,8 @@ try {
      * reads a list with nothing in it. Waited for by the row, as the canned half
      * below does by its locator.
      */
+    // By search: the list is paged by name, and a scratch name sorts past the first page on a workspace with many.
+    await page.getByLabel('Search connections').fill(PREFIX).catch(() => undefined);
     await page.locator('main a', { hasText: PLAIN }).first().waitFor({ timeout: 20_000 }).catch(() => undefined);
     const rows = await page.locator('main').innerText();
     record(rows.includes(LABELLED) && rows.includes(PLAIN), 'live: both scratch connections are listed');
@@ -314,8 +322,8 @@ try {
       `live: and every kind the server declares (${live.pluginConnectionTypes.length})`,
     );
     record(
-      offered.filter((one) => one.value.includes('/')).length === live.pluginConnectionTypes.length,
-      'live: and no kind the server does not declare',
+      offered.filter((one) => one.value.includes('/')).length === live.pluginConnectionTypes.length + presets.length,
+      `live: and no kind the server does not declare (${offered.filter((one) => one.value.includes('/')).map((one) => one.value).join(', ')})`,
     );
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
@@ -327,6 +335,8 @@ try {
   await page.goto(`${BASE}/workspace/${WORKSPACE}/integrations`, { waitUntil: 'domcontentloaded' });
   if (await drawn(page, 'integrations (canned)')) {
     /* the list */
+    await page.getByLabel('Search connections').fill(PREFIX).catch(() => undefined);
+    await page.locator('main a', { hasText: PLAIN }).first().waitFor({ timeout: 20_000 }).catch(() => undefined);
     const labelledRow = page.locator('main a', { hasText: LABELLED }).locator('xpath=..');
     const plainRow = page.locator('main a', { hasText: PLAIN }).locator('xpath=..');
     const labelledText = (await labelledRow.innerText()).replace(/\s+/g, ' ');
@@ -345,7 +355,7 @@ try {
     const texts = Object.fromEntries(offered.map((one) => [one.value, one.text]));
     record(
       offered.map((one) => one.value).join('|') ===
-        '|SLACK|SMTP|HTTP|prometheus/server|confluence/wiki|mediawiki/wiki',
+        '|SLACK|SMTP|IMAP|REDDIT|HTTP|prometheus/server|confluence/wiki|mediawiki/wiki',
       `dialog: core kinds first, then the plugins' (${offered.map((one) => one.value).join(', ')})`,
     );
     record(texts['prometheus/server'] === 'Prometheus server', `dialog: a kind is offered by its label (${texts['prometheus/server']})`);

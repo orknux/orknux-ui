@@ -2,8 +2,9 @@
  * A box recipe's {{var:name}} slots are filled on the agent's settings.
  *
  * A box under a label of its own shows a recipe with two slots. Ticking the
- * label on an agent's form - before anything is saved - draws a row per slot
- * under Boxes, each naming the recipe it is in; picking a secret for one and
+ * label on an agent's form - before anything is saved - draws the recipe's row
+ * under Boxes with its parameters folded under it; unfolded, there is a row per
+ * slot, inside the recipe that asks for it; picking a secret for one and
  * saving stores it by catalog and name, the row says the environment variable
  * it is set as, and after a reload the pick is still there with what the
  * secret holds nowhere on the page.
@@ -45,15 +46,23 @@ try {
   await page.goto(`${BASE}/workspace/${WORKSPACE}/agents/${agent.id}/settings`, { waitUntil: 'domcontentloaded' });
   const grant = page.locator('[data-box-grant]');
   await grant.waitFor({ timeout: 20_000 }).catch(() => undefined);
-  const block = page.locator('[data-recipe-variables]');
-  record((await block.count()) === 0, 'an agent holding no box label has no recipe variables to set');
+  const RECIPE = `Pushing ${stamp}`;
+  const under = page.locator(`[data-agent-recipe-parameters="${RECIPE}"]`);
+  const toggle = page.locator(`[data-agent-recipe-parameters-toggle="${RECIPE}"]`);
+  const block = under.locator('[data-recipe-variables]');
+  record((await page.locator('[data-recipe-variables]').count()) === 0, 'an agent holding no box label has no recipe variables to set');
 
   await grant.locator(`[data-grant-name="${LABEL}"] input[type="checkbox"]`).check({ timeout: 10_000 }).catch(() => undefined);
+  await toggle.waitFor({ timeout: 10_000 }).catch(() => undefined);
+  record(
+    (await block.count()) === 0 && /0 of 2 set/.test(await toggle.innerText().catch(() => '')),
+    `ticking the label draws the recipe with its parameters folded, counted (${await toggle.innerText().catch(() => '')})`,
+  );
+  await toggle.click().catch(() => undefined);
   await block.waitFor({ timeout: 10_000 }).catch(() => undefined);
   const slots = await block.locator('[data-recipe-variable]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-recipe-variable')));
-  record(JSON.stringify(slots) === '["git_token","repo"]', `ticking the label draws a row per slot of its recipes (${JSON.stringify(slots)})`);
+  record(JSON.stringify(slots) === '["git_token","repo"]', `unfolded, a row per slot of the recipe, under the recipe (${JSON.stringify(slots)})`);
   const token = block.locator('[data-recipe-variable="git_token"]');
-  record((await token.innerText().catch(() => '')).includes(`Pushing ${stamp}`), 'each row names the recipe the slot is in');
 
   await token.getByRole('button', { name: 'Variable for git_token' }).click().catch(() => undefined);
   await page.getByRole('combobox').last().fill(NAME).catch(() => undefined);
@@ -69,7 +78,10 @@ try {
   );
 
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await block.waitFor({ timeout: 20_000 }).catch(() => undefined);
+  await toggle.waitFor({ timeout: 20_000 }).catch(() => undefined);
+  record(/1 of 2 set/.test(await toggle.innerText().catch(() => '')), `after a reload the fold counts the one set (${await toggle.innerText().catch(() => '')})`);
+  await toggle.click().catch(() => undefined);
+  await block.waitFor({ timeout: 10_000 }).catch(() => undefined);
   await page.waitForTimeout(500);
   record((await block.locator('[data-recipe-variable="git_token"]').innerText().catch(() => '')).includes(NAME), 'after a reload the row names the variable');
   record(!(await page.content()).includes(SECRET), 'and what the secret holds is nowhere on the page');

@@ -62,6 +62,15 @@ for (const editor of editors) {
     await input.fill('Make a start');
     await page.getByTestId(`${editor.prefix}-chat-send`).click();
     await page.getByTestId(`${editor.prefix}-chat-working`).waitFor({ timeout: 10_000 }).catch(() => undefined);
+    /*
+     * The working row is drawn the moment Send is pressed, and the question is
+     * kept for the tab only once the server has taken it. A reload between the
+     * two - a few milliseconds, which CI found - is a question that was never
+     * put, not the one this check is about.
+     */
+    await page
+      .waitForFunction((key) => sessionStorage.getItem(key) !== null, `orknux.${editor.prefix}.ask.${id}`, { timeout: 10_000 })
+      .catch(() => undefined);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await input.waitFor({ timeout: 20_000 });

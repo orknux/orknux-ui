@@ -182,7 +182,8 @@ for (const one of WITH_GRANT) {
     (await row.getAttribute('data-tool-fixed')) !== null &&
     (await row.isDisabled()) &&
     (await row.getAttribute('data-tool-state')) === 'hide' &&
-    /switch it there/.test((await row.getAttribute('title')) ?? '');
+    // Where the switch is: another field on this form, or - for the mail tools - a connection granted.
+    /switch it there|grant one under Connections/.test((await row.getAttribute('title')) ?? '');
   if (!ok) unfixed.push(one.name);
 }
 record(
