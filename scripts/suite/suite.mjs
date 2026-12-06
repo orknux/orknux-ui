@@ -3366,7 +3366,7 @@ export const TESTS = [
     // Stubs the history, the stream and the agent on the chat list: the shape of chat 979's turn, without a model.
   },
   {
-    name: 'chat-midturn-picture-check',
+    name: 'chat-turn-picture-order-check',
     what: 'a picture drawn in a turn stays above a message the person wrote into that turn afterwards, not under it',
     needs: ['workspace'],
     // Stubs the stream, the post and the agent on the chat list, as chat-midturn-check does.
