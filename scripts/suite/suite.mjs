@@ -1831,6 +1831,11 @@ export const TESTS = [
     needs: [],
   },
   {
+    name: 'agent-grants-refresh-check',
+    what: 'An agent\'s settings follow a connection saved in another tab at once: renamed on its own page, the new name shows without reopening the settings',
+    needs: ['workspace'],
+  },
+  {
     name: 'agent-connection-grant-check',
     what: 'a connection is granted to an agent and picked for a plugin by name, never typed as a number',
     needs: ['workspace'],

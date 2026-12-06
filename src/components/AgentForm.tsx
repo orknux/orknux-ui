@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useState } from 'react';
+import { useChanged } from '../session/changes';
 import type { FormEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -1639,6 +1640,8 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
     [workspaceId],
     { skip: noWorkspace },
   );
+  // A connection saved anywhere in this browser - its kind switched to an inbox, say - is read again here at once.
+  useChanged('connections', connectionCatalogue.reload);
 
   /*
    * Which built-ins come with a wider grant, and which of those are on now.

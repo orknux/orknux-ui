@@ -1,4 +1,6 @@
 import { refusalsIn } from '../i18n/refusals';
+import { announceChange } from '../session/changes';
+import type { ChangeTopic } from '../session/changes';
 import { t } from '../i18n';
 
 /**
@@ -122,8 +124,22 @@ export async function graphql<T>(
     throw new ApiError(t('Response contained no data'), response.status);
   }
 
+  for (const [topic, changes] of TOPIC_OF) if (changes.test(query)) announceChange(topic);
   return payload.data;
 }
+
+/**
+ * Which saves change what an open list shows, by the mutation's name: said to
+ * every open page once the server has taken it (session/changes.ts). Here,
+ * where every mutation passes, so a new screen that changes a connection
+ * cannot forget to say so.
+ */
+const TOPIC_OF: [ChangeTopic, RegExp][] = [
+  [
+    'connections',
+    /^\s*mutation\b[\s\S]*\b(createWorkspaceConnection|updateWorkspaceConnection|disconnectWorkspaceConnection|duplicateWorkspaceConnection|createConnection|updateConnection|deleteConnection|applyIntegrationTemplate|importIntegrations|importWorkspace)\s*\(/,
+  ],
+];
 
 /**
  * A refusal in the reader's language, or the server's English where there is
