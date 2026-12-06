@@ -522,14 +522,20 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   /** The chat as the server holds it, read once a Stop pressed here has been heard. */
   const readBack = (id: string) => {
     const begun = turnsBegun.current;
+    readingBack.current += 1;
     return stopping.current
       .then(() => fetchChatMessages(id))
       .then((held) => {
         // A turn begun since is on the screen and not in what was read; see turnsBegun.
         if (turnsBegun.current !== begun) throw new Error('read before the turn on screen began');
         return held;
+      })
+      .finally(() => {
+        readingBack.current -= 1;
       });
   };
+  /** How many read-backs are on their way; a turn the server starts meanwhile keeps what is on screen. */
+  const readingBack = useRef(0);
   /**
    * Which chat is on screen, for a turn that ends after the page has moved on.
    *
@@ -3206,7 +3212,15 @@ ${named}`;
             picked = true;
             asking.current = followed;
             setSending(true);
-            setWorking(NOTHING_YET);
+            /*
+             * A turn the server started - Send now's, answering what was waiting - is a turn begun on screen too,
+             * so a read-back still on its way from the turn just stopped is dropped rather than drawn over it: it
+             * wiped this turn's line and the message it read, and nothing drew them again until a reload. And while
+             * that read-back is pending, what the stopped turn said and looked up is still the working on screen
+             * and stays there, this turn carrying on under it; the chat is read back whole when this one ends.
+             */
+            turnsBegun.current += 1;
+            if (!(wait && readingBack.current > 0)) setWorking(NOTHING_YET);
             thinkingSoFar.current = '';
             setMessages((present) => [
               ...present,

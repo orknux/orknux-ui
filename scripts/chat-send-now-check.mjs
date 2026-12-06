@@ -119,6 +119,21 @@ if (offered) {
   await button.click();
   // The turn stops, then the message's own turn begins: Stop goes and comes back.
   await until(async () => !(await stopOffered()), 15_000);
+  /*
+   * While the message's own turn runs, what the stopped turn did and the
+   * message itself stay on screen: a read-back of the stopped turn landed over
+   * the new turn and wiped both until a reload.
+   */
+  await until(stopOffered, 15_000);
+  let kept = 0;
+  let missing = '';
+  for (let look = 0; look < 16; look++) {
+    const now = await text();
+    if (now.includes(REMARK) && now.includes(QUEUED)) kept += 1;
+    else missing = now.includes(REMARK) ? 'the message' : 'the remark';
+    await page.waitForTimeout(250);
+  }
+  record(kept === 16, `while the message's turn runs, the stopped turn's remark and the message stay drawn (${kept} of 16 looks${missing === '' ? '' : `, missing ${missing}`})`);
   const answered = await until(async () => count(await text(), ANSWER) >= 1, 75_000);
   await page.waitForTimeout(1_500);
   await page.screenshot({ path: shot('chat-send-now-answered.png') });
