@@ -1,7 +1,8 @@
 import { useLookedAt } from '../../session/visibility';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { cachedWorkspaces } from '../../session/workspaces';
+import { takeOpenedFiles } from '../../session/desktop';
 import type { FormEvent, KeyboardEvent } from 'react';
 
 import {
@@ -227,6 +228,11 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const { chatId = null } = useParams();
   const navigate = useNavigate();
   const currentId = chatId;
+  /** A batch of files the desktop app's "Open in Orknux" sent here, which becomes a chat of its own; see below. */
+  const openBatch = new URLSearchParams(useLocation().search).get('open');
+  /** The same, for the callbacks that would otherwise open the newest chat over it. */
+  const openingBatch = useRef(openBatch);
+  openingBatch.current = openBatch;
 
   /** Opens one, and says so in the address bar. */
   const setCurrentId = useCallback(
@@ -901,6 +907,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       setCurrentId((present) => {
         if (select !== undefined) return select;
         if (present !== null && loaded.some((entry) => entry.id === present)) return present;
+        // Opening a batch of files: the chat it makes is what opens, not the newest one before it.
+        if (openingBatch.current !== null) return present;
         return loaded[0]?.id ?? null;
       });
     },
@@ -1938,6 +1946,38 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   }
 
 
+  /*
+   * "Open in Orknux" from the file manager: the desktop app opens this page as
+   * `/chat?open=<batch>`, and the batch's files become a new chat with them
+   * attached and the caret in the box, for what to say about them. Taken once -
+   * the app forgets a batch it has handed over - and the address loses the
+   * batch, so a reload is the chat and not a second one.
+   */
+  const openTaken = useRef<string | null>(null);
+  useEffect(() => {
+    if (openBatch === null || workspaceId === null || openTaken.current === openBatch) return;
+    openTaken.current = openBatch;
+    void (async () => {
+      const held = await takeOpenedFiles(openBatch);
+      if (held === null) {
+        navigate('/chat', { replace: true });
+        return;
+      }
+      await guard(async () => {
+        const created = await startChat(workspaceId, t('New chat'));
+        await loadSessions(created.id);
+        focusWhenOpen.current = created.id;
+        setFocusAsked((asked) => asked + 1);
+        if (held.files.length > 0) await handleFiles(held.files);
+      });
+      if (held.left.length > 0) {
+        setError(tf('Not attached: {files}', { files: held.left.map((one) => `${one.name} (${one.reason})`).join(', ') }));
+      }
+    })();
+    // Once per batch and workspace; the rest is read as it stands when they arrive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openBatch, workspaceId]);
+
   /**
    * Whether there is anything here to chat to.
    *
@@ -1986,6 +2026,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    */
   useEffect(() => {
     if (workspaceId === null || chatId !== null || sessions === null || sessions.length > 0) return;
+    // A batch of opened files makes its own chat; a second, empty one beside it is the pile this promises not to make.
+    if (openBatch !== null) return;
     if (agentCatalogue.loading || agentCatalogue.failure !== null || noAgents) return;
     if (!claudeCodeConnected && !agents.some((one) => one.enabled && one.modelId !== null)) return;
     if (autoStarted.current.has(workspaceId)) return;
@@ -1993,7 +2035,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     void handleNew();
     // handleNew reads the same state this lists; naming it would restart the effect on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceId, chatId, sessions, agentCatalogue.loading, agentCatalogue.failure, noAgents, agents]);
+  }, [workspaceId, chatId, sessions, agentCatalogue.loading, agentCatalogue.failure, noAgents, agents, openBatch]);
 
   useEffect(() => {
     if (focusWhenOpen.current === null || focusWhenOpen.current !== chatId) return;

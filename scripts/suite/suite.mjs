@@ -3969,6 +3969,11 @@ export const TESTS = [
      */
   },
   {
+    name: 'chat-open-files-check',
+    what: "the desktop app's Open in Orknux: a batch of files becomes a new chat with them attached, and an address asked for signed out is where signing in goes",
+    needs: ['workspace'],
+  },
+  {
     name: 'chat-stop-keeps-check',
     what: 'Stop pressed while the agent thinks: what it said and looked up stays drawn, without a reload',
     needs: ['workspace'],

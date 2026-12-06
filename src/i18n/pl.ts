@@ -1846,6 +1846,7 @@ export const PL: Record<string, string> = {
   "The model did not answer.": "Model nie odpowiedział.",
   "The microphone could not be opened. The browser may have refused it.": "Nie udało się otworzyć mikrofonu. Przeglądarka mogła go odmówić.",
   "Those files could not be uploaded.": "Nie udało się wysłać tych plików.",
+  "Not attached: {files}": "Nie dołączono: {files}",
   "Response contained no data": "Odpowiedź nie zawierała danych",
 
   // --- something is not there ----------------------------------------------

@@ -17,6 +17,7 @@ import { t } from './i18n';
 
 export function App() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [session, setSession] = useState<SessionUser | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   // Where this user belongs after signing in: undefined = still resolving,
@@ -121,6 +122,14 @@ export function App() {
   if (session !== null && home === undefined) return null;
 
   const signedInHome = home === null ? '/no-workspaces' : (home ?? '/no-workspaces');
+  /*
+   * Where somebody was going when they were sent to sign in: a page of this
+   * interface, its query and fragment kept, and where signing in takes them
+   * instead of their home. A link from a mail, a notification, or the desktop
+   * app's "Open in Orknux" (which names its files in the query) used to land on
+   * the home page once they had signed in, and what it was for was gone.
+   */
+  const goingTo = returnAddress(location.state);
 
   return (
     <Routes>
@@ -128,7 +137,7 @@ export function App() {
         path="/login"
         element={
           session ? (
-            <Navigate to={signedInHome} replace />
+            <Navigate to={goingTo ?? signedInHome} replace />
           ) : (
             <LoginPage onSubmit={handleSignIn} onResetPassword={() => navigate('/forgot-password')} />
           )
@@ -159,7 +168,7 @@ export function App() {
           path={page.path}
           element={
             session === null ? (
-              <Navigate to="/login" replace />
+              <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
             ) : page.access === 'admin' && !session.admin ? (
               // Signed in, but this is not theirs: their own home, not the login
               // screen, which would be a lie about why they cannot see it.
@@ -181,4 +190,11 @@ export function App() {
 function AnalysisMoved() {
   const { pathname, search, hash } = useLocation();
   return <Navigate to={pathname.replace(/\/analysis(\/|$)/, '/explore$1') + search + hash} replace />;
+}
+
+/** The address a sign-in was asked from, when it is a page of this interface; never the sign-in page or another site. */
+function returnAddress(state: unknown): string | null {
+  const from = (state as { from?: unknown } | null)?.from;
+  if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//') || from.startsWith('/login')) return null;
+  return from;
 }

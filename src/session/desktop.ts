@@ -22,6 +22,14 @@ interface DesktopBridge {
   packageUpdate?: PackageUpdateBridge;
   /** Absent on an app older than this page: an app that cannot say it is simply not asked. */
   notify?(notice: DesktopNotice): void;
+  /** Absent on an app older than this page: such an app never opens a chat with files. */
+  openedFiles?(id: string): Promise<OpenedFiles | null>;
+}
+
+/** What the app hands over for an "Open in Orknux" batch: the files read, and what it left out and why. */
+export interface OpenedFiles {
+  files: { name: string; type: string; bytes: Uint8Array }[];
+  left: { name: string; reason: string }[];
 }
 
 /**
@@ -119,4 +127,19 @@ export function desktopCanNotify(): boolean {
 /** Hands the app one notification; nothing in a browser or an older app. Whether it is news is the caller's to decide. */
 export function notifyDesktop(notice: DesktopNotice): void {
   bridge()?.notify?.(notice);
+}
+
+/**
+ * The files the app was asked to open in Orknux, by the batch the address
+ * names - once: asked again, or in a browser, or of an older app, it is null.
+ */
+export async function takeOpenedFiles(id: string): Promise<{ files: File[]; left: OpenedFiles['left'] } | null> {
+  const asked = bridge()?.openedFiles;
+  if (typeof asked !== 'function') return null;
+  const held = await asked(id).catch(() => null);
+  if (held === null) return null;
+  return {
+    files: held.files.map((file) => new File([new Uint8Array(file.bytes)], file.name, { type: file.type })),
+    left: held.left,
+  };
 }
