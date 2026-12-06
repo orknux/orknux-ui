@@ -4962,7 +4962,6 @@ export const PL: Record<string, string> = {
   "some content": "treści",
   "a catalog": "katalogu",
   "Recipe variables": "Zmienne przepisów",
-  "in {recipes}": "w: {recipes}",
   "no recipe on these boxes uses it any more": "żaden przepis na tych boksach już jej nie używa",
   "set as ${name}": "ustawiana jako ${name}",
   "Variable for {name}": "Zmienna dla {name}",
