@@ -4066,6 +4066,20 @@ export const TESTS = [
      */
   },
   {
+    name: 'feeds-quick-chat-check',
+    what: 'Explore -> Feeds: Quick Chat asked about the article open in the reading pane is told that article - its id and title sent, its text handed to the model - and nothing once the pane is closed',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * The feeds stub, as feeds-check, which also stands in for the quick chat
+     * model and answers only when the article's text reached it:
+     *
+     *   python3 scripts/suite/feeds-stub.py 8231
+     *
+     * It sets the workspace's quick chat model and puts it back.
+     */
+  },
+  {
     name: 'feeds-search-check',
     what: 'Explore -> Feeds: a Web search source - its query previewed, kept, its results read in the pane, Refresh adding only what is new, and a workspace without search told so',
     needs: ['workspace'],

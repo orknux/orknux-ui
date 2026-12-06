@@ -1,3 +1,4 @@
+import type { PageSubject } from '../session/pageSubject';
 import { t } from '../i18n';
 /** One turn of the panel's conversation. Kept on the server, which draws it again when the panel opens. */
 export interface QuickChatTurn {
@@ -15,6 +16,8 @@ export interface QuickChatTurn {
 export interface QuickChatPage {
   label: string | null;
   path: string;
+  /** What the page has open inside it, where it says; a server older than this ignores it. */
+  subject?: PageSubject;
 }
 
 /**

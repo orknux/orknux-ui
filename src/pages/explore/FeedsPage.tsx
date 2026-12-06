@@ -53,6 +53,7 @@ import { AddFeedSourceDialog } from './AddFeedSourceDialog';
 import { EditFeedSourceDialog, updatedSaid } from './EditFeedSourceDialog';
 import { SummarizeControls, SummaryBox } from './FeedSummaryParts';
 import styles from './FeedsPage.module.css';
+import { usePageSubject } from '../../session/pageSubject';
 
 export interface FeedsPageProps {
   session: SessionUser;
@@ -196,6 +197,12 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const current = sources?.find((one) => one.id === selected) ?? null;
   const sourceFilter = selected === ALL || (sources !== null && current === null) ? null : selected;
   const open = items?.find((one) => one.id === openId) ?? null;
+  // The article in the reading pane is what "this" means to Quick Chat; the server reads its text itself.
+  usePageSubject(
+    open === null
+      ? null
+      : { kind: 'feedItem', id: open.id, title: open.title, link: open.link ?? undefined, detail: open.sourceName },
+  );
   const listEnd = useRef<HTMLDivElement>(null);
   const listBox = useRef<HTMLElement>(null);
 

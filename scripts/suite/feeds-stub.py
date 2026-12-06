@@ -58,7 +58,14 @@ DETAILED = (
 )
 
 
+# Quick Chat's answers, for feeds-quick-chat-check: whether the article in the reading pane reached the model.
+QUICK_SAW = "Quick: the article says ferries sail again from Monday morning."
+QUICK_BLIND = "Quick: I cannot tell which article you mean."
+
+
 def answer_for(prompt):
+    if "quick assistant inside orknux" in prompt:
+        return QUICK_SAW if "open to ferries again from Monday morning" in prompt else QUICK_BLIND
     # A second model, for a check that changes who writes: the same answers, said to be its own.
     if "stub-feeds-2" in prompt:
         return "Second model: " + answer_for(prompt.replace("stub-feeds-2", "stub-feeds"))

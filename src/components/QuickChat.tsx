@@ -19,6 +19,7 @@ import { Markdown } from './Markdown';
 import { CopyButton } from './CopyButton';
 import { ResizeHandle, useDragSize, useWindowHeight } from './DragSize';
 import { PAGES } from '../navigation';
+import { pageSubject } from '../session/pageSubject';
 import styles from './QuickChat.module.css';
 import { t, tf } from '../i18n';
 import plusIcon from '../assets/plus.svg';
@@ -233,9 +234,13 @@ export function QuickChat({ workspacePath, userName }: QuickChatProps) {
       // The page is read at the moment of asking rather than when the panel
       // opened: somebody can navigate with it open, and "this" then means the
       // page they are looking at now.
+      // And what the page has open inside it - the article in the reading
+      // pane - which the path does not say; sent only where a page says one.
+      const subject = pageSubject();
       const asked = await beginQuickChat(workspaceId, conversation, {
         label: labelFor(pathname),
         path: pathname,
+        ...(subject !== null ? { subject } : {}),
       }, answeredByClaude ? 'CLAUDE_CODE' : undefined);
       await follow(workspaceId, asked.id, conversation);
     } catch (cause) {
