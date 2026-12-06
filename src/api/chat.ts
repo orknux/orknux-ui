@@ -506,6 +506,8 @@ export interface ChatCall {
   person?: string;
   /** Whether the agent has read [person] yet: until then it waits in the inbox for the agent's next step. */
   personRead?: boolean;
+  /** What came with [person]: drawn under it in the turn, as a sent message's files are under it. */
+  personFiles?: Attachment[];
   /**
    * Set on a line that is a picture a tool drew, as its markdown: drawn where
    * it was drawn among the calls, so a message the person wrote later in the

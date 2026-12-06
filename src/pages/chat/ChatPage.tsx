@@ -2568,10 +2568,16 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       onPersonRead: (text) => {
         const now = Date.now();
         // Read: it is the agent's now, and no longer Send now's to take back.
-        const read = queued.current.findIndex((one) => one.shown === text);
+        /*
+         * The frame carries what the person typed. Files sent alone are shown
+         * here by their names and read there as no words, so an empty text is
+         * the first such message still waiting.
+         */
+        const same = (shown: string, files: number) => shown === text || (text === '' && files > 0);
+        const read = queued.current.findIndex((one) => same(one.shown, one.files.length));
         if (read >= 0) queued.current = queued.current.filter((_, index) => index !== read);
         setWorking((held) => {
-          const at = held.calls.findIndex((call) => call.person === text && call.personRead !== true);
+          const at = held.calls.findIndex((call) => call.person !== undefined && call.personRead !== true && same(call.person, call.personFiles?.length ?? 0));
           const line =
             at >= 0
               ? { ...held.calls[at], personRead: true, seenAt: now }
@@ -2868,7 +2874,7 @@ ${named}`;
         ...held,
         calls: [
           ...held.calls,
-          { at: -1 - held.calls.length, tool: '', arguments: '', result: '', failed: false, person: shown, seenAt: Date.now() },
+          { at: -1 - held.calls.length, tool: '', arguments: '', result: '', failed: false, person: shown, personFiles: files, seenAt: Date.now() },
         ],
       }));
       const taken = await postChatMessageDuringTurn(currentId, text, files.map((file) => file.id)).catch((cause: unknown) => {
@@ -4764,6 +4770,7 @@ ${named}`;
                             {call.person !== undefined ? (
                               <div key={call.at} className={styles.personInTurn} data-person-in-turn="">
                                 <div className={styles.personInTurnText}>{call.person}</div>
+                                {filesOf(call.personFiles ?? [], 'user')}
                                 {/* Queued until the agent's next step takes it in: a model reading a long prompt can take minutes to get there. */}
                                 <span className={styles.personInTurnNote} data-person-read={call.personRead === true ? 'true' : 'false'}>
                                   {call.personRead === true
