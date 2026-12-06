@@ -3725,7 +3725,8 @@ ${named}`;
    * keeps saying what the turn is doing.
    */
   const sendLabel =
-    voice || !sending || (current?.agentId != null && draft.trim() !== '')
+    // A file alone is something to send too: dropped mid-turn, the button went on saying Waiting… until a word was typed.
+    voice || !sending || (current?.agentId != null && (draft.trim() !== '' || attached.length > 0))
       ? 'Send'
       : answering
         ? t('Answering…')
@@ -3918,7 +3919,10 @@ ${named}`;
    * one that was clicked into the other would be a surprise. Ids are unique, so
    * the group is simply whichever row holds it.
    */
-  const chatPictures = chatFiles.filter((file) => isShowable(file.contentType));
+  // With what was sent into the running turn, drawn under its line before the turn files it with a message.
+  const chatPictures = [...chatFiles, ...working.calls.flatMap((call) => call.personFiles ?? [])].filter(
+    (file, at, all) => isShowable(file.contentType) && all.findIndex((one) => one.id === file.id) === at,
+  );
   const composerPictures = attached.filter((file) => isShowable(file.contentType));
   const previewPictures = composerPictures.some((file) => file.id === previewId)
     ? composerPictures

@@ -6,9 +6,10 @@
  * else, and a picture alone has no text. The bubble stayed empty and the agent
  * never had the picture.
  *
- * So this attaches a picture while the stand-in model is still thinking and
- * sends it: no refusal, the request carries the file, and once the turn is
- * stopped the picture is drawn under the person's message.
+ * So this drops a picture on the composer while the stand-in model is still
+ * thinking - the button says Send for it, not Waiting… - and sends it: no
+ * refusal, the request carries the file, and once the turn is stopped the
+ * picture is drawn under the person's message.
  *
  * Needs the stub, as chat-stop-keeps-check does:
  *
@@ -96,10 +97,20 @@ await page.waitForTimeout(3_000);
 
 // A small PNG, as a screenshot pasted from the clipboard arrives.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-await page.locator('input[type="file"]').first().setInputFiles({ name: 'image.png', mimeType: 'image/png', buffer: PNG });
+// Dropped on the composer, as from the file manager.
+const dropped = await page.evaluateHandle((b64) => {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const given = new DataTransfer();
+  given.items.add(new File([bytes], 'image.png', { type: 'image/png' }));
+  return given;
+}, PNG.toString('base64'));
+for (const kind of ['dragenter', 'dragover', 'drop']) await page.locator('#chat-composer').dispatchEvent(kind, { dataTransfer: dropped });
 await until(() => page.evaluate(() => document.body.innerText.includes('image.png')), 10_000);
-await page.locator('#chat-composer').focus();
-await page.keyboard.press('Enter');
+// With a file and no words the button says Send: it said Waiting… until a word was typed, and read as no way to send.
+const button = page.locator('form:has(#chat-composer) button[type=submit]');
+const label = (await button.innerText()).trim();
+record(label === 'Send', `a file dropped mid-turn turns the button to Send (${label})`);
+await button.click();
 await page.waitForTimeout(2_000);
 
 const refused = await page.evaluate(() => document.body.innerText.includes('There is nothing to send'));
@@ -108,6 +119,16 @@ record(posted.some((body) => body.includes('attachmentIds')), `and the message c
 const bubble = await page.evaluate(() => document.body.innerText.includes('image.png'));
 record(bubble, 'and what was sent is named where it was said, not an empty bubble');
 await page.screenshot({ path: shot('chat-midturn-picture.png') });
+// Its thumbnail in the turn opens the picture, as one under a sent message does.
+const thumb = page.locator('[data-person-in-turn] [data-message-file]').first();
+await thumb.waitFor({ timeout: 10_000 }).catch(() => undefined);
+await thumb.click().catch(() => undefined);
+const viewing = await page
+  .waitForFunction(() => [...document.querySelectorAll('dialog')].some((one) => one.open && one.querySelector('img') !== null), null, { timeout: 5_000 })
+  .then(() => true)
+  .catch(() => false);
+record(viewing, 'its thumbnail in the turn opens the picture');
+await page.keyboard.press('Escape');
 
 await page.click('form button:text-is("Stop")');
 await until(async () => !(await stopOffered()), 15_000);
