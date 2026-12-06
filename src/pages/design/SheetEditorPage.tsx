@@ -2115,6 +2115,8 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
               <div className={styles.find} role="search" data-testid="sheet-find">
                 <input
                   ref={findBox}
+                  // Opened, the box takes the cursor as it mounts: the frame openFind waits for can come before React has drawn it.
+                  autoFocus
                   className={styles.findInput}
                   value={finding.query}
                   onChange={(event) => setFinding({ ...finding, query: event.target.value, at: 0 })}
