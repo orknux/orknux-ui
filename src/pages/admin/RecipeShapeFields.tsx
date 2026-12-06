@@ -71,23 +71,25 @@ export function ParametersField({ value, onChange, styles }: ParametersFieldProp
       </span>
       {value.map((one, index) => (
         <div className={own.parameter} key={index} data-recipe-parameter={one.name || `new-${index}`}>
-          {/* The name on a line of its own, as long as it needs; what kind it is, and whether it must be given, under it. */}
+          {/* Each field named above it: a hint inside a box is gone the moment it is typed in. */}
           <div className={own.line}>
-            <input
-              className={`${styles.input} ${own.name}`}
-              value={one.name}
-              placeholder="reddit_user"
-              aria-label={t('Parameter name')}
-              spellCheck={false}
-              onChange={(event) => set(index, { name: event.target.value })}
-              data-parameter-name=""
-            />
+            <label className={`${own.sub} ${own.grow}`}>
+              <span className={own.subLabel}>{t('Name')}</span>
+              <input
+                className={`${styles.input} ${own.name}`}
+                value={one.name}
+                spellCheck={false}
+                onChange={(event) => set(index, { name: event.target.value })}
+                data-parameter-name=""
+              />
+            </label>
             <button type="button" className={own.remove} onClick={() => onChange(value.filter((_, at) => at !== index))} aria-label={tf('Remove {name}', { name: one.name })}>
               ×
             </button>
           </div>
           <div className={own.line}>
-            <div className={own.kind}>
+            <div className={`${own.sub} ${own.grow}`}>
+              <span className={own.subLabel}>{t('Kind')}</span>
               <Select
                 className={styles.input}
                 value={one.kind}
@@ -99,33 +101,24 @@ export function ParametersField({ value, onChange, styles }: ParametersFieldProp
                 <option value="SECRET">{t('Secret')}</option>
               </Select>
             </div>
-            <label className={own.check}>
+            <label className={`${own.check} ${own.checkLow}`}>
               <input type="checkbox" checked={one.required} onChange={(event) => set(index, { required: event.target.checked })} />
               {t('Required')}
             </label>
           </div>
-          <input
-            className={styles.input}
-            value={one.label ?? ''}
-            placeholder={t('Label, as an agent’s settings show it')}
-            aria-label={t('Parameter label')}
-            onChange={(event) => set(index, { label: event.target.value || null })}
-          />
-          <input
-            className={styles.input}
-            value={one.description ?? ''}
-            placeholder={t('What it is for')}
-            aria-label={t('Parameter description')}
-            onChange={(event) => set(index, { description: event.target.value || null })}
-          />
+          <label className={own.sub}>
+            <span className={own.subLabel}>{t('Label, as an agent’s settings show it')}</span>
+            <input className={styles.input} value={one.label ?? ''} onChange={(event) => set(index, { label: event.target.value || null })} />
+          </label>
+          <label className={own.sub}>
+            <span className={own.subLabel}>{t('What it is for')}</span>
+            <input className={styles.input} value={one.description ?? ''} onChange={(event) => set(index, { description: event.target.value || null })} />
+          </label>
           {one.kind === 'TEXT' && (
-            <input
-              className={styles.input}
-              value={one.default ?? ''}
-              placeholder={t('Default, used where nothing else gives a value')}
-              aria-label={t('Parameter default')}
-              onChange={(event) => set(index, { default: event.target.value || null })}
-            />
+            <label className={own.sub}>
+              <span className={own.subLabel}>{t('Default, used where nothing else gives a value')}</span>
+              <input className={styles.input} value={one.default ?? ''} onChange={(event) => set(index, { default: event.target.value || null })} />
+            </label>
           )}
           {one.name !== '' && <code className={own.note}>{one.kind === 'SECRET' ? `$${one.name.toUpperCase()}` : `{{param:${one.name}}}`}</code>}
         </div>

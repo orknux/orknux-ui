@@ -63,7 +63,7 @@ if (editorReady) {
   await chooseOption(page, '[data-recipe-based-on]', parent.key);
   await page.locator('[data-recipe-parameter-add]').click();
   await page.locator('[data-recipe-parameter] [data-parameter-name]').last().fill('check_user');
-  await page.getByLabel('Parameter label').last().fill('Reddit user');
+  await page.getByLabel('Label, as an agent’s settings show it').last().fill('Reddit user');
   await page.locator('[data-recipe-parameter]').last().getByLabel('Required').check();
   await page.getByLabel('Recipe text').fill('Log in as {{param:check_user}}.');
   await page.locator('[data-recipe-save]').click();
