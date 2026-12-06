@@ -255,6 +255,15 @@ if (hasDepth) {
 /* ------------------------------------------------ the list's digest, alike */
 
 await page.click('[data-testid="feed-summarize-list"]');
+await page.waitForSelector('[data-testid="feed-digest-summarize"]', { timeout: 10_000 }).catch(() => undefined);
+await page.waitForTimeout(1_500);
+record(
+  (await page.locator('[data-testid="feed-digest-summarize"]').count()) === 1 &&
+    (await page.locator('[data-testid="feed-digest-summary"]').count()) === 0 &&
+    !(await page.isDisabled('[data-testid="feed-summarize-list"]')),
+  'the sparkle opens the digest\'s choices and writes nothing until Summarize is pressed',
+);
+await page.click('[data-testid="feed-digest-summarize"]');
 const briefDigest = await page
   .waitForFunction((said) => (document.querySelector('[data-testid="feed-digest-summary-body"]')?.textContent ?? '').includes(said), SUMMARY, { timeout: 30_000 })
   .then(() => page.textContent('[data-testid="feed-digest-summary-body"]'))

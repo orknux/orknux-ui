@@ -582,10 +582,14 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const digestKey = `${listKey}|${answeredBy}|${depth}`;
   const digest = digests[digestKey] ?? null;
 
-  /** The sparkle over the list: opens the digest, and writes one where none is kept for what is chosen. */
+  /**
+   * The sparkle over the list: opens the digest's choices - who writes it, how
+   * long - and writes nothing until Summarize is pressed, so a model that is
+   * down or the wrong one is chosen before it is asked. One already kept for
+   * what is chosen is shown at once.
+   */
   function openDigest() {
     setDigestOpen(true);
-    if (digest === null && answeredBy !== '') void summarizeList();
   }
 
   async function summarizeList() {
