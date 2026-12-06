@@ -13,6 +13,7 @@ import { AppShell } from '../../components/AppShell';
 import { BackLink } from '../../components/BackLink';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
+import { SaveBar } from '../../components/SaveBar';
 import { Select } from '../../components/Select';
 import { shellUser } from '../../session/user';
 import { highlightMarkdown } from '../workspace/highlightMarkdown';
@@ -158,12 +159,6 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
                 {recipe.enabled ? t('Active') : t('Inactive')}
               </button>
             )}
-          </div>
-          <div className={styles.actions}>
-            {saved && <span className={styles.savedInline}>{t('Saved')}</span>}
-            <button type="button" className={styles.primaryButton} onClick={() => void handleSave()} disabled={saving || recipe === null} data-recipe-save="">
-              {saving ? t('Saving…') : t('Save')}
-            </button>
           </div>
         </div>
       </header>
@@ -328,6 +323,13 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
           </div>
         </>
       )}
+      {/* Save floats at the foot of the window, in view wherever the recipe has been scrolled to, as on every editor. */}
+      <SaveBar>
+        {saved && <span className={styles.savedInline}>{t('Saved')}</span>}
+        <button type="button" className={styles.primaryButton} onClick={() => void handleSave()} disabled={saving || recipe === null} data-recipe-save="">
+          {saving ? t('Saving…') : t('Save')}
+        </button>
+      </SaveBar>
     </AppShell>
   );
 }
