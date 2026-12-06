@@ -169,8 +169,8 @@ export function RecipeVariablesField({ workspaceId, boxLabels, value, onChange }
   return (
     <div className={styles.block}>
       <span className={styles.headingRow}>
-        <span className={styles.heading}>{t('Recipe variables no longer used')}</span>
-        <FieldHint label={t('Recipe variables no longer used')}>
+        <span className={styles.heading}>{t('Unused recipe variables')}</span>
+        <FieldHint label={t('Unused recipe variables')}>
           {t('What this agent still gives parameters that no recipe on its boxes asks for any more. Clear them, or leave them for a recipe that comes back.')}
         </FieldHint>
       </span>
