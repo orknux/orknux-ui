@@ -193,6 +193,8 @@ try {
 
   await page.goto(`${BASE}/workspace/${WORKSPACE}/integrations`, { waitUntil: 'domcontentloaded' });
   if (await drawn(page, 'integrations')) {
+    // By search: the list is paged by name, and a scratch name sorts past the first page on a workspace with many.
+    await page.getByLabel('Search connections').fill(WORN).catch(() => undefined);
     const link = page.locator('main a', { hasText: WORN });
     await link.first().waitFor({ timeout: 20_000 }).catch(() => undefined);
     const row = (await link.first().locator('xpath=..').innerText().catch(() => '')).replace(/\s+/g, ' ');
