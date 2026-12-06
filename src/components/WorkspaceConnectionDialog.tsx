@@ -10,6 +10,7 @@ import {
   type ConnectionDraftCheck,
   type NewWorkspaceConnectionInput,
   fetchPluginConnectionTypes,
+  fetchPluginConnectionPresets,
   pluginKindOptionLabel,
   headersToSend,
 } from '../api/integrations';
@@ -18,10 +19,12 @@ import type {
   ConnectionType,
   HttpHeader,
   MailSecurity,
+  PluginConnectionPreset,
   PluginConnectionType,
   WorkspaceConnection,
 } from '../api/integrations';
 import chevronDown12Icon from '../assets/chevron-down-12.svg';
+import lockIcon from '../assets/lock-keyhole.svg';
 import styles from './Dialog.module.css';
 import { FieldHint } from './FieldHint';
 import { HeaderRowsEditor } from './HeaderRowsEditor';
@@ -29,7 +32,7 @@ import { AgentHttpPathsField, READING_METHODS } from './AgentHttpPathsField';
 import { SecretField, useSecretField, secretOptions } from './SecretField';
 import type { SecretFieldHandle, SecretSource } from './SecretField';
 import { useWorkspaceVariables } from '../pages/workspace/workspaceVariables';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
 import { withScheme } from './address';
 import { ConnectionGuide } from './ConnectionGuide';
 import { Select } from './Select';
@@ -109,6 +112,12 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   const [choice, setChoice] = useState('');
   /** The plugin kinds on offer, read when the dialog opens; empty where no plugin declares one. */
   const [kinds, setKinds] = useState<PluginConnectionType[]>([]);
+  /**
+   * The presets of built-in kinds the loaded plugins declare - Gmail's SMTP and
+   * IMAP servers. On the same menu, under the same heading, and by their own
+   * ids, which cannot be mistaken for a core kind any more than a plugin kind's.
+   */
+  const [presets, setPresets] = useState<PluginConnectionPreset[]>([]);
   const [url, setUrl] = useState('');
   const [authType, setAuthType] = useState<AuthType>('BEARER_TOKEN');
   /**
@@ -170,6 +179,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
       setSmtpFrom('');
       setSmtpSecurity('STARTTLS');
       setSmtpPort('587');
+      setMailFolder('');
       setClientId('');
       setHeaders([{ name: '', value: '' }]);
       setFieldValues({});
@@ -198,6 +208,10 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
       .catch(() => {
         if (current) setKinds([]);
       });
+    // Never refused: an older server, or none declared, is an empty list.
+    void fetchPluginConnectionPresets().then((found) => {
+      if (current) setPresets(found);
+    });
     return () => {
       current = false;
     };
@@ -205,8 +219,12 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
 
   /** The plugin kind chosen, when the menu is on one. */
   const pluginKind = kinds.find((kind) => kind.id === choice) ?? null;
+  /** The plugin preset chosen, when the menu is on one: the built-in kind's form, filled in. */
+  const preset = pluginKind === null ? (presets.find((one) => one.id === choice) ?? null) : null;
+  /** Whether the host is the preset's, and so shown rather than typed. */
+  const presetHost = (preset?.url ?? '') !== '';
   /** Whether the chosen kind brings a setup guide, which the dialog then makes room for beside the form. */
-  const guided = (pluginKind?.guide?.trim() ?? '') !== '';
+  const guided = (pluginKind?.guide?.trim() ?? preset?.guide?.trim() ?? '') !== '';
   // Followed as the form grows and shrinks - a Slack connection asks for more than a plain one.
   useEffect(() => {
     const fields = fieldsRef.current;
@@ -217,7 +235,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   }, [guided]);
 
   /** What the server is told the connection is: a plugin kind is an HTTP one wearing a label. */
-  const type: ConnectionType | '' = pluginKind !== null ? 'HTTP' : (choice as ConnectionType | '');
+  const type: ConnectionType | '' =
+    pluginKind !== null ? 'HTTP' : preset !== null ? preset.basedOn : (choice as ConnectionType | '');
 
   /** Whether the chosen kind has an address of its own, so the URL may be left empty and the server fills it in. */
   const defaulted = (pluginKind?.defaultUrl ?? '') !== '';
@@ -249,8 +268,11 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         ? clientId.trim() !== '' && secret.answered
       : // A mail server has to be told who it sends as. The login is not
         // required: a relay inside a network often authenticates nobody.
+        // From a preset there is always a login and its password, and the
+        // account is the sender unless another is typed.
         mail
-        ? url.trim() !== '' && smtpFrom.trim() !== ''
+        ? url.trim() !== '' &&
+          (preset === null ? smtpFrom.trim() !== '' : smtpUsername.trim() !== '' && secret.answered)
         : // A mailbox is somebody's: there is always a login, and its password.
           imap
           ? url.trim() !== '' && smtpUsername.trim() !== '' && secret.answered
@@ -299,6 +321,30 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type]);
 
+  /*
+   * Choosing a preset fills the built-in kind's form in with it - after the
+   * effect above, so its values are what stays - and names the connection
+   * after it where nothing was typed. Leaving one takes its host away again,
+   * since a host nobody typed is not one to keep for a different server.
+   */
+  const leftPreset = useRef<PluginConnectionPreset | null>(null);
+  useEffect(() => {
+    const before = leftPreset.current;
+    leftPreset.current = preset;
+    if (preset === null) {
+      if (before !== null && before.url !== null) setUrl((held) => (held === before.url ? '' : held));
+      if (before !== null) setName((held) => (held === before.label ? '' : held));
+      return;
+    }
+    setUrl(preset.url ?? '');
+    if (preset.smtpSecurity !== null) setSmtpSecurity(preset.smtpSecurity);
+    if (preset.smtpPort !== null) setSmtpPort(String(preset.smtpPort));
+    setMailFolder(preset.mailFolder ?? '');
+    setName((held) => (held.trim() === '' || held === before?.label ? preset.label : held));
+    // Only when the choice changes; the fields are the person's once it is made.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset?.id]);
+
   // A result stays only while it describes what is on the form.
   useEffect(() => {
     setTested(null);
@@ -336,6 +382,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         // The label, where a plugin's kind was chosen: the rest of what is sent
         // is exactly what a plain HTTP endpoint sends.
         pluginType: pluginKind?.id,
+        // Which preset it was made from; the server writes that preset's host in whatever is sent.
+        preset: preset?.id,
         // Neither is sent for Slack: the server fills the URL and the auth type
         // in itself, last, so anything sent here would only be overwritten. A
         // mail server has a login of its own and no auth type to choose.
@@ -381,7 +429,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
             : { clientKeyPassword: sendingKeyPassword.value || undefined }),
         smtpPort: mailServer ? Number(smtpPort) : undefined,
         smtpUsername: mailServer ? smtpUsername.trim() || undefined : undefined,
-        smtpFrom: mail ? smtpFrom.trim() : undefined,
+        // From a preset an empty From is the account itself, which is what Gmail sends as anyway.
+        smtpFrom: mail ? smtpFrom.trim() || (preset !== null ? smtpUsername.trim() : '') : undefined,
         smtpSecurity: mailServer ? smtpSecurity : undefined,
         ...(imap ? { mailFolder: mailFolder.trim() || undefined } : {}),
         headers: slack || mailServer || reddit ? [] : sendable(headers),
@@ -503,11 +552,21 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
                   endpoint wearing the plugin's label, so choosing one asks for
                   what HTTP asks for and nothing more.
                 */}
-                {kinds.length > 0 && (
+                {/*
+                  A preset sits beside them: not a kind of HTTP host but an SMTP
+                  or IMAP connection with a provider's server filled in, so
+                  choosing one opens that kind's own form.
+                */}
+                {(kinds.length > 0 || presets.length > 0) && (
                   <optgroup label={t('From plugins')}>
                     {kinds.map((kind) => (
                       <option key={kind.id} value={kind.id} title={kind.description ?? undefined}>
                         {pluginKindOptionLabel(kind, kinds)}
+                      </option>
+                    ))}
+                    {presets.map((one) => (
+                      <option key={one.id} value={one.id} title={one.description ?? undefined} data-preset={one.id}>
+                        {one.label}
                       </option>
                     ))}
                   </optgroup>
@@ -527,13 +586,19 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
                 {defaulted && <span className={styles.optional}> {t('(optional)')}</span>}
               </label>
               {/* Where the common providers' mailboxes are, which is the question somebody adding one has. */}
-              {imap && (
+              {imap && !presetHost && (
                 <FieldHint label={t('IMAP Host')}>
                   {t('For Gmail this is imap.gmail.com, port 993, with an app password (Google account → Security → App passwords, which needs 2-step verification). Outlook.com is outlook.office365.com and Fastmail imap.fastmail.com, both on 993.')}
                 </FieldHint>
               )}
             </span>
-            <div className={styles.inputWrapper}>
+            {/*
+              * A preset's host is shown and not typed: it is what choosing Gmail
+              * means, and the server writes it in whatever is sent. The port and
+              * the security below stay editable - a firewall that lets only one
+              * port out is the deployment's to answer.
+              */}
+            <div className={presetHost ? `${styles.inputWrapper} ${styles.inputWrapperLocked}` : styles.inputWrapper}>
               <input
                 id="workspace-connection-url"
                 name="connectionUrl"
@@ -545,9 +610,14 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
                 onBlur={() => {
                   if (!mailServer) setUrl(withScheme(url));
                 }}
+                readOnly={presetHost}
+                title={presetHost && preset !== null ? tf('Set by the {plugin} plugin', { plugin: preset.pluginName }) : undefined}
                 // Not where the kind has an address of its own: left empty, the server fills that in.
                 required={!defaulted}
               />
+              {presetHost && preset !== null && (
+                <img src={lockIcon} alt={tf('Set by the {plugin} plugin', { plugin: preset.pluginName })} width={12} height={12} />
+              )}
             </div>
           </div>
           )}
@@ -611,10 +681,11 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
                     name="smtpFrom"
                     className={styles.input}
                     type="email"
-                    placeholder="orknux@example.com"
+                    // From a preset, left empty it is the account the login names.
+                    placeholder={preset !== null ? smtpUsername.trim() || t('The username, if left empty') : 'orknux@example.com'}
                     value={smtpFrom}
                     onChange={(event) => setSmtpFrom(event.target.value)}
-                    required
+                    required={preset === null}
                   />
                 </div>
               </div>
@@ -630,10 +701,11 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
                     name="smtpUsername"
                     className={styles.input}
                     type="text"
-                    placeholder={imap ? 'you@gmail.com' : t('Leave empty to send without authenticating')}
+                    placeholder={imap || preset !== null ? 'you@gmail.com' : t('Leave empty to send without authenticating')}
                     value={smtpUsername}
                     onChange={(event) => setSmtpUsername(event.target.value)}
-                    required={imap}
+                    // A provider's server always wants a login, and so does a mailbox.
+                    required={imap || preset !== null}
                   />
                 </div>
               </div>
@@ -862,7 +934,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         </div>
         {guided && (
           <aside className={styles.guideAside}>
-            <ConnectionGuide kind={pluginKind} open height={fieldsHeight ?? undefined} />
+            <ConnectionGuide kind={pluginKind ?? preset} open height={fieldsHeight ?? undefined} />
           </aside>
         )}
         </div>

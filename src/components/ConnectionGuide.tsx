@@ -5,8 +5,8 @@ import type { PluginConnectionType } from '../api/integrations';
 import { t, tf } from '../i18n';
 
 export interface ConnectionGuideProps {
-  /** The plugin kind chosen, or null where the connection is not one. */
-  kind: PluginConnectionType | null;
+  /** The plugin kind or preset chosen, or null where the connection is neither. */
+  kind: Pick<PluginConnectionType, 'label' | 'guide'> | null;
   /**
    * Open from the start. The dialog that creates a connection opens it, since
    * setting one up is what it is for; the connection's own page folds it, since

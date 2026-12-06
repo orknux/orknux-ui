@@ -6335,6 +6335,19 @@ export const TESTS = [
      */
   },
   {
+    name: 'connection-preset-check',
+    what: "a plugin's preset of a built-in kind: offered by label, opening that kind's form with the server filled in and locked, labelling the list, and taken off on the page",
+    needs: ['workspace'],
+    /*
+     * No fixture loads a plugin declaring a preset, so the presets are canned
+     * as plugin-connection-kind-check cans the kinds: `pluginConnectionPresets`
+     * is answered here, one of the check's own SMTP connections is said to wear
+     * gmail/gmail_smtp on the way back, and the create and update mutations are
+     * captured and answered rather than sent on. What the server does with a
+     * preset is PluginConnectionPresetsTest's.
+     */
+  },
+  {
     name: 'slack-target-check',
     what: 'both places a Slack target is typed offering what the connection can see and saying what it makes of it, and neither refusing anything',
     needs: ['workspace'],

@@ -1435,6 +1435,8 @@ export const PL: Record<string, string> = {
   "The URL is the secret.": "Sekretem jest sam adres.",
   "The proxy will be called without one": "Proxy będzie wywoływane bez niego",
   "Leave empty to send without authenticating": "Zostaw puste, aby wysyłać bez uwierzytelniania",
+  "Set by the {plugin} plugin": "Ustawione przez wtyczkę {plugin}",
+  "The username, if left empty": "Nazwa użytkownika, jeśli zostawisz puste",
   "System health and component status.": "Kondycja systemu i stan komponentów.",
   "Track all admin-level actions and changes": "Śledź wszystkie akcje i zmiany na poziomie administracji",
   "View and monitor workflow execution runs": "Przeglądaj i monitoruj uruchomienia przepływów pracy",

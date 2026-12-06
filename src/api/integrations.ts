@@ -47,6 +47,33 @@ export interface PluginConnectionType {
   pluginName: string;
 }
 
+/**
+ * A preset of a built-in kind a plugin declares - Gmail's SMTP server.
+ *
+ * Not a kind of its own: choosing one opens `basedOn`'s own form with these
+ * values in, and what is saved is an ordinary connection of that kind which
+ * keeps `id` as its `preset`, so the list can say "Gmail (send)". The host is
+ * the preset's and is not typed; the port, the security and the folder are
+ * where the form starts.
+ */
+export interface PluginConnectionPreset {
+  /** `pluginKey/name`, which a connection made from it stores as `preset`. */
+  id: string;
+  name: string;
+  label: string;
+  description: string | null;
+  /** How to set one up, as markdown the plugin wrote: where the app password comes from. */
+  guide: string | null;
+  basedOn: ConnectionType;
+  /** The mail server's host name. */
+  url: string | null;
+  smtpPort: number | null;
+  smtpSecurity: MailSecurity | null;
+  mailFolder: string | null;
+  pluginKey: string;
+  pluginName: string;
+}
+
 /** One value a plugin's kind of connection asks for - GitHub's default organization. */
 export interface PluginConnectionField {
   name: string;
@@ -123,6 +150,11 @@ export interface WorkspaceConnection {
    * HTTP connection: the label is the plugin's, the wire is the generic one.
    */
   pluginType: string | null;
+  /**
+   * The plugin preset it was made from - a `PluginConnectionPreset` id such as
+   * `gmail/gmail_smtp` - or null for one typed in by hand. Absent from an older server.
+   */
+  preset?: string | null;
   url: string;
   /** What it is for, in a sentence: shown under the name, on hover, and to an agent beside the name. */
   description: string | null;
@@ -235,7 +267,7 @@ export interface McpServerCheck {
 
 const CONNECTION_FIELDS = 'id name type url description';
 export const WORKSPACE_CONNECTION_FIELDS =
-  'id workspaceId name type pluginType url description urlOverride grantNewAgents agentHttpPaths agentHttpMethods effectiveUrl authType headers { name value variableId variableName } pluginFields { name value } inherited secretSet ' +
+  'id workspaceId name type pluginType preset url description urlOverride grantNewAgents agentHttpPaths agentHttpMethods effectiveUrl authType headers { name value variableId variableName } pluginFields { name value } inherited secretSet ' +
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing ' +
   'appTokenSet appTokenVariableId appTokenVariableName appTokenVariableCatalog appTokenVariableMissing ' +
   'userTokenSet userTokenVariableId userTokenVariableName userTokenVariableCatalog userTokenVariableMissing ' +
@@ -393,6 +425,26 @@ export async function fetchPluginConnectionTypes(): Promise<PluginConnectionType
   return data.pluginConnectionTypes;
 }
 
+const PLUGIN_CONNECTION_PRESETS_QUERY = `
+  query PluginConnectionPresets {
+    pluginConnectionPresets { id name label description guide basedOn url smtpPort smtpSecurity mailFolder pluginKey pluginName }
+  }
+`;
+
+/**
+ * The presets of built-in kinds the loaded plugins declare - Gmail's SMTP and
+ * IMAP servers - across the installation. Empty where none does, and where the
+ * server is older than presets: the Type menu then offers what it always did.
+ */
+export async function fetchPluginConnectionPresets(): Promise<PluginConnectionPreset[]> {
+  try {
+    const data = await graphql<{ pluginConnectionPresets: PluginConnectionPreset[] }>(PLUGIN_CONNECTION_PRESETS_QUERY);
+    return data.pluginConnectionPresets;
+  } catch {
+    return [];
+  }
+}
+
 /** `page` is 0-based, matching the server. */
 /** What the admin list can be put in the order of; see `orders` on the server. */
 export type AdminConnectionOrder = 'NAME' | 'TYPE' | 'URL';
@@ -501,6 +553,8 @@ export async function createWorkspaceConnection(input: {
    * kind and for a plain endpoint; see `WorkspaceConnection.pluginType`.
    */
   pluginType?: string;
+  /** The plugin preset it is made from, sent with that preset's `type`; the server writes the preset's host in. */
+  preset?: string;
   /**
    * Where the service is. Omitted for the kinds that address themselves: a Slack
    * connection always talks to the Web API, and the server writes that in
@@ -567,6 +621,8 @@ export async function updateWorkspaceConnection(
     type?: ConnectionType;
     /** Omitted leaves the label alone; an empty string clears it back to a plain endpoint. */
     pluginType?: string;
+    /** Omitted leaves the preset alone; an empty string makes it a connection typed in by hand. */
+    preset?: string;
     authType?: AuthType;
     secret?: string;
     secretVariableId?: string;
@@ -1117,9 +1173,18 @@ export function connectionTypeLabel(type: ConnectionType): string {
  * saying nothing about it.
  */
 export function connectionKindLabel(
-  connection: Pick<WorkspaceConnection, 'type' | 'pluginType'>,
+  connection: Pick<WorkspaceConnection, 'type' | 'pluginType' | 'preset'>,
   kinds: readonly PluginConnectionType[],
+  presets: readonly PluginConnectionPreset[] = [],
 ): string {
+  /*
+   * A preset's label where it was made from one - "Gmail (send)" - and the kind
+   * it is where that plugin has gone: it is an ordinary SMTP connection either
+   * way, so the stored id would say less than "Email (SMTP)" does.
+   */
+  if ((connection.preset ?? null) !== null) {
+    return presets.find((preset) => preset.id === connection.preset)?.label ?? connectionTypeLabel(connection.type);
+  }
   if (connection.pluginType === null) return connectionTypeLabel(connection.type);
   return kinds.find((kind) => kind.id === connection.pluginType)?.label ?? connection.pluginType;
 }

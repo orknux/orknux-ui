@@ -6,13 +6,14 @@ import {
   connectionKindLabel,
   fetchMcpServers,
   fetchPluginConnectionTypes,
+  fetchPluginConnectionPresets,
   fetchWorkspaceConnections,
   importIntegrations,
   saveConnectionAsTemplate,
   saveMcpServerAsTemplate,
   statusLabel,
 } from '../../api/integrations';
-import type { ConnectionStatus, IntegrationImport, IntegrationKind, McpServer, PluginConnectionType, WorkspaceConnection } from '../../api/integrations';
+import type { ConnectionStatus, IntegrationImport, IntegrationKind, McpServer, PluginConnectionPreset, PluginConnectionType, WorkspaceConnection } from '../../api/integrations';
 import { DuplicateButton, SaveAsTemplateButton } from '../../components/ComponentTransfer';
 import { duplicateMcpServer } from '../../api/transfer';
 import { IntegrationTemplatesDialog } from '../../components/IntegrationTemplatesDialog';
@@ -96,6 +97,8 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
    * plugin names it rather than as the HTTP endpoint it is underneath. #363.
    */
   const [kinds, setKinds] = useState<PluginConnectionType[]>([]);
+  /** The presets they declare, so a connection made from one reads "Gmail (send)" rather than "Email (SMTP)". */
+  const [presets, setPresets] = useState<PluginConnectionPreset[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   /*
@@ -137,7 +140,7 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
 
   /** One kind of connection, or every kind: a core type, or a plugin's `pluginKey/name`. */
   const [connectionType, setConnectionType] = useState('');
-  const kindOf = (held: WorkspaceConnection) => held.pluginType ?? held.type;
+  const kindOf = (held: WorkspaceConnection) => held.preset ?? held.pluginType ?? held.type;
 
   /** A connection is found by its name or by what kind it is - the label shown, or the type underneath - among those of the chosen kind. */
   const matchingConnections = useMemo(() => {
@@ -150,16 +153,16 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
         held.name.toLowerCase().includes(looking) ||
         (held.description ?? '').toLowerCase().includes(looking) ||
         held.type.toLowerCase().includes(looking) ||
-        connectionKindLabel(held, kinds).toLowerCase().includes(looking),
+        connectionKindLabel(held, kinds, presets).toLowerCase().includes(looking),
     );
-  }, [connections, connectionAsked, connectionType, kinds]);
+  }, [connections, connectionAsked, connectionType, kinds, presets]);
 
   /* Only the kinds this workspace has, labelled as the rows label them. */
   const connectionTypes = useMemo(() => {
     const held = new Map<string, string>();
-    (connections ?? []).forEach((one) => held.set(kindOf(one), connectionKindLabel(one, kinds)));
+    (connections ?? []).forEach((one) => held.set(kindOf(one), connectionKindLabel(one, kinds, presets)));
     return [...held.entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
-  }, [connections, kinds]);
+  }, [connections, kinds, presets]);
 
   /** The slice of an already-filtered list that belongs on the page being shown. */
   function slice<T>(all: T[] | null, page: number, size: number): T[] | null {
@@ -182,7 +185,7 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
   const connectionKey = (held: WorkspaceConnection) => {
     // By what the column shows, so two plugin kinds sort by their labels
     // rather than falling together under the HTTP they both are.
-    if (connectionOrder === 'TYPE') return connectionKindLabel(held, kinds);
+    if (connectionOrder === 'TYPE') return connectionKindLabel(held, kinds, presets);
     if (connectionOrder === 'STATUS') return held.status;
     if (connectionOrder === 'DESCRIPTION') return held.description ?? '';
     return held.name;
@@ -271,11 +274,14 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
       // What other workspaces lend this one; a server that cannot lend connections answers none.
       fetchSharedConnections(workspaceId).catch((): WorkspaceConnection[] => []),
       fetchSharesReceived(workspaceId).catch(() => []),
+      // Labels too, and never refused: an older server is a list with none.
+      fetchPluginConnectionPresets(),
     ])
-      .then(([loadedServers, loadedConnections, loadedKinds, loadedLent, received]) => {
+      .then(([loadedServers, loadedConnections, loadedKinds, loadedLent, received, loadedPresets]) => {
         setServers(loadedServers);
         setConnections(loadedConnections);
         setKinds(loadedKinds);
+        setPresets(loadedPresets);
         const owners = new Map(received.filter((one) => one.kind === 'CONNECTION').map((one) => [one.componentId, one.ownerWorkspaceName]));
         setLent(loadedLent.map((connection) => ({ connection, owner: owners.get(connection.id) ?? t('another workspace') })));
       })
@@ -599,8 +605,8 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
             </span>
             <span
               className={`${styles.colMeta} ${connection.status === 'CONNECTED' ? styles.type : styles.typeMuted}`}
-             data-connection-kind={connection.pluginType ?? connection.type}>
-              {connectionKindLabel(connection, kinds)}
+             data-connection-kind={connection.preset ?? connection.pluginType ?? connection.type}>
+              {connectionKindLabel(connection, kinds, presets)}
             </span>
             <span className={`${styles.colMeta} ${styles.status}`} title={connection.lastCheckMessage ?? undefined}>
               <span className={statusDot(connection.status)} aria-hidden="true" />
@@ -680,7 +686,7 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
                 <span className={styles.connectionName}>{connection.name}</span>
               </span>
               <span className={`${styles.colGrow} ${styles.description}`}>{tf('Shared by workspace {workspace}', { workspace: owner })}</span>
-              <span className={`${styles.colMeta} ${styles.type}`}>{connectionKindLabel(connection, kinds)}</span>
+              <span className={`${styles.colMeta} ${styles.type}`}>{connectionKindLabel(connection, kinds, presets)}</span>
               <span className={`${styles.colMeta} ${styles.status}`} title={connection.lastCheckMessage ?? undefined}>
                 <span className={statusDot(connection.status)} aria-hidden="true" />
                 {statusLabel(connection.status)}

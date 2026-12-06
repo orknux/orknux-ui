@@ -1202,6 +1202,18 @@ beside them; **skills**, granted as a catalog of their own; **object shapes** it
 functions return, which a workflow node can hold an answer to; and the
 **libraries** it embeds, which are allowed when it is loaded.
 
+**A plugin may bring kinds of connection, and presets of built-in ones.** A
+kind of its own is an HTTP endpoint wearing the plugin's label - two Prometheus
+servers, two wikis - which its functions are handed with their address and
+credential. A **preset** is different: it names a built-in kind, SMTP or IMAP,
+and the provider's server for it - Gmail's `smtp.gmail.com` on 587 with
+STARTTLS - and Add Connection offers it under its label, opening that kind's own
+form filled in. What it makes is an ordinary SMTP or IMAP connection, so
+everything that takes one takes it. A preset fills in where the server is and
+how it is reached, never whose account it is: one naming a field its kind has
+not got, a user name, or anything that is a credential, is refused when the
+plugin is loaded, in words saying which.
+
 ### The marketplace
 
 The **Catalog** tab beside Installed is a shelf of plugins somebody has

@@ -1915,6 +1915,22 @@ only whether something answers there; and a **default address**, so a service
 that always listens in one place can be added with the URL left empty. The Anki
 plugin's AnkiConnect uses all three.
 
+**A plugin can also bring a preset of a built-in kind.** The Gmail plugin adds
+**Gmail (send)** and **Gmail (inbox)** to the Type menu, under **From plugins**.
+Choosing one opens the ordinary **Email (SMTP)** or **Email inbox (IMAP)** form
+with the provider's server filled in — `smtp.gmail.com`, port 587, STARTTLS —
+and the plugin's setup guide beside it, so only the account and its password
+are left to type; for sending, the From address is the account unless you type
+another. The server's host is the preset's and is shown with a lock: it is what
+choosing Gmail means, and the server writes it in whatever is sent. The port,
+the security and an inbox's folder stay editable, for a network that lets only
+one port out. What is saved is an ordinary SMTP or IMAP connection in every
+respect — it is sent through, tested, granted, copied and exported as one — and
+the list labels it with the preset's name. To make it a hand-typed connection
+again, pick **Email (SMTP)** or **Email inbox (IMAP)** on its Type menu and
+save; the host is then yours to change. A connection whose plugin has been
+removed goes on working, labelled by its built-in kind.
+
 **GitHub** and **Jira** used to be kinds of their own. Neither was ever
 implemented: nothing called a GitHub or a Jira API through a connection, so both
 were plain HTTP endpoints wearing a service's name, and configuring one gave you
@@ -2033,7 +2049,9 @@ takes an *app password*, which you can withdraw on its own at any time.
    and press **Create**. Google shows a 16-letter password once — copy it.
 4. In Orknux, **Integrations → + Add Connection**, kind **Email inbox (IMAP)**:
    server `imap.gmail.com`, **TLS (implicit)**, port `993`, user name your full
-   Gmail address, and the app password (spaces or none, either works).
+   Gmail address, and the app password (spaces or none, either works). With the
+   Gmail plugin loaded, choose **Gmail (inbox)** instead and the server, port and
+   security are filled in.
 5. Press **Test Connection**. "Connected: Signed in to imap.gmail.com: INBOX
    holds … messages" means it works; add the connection.
 

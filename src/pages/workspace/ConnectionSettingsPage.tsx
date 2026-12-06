@@ -11,6 +11,7 @@ import {
   connectionTypeLabel,
   disconnectWorkspaceConnection,
   fetchPluginConnectionTypes,
+  fetchPluginConnectionPresets,
   fetchSlackSocket,
   fetchWorkspaceConnection,
   pluginKindOptionLabel,
@@ -30,6 +31,7 @@ import type {
   ConnectionType,
   HttpHeader,
   MailSecurity,
+  PluginConnectionPreset,
   PluginConnectionType,
   SlackSocketState,
   SlackSocketStatus,
@@ -190,6 +192,10 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const [pluginChoice, setPluginChoice] = useState<string | null>(null);
   /** The kinds the loaded plugins declare; empty where none does. */
   const [kinds, setKinds] = useState<PluginConnectionType[]>([]);
+  /** The presets the loaded plugins declare, to name the one this connection was made from. */
+  const [presets, setPresets] = useState<PluginConnectionPreset[]>([]);
+  /** Whether the Type menu has been moved off the preset it was made from, which the save takes it off. */
+  const [presetLeft, setPresetLeft] = useState(false);
   /**
    * The two credentials, each holding its own answer to the same question.
    *
@@ -301,6 +307,9 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
       .catch(() => {
         // The menu offers the core kinds alone, as it did before plugins had any.
       });
+    void fetchPluginConnectionPresets().then((found) => {
+      if (current) setPresets(found);
+    });
     return () => {
       current = false;
     };
@@ -318,10 +327,25 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
    * What the Type menu stands on. A plugin kind's id where one is in force, so
    * the menu says "Prometheus server" and not the HTTP it is underneath.
    */
-  const typeChoice = pluginType !== '' ? pluginType : (kind ?? '');
+  /** The preset this connection was made from, while the menu is still on it; null otherwise. */
+  const presetId = presetLeft ? null : (connection?.preset ?? null);
+  /** That preset as its plugin declares it now; null where it is not, or the plugin has gone. */
+  const presetHeld = presetId === null ? null : (presets.find((one) => one.id === presetId) ?? null);
+  /** Whether the host is the preset's, which the server keeps it as, so it is shown rather than typed. */
+  const presetHost = (presetHeld?.url ?? '') !== '';
+  const typeChoice = presetId !== null ? presetId : pluginType !== '' ? pluginType : (kind ?? '');
 
   /** One pick answers both questions: which kind, and whether a plugin labels it. */
   function chooseType(picked: string) {
+    // Back onto the preset it was made from: nothing to change.
+    if (picked === connection?.preset) {
+      setPresetLeft(false);
+      setType(null);
+      setPluginChoice(null);
+      return;
+    }
+    // Anything else - its own kind included - makes it a connection typed in by hand.
+    setPresetLeft((connection?.preset ?? null) !== null);
     const labelled = kinds.some((one) => one.id === picked) || picked === connection?.pluginType;
     setType(labelled ? 'HTTP' : (picked as ConnectionType));
     setPluginChoice(labelled ? picked : '');
@@ -587,6 +611,8 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
       // "clear it", so a core kind picked over a label clears it.
       pluginType:
         pluginChoice !== null && pluginChoice !== (connection?.pluginType ?? '') ? pluginChoice : undefined,
+      // An empty string takes the preset off; the server keeps the preset's host until it is.
+      preset: presetLeft && (connection?.preset ?? null) !== null ? '' : undefined,
       // Not for Slack, whose controls are gone: the server overwrites
       // authType on every save, and a Slack connection has nowhere else to
       // point. Sending them would write settings the form no longer shows.
@@ -763,7 +789,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
    * what the page last agreed with the server. Save and Discard are off while
    * there is not.
    */
-  const changed = useDirty({ name, address, description, type, pluginChoice, authType, urlOverride, grantNewAgents, agentHttpPaths, agentHttpMethods, headers, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, mailFolder, clientId, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
+  const changed = useDirty({ name, address, description, type, pluginChoice, presetLeft, authType, urlOverride, grantNewAgents, agentHttpPaths, agentHttpMethods, headers, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, mailFolder, clientId, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
   /** What Test found about the unsaved form, while the form still holds exactly that. */
   const shownEdited = changed && editedCheck !== null && connection !== null && editedCheck.asked === JSON.stringify(editedInput()) ? editedCheck : null;
 
@@ -870,7 +896,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
             {locked || connection === null ? (
               <ReadOnlyField
                 label={t('Type')}
-                value={connection === null ? '' : connectionKindLabel(connection, kinds)}
+                value={connection === null ? '' : connectionKindLabel(connection, kinds, presets)}
                 locked={locked}
               />
             ) : (
@@ -910,13 +936,24 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
                         {tf('{kind} (no longer offered)', { kind: connection.pluginType })}
                       </option>
                     )}
+                    {/*
+                      The preset it was made from, and only that one: a preset is
+                      chosen when a connection is added, and an existing one is
+                      not moved onto another provider's server from here.
+                    */}
+                    {(connection.preset ?? null) !== null && (
+                      <option value={connection.preset ?? ''} data-preset={connection.preset ?? ''}>
+                        {presets.find((one) => one.id === connection.preset)?.label ??
+                          tf('{kind} (no longer offered)', { kind: connection.preset ?? '' })}
+                      </option>
+                    )}
                   </Select>
                 </div>
               </div>
             )}
             {/* The plugin's setup notes for the kind chosen, folded: by now it is usually done. */}
-            <ConnectionGuide kind={kinds.find((one) => one.id === typeChoice) ?? null} />
-            {addressEditable ? (
+            <ConnectionGuide kind={kinds.find((one) => one.id === typeChoice) ?? presetHeld} />
+            {addressEditable && !presetHost ? (
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="connection-url">
                   {mailServer ? t('Mail Server') : t('URL')}
@@ -939,8 +976,10 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
             ) : (
               <ReadOnlyField
                 label={mailServer ? t('Mail Server') : t('Default API Host URL')}
-                value={connection?.url ?? ''}
-                locked={locked}
+                value={presetHost ? (presetHeld?.url ?? '') : (connection?.url ?? '')}
+                // A preset's server is the preset's: choosing another type above frees it.
+                locked={locked || presetHost}
+                lockedBy={presetHost && !locked && presetHeld !== null ? tf('Set by the {plugin} plugin', { plugin: presetHeld.pluginName }) : undefined}
               />
             )}
 
@@ -1511,13 +1550,13 @@ function ago(iso: string): string {
 }
 
 /** A field the admin owns: shown, but not the workspace's to change. */
-function ReadOnlyField({ label, value, locked }: { label: string; value: string; locked: boolean }) {
+function ReadOnlyField({ label, value, locked, lockedBy }: { label: string; value: string; locked: boolean; lockedBy?: string }) {
   return (
     <div className={styles.field}>
       <p className={styles.label}>{label}</p>
       <div className={locked ? `${styles.inputWrapper} ${styles.inputWrapperLocked}` : styles.inputWrapper}>
         <span className={`${styles.input} ${styles.inputMono}`}>{value}</span>
-        {locked && <img src={lockIcon} alt={t("Managed by the admin")} width={12} height={12} />}
+        {locked && <img src={lockIcon} alt={lockedBy ?? t("Managed by the admin")} title={lockedBy} width={12} height={12} />}
       </div>
     </div>
   );

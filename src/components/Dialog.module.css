@@ -1026,3 +1026,9 @@ select.input {
   right: calc(var(--node-panel-width, 0px) + var(--panel-drawer-width, min(34vw, 520px)) - 12px);
   z-index: 3;
 }
+
+/* A value the form shows and does not take - a plugin preset's mail server. */
+.inputWrapperLocked {
+  gap: var(--space-8);
+  opacity: 0.7;
+}
