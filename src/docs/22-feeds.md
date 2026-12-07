@@ -8,6 +8,10 @@ Feeds live under **Explore → Feeds**, beside Research and Diagrams. Sources
 belong to the workspace - everybody who can see it reads the same ones - and
 what each person has read or bookmarked is their own.
 
+![Explore › Feeds: the sources with their unread counts, the list of entries
+newest first, and an article open on the right with a summary above
+it](/screens/feeds.png)
+
 ## The page
 
 The sources run down the left under **FEED SOURCES**: **All** first, then each
@@ -31,6 +35,9 @@ The small buttons at the top right are, in order:
 - **Refresh** - reads every RSS source now, or the chosen source. For a workflow
   source it runs the workflow, and its entries arrive when the run finishes.
 
+![The list's digest: what everything listed is about, written by the model
+chosen beside it](/screens/feeds-digest.png)
+
 With a source chosen, the pencil beside its name edits it - its name, and an RSS source's address - and the bin removes
 it, with its entries and everything anybody kept of them.
 
@@ -51,6 +58,12 @@ is the choice beside **Refresh** - off, or every 1, 5 (the default), 15 or 30
 minutes - remembered in this browser; Refresh's tooltip says which. It is
 separate from how often the server reads each feed: the page only shows what
 the server already has.
+
+The sources and the open article can each be made wider or narrower: drag the
+edge between a pane and the list - the sources' right edge, the article's left
+- and the list gives way, down to a width it still reads at. The widths are
+remembered in this browser, so the page opens as you left it; a double-click on
+an edge puts that pane back to its own width.
 
 ## Reading an entry
 
@@ -98,7 +111,12 @@ entry opens folded; one you have just asked for is always shown whole.
 
 ## Adding a source
 
-The **+** beside FEED SOURCES opens **Add a source**, with two kinds.
+The **+** beside FEED SOURCES opens **Add a source**, with four kinds: an RSS
+feed - by its address, from **Discover**, or from an OPML file - a workflow, a
+web search, and Reddit.
+
+![Add a source: a feed's address typed, and the feed it leads to shown below it
+before it is added](/screens/feeds-add-source.png)
 
 ### An RSS feed
 
@@ -225,7 +243,10 @@ feed runs the draft.
 
 An agent granted the Orknux tools can read the feeds: `orknux_feeds` lists the
 sources, and `orknux_feed_items` the newest entries of all of them or of one -
-enough to answer *what is new this morning*. Neither changes anything: adding a
+enough to answer *what is new this morning*. `orknux_feed_items` also searches
+them (`query`), and keeps the entries published in a stretch of time: `since`
+and `until` each take a date (`2026-12-01`, the whole day), a date and time, or
+how long ago (`24h`, `3d`, `2w`); `since` is kept and `until` is not. Neither changes anything: adding a
 source is a person's decision, and what has been read is a person's own.
 They come with **Orknux access** on the agent's settings, not by default;
 `orknux_feed_items` takes a source by its name or its id.
