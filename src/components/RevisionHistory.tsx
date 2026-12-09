@@ -48,6 +48,7 @@ const FIELD_LABELS: Record<string, string> = {
   requiredSkills: 'Skills always shown',
   requiredTools: 'Tools always carried',
   hiddenTools: 'Hidden tools',
+  blockedTools: 'Blocked tools',
   maxTools: 'Tool ceiling',
   maxRounds: 'Round limit',
   maxSubagentsAtOnce: 'Agents at once',

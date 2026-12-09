@@ -392,6 +392,20 @@ function EventLine({ event, workspaceId }: { event: LlmSessionEvent; workspaceId
         <span className={styles.kindBadge}>{EVENT_KIND_LABEL[event.kind]}</span>
         <span className={styles.actor}>{event.actor}</span>
         {/*
+          Said, because what is drawn is not what is stored: a search for the
+          name a decorator put here finds nothing, and the reader should know
+          why. Small, after the actor, and its title names the plugin.
+        */}
+        {(event.decoratedBy?.length ?? 0) > 0 && (
+          <span
+            className={styles.decorated}
+            title={tf('Shown as {plugins} presents it; the line itself is unchanged', { plugins: (event.decoratedBy ?? []).join(', ') })}
+            data-testid="session-event-decorated"
+          >
+            {(event.decoratedBy ?? []).join(', ')}
+          </span>
+        )}
+        {/*
           How long the thinking went on for, or that it is still going.
 
           A thinking line is written while the model is still doing it and

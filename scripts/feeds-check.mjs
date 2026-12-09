@@ -148,6 +148,20 @@ record((await unreadOf()) === before - 1, `opening it marks it read: the menu co
 const readWeight = await harbour.locator('[data-testid="feed-row-title"]').evaluate((one) => getComputedStyle(one).fontWeight);
 record(Number(readWeight) < 600, `and its title is no longer bold (${readWeight})`);
 
+// The open entry is marked unlike a row the mouse is over: the accent's wash and a bar down its left edge.
+const library = page.locator('[data-testid="feed-row"]', { hasText: 'Library extends its opening hours' }).first();
+await library.hover();
+const lookOf = (row) => row.evaluate((one) => ({ background: getComputedStyle(one).backgroundColor, bar: getComputedStyle(one).boxShadow }));
+const openLook = await lookOf(harbour);
+const hoverLook = await lookOf(library);
+const openTitle = await harbour.locator('[data-testid="feed-row-title"]').evaluate((one) => getComputedStyle(one).color);
+const readTitle = await library.evaluate(() => getComputedStyle(document.body).color);
+record(
+  openLook.bar.includes('inset') && openLook.background !== hoverLook.background && hoverLook.bar === 'none',
+  `the open entry has a bar down its edge and a background unlike a hovered row (${JSON.stringify({ openLook, hoverLook })})`,
+);
+record(openTitle === readTitle, `and its title stays in full colour though it is read (${openTitle} vs ${readTitle})`);
+
 /* ---------------------------------------------------------------- summary */
 
 await chooseOption(page, '[data-testid="feed-answerer"]', `model:${model.id}`);

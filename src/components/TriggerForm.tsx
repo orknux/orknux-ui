@@ -219,6 +219,7 @@ export function TriggerForm({
    * not a second thing to remember afterwards.
    */
   const [enabled, setEnabled] = useState(trigger?.enabled ?? true);
+  const [showWorking, setShowWorking] = useState(trigger?.showWorking ?? false);
   const [webhookPath, setWebhookPath] = useState(trigger?.webhookPath ?? '');
   const [objectId, setObjectId] = useState(trigger?.objectId ?? '');
   const [authType, setAuthType] = useState<WebhookAuthType>(trigger?.authType ?? 'NONE');
@@ -481,6 +482,7 @@ export function TriggerForm({
       conditionId: conditionId === '' ? null : conditionId,
       icon,
       enabled,
+      showWorking: incoming ? showWorking : undefined,
   };
   }
 
@@ -1021,6 +1023,28 @@ export function TriggerForm({
                     {silent.message}
                   </p>
                 )}
+              </div>
+
+              <div className={styles.field}>
+                <span className={own.labelWithHint}>
+                  <label className={own.watchLabel}>
+                    <input
+                      type="checkbox"
+                      id="trigger-show-working"
+                      checked={showWorking}
+                      onChange={(event) => setShowWorking(event.target.checked)}
+                      data-testid="trigger-show-working"
+                    />
+                    <span className={styles.label}>{t('Show that the bot is working')}</span>
+                  </label>
+                  <FieldHint label={t('Show that the bot is working')}>
+                    <p>
+                      {t(
+                        'While the runs this starts are working, Slack shows "is typing…" under the message - which needs the assistant:write scope and Agents & AI Apps switched on for the Slack app. Without them the message gets an hourglass reaction instead, taken off when the work ends.',
+                      )}
+                    </p>
+                  </FieldHint>
+                </span>
               </div>
 
               {reply && (

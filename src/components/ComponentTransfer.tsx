@@ -1398,6 +1398,7 @@ function TemplatePicker({ open, templates, error, onChoose, onClose }: TemplateP
                     )}
                     <span className={template.usable ? styles.templateMeta : styles.templateProblem}>
                       {template.usable ? contentsSummary(template) : template.problem}
+                      {template.usable && template.fromPlugin !== null && ` · ${tf('from the {name} plugin', { name: template.fromPlugin })}`}
                     </span>
                   </span>
                 </label>

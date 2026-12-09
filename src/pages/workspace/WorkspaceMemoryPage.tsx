@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import {
@@ -100,12 +100,16 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
    * A catalog is what an agent is granted, so the grant list on an agent's
    * settings links to it - and a link that lands on whichever catalog happens
    * to be first is a link that names one thing and opens another. Issue #251.
-   * It is an opening position and not a filter: choosing another in the column
-   * leaves the address alone, because a catalog somebody is reading is not a
-   * place they asked to be sent.
+   * Choosing another in the column writes it there too, replacing the entry
+   * rather than adding one, so a reload, a copied link or a return from a
+   * memory's editor opens the catalog that was being read rather than the first.
    */
-  const [addressed] = useSearchParams();
+  const [addressed, setAddressed] = useSearchParams();
   const asked = addressed.get('catalog');
+  /** What the address said when the catalogs were first read: the opening position, read once. */
+  const opening = useRef(asked);
+  /** The catalog the address last named, so a change this page wrote is not taken for one somebody navigated to. */
+  const lastAsked = useRef(asked);
 
   const [catalogs, setCatalogs] = useState<MemoryCatalog[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -149,12 +153,33 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
       // address asked for, which is only ever the first time round; then the
       // first, so the panel is never showing nothing while catalogs exist.
       setSelected((present) => {
-        const wanted = keep ?? present ?? asked;
+        const wanted = keep ?? present ?? opening.current;
         return found.find((catalog) => catalog.id === wanted)?.id ?? found[0]?.id ?? null;
       });
     },
-    [workspaceId, asked],
+    [workspaceId],
   );
+
+  // Arrived at another catalog by the address - a link, Back - while the page was open.
+  useEffect(() => {
+    if (asked === lastAsked.current) return;
+    lastAsked.current = asked;
+    if (asked !== null) setSelected(asked);
+  }, [asked]);
+
+  // And the catalog chosen is written back to it, replacing the entry rather than adding one.
+  useEffect(() => {
+    if (selected === null || selected === lastAsked.current) return;
+    lastAsked.current = selected;
+    setAddressed(
+      (held) => {
+        const next = new URLSearchParams(held);
+        next.set('catalog', selected);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [selected, setAddressed]);
 
   useEffect(() => {
     loadCatalogs().catch((cause: unknown) => {

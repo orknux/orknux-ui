@@ -1,0 +1,14 @@
+/* The way to more kinds of connection, under the kind picker: a quiet link, as the dialog's other secondary actions are. */
+.moreKinds {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--color-accent-brand);
+  text-decoration: none;
+}
+
+.moreKinds:hover {
+  text-decoration: underline;
+}

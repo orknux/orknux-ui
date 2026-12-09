@@ -1727,3 +1727,14 @@
   align-items: center;
   gap: var(--space-6);
 }
+
+/* Which plugin changed how a line is drawn: quiet, beside the actor. */
+.decorated {
+  padding: 0 var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs, 10px);
+  font-family: var(--font-mono);
+  line-height: 16px;
+}

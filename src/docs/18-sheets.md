@@ -81,6 +81,21 @@ formulas and formatting - and filters it: untick a value and the rows holding
 it are hidden, the row numbers showing the gap. A filter is kept with the sheet,
 so it is still on when the sheet is opened again; **Show all** takes it off.
 
+### Links
+
+A cell holding nothing but a web or email address - `https://example.com`,
+`www.example.com`, `mailto:someone@example.com` - is a link, drawn underlined
+in the link colour. So is `=HYPERLINK("https://example.com/report","Report")`,
+which shows its words and leads to its address, as in Excel; the address may
+be worked out too, as in `=HYPERLINK("https://example.com/order/"&A2,A2)`.
+Only web and email addresses are links.
+
+A click selects a link's cell like any other; **Ctrl+click** (Cmd+click on a
+Mac) opens it in a new tab, and hovering shows its address. **Insert link** on the
+format bar, or **Ctrl+K** (changed in Preferences), asks for an address -
+`example.com` will do - and the words to show; on a cell that already leads
+somewhere it opens on that link, with **Remove link** to leave just the words.
+
 ### Freezing rows and columns
 
 **Freeze** keeps rows at the top, columns at the left, or both in view while
@@ -125,8 +140,9 @@ or a workbook dropped there is read as its text.
   LibreOffice or Google Sheets. A table goes out as a real Excel table, in the
   matching built-in style, with its banding, its filter buttons and its filter;
   a blank header is named Column1, Column2 in the file, as Excel requires. Frozen
-  rows and columns go out as a frozen pane. An .xlsx brought in keeps its tables
-  and its frozen pane. An .xlsx or .xls brought in keeps its
+  rows and columns go out as a frozen pane. A link goes out as one Excel
+  follows, in its blue. An .xlsx brought in keeps its tables, its frozen pane
+  and its links. An .xlsx or .xls brought in keeps its
   formatting as far as the format bar can show it; an .ods comes in without.
 - **CSV** - the open tab, as its values.
 
@@ -137,7 +153,7 @@ with these tools:
 
 - `orknux_sheets` lists the sheets in the workspace.
 - `orknux_sheet` reads one: each tab's cells as they were typed and what they
-  come to, a whole tab or one range of it.
+  come to, and where a link leads, a whole tab or one range of it.
 - `orknux_create_sheet` makes a sheet, empty or with cells.
 - `orknux_write_sheet_cells` writes cells in one tab - values, formulas and
   formatting, in one call - and answers what they came to. It also makes,

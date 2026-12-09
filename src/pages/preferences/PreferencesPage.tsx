@@ -215,6 +215,8 @@ function sheetEditorLabel(name: SheetEditorShortcut): { label: string; hint: str
       return { label: t('Sheet Italic Shortcut'), hint: t('Puts the selected cells of a sheet in italics, or takes them out.') };
     case 'sheetUnderline':
       return { label: t('Sheet Underline Shortcut'), hint: t('Underlines the selected cells of a sheet, or takes the line away.') };
+    case 'sheetLink':
+      return { label: t('Sheet Link Shortcut'), hint: t('Opens Insert link for the selected cell of a sheet: an address, and the words it shows.') };
   }
 }
 

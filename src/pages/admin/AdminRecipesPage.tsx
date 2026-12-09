@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   createRecipe,
@@ -15,7 +15,6 @@ import {
 import { ApiError } from '../../api/client';
 import type { Recipe, RecipeCatalog } from '../../api/recipes';
 import type { SessionUser } from '../../api/session';
-import { timeAgo } from '../../api/tools';
 import folderOpenIcon from '../../assets/folder-open.svg';
 import folderIcon from '../../assets/folder.svg';
 import penIcon from '../../assets/pen.svg';
@@ -86,7 +85,18 @@ function matches(recipe: Recipe, parents: readonly Recipe[], terms: readonly str
  */
 export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) {
   const navigate = useNavigate();
-  const [addressed] = useSearchParams();
+  /*
+   * The catalog open, kept in the address as `?catalog=`: a link from a box or
+   * an agent opens the catalog it names, and choosing another in the column
+   * writes it there too, so a reload or a return from a recipe's page opens the
+   * catalog that was being read rather than the first.
+   */
+  const [addressed, setAddressed] = useSearchParams();
+  const asked = addressed.get('catalog');
+  /** What the address said when the catalogs were first read: the opening position, read once. */
+  const opening = useRef(asked);
+  /** The catalog the address last named, so a change this page wrote is not taken for one somebody navigated to. */
+  const lastAsked = useRef(asked);
   const [catalogs, setCatalogs] = useState<RecipeCatalog[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
@@ -106,10 +116,31 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
     const found = await fetchRecipeCatalogs();
     setCatalogs(found);
     setSelected((held) => {
-      const wanted = keep ?? held ?? addressed.get('catalog');
+      const wanted = keep ?? held ?? opening.current;
       return found.find((one) => one.id === wanted)?.id ?? found[0]?.id ?? null;
     });
-  }, [addressed]);
+  }, []);
+
+  // Arrived at another catalog by the address - a link, Back - while the page was open.
+  useEffect(() => {
+    if (asked === lastAsked.current) return;
+    lastAsked.current = asked;
+    if (asked !== null) setSelected(asked);
+  }, [asked]);
+
+  // And the catalog chosen is written back to it, replacing the entry rather than adding one.
+  useEffect(() => {
+    if (selected === null || selected === lastAsked.current) return;
+    lastAsked.current = selected;
+    setAddressed(
+      (held) => {
+        const next = new URLSearchParams(held);
+        next.set('catalog', selected);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [selected, setAddressed]);
 
   // Every recipe, read once: a search reads them all, and a catalog is a filter of them.
   const loadRecipes = useCallback(async () => setRecipes(await fetchRecipes()), []);
@@ -208,7 +239,7 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
     const newer = recipe.marketSlug !== null ? offered[recipe.marketSlug] : undefined;
     const updatable = newer !== undefined && newer > (recipe.marketVersion ?? 0);
     return (
-      <article key={recipe.id} className={styles.card} data-recipe-card={recipe.name}>
+      <article key={recipe.id} className={`${styles.card} ${boxStyles.recipeCard}`} data-recipe-card={recipe.name}>
         <header className={styles.cardHeader}>
           <h2 className={styles.cardTitle}>
             <Link className={styles.cardTitleLink} to={`/admin/recipes/${recipe.id}`}>
@@ -286,10 +317,8 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
             <Highlighted text={excerpt} terms={terms} />
           </p>
         )}
-        <p className={styles.statsText}>
-          {searching && `${recipe.catalogName} · `}
-          {t('Changed')} {timeAgo(recipe.lastModifiedAt)} · {recipe.lastModifiedBy}
-        </p>
+        {/* While searching, which catalog a found recipe is in; who changed it and when is on its own page. */}
+        {searching && <p className={styles.statsText}>{recipe.catalogName}</p>}
       </article>
     );
   }

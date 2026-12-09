@@ -195,6 +195,15 @@
   text-align: center;
 }
 
+/* A cell that leads somewhere, drawn as a link is; a colour given to the cell by hand is set on it and wins. */
+.cellLink {
+  color: var(--color-accent-brand);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  /* The hand says it leads somewhere, as a link anywhere does; Ctrl+click follows it, the title says so. */
+  cursor: pointer;
+}
+
 .cellError {
   color: var(--color-danger);
   text-align: center;

@@ -29,6 +29,7 @@ import calculatorIcon from '../../assets/calculator.svg';
 import chartIcon from '../../assets/chart-column.svg';
 import eraserIcon from '../../assets/eraser.svg';
 import italicIcon from '../../assets/italic.svg';
+import linkIcon from '../../assets/link.svg';
 import paintBucketIcon from '../../assets/paint-bucket.svg';
 import pencilIcon from '../../assets/pencil.svg';
 import redoIcon from '../../assets/redo.svg';
@@ -100,10 +101,15 @@ import {
   tableNameRefusal,
   withFreeze,
   withTables,
+  hyperlinkFormula,
+  hyperlinkParts,
+  plainLink,
 } from './sheetGrid';
 import type { BorderChoice, Bounds, Cell, FormatPatch, FormulaRef, PlacedTable, Range, SortKey } from './sheetGrid';
 import { askKept, keptAskOf, resumeKept } from '../../api/editorAsks';
 import { SheetBorders } from './SheetBorders';
+import { SheetLinkDialog } from './SheetLinkDialog';
+import type { SheetLinkAsk } from './SheetLinkDialog';
 
 export interface SheetEditorPageProps {
   session: SessionUser;
@@ -265,6 +271,8 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
   const [tableNaming, setTableNaming] = useState<string | null>(null);
   const [freezeOpen, setFreezeOpen] = useState(false);
   const [filterMenu, setFilterMenu] = useState<{ table: string; column: number; left: number; top: number } | null>(null);
+  /** The cell Insert link is open for, and what it holds; null while it is closed. */
+  const [linking, setLinking] = useState<SheetLinkAsk | null>(null);
   /** A header made near the top, offered a freeze: how many rows would be frozen. */
   const [freezeOffer, setFreezeOffer] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -533,6 +541,11 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
     const which = (Object.keys(formatKeys) as SheetEditorShortcut[]).find((name) => matchesCommand(event.nativeEvent, formatKeys[name]));
     if (which === undefined) return false;
     event.preventDefault();
+    if (which === 'sheetLink') {
+      if (editing !== null) commit();
+      openLink();
+      return true;
+    }
     toggle(which === 'sheetBold' ? 'bold' : which === 'sheetItalic' ? 'italic' : 'underline');
     return true;
   }
@@ -954,8 +967,15 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
     // A press on a scrollbar scrolls, and selects nothing.
     const box = event.currentTarget.getBoundingClientRect();
     if (event.clientX - box.left >= event.currentTarget.clientWidth || event.clientY - box.top >= event.currentTarget.clientHeight) return;
-    if (editing !== null) commit();
     const cell = cellAtPointer(event);
+    // Ctrl+click follows a link, as in every editor that draws one; a plain click only selects, so a link is never left by accident.
+    const leads = (event.ctrlKey || event.metaKey) && !event.shiftKey ? linkAt(cellName(cell.column, cell.row)) : null;
+    if (leads !== null) {
+      event.preventDefault();
+      window.open(leads, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (editing !== null) commit();
     select(cell, event.shiftKey);
     setDragging(true);
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -1399,6 +1419,51 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
     return same ? { text: value.f, value } : { text: raw, value: null };
   }
 
+  /**
+   * Where a cell leads, or null: the server's answer, or - for a cell typed a
+   * moment ago that it has not answered for - the same rule read here, so a
+   * link is drawn as one the moment it is written.
+   */
+  function linkAt(address: string): string | null {
+    const raw = current.cells[address];
+    if (raw === undefined) return null;
+    const { value } = shownOf(address);
+    if (value !== null) return value.l ?? null;
+    if (raw.startsWith("'")) return null;
+    if (raw.startsWith('=')) {
+      const parts = hyperlinkParts(raw);
+      return parts === null ? null : plainLink(parts.address);
+    }
+    return plainLink(raw);
+  }
+
+  /** Insert link, for the cell in focus: opened on the link and words it has. */
+  function openLink() {
+    if (sheet === null || answering) return;
+    const raw = current.cells[focusAddress] ?? '';
+    const link = linkAt(focusAddress);
+    const parts = hyperlinkParts(raw);
+    const words = parts?.text ?? (raw.startsWith('=') ? shownOf(focusAddress).text : raw.startsWith("'") ? raw.slice(1) : raw);
+    setLinking({ address: focusAddress, link: link ?? parts?.address ?? (plainLink(words) === null ? '' : words), text: words, linked: link !== null });
+  }
+
+  /** What Insert link writes: the address alone where the words are the address, a `=HYPERLINK` where they are not. */
+  function writeLink(address: string, words: string) {
+    if (linking === null) return;
+    write({ [linking.address]: words === address || plainLink(words) === address ? address : hyperlinkFormula(address, words) });
+    setLinking(null);
+    grid.current?.focus();
+  }
+
+  /** Remove link: the words stay, as text that leads nowhere - an address kept as typed, with an apostrophe. */
+  function unlink() {
+    if (linking === null) return;
+    const words = linking.text;
+    write({ [linking.address]: plainLink(words) !== null || words.startsWith('=') ? `'${words}` : words });
+    setLinking(null);
+    grid.current?.focus();
+  }
+
   const block = boundsOf(range);
 
   /** The rows from [from] to [to] that are drawn: a row a filter hides is not. */
@@ -1460,12 +1525,13 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
         const header = held !== undefined && row === held.bounds.top;
         const band = held === undefined ? 0 : row - held.bounds.top - 1 - (axis.hiddenBefore(row) - axis.hiddenBefore(held.bounds.top + 1));
         const found = foundHere.has(address);
+        const link = failed ? null : linkAt(address);
         drawn.push(
           <div
             key={address}
             className={`${styles.cell} ${numeric ? styles.cellNumber : ''} ${failed ? styles.cellError : ''} ${value?.t === 'b' ? styles.cellBoolean : ''} ${
               found ? (matchOn?.tab === tab && matchOn.address === address ? styles.cellFoundOn : styles.cellFound) : ''
-            } ${header && held.table.filterButtons ? styles.cellFiltered : ''}`}
+            } ${header && held.table.filterButtons ? styles.cellFiltered : ''} ${link !== null ? styles.cellLink : ''}`}
             style={{
               left: lefts[column],
               top: topOf(row),
@@ -1478,7 +1544,8 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
             data-cell={address}
             data-testid="sheet-cell"
             data-table={header ? 'header' : held === undefined ? undefined : 'body'}
-            title={failed ? shown : undefined}
+            data-link={link ?? undefined}
+            title={failed ? shown : link !== null ? tf('{link} - Ctrl+click to open', { link }) : undefined}
           >
             {shown}
             {header && held.table.filterButtons && filterButton(held, column)}
@@ -1656,6 +1723,9 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
 
   /** Which pane of the grid the cell in focus is drawn in: frozen rows and columns are panes of their own. */
   const focusPane = range.focus.row < frozenRows ? (range.focus.column < frozenColumns ? 'corner' : 'top') : range.focus.column < frozenColumns ? 'left' : 'main';
+
+  /** Where the one selected cell leads, which lights Insert link up. */
+  const focusLink = linkAt(focusAddress);
 
   /** The box a cell is typed into in place, over the cell; the function hints under it only where there is room for them. */
   function inPlace(hinting: boolean): ReactNode {
@@ -1877,6 +1947,7 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
             {tool(t('Align centre'), alignCenterIcon, focusFormat?.align === 'center', () => format({ align: focusFormat?.align === 'center' ? null : 'center' }), 'sheet-align-center')}
             {tool(t('Align right'), alignRightIcon, focusFormat?.align === 'right', () => format({ align: focusFormat?.align === 'right' ? null : 'right' }), 'sheet-align-right')}
             {tool(t('Wrap text'), wrapIcon, focusFormat?.wrap === true, () => toggle('wrap'), 'sheet-wrap')}
+            {tool(t('Insert link'), linkIcon, focusLink !== null, openLink, 'sheet-link')}
             <SheetBorders sides={focusFormat?.border ?? []} disabled={!formattable} onPick={(choice, off) => border(choice, off)} />
             <span className={shell.toolbarGap} aria-hidden="true" />
             <select
@@ -2404,6 +2475,15 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
             </div>
           );
         })()}
+      <SheetLinkDialog
+        asking={linking}
+        onClose={() => {
+          setLinking(null);
+          grid.current?.focus();
+        }}
+        onLink={writeLink}
+        onUnlink={unlink}
+      />
       <ConfirmDialog
         subject={removingTab === null ? null : (workbook.tabs[removingTab]?.name ?? null)}
         kind="removeSheetTab"

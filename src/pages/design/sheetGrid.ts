@@ -839,3 +839,56 @@ export function findCells(tab: SheetTab, query: string, shown: (address: string)
     .sort((a, b) => a.at.row - b.at.row || a.at.column - b.at.column)
     .map((one) => one.address);
 }
+
+// -- Links ----------------------------------------------------------------------
+
+const WEB = /^https?:\/\/[^\s/?#]+\S*$/i;
+const MAIL = /^mailto:[^\s@]+@[^\s@]+$/i;
+const WWW = /^www\.[^\s/?#.]+\.\S+$/i;
+
+/**
+ * Where a cell holding only [typed] leads: a web or mail address alone in it,
+ * `www.` read as https. The server's rule (`SheetLinks.plain`), for a cell
+ * typed a moment ago that the server has not answered for yet.
+ */
+export function plainLink(typed: string): string | null {
+  const said = typed.trim();
+  if (said === '' || /\s/.test(said)) return null;
+  if (WEB.test(said) || MAIL.test(said)) return said;
+  if (WWW.test(said)) return `https://${said}`;
+  return null;
+}
+
+/**
+ * An address as somebody types one into Insert link, made into one a cell
+ * leads to: `example.com/x` gains https://, an email gains mailto:. Null for
+ * anything that is not a web or mail address, which a link is not allowed to be.
+ */
+export function linkAddress(said: string): string | null {
+  const typed = said.trim();
+  if (typed === '' || /\s/.test(typed)) return null;
+  const plain = plainLink(typed);
+  if (plain !== null) return plain;
+  if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(typed)) return `mailto:${typed}`;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(typed) && !/^[^:/]+\.[^:/]+:\d/.test(typed)) return null;
+  return plainLink(`https://${typed}`);
+}
+
+/** A `=HYPERLINK` leading to [address] and showing [text], as the cell holds it. */
+export function hyperlinkFormula(address: string, text: string): string {
+  const quoted = (said: string) => `"${said.replace(/"/g, '""')}"`;
+  return `=HYPERLINK(${quoted(address)},${quoted(text)})`;
+}
+
+/**
+ * The address and words of a `=HYPERLINK("address","words")` written with
+ * plain strings, as Insert link writes one - so the dialog opens on what is
+ * there. Null for anything else, whose address is worked out and has to be
+ * edited as the formula it is.
+ */
+export function hyperlinkParts(typed: string): { address: string; text: string } | null {
+  const found = /^=\s*HYPERLINK\s*\(\s*"((?:[^"]|"")*)"\s*(?:,\s*"((?:[^"]|"")*)"\s*)?\)\s*$/i.exec(typed);
+  if (found === null) return null;
+  const address = found[1].replace(/""/g, '"');
+  return { address, text: found[2] === undefined ? address : found[2].replace(/""/g, '"') };
+}

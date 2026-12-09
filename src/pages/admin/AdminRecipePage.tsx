@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { RecipeUsedBy } from './RecipeUsedBy';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { deleteRecipe, fetchRecipe, fetchRecipeCatalogs, fetchRecipes, setRecipeEnabled, updateRecipe } from '../../api/recipes';
 import type { Recipe, RecipeBinding, RecipeCatalog, RecipeParameter } from '../../api/recipes';
@@ -50,6 +51,28 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const highlightRef = useRef<HTMLPreElement>(null);
+  const proseRef = useRef<HTMLTextAreaElement>(null);
+  /*
+   * The coloured copy follows the textarea's scroll after every change too,
+   * not only on its scroll event: text taken out shortens the textarea, the
+   * browser pulls its scroll back to fit, and no scroll event says so - the
+   * copy stayed where it was and every row was drawn above its caret.
+   */
+  function followProse() {
+    const prose = proseRef.current;
+    const copy = highlightRef.current;
+    if (prose === null || copy === null) return;
+    copy.scrollTop = prose.scrollTop;
+    copy.scrollLeft = prose.scrollLeft;
+  }
+  useLayoutEffect(() => {
+    followProse();
+    // And once more on the next frame: the browser scrolls the textarea to keep
+    // the caret in view after the change is drawn, and its scroll event can
+    // arrive after somebody has already read the screen.
+    const next = requestAnimationFrame(followProse);
+    return () => cancelAnimationFrame(next);
+  });
 
   const highlighted = useMemo(
     () =>
@@ -200,6 +223,7 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
                   <code dangerouslySetInnerHTML={{ __html: highlighted }} />
                 </pre>
                 <textarea
+                  ref={proseRef}
                   className={styles.prose}
                   value={content}
                   spellCheck={false}
@@ -209,6 +233,8 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
                     setContent(event.target.value);
                     changed();
                   }}
+                  // Moving the caret scrolls too, without a change of text.
+                  onSelect={followProse}
                   onScroll={(event) => {
                     const { scrollTop, scrollLeft } = event.currentTarget;
                     if (highlightRef.current !== null) {
@@ -309,6 +335,9 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
                 ) : (
                   extendsKey !== '' && <p className={shape.note}>{t('Save to give values to what the recipe it extends asks for.')}</p>
                 )}
+              </div>
+              <div className={styles.panelSection}>
+                <RecipeUsedBy uses={recipe.usedBy ?? []} />
               </div>
               <div className={styles.metadata}>
                 <span className={styles.metadataLabel}>{t('Last modified')}</span>

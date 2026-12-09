@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useChanged } from '../session/changes';
 import type { FormEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -126,6 +126,13 @@ export interface AgentFormProps {
    * Discard beside Save.
    */
   onDiscard?: () => void;
+  /**
+   * Told after every edit whether the form now differs from what was last
+   * saved - from any control, a picker or a toggle as much as a typed field,
+   * which is what lets a panel that saves as it goes see an edit no `input`
+   * event announces.
+   */
+  onChanged?: (changed: boolean) => void;
 }
 
 /** The whole of a workspace's tools fits in the list. */
@@ -491,6 +498,14 @@ interface GrantListProps<Item> {
   delegated?: string[];
   onDelegate?: (delegated: string[]) => void;
   /**
+   * Which rows are Blocked: not granted, and never to be - an agent that may
+   * ask for more tools is not told of them, and asking for one by name is
+   * answered as asking for something that is not there. Last in the cycle,
+   * before Hide. Only where the caller passes [onBlock].
+   */
+  blocked?: string[];
+  onBlock?: (blocked: string[]) => void;
+  /**
    * A row that follows a mark set somewhere else unless it says otherwise: an
    * agent's own mark on one of its box's recipes, over the box's. Where given,
    * the control reads this instead of `granted` and `marked`, and cycles
@@ -572,6 +587,8 @@ export function GrantList<Item>({
   unhideableOf,
   delegated,
   onDelegate,
+  blocked,
+  onBlock,
   choiceOf,
   inheritedOf,
   onChoose,
@@ -713,9 +730,10 @@ export function GrantList<Item>({
    * are names in the grant list like anything else - except a row that is
    * fixed, which reads the grant it comes with and cannot be pressed.
    */
-  type ToolState = 'hide' | 'offer' | 'always' | 'delegate';
+  type ToolState = 'hide' | 'offer' | 'always' | 'delegate' | 'block';
   const toolState = (row: { item: Item; value: string; ticked: boolean; fixed: string | null }): ToolState => {
     if (row.fixed === null && (delegated?.includes(row.value) ?? false)) return 'delegate';
+    if (row.fixed === null && !row.ticked && (blocked?.includes(row.value) ?? false)) return 'block';
     if (!row.ticked) return 'hide';
     // A fixed row is carried whenever the grant it comes with is on - there is
     // no mark to read - so its on-state is Always, never Offer. Issue #444.
@@ -737,10 +755,15 @@ export function GrantList<Item>({
       // Offer -> Always.
       touch(row.value);
       onMark?.([...(marked ?? []), row.value]);
+    } else if (state === 'block') {
+      // Blocked -> Hide: a person may grant it again from there.
+      touch(row.value);
+      onBlock?.((blocked ?? []).filter((one) => one !== row.value));
     } else if (state === 'delegate') {
-      // Delegate -> Hide.
+      // Delegate -> Blocked, or Hide where nothing is blocked on this list.
       touch(row.value);
       onDelegate?.((delegated ?? []).filter((one) => one !== row.value));
+      onBlock?.([...(blocked ?? []), row.value]);
     } else if (onDelegate !== undefined && !(unhideableOf?.(row.item) ?? false)) {
       // Always -> Delegate: out of the grant and its mark, held only to hand on.
       touch(row.value);
@@ -748,10 +771,11 @@ export function GrantList<Item>({
       onMark?.((marked ?? []).filter((one) => one !== row.value));
       onDelegate([...(delegated ?? []), row.value]);
     } else {
-      // Always -> Hide, dropping any mark it carried.
+      // Always -> Blocked (or Hide, where nothing is blocked on this list), dropping any mark it carried.
       touch(row.value);
       onChange(granted.filter((one) => one !== row.value));
       onMark?.((marked ?? []).filter((one) => one !== row.value));
+      onBlock?.([...(blocked ?? []), row.value]);
     }
   };
   /* The rows the status filter leaves, on a list that has statuses. Issue #413. */
@@ -762,21 +786,29 @@ export function GrantList<Item>({
     offer: t('Offer'),
     always: t('Always'),
     delegate: t('Delegate'),
+    block: t('Blocked'),
   };
   const STATE_TITLE: Record<ToolState, string> = {
     hide: t('Hidden — the agent cannot use this. Click to offer it.'),
     offer: t('Offered — available, loaded when a job needs it once a tool limit is set. Click to always carry it.'),
     always:
-      onDelegate === undefined
-        ? t('Always — carried in front of the model every turn, once a tool limit is set. Click to hide it.')
-        : t('Always — carried in front of the model every turn, once a tool limit is set. Click to delegate it.'),
-    delegate: t('Delegated — the agent cannot use this itself, but may give it to an agent it creates. Click to hide it.'),
+      onDelegate !== undefined
+        ? t('Always — carried in front of the model every turn, once a tool limit is set. Click to delegate it.')
+        : onBlock !== undefined
+          ? t('Always — carried in front of the model every turn, once a tool limit is set. Click to block it.')
+          : t('Always — carried in front of the model every turn, once a tool limit is set. Click to hide it.'),
+    delegate:
+      onBlock === undefined
+        ? t('Delegated — the agent cannot use this itself, but may give it to an agent it creates. Click to hide it.')
+        : t('Delegated — the agent cannot use this itself, but may give it to an agent it creates. Click to block it.'),
+    block: t('Blocked — the agent cannot use this, and cannot ask for it: it is not told the tool exists. Click to hide it.'),
   };
   const STATE_CLASS: Record<ToolState, string> = {
     hide: own.stateHide,
     offer: own.stateOffer,
     always: own.stateAlways,
     delegate: own.stateDelegate,
+    block: own.stateBlock,
   };
   /** What a row's control says on hover: a row that cannot be hidden goes back to Offer. */
   const stateTitle = (row: { item: Item; value: string; ticked: boolean; fixed: string | null }): string => {
@@ -807,7 +839,9 @@ export function GrantList<Item>({
       row.unavailable === null &&
       !(unhideableOf?.(row.item) ?? false) &&
       // A delegated row is not this press's: granting it too would hold one name twice.
-      !(delegated?.includes(row.value) ?? false),
+      !(delegated?.includes(row.value) ?? false) &&
+      // Nor a blocked one: blocking was a decision about that tool, not about a search.
+      !(blocked?.includes(row.value) ?? false),
   );
   const matching = picked.length;
   /*
@@ -938,6 +972,7 @@ export function GrantList<Item>({
               <option value="offer">{t('Offer')}</option>
               {onDelegate !== undefined && <option value="delegate">{t('Delegate')}</option>}
               <option value="hide">{t('Hide')}</option>
+              {onBlock !== undefined && <option value="block">{t('Blocked')}</option>}
             </Select>
           )}
         </div>
@@ -1244,7 +1279,7 @@ export function GrantList<Item>({
  * panel renders it only while open - so following one agent to another starts
  * the form over instead of leaving the previous one's values in it.
  */
-export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCancel, actionsSlot, onDiscard }: AgentFormProps) {
+export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCancel, actionsSlot, onDiscard, onChanged }: AgentFormProps) {
   /** Ties the Save button to this form when a header draws it apart. Issue #386. */
   const formId = useId();
   const [name, setName] = useState(agent.name);
@@ -1310,6 +1345,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
   const [requiredTools, setRequiredTools] = useState<string[]>(agent.requiredTools);
   /** Which tools it holds only to hand on to agents it creates: the Delegate state. */
   const [delegatedTools, setDelegatedTools] = useState<string[]>(agent.delegatedTools ?? []);
+  const [blockedTools, setBlockedTools] = useState<string[]>(agent.blockedTools ?? []);
   /** Which models it may create agents with; none is an agent that cannot. */
   const [creatableModelIds, setCreatableModelIds] = useState<string[]>(agent.creatableModelIds ?? []);
   /**
@@ -1803,6 +1839,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
   // The labels boxes carry: a box is shared by the installation, so the list is the installation's, not the workspace's.
   // The labels boxes carry: a label is a group of boxes, and the list is the installation's, not the workspace's.
   const boxCatalogue = useCatalogue<string>(t('box labels'), () => fetchBoxLabels(), []);
+  /** Everything it could be shown to ask for, granted or not: what Hidden from asking picks from. */
   /**
    * Which boxes carry each label, for the link on its row: one box opens that
    * box, several open the list of boxes. Boxes are an administrator's pages, so
@@ -1972,6 +2009,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
     carryAllTools: maxTools.trim() === '',
     requiredTools,
     delegatedTools,
+    blockedTools,
     creatableModelIds,
     icon,
     // Sent every save rather than left out, which is what lets the slider
@@ -1990,6 +2028,13 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
    */
   const changed = useDirty(sent, [agent]);
   const unchanged = onDiscard !== undefined && !changed;
+  // Every edit, not only the first: a panel saving as it goes waits for the last one.
+  const sentNow = JSON.stringify(sent);
+  const toldChanged = useRef(onChanged);
+  toldChanged.current = onChanged;
+  useEffect(() => {
+    toldChanged.current?.(changed);
+  }, [changed, sentNow]);
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -2017,6 +2062,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
       setMaxTools(updated.maxTools === null ? '' : String(updated.maxTools));
       setRequiredTools(updated.requiredTools);
       setDelegatedTools(updated.delegatedTools ?? []);
+      setBlockedTools(updated.blockedTools ?? []);
       setCreatableModelIds(updated.creatableModelIds ?? []);
       setModelId(updated.modelId ?? '');
       setShare(updated.memoryShare);
@@ -2582,6 +2628,9 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
           // The fourth state: held only to hand on to an agent it creates.
           delegated={delegatedTools}
           onDelegate={setDelegatedTools}
+          // The fifth: never granted, and never told of to ask for. Blocked rows are kept out of the grant itself.
+          blocked={blockedTools}
+          onBlock={setBlockedTools}
           /*
             Read-only while the workspace has not allowed it, for every row the
             server brings: the state is still drawn and the reason is on hover.

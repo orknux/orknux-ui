@@ -98,6 +98,8 @@ export interface CellValue {
   t: 'n' | 's' | 'b' | 'e';
   v: number | string | boolean | null;
   f: string;
+  /** Where the cell leads: a web or mail address alone in it, or a `=HYPERLINK`'s; absent where it leads nowhere. */
+  l?: string;
 }
 
 export interface WorkbookValues {

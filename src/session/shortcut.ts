@@ -793,7 +793,8 @@ export function useImageEditorShortcuts(): Record<ImageEditorShortcut, Shortcut>
 
 /**
  * The sheet editor's formatting keys when nothing has been chosen: Ctrl+B,
- * Ctrl+I and Ctrl+U, which every spreadsheet and word processor answers to.
+ * Ctrl+I and Ctrl+U, which every spreadsheet and word processor answers to,
+ * and Ctrl+K, which inserts a link in all of them.
  * Heard on the grid and while a cell is being typed in, where they format the
  * whole cell; held with a modifier for that reason, as the image editor's bare
  * letters cannot be. Ctrl+U is a page's source in some browsers, and the
@@ -803,6 +804,7 @@ export const DEFAULT_SHEET_EDITOR_SHORTCUTS = {
   sheetBold: 'Ctrl+B',
   sheetItalic: 'Ctrl+I',
   sheetUnderline: 'Ctrl+U',
+  sheetLink: 'Ctrl+K',
 } as const;
 
 /** One of the sheet editor's own shortcuts, by name. */

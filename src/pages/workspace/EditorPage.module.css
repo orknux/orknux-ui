@@ -262,6 +262,23 @@
   tab-size: 2;
   white-space: pre-wrap;
   overflow-wrap: break-word;
+  /*
+   * The width the text wraps in is one of those properties. The textarea
+   * scrolls and the copy under it does not, so once the text outgrew the box
+   * the textarea's scrollbar came out of its width alone: its lines wrapped a
+   * word earlier than the drawn ones, and every row below sat a row away from
+   * the caret - Delete in what looked like blank space took a letter somebody
+   * could see. Both layers keep the scrollbar's room whether or not there is
+   * one, so they wrap in the same width always; `overflow: hidden` keeps it
+   * too. scripts/skill-editor-sync-check.mjs runs with real scrollbars.
+   */
+  scrollbar-gutter: stable;
+  /*
+   * global.css turns ligatures off in every textarea, so the copy turns them
+   * off too: what is drawn is the only text anybody sees, and `//` joined into
+   * one glyph there is not what the caret is stepping through.
+   */
+  font-variant-ligatures: none;
 }
 
 .proseHighlight {

@@ -105,10 +105,12 @@ export interface Trigger {
   authType: WebhookAuthType;
   authFunctionId: string | null;
   authFunctionName: string | null;
+  /** Whether the Slack message it fires on is marked while its runs work; absent from an older server. */
+  showWorking?: boolean;
 }
 
 const TRIGGER_FIELDS =
-  `id workspaceId workflowId name type connectionId action watchedConnectionIds cron timezone payload conditionId conditionName enabled source event icon webhookPath objectId objectName authType authFunctionId authFunctionName
+  `id workspaceId workflowId name type connectionId action watchedConnectionIds cron timezone payload conditionId conditionName enabled source event icon webhookPath objectId objectName authType authFunctionId authFunctionName showWorking
    lastFiring { id at outcome detail runsStarted }`;
 
 const WORKSPACE_TRIGGERS_QUERY = `
@@ -236,6 +238,8 @@ export interface CreateTriggerInput {
   authFunctionId?: string | null;
   /** Whether it fires at all; omitted makes one that does. */
   enabled?: boolean;
+  /** Marks the Slack message it fires on while its runs work. */
+  showWorking?: boolean;
 }
 
 /** The "Custom" triggers one workflow owns; see fetchWorkflowOwnedActions. */
@@ -287,6 +291,8 @@ export async function updateTrigger(
     authFunctionId?: string | null;
     /** Whether it fires at all; omitted leaves it as it stands. */
     enabled?: boolean;
+    /** Marks the Slack message it fires on while its runs work; omitted leaves it. */
+    showWorking?: boolean;
   },
 ): Promise<Trigger> {
   const data = await graphql<{ updateTrigger: Trigger }>(UPDATE_TRIGGER_MUTATION, { id, input });

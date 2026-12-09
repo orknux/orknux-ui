@@ -128,17 +128,21 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
   const { workspaceId = '' } = useParams();
   const navigate = useNavigate();
   /**
-   * Which catalog to open on, where somebody arrived pointed at one.
+   * The catalog open, kept in the address as `?catalog=`.
    *
    * A catalog is what an agent is granted, so the grant list on an agent's
    * settings links to it - and a link that lands on whichever catalog happens
    * to be first is a link that names one thing and opens another. Issue #251.
-   * It is an opening position and not a filter: choosing another in the column
-   * leaves the address alone, because a catalog somebody is reading is not a
-   * place they asked to be sent.
+   * Choosing another in the column writes it there too, replacing the entry
+   * rather than adding one, so a reload, a copied link or a return from a
+   * skill's editor opens the catalog that was being read rather than the first.
    */
-  const [addressed] = useSearchParams();
+  const [addressed, setAddressed] = useSearchParams();
   const asked = addressed.get('catalog');
+  /** What the address said when the catalogs were first read: the opening position, read once. */
+  const opening = useRef(asked);
+  /** The catalog the address last named, so a change this page wrote is not taken for one somebody navigated to. */
+  const lastAsked = useRef(asked);
 
   const [catalogs, setCatalogs] = useState<SkillCatalog[] | null>(null);
   /**
@@ -236,14 +240,35 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
       // address asked for, which is only ever the first time round; then the
       // first, so the panel is never showing nothing while catalogs exist.
       setSelected((held) => {
-        const wanted = keep ?? held ?? asked;
+        const wanted = keep ?? held ?? opening.current;
         // A plugin's catalog is not among `found`, and is kept as asked: the rail draws it once the plugins' list is in.
         if (wanted?.startsWith(PLUGIN_PREFIX)) return wanted;
         return found.find((catalog) => catalog.id === wanted)?.id ?? found[0]?.id ?? null;
       });
     },
-    [workspaceId, asked],
+    [workspaceId],
   );
+
+  // Arrived at another catalog by the address - a link, Back - while the page was open.
+  useEffect(() => {
+    if (asked === lastAsked.current) return;
+    lastAsked.current = asked;
+    if (asked !== null) setSelected(asked);
+  }, [asked]);
+
+  // And the catalog chosen is written back to it.
+  useEffect(() => {
+    if (selected === null || selected === lastAsked.current) return;
+    lastAsked.current = selected;
+    setAddressed(
+      (held) => {
+        const next = new URLSearchParams(held);
+        next.set('catalog', selected);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [selected, setAddressed]);
 
   useEffect(() => {
     if (workspaceId === '') return;

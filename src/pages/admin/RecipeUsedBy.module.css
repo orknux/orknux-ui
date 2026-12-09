@@ -1,0 +1,63 @@
+/*
+ * The Used by list's rows, in a recipe's narrow details panel: the name on one
+ * line and what it is - the kind, its mark, an agent's workspace - under it,
+ * because side by side at that width both wrapped mid-phrase.
+ */
+.row {
+  display: flex;
+  gap: var(--space-8);
+  align-items: flex-start;
+  min-width: 0;
+  padding: var(--space-2) 0;
+  font-size: var(--text-sm);
+  text-decoration: none;
+  color: var(--color-text-primary);
+}
+
+.row:hover {
+  color: var(--color-accent-brand);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.meta {
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.mark {
+  flex: none;
+  padding-top: var(--space-2);
+}
+
+/* The heading is the switch that opens the list. */
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.folded {
+  transform: rotate(-90deg);
+}
+
+.count {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}

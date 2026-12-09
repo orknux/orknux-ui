@@ -25,6 +25,7 @@ import type { FeedArticle, FeedItem, FeedSource, FeedSummaryDepth } from '../../
 import { fetchModels } from '../../api/models';
 import type { Model } from '../../api/models';
 import type { SessionUser } from '../../api/session';
+import arrowUpIcon from '../../assets/arrow-up.svg';
 import bookmarkIcon from '../../assets/bookmark.svg';
 import bookmarkFilledIcon from '../../assets/bookmark-filled.svg';
 import downloadIcon from '../../assets/download.svg';
@@ -175,6 +176,8 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [adding, setAdding] = useState(false);
+  /** Whether the Add dialog opens on Discover's recommendations, as More in Discover asks. */
+  const [addingRecommended, setAddingRecommended] = useState(false);
   const [editing, setEditing] = useState<FeedSource | null>(null);
   const [removing, setRemoving] = useState<FeedSource | null>(null);
 
@@ -706,7 +709,10 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               <button
                 type="button"
                 className={rail.newCatalog}
-                onClick={() => setAdding(true)}
+                onClick={() => {
+                  setAddingRecommended(false);
+                  setAdding(true);
+                }}
                 aria-label={t('Add a source')}
                 title={t('Add a source')}
                 data-testid="feed-add-source"
@@ -984,6 +990,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               </div>
             )}
           </div>
+          <ToTop testId="feed-list-top" />
         </section>
 
         {open !== null && (
@@ -1091,12 +1098,14 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               /* Sanitized by the server: no script, style, iframe, form or event handler survives it. */
               <article className={styles.article} data-testid="feed-article" dangerouslySetInnerHTML={{ __html: article.html }} />
             )}
+            <ToTop testId="feed-reader-top" />
           </aside>
         )}
       </div>
 
       <AddFeedSourceDialog
         open={adding}
+        recommended={addingRecommended}
         workspaceId={workspaceId}
         sources={sources ?? []}
         onClose={() => setAdding(false)}
@@ -1192,4 +1201,42 @@ function siteOf(link: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** How far down a pane is before it offers the way back up. */
+const TO_TOP_PX = 400;
+
+/**
+ * Back to the top of the pane it sits in - the list or the open article -
+ * once that pane has been scrolled well down. It stays drawn and only fades,
+ * so it holds its own parent rather than being handed one through a ref the
+ * pane already gives to somebody else.
+ */
+function ToTop({ testId }: { testId: string }) {
+  const me = useRef<HTMLButtonElement>(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const box = me.current?.parentElement;
+    if (box == null) return;
+    const look = () => setShown(box.scrollTop > TO_TOP_PX);
+    look();
+    box.addEventListener('scroll', look, { passive: true });
+    return () => box.removeEventListener('scroll', look);
+  }, []);
+  return (
+    <button
+      ref={me}
+      type="button"
+      className={`${styles.toTop} ${shown ? styles.toTopShown : ''}`}
+      onClick={() => me.current?.parentElement?.scrollTo({ top: 0, behavior: 'smooth' })}
+      title={t('Back to top')}
+      aria-label={t('Back to top')}
+      aria-hidden={!shown}
+      tabIndex={shown ? 0 : -1}
+      data-testid={testId}
+      data-shown={shown}
+    >
+      <img src={arrowUpIcon} alt="" width={16} height={16} />
+    </button>
+  );
 }

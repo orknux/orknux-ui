@@ -46,6 +46,20 @@ export interface Recipe {
   chainParameters?: RecipeChainParameter[];
   /** The recipes extending it, by name. */
   children?: string[];
+  /** What it reaches: the recipes extending it, the boxes offering it, the agents meeting it. */
+  usedBy?: RecipeUse[];
+}
+
+/** One thing a recipe reaches, and how it shows it - null for a recipe extending it. */
+export interface RecipeUse {
+  kind: 'RECIPE' | 'BOX' | 'AGENT';
+  /** A recipe's or an agent's id, or a box's: `local`, or its row id. */
+  id: string;
+  name: string;
+  /** An agent's workspace; null for a recipe or a box. */
+  workspaceId: string | null;
+  workspaceName: string | null;
+  visibility: RecipeVisibility | null;
 }
 
 export type RecipeParameterKind = 'TEXT' | 'SECRET';
@@ -102,7 +116,7 @@ const RECIPE_FIELDS =
 /** One recipe read whole, for its editor: its parameters, what it gives its parents, and what it inherits. */
 const PARAMETER_FIELDS = 'name label description kind default required';
 const BINDING_FIELDS = 'name value catalog variable';
-const RECIPE_DETAIL_FIELDS = `${RECIPE_FIELDS} parameters { ${PARAMETER_FIELDS} } bindings { ${BINDING_FIELDS} } inheritedText children
+const RECIPE_DETAIL_FIELDS = `${RECIPE_FIELDS} parameters { ${PARAMETER_FIELDS} } bindings { ${BINDING_FIELDS} } inheritedText children usedBy { kind id name workspaceId workspaceName visibility }
   chainParameters { parameter { ${PARAMETER_FIELDS} } declaredIn binding { ${BINDING_FIELDS} } boundBy implicit }`;
 const GRANT_FIELDS = `boxId catalogIds recipes { recipe { ${RECIPE_FIELDS} } visibility }`;
 

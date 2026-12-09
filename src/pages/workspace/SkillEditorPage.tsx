@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import type { SessionUser } from '../../api/session';
@@ -57,6 +57,28 @@ export function SkillEditorPage({ session, onSignOut }: SkillEditorPageProps) {
   const [catalogs, setCatalogs] = useState<SkillCatalog[]>([]);
   const [content, setContent] = useState('');
   const highlightRef = useRef<HTMLPreElement>(null);
+  const proseRef = useRef<HTMLTextAreaElement>(null);
+  /*
+   * The coloured copy follows the textarea's scroll after every change too,
+   * not only on its scroll event: text taken out shortens the textarea, the
+   * browser pulls its scroll back to fit, and no scroll event says so - the
+   * copy stayed where it was and every row was drawn above its caret.
+   */
+  function followProse() {
+    const prose = proseRef.current;
+    const copy = highlightRef.current;
+    if (prose === null || copy === null) return;
+    copy.scrollTop = prose.scrollTop;
+    copy.scrollLeft = prose.scrollLeft;
+  }
+  useLayoutEffect(() => {
+    followProse();
+    // And once more on the next frame: the browser scrolls the textarea to keep
+    // the caret in view after the change is drawn, and its scroll event can
+    // arrive after somebody has already read the screen.
+    const next = requestAnimationFrame(followProse);
+    return () => cancelAnimationFrame(next);
+  });
 
   // The coloured copy under the textarea, which draws only its caret. The
   // palette lives in the stylesheet, beside every other colour on the page.
@@ -371,6 +393,7 @@ export function SkillEditorPage({ session, onSignOut }: SkillEditorPageProps) {
                   <code dangerouslySetInnerHTML={{ __html: highlighted }} />
                 </pre>
                 <textarea
+                  ref={proseRef}
                   className={styles.prose}
                   value={content}
                   spellCheck={false}
@@ -382,6 +405,8 @@ export function SkillEditorPage({ session, onSignOut }: SkillEditorPageProps) {
                     // text any more.
                     setStatus(null);
                   }}
+                  // Moving the caret scrolls too, without a change of text.
+                  onSelect={followProse}
                   onScroll={(event) => {
                     // The coloured copy follows the text.
                     const { scrollTop, scrollLeft } = event.currentTarget;

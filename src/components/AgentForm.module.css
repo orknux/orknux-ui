@@ -447,6 +447,13 @@
   width: 84px;
 }
 
+/* Never granted, and never told of: the agent cannot ask for it either. */
+.stateBlock {
+  border-color: var(--color-danger);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
 /* Held only to hand on to an agent it creates: never the agent's own. */
 .stateDelegate {
   border-color: var(--color-violet);

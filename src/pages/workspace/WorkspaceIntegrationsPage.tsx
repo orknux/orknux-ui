@@ -722,6 +722,7 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
       />
       <WorkspaceConnectionDialog
         open={addingConnection}
+        admin={session.admin}
         workspaceId={workspaceId}
         onClose={() => setAddingConnection(false)}
         onCreated={() => {

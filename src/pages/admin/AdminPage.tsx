@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CopyWorkspaceDialog } from '../../components/CopyWorkspaceDialog';
+import { ImportPasswordDialog } from '../../components/ImportPasswordDialog';
 import type { WorkspaceOrder } from '../../api/workspaces';
 import { Link } from 'react-router-dom';
 
@@ -50,6 +51,10 @@ export function AdminPage({ session, onSignOut }: AdminPageProps) {
   const [copying, setCopying] = useState<string | null>(null);
   /** The workspace whose copy is being set up in the dialog, before it starts. */
   const [copyAsked, setCopyAsked] = useState<{ id: string; name: string } | null>(null);
+  /** The workspace whose export is being chosen, before its file is written. */
+  const [exportAsked, setExportAsked] = useState<{ id: string; name: string } | null>(null);
+  /** A chosen file holding sealed credentials, waiting for the password that opens them. */
+  const [sealedFile, setSealedFile] = useState<string | null>(null);
   const [copied, setCopied] = useState<WorkspaceCopy | null>(null);
   /** How far the copy under way has got, read while it runs. Issue #572. */
   const [progress, setProgress] = useState<WorkspaceCopyProgress | null>(null);
@@ -147,8 +152,23 @@ export function AdminPage({ session, onSignOut }: AdminPageProps) {
       setCopyFailed(t('That file could not be read.'));
       return;
     }
+    // A file exported with its credentials holds them sealed: asked for the password that opens them, or left sealed.
+    let sealed = false;
+    try {
+      sealed = typeof (JSON.parse(content) as { credentials?: unknown }).credentials === 'object';
+    } catch {
+      // Not JSON: the server says so in words.
+    }
+    if (sealed) {
+      setSealedFile(content);
+      return;
+    }
+    importContent(content, undefined);
+  }
+
+  function importContent(content: string, password: string | undefined) {
     // Named by the server: the file's workspace name, or the first free one after it.
-    runCopy('import', 'import', (key) => importWorkspace(content, null, key), t('That workspace was not imported.'));
+    runCopy('import', 'import', (key) => importWorkspace(content, null, key, password), t('That workspace was not imported.'));
   }
 
   return (
@@ -359,15 +379,8 @@ export function AdminPage({ session, onSignOut }: AdminPageProps) {
                   aria-label={`Export ${workspace.name}`}
                   title={`Export ${workspace.name}`}
                   data-workspace-export={workspace.name}
-                  onClick={() => {
-                    setExporting(workspace.id);
-                    setCopyFailed(null);
-                    downloadWorkspaceExport(workspace.id)
-                      .catch((cause: unknown) => {
-                        setCopyFailed(cause instanceof Error ? cause.message : t('That workspace could not be exported.'));
-                      })
-                      .finally(() => setExporting(null));
-                  }}
+                  // Asked first, as a copy is: what the file holds is a choice - the chat history among it.
+                  onClick={() => setExportAsked({ id: workspace.id, name: workspace.name })}
                 >
                   <img src={downloadIcon} alt="" width={16} height={16} />
                 </button>
@@ -409,6 +422,32 @@ export function AdminPage({ session, onSignOut }: AdminPageProps) {
           if (asked === null) return;
           // A blank name is the server's: the first free of "<name> copy", "<name> copy 2"...
           runCopy(asked.id, 'copy', (key) => duplicateWorkspace(asked.id, name, key, parts), t('That workspace was not copied.'));
+        }}
+      />
+      <ImportPasswordDialog
+        open={sealedFile !== null}
+        onCancel={() => setSealedFile(null)}
+        onImport={(password) => {
+          const content = sealedFile;
+          setSealedFile(null);
+          if (content !== null) importContent(content, password);
+        }}
+      />
+      <CopyWorkspaceDialog
+        workspace={exportAsked}
+        mode="export"
+        onClose={() => setExportAsked(null)}
+        onCopy={(_, parts, password) => {
+          const asked = exportAsked;
+          setExportAsked(null);
+          if (asked === null) return;
+          setExporting(asked.id);
+          setCopyFailed(null);
+          downloadWorkspaceExport(asked.id, parts, password)
+            .catch((cause: unknown) => {
+              setCopyFailed(cause instanceof Error ? cause.message : t('That workspace could not be exported.'));
+            })
+            .finally(() => setExporting(null));
         }}
       />
     </AppShell>

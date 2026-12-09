@@ -328,6 +328,27 @@ export async function fetchFeedCatalog(workspaceId: string): Promise<FeedCatalog
   return data.feedCatalog;
 }
 
+/** A feed of the directory sharing a topic or country with the workspace's own, and which of them led to it. */
+export interface FeedRecommendation {
+  title: string;
+  url: string;
+  description: string | null;
+  language: string | null;
+  category: string;
+  /** The workspace's sources that led here, by name. */
+  because: string[];
+}
+
+/** Feeds to follow next, most-led-to first; empty where there is nothing to go on or the directory cannot be had. */
+export async function fetchFeedRecommendations(workspaceId: string, limit?: number): Promise<FeedRecommendation[]> {
+  const data = await graphql<{ feedRecommendations: FeedRecommendation[] }>(
+    `query FeedRecommendations($workspaceId: ID!, $limit: Int) {
+       feedRecommendations(workspaceId: $workspaceId, limit: $limit) { title url description language category because } }`,
+    { workspaceId, limit: limit ?? null },
+  );
+  return data.feedRecommendations;
+}
+
 /** What an OPML file lists, each marked as an import would treat it; nothing is kept. */
 export async function readFeedOpml(workspaceId: string, opml: string): Promise<FeedOpmlEntry[]> {
   const data = await graphql<{ feedOpml: FeedOpmlEntry[] }>(

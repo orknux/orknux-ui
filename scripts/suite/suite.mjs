@@ -612,6 +612,12 @@ export const TESTS = [
     // Makes a skill catalogue and a memory catalogue of its own and deletes both; a plugin's catalogue is stubbed.
   },
   {
+    name: 'skill-editor-sync-check',
+    what: "the skill and recipe editors draw their text where it is, with real scrollbars, after typing, backspacing lines off the end, deleting a selection in the middle and joining lines: the copy holds the value, both layers wrap in one width and scroll together, a click on a drawn glyph puts the caret before it, and Delete in the blank after a line takes its newline and nothing visible",
+    needs: ['workspace'],
+    // Makes a skill catalogue and a recipe catalogue of its own, one skill and one recipe in them, and deletes both catalogues.
+  },
+  {
     name: 'reports-url-check',
     what: 'Admin > Reports keeps the report it shows in the address, through a pick and a reload',
     needs: [],
@@ -1493,6 +1499,18 @@ export const TESTS = [
      * held when one does not settle, so the next one of these cannot be
      * mistaken for a blank screen.
      */
+  },
+  {
+    name: 'session-decorated-check',
+    what: "a transcript line a plugin's decorator changed carries the plugin's name, and the others nothing",
+    needs: ['workspace'],
+    /* The decoration is canned onto a real session's first line; nothing is written. */
+  },
+  {
+    name: 'trigger-show-working-check',
+    what: "a Slack trigger's Show that the bot is working: drawn unticked, saved on and off with the rest of the form",
+    needs: ['workspace'],
+    /* Needs a Slack connection in the workspace; makes its own trigger and deletes it. */
   },
   {
     name: 'trigger-switch-check',
@@ -2735,6 +2753,12 @@ export const TESTS = [
     what: "Ctrl+B, Ctrl+I and Ctrl+U draw a sheet's cell bold, italic and underlined; the format bar's fill is drawn behind a cell with dark words on it, Align centre centres it, Percentage draws 0.256 as 26% and one more place as 25.6%; an empty cell with a fill is drawn; a drag and a paste carry the formatting; all of it still drawn after a reload",
     needs: ['workspace'],
     /* Makes its own sheet and removes it. Grants the clipboard, which the paste reads. */
+  },
+  {
+    name: 'sheet-links-check',
+    what: "An address alone in a sheet's cell and a =HYPERLINK are drawn as links, underlined in the link colour, and plain words and a javascript: address are not; a selected link shows its address in the formula bar and a click on the cell below selects it, and Ctrl+click opens it in a new tab; Ctrl+K opens Insert link, which refuses a javascript: address, writes words leading to example.net/x, opens again on them and removes the link leaving the words; an address typed into a cell is a link at once; all still drawn after a reload",
+    needs: ['workspace'],
+    /* Makes its own sheet and removes it. Answers example.com, .net and .org itself, so the tab Ctrl+click opens reaches nothing outside. */
   },
   {
     name: 'sheet-tables-check',
@@ -4038,6 +4062,18 @@ export const TESTS = [
      * /graphql and some ORKNUX_INSTALL_KEY, and ORKNUX_RECIPES_STUB set to the
      * stub as the check reaches it.
      */
+  },
+  {
+    name: 'feed-recommended-check',
+    what: 'Feeds: recommendations under the sources, each saying which source led there, and More in Discover opening on them',
+    needs: ['workspace'],
+    /* Recommendations and directory canned; nothing is written. */
+  },
+  {
+    name: 'feed-to-top-check',
+    what: 'Feeds: a button back to the top of the list and of a long article, shown only once scrolled down',
+    needs: ['workspace'],
+    /* Entries and article canned; nothing is written. */
   },
   {
     name: 'feeds-check',
@@ -6319,6 +6355,18 @@ export const TESTS = [
     // Canned kinds and a captured test mutation, so nothing reaches the database.
   },
   {
+    name: 'plugin-templates-check',
+    what: "A plugin's workflow template: in Use template with its plugin named, named on Admin -> Templates, and not editable on its page",
+    needs: ['workspace'],
+    /* Loads a small plugin of its own and unloads it again. */
+  },
+  {
+    name: 'connection-more-types-check',
+    what: 'Add Connection: a link under Type to the plugin catalog, for more kinds of connection',
+    needs: ['workspace'],
+    /* Nothing is written. */
+  },
+  {
     name: 'connection-imap-check',
     what: 'an email inbox (IMAP) connection: offered in Add Connection with the Gmail line and port 993, and its Test signing in to a real mailbox and counting it',
     needs: ['workspace'],
@@ -6344,6 +6392,12 @@ export const TESTS = [
      * in the database. The live half asserts the menu with whatever the server
      * really declares, which today is nothing.
      */
+  },
+  {
+    name: 'plugin-only-connection-check',
+    what: "a plugin whose only connection parameter needs no choosing says nothing to set, not that it declares nothing",
+    needs: ['workspace'],
+    /* Canned into the real plugins list; nothing is written. */
   },
   {
     name: 'connection-preset-check',
@@ -6953,10 +7007,40 @@ export const TESTS = [
     /* Makes a scratch recipe catalog and deletes it, which takes what the local box was given of it. */
   },
   {
+    name: 'agent-blocked-tools-check',
+    what: "a tool row's Blocked state: after Always and Delegate in the cycle, offered by the status filter, kept by the server out of the grant, read back after a reload, and undone by one more press",
+    needs: ['workspace'],
+    /* Makes a scratch tool and a scratch agent and removes them. */
+  },
+  {
     name: 'agent-box-link-check',
     what: "a box label on an agent's settings links to its box, or to the list of boxes where several carry it",
     needs: ['workspace'],
     /* Makes three scratch boxes under .invalid addresses and a scratch agent, and removes them. */
+  },
+  {
+    name: 'recipe-card-check',
+    what: 'a recipe in Admin -> Recipes is drawn close - its name, key, one line and switches, no "Changed ... by" line and little padding',
+    needs: ['session'],
+    /* Makes a scratch recipe catalog with one recipe and removes it. */
+  },
+  {
+    name: 'memory-recipe-catalog-address-check',
+    what: 'Memories and recipes keep the catalog open in the address: chosen, it is written there without a new history entry, a reload opens it, and an address naming one opens it',
+    needs: ['workspace'],
+    /* Makes two scratch catalogs on each page and removes them. */
+  },
+  {
+    name: 'skill-catalog-address-check',
+    what: 'the skill catalog open is kept in the address: choosing one writes ?catalog=, a reload reopens it, and an address naming one opens it',
+    needs: ['workspace'],
+    /* Makes two scratch catalogs and deletes them. */
+  },
+  {
+    name: 'recipe-used-by-check',
+    what: "a recipe's page lists what uses it: the recipe extending it, the box offering it with its mark, and the agent meeting it, each a link",
+    needs: ['workspace'],
+    /* Makes a scratch box at a .invalid address, a catalog, two recipes and an agent, and removes them. */
   },
   {
     name: 'skills-sort-check',

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { addFeedSource, fetchFeedCatalog, sameFeedAddress } from '../../api/feeds';
-import type { FeedCatalog, FeedCatalogEntry, FeedSource } from '../../api/feeds';
+import { addFeedSource, fetchFeedCatalog, fetchFeedRecommendations, sameFeedAddress } from '../../api/feeds';
+import type { FeedCatalog, FeedCatalogEntry, FeedRecommendation, FeedSource } from '../../api/feeds';
 import searchIcon from '../../assets/search.svg';
 import dialog from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
 import rail from '../workspace/WorkspaceMemoryPage.module.css';
 import { FeedLookBox, useFeedLook } from './FeedPreview';
+import { becauseSaid } from './FeedRecommended';
 import styles from './FeedsPage.module.css';
 
 export interface FeedDiscoverProps {
@@ -16,13 +17,20 @@ export interface FeedDiscoverProps {
   sources: FeedSource[];
   /** After a feed is added from the list; the dialog stays open for the next. */
   onAdded: (source: FeedSource) => Promise<void> | void;
+  /** Opens on the feeds recommended from the workspace's own, where there are any. */
+  recommendedFirst?: boolean;
 }
 
 interface Row extends FeedCatalogEntry {
   /** `group/category`, what the category picker filters on. */
   where: string;
   category: string;
+  /** Which of the workspace's sources led to it, on a recommended row. */
+  because?: string[];
 }
+
+/** The picker's value for the recommendations, which no group or category key can be. */
+const RECOMMENDED = '@recommended';
 
 /** Asked once per page load: the server keeps it for hours, and it does not change while a dialog is open. */
 let held: Promise<FeedCatalog> | null = null;
@@ -44,7 +52,7 @@ function groupName(key: string, name: string): string {
  * on its row, in words, rather than kept as a source that never fills. A feed the
  * workspace already reads says so instead of offering Add.
  */
-export function FeedDiscover({ workspaceId, sources, onAdded }: FeedDiscoverProps) {
+export function FeedDiscover({ workspaceId, sources, onAdded, recommendedFirst = false }: FeedDiscoverProps) {
   const [catalog, setCatalog] = useState<FeedCatalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [where, setWhere] = useState('');
@@ -57,6 +65,22 @@ export function FeedDiscover({ workspaceId, sources, onAdded }: FeedDiscoverProp
   /** Bumped by Try again, to ask once more. */
   const [attempt, setAttempt] = useState(0);
   const [asking, setAsking] = useState(false);
+  const [recommended, setRecommended] = useState<FeedRecommendation[]>([]);
+
+  // Asked once per opening: what was added since is marked Added on its row rather than taken out.
+  useEffect(() => {
+    let left = false;
+    fetchFeedRecommendations(workspaceId, 50)
+      .then((found) => {
+        if (left) return;
+        setRecommended(found);
+        if (recommendedFirst && found.length > 0) setWhere(RECOMMENDED);
+      })
+      .catch(() => undefined);
+    return () => {
+      left = true;
+    };
+  }, [workspaceId, recommendedFirst]);
 
   // Asked of the server, which asks orknux.ai and keeps only an answer: a failure is asked again here, never kept.
   useEffect(() => {
@@ -93,8 +117,10 @@ export function FeedDiscover({ workspaceId, sources, onAdded }: FeedDiscoverProp
   const shown = useMemo(() => {
     const words = search.trim().toLowerCase().split(/\s+/).filter((word) => word !== '');
     const seen = new Set<string>();
-    return rows.filter((row) => {
-      if (where !== '' && row.where !== where && !row.where.startsWith(`${where}/`)) return false;
+    const from: Row[] =
+      where === RECOMMENDED ? recommended.map((one) => ({ ...one, where: RECOMMENDED, because: one.because })) : rows;
+    return from.filter((row) => {
+      if (where !== '' && where !== RECOMMENDED && row.where !== where && !row.where.startsWith(`${where}/`)) return false;
       const text = `${row.title} ${row.description ?? ''} ${row.url}`.toLowerCase();
       if (!words.every((word) => text.includes(word))) return false;
       // A feed filed under two categories is one row when they are shown together.
@@ -102,7 +128,7 @@ export function FeedDiscover({ workspaceId, sources, onAdded }: FeedDiscoverProp
       seen.add(row.url);
       return true;
     });
-  }, [rows, where, search]);
+  }, [rows, recommended, where, search]);
 
   async function add(row: Row) {
     setAdding(row.url);
@@ -137,6 +163,7 @@ export function FeedDiscover({ workspaceId, sources, onAdded }: FeedDiscoverProp
     <div className={styles.discover} data-testid="feed-discover">
       <div className={styles.discoverFilters}>
         <Select value={where} onChange={setWhere} className={styles.discoverPicker} aria-label={t('Topic or country')} data-testid="feed-discover-category">
+          {recommended.length > 0 && <option value={RECOMMENDED}>{t('Recommended for you')}</option>}
           <option value="">{t('Every topic and country')}</option>
           {catalog.groups.map((group) => (
             <optgroup key={group.key} label={groupName(group.key, group.name)}>
@@ -178,6 +205,11 @@ export function FeedDiscover({ workspaceId, sources, onAdded }: FeedDiscoverProp
                 <span className={styles.discoverMeta}>
                   <span className={styles.discoverHost}>{hostOf(row.url)}</span>
                   {where === '' || !where.includes('/') ? <span className={styles.discoverCategory}>{row.category}</span> : null}
+                  {row.because !== undefined && (
+                    <span className={styles.discoverCategory} data-testid="feed-discover-why">
+                      {becauseSaid(row.because)}
+                    </span>
+                  )}
                   {row.description !== null && <span className={styles.discoverDescription}>{row.description}</span>}
                 </span>
                 {refused[row.url] !== undefined && (

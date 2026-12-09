@@ -81,6 +81,12 @@ export interface Agent {
   requiredTools: string[];
   /** Which tools it holds only to hand on to agents it creates - the Delegate visibility. Never in `tools`. */
   delegatedTools: string[];
+  /**
+   * The tools Blocked for it: never granted, left out of what `tools_ungranted`
+   * shows it, and refused as not there when it asks for one by name - in a
+   * chat or a task. Kept out of `tools`; a person unblocks one to grant it.
+   */
+  blockedTools: string[];
   /** Which of the workspace's models it may create temporary agents with; empty is none. */
   creatableModelIds: string[];
   /** Which icon a node drawn from this starts with; null draws the kind's own. */
@@ -167,7 +173,7 @@ export interface SessionMemoryBudget {
 }
 
 const AGENT_FIELDS =
-  'id workspaceId name type description systemPrompt enabled modelId modelName mcpServers orknuxAccess mayAskForTools memoryCatalogs secretCatalogs variableCatalogs recipeVariables { parameter catalog variable kind variableId literal } skillCatalogs hiddenSkills requiredSkills tools connectionIds agentIds boxLabels maxTools requiredTools delegatedTools creatableModelIds icon memoryShare maxRounds maxSubagentsAtOnce reasoningEffort chattiness';
+  'id workspaceId name type description systemPrompt enabled modelId modelName mcpServers orknuxAccess mayAskForTools memoryCatalogs secretCatalogs variableCatalogs recipeVariables { parameter catalog variable kind variableId literal } skillCatalogs hiddenSkills requiredSkills tools connectionIds agentIds boxLabels maxTools requiredTools delegatedTools blockedTools creatableModelIds icon memoryShare maxRounds maxSubagentsAtOnce reasoningEffort chattiness';
 
 /**
  * What switches one of the server's own tools on an agent. Issue #444.
@@ -400,6 +406,8 @@ export async function updateAgent(
     requiredTools?: string[];
     /** Which tools it holds only to hand on; left out, unchanged. A name here is taken out of `tools`. */
     delegatedTools?: string[];
+    /** Which tools are Blocked; left out, unchanged, empty is none. A name here is taken out of `tools`. */
+    blockedTools?: string[];
     /** Which models it may create agents with; left out, unchanged, empty is none. */
     creatableModelIds?: string[];
     /** Which icon a node drawn from this agent starts with; null clears it. */

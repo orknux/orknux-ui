@@ -36,6 +36,9 @@ import { t, tf } from '../i18n';
 import { withScheme } from './address';
 import { ConnectionGuide } from './ConnectionGuide';
 import { Select } from './Select';
+import { Link } from 'react-router-dom';
+import plusIcon from '../assets/plus.svg';
+import own from './WorkspaceConnectionDialog.module.css';
 import { useInterruptible } from './useInterruptible';
 
 export interface WorkspaceConnectionDialogProps {
@@ -43,6 +46,8 @@ export interface WorkspaceConnectionDialogProps {
   workspaceId: string;
   onClose: () => void;
   onCreated: (connection: WorkspaceConnection) => void;
+  /** Whether the person may load plugins, which is where more kinds of connection come from. */
+  admin?: boolean;
 }
 
 const TYPES: ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'REDDIT', 'HTTP'];
@@ -95,7 +100,7 @@ const IMAP_SECURITY: { value: MailSecurity; label: string; port: number }[] = [
  * server writes all three itself for a Slack connection and ignores whatever
  * arrives in them, so a form that demanded a URL was demanding it for nothing.
  */
-export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreated }: WorkspaceConnectionDialogProps) {
+export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreated, admin = false }: WorkspaceConnectionDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   /** The form's column, whose height the guide beside it starts at. */
   const fieldsRef = useRef<HTMLDivElement>(null);
@@ -574,6 +579,21 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
               </Select>
               <img src={chevronDown12Icon} alt="" width={12} height={12} />
             </div>
+            {/*
+              Every kind past the built-in ones comes with a plugin, so the way
+              to another is the plugin catalog - which only an administrator
+              may load from; anybody else is told whom to ask.
+            */}
+            {admin ? (
+              <Link className={own.moreKinds} to="/admin/plugins?tab=catalog" onClick={onClose} data-testid="connection-more-types">
+                <img src={plusIcon} alt="" width={12} height={12} />
+                {t('Find more connection types in the plugin catalog')}
+              </Link>
+            ) : (
+              <p className={styles.fieldNote} data-testid="connection-more-types-note">
+                {t('More connection types come with plugins, which an Orknux administrator adds.')}
+              </p>
+            )}
           </div>
 
           {!slack && !reddit && (

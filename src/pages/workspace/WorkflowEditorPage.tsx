@@ -9240,6 +9240,8 @@ Change the keystroke in Preferences.`}
           );
           setBuilding(null);
         }}
+        // Saved as it was edited: the pickers learn the new definition, and the panel stays where it is being read.
+        onKept={(agent) => setAgents((all) => withDefinition(all, agent))}
       />
 
       {/*

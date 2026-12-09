@@ -53,6 +53,8 @@ export interface ComponentTemplate {
   createdBy: string;
   lastModifiedAt: string;
   lastModifiedBy: string;
+  /** The plugin that brought it, by name; null for one an administrator published. It follows the plugin and is not edited here. */
+  fromPlugin: string | null;
 }
 
 export interface ComponentTemplateInput {
@@ -66,7 +68,7 @@ export interface ComponentTemplateInput {
 
 const TEMPLATE_FIELDS = `
   id name description formatVersion producedBy depth kinds componentCount
-  usable problem createdAt createdBy lastModifiedAt lastModifiedBy
+  usable problem createdAt createdBy lastModifiedAt lastModifiedBy fromPlugin
   contents { kind name } ofModels models ofIntegrations connections mcpServers
 `;
 

@@ -836,7 +836,9 @@ export type WorkspaceCopyPart =
   | 'ACTIONS'
   | 'AGENTS'
   | 'TRIGGERS'
-  | 'WORKFLOWS';
+  | 'WORKFLOWS'
+  | 'FEEDS'
+  | 'CHATS';
 
 /** Copies a workspace; `parts` left out copies everything. */
 export async function duplicateWorkspace(
@@ -866,8 +868,19 @@ export async function duplicateWorkspace(
  * Fetched rather than linked, so a refusal is said on the page instead of
  * being saved as a file of its own; the name is the one the server gave it.
  */
-export async function downloadWorkspaceExport(id: string): Promise<void> {
-  const answer = await fetch(`/api/workspaces/${id}/export`, { credentials: 'include' });
+export async function downloadWorkspaceExport(id: string, parts?: WorkspaceCopyPart[], password?: string): Promise<void> {
+  // Left out, the server writes what an export held before it could be chosen.
+  const query = parts === undefined ? '' : `?parts=${parts.join(',')}`;
+  // With a password the credentials come too, sealed with it - asked for in a body, never in the address.
+  const answer =
+    password === undefined
+      ? await fetch(`/api/workspaces/${id}/export${query}`, { credentials: 'include' })
+      : await fetch(`/api/workspaces/${id}/export`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ parts: parts ?? null, password }),
+        });
   if (!answer.ok) {
     const said = (await answer.json().catch(() => null)) as { error?: string } | null;
     throw new Error(said?.error ?? t('That workspace could not be exported.'));
@@ -885,10 +898,10 @@ export async function downloadWorkspaceExport(id: string): Promise<void> {
  * Answers what a duplicate answers, and reports its progress under
  * `progressKey` the same way.
  */
-export async function importWorkspace(content: string, name: string | null, progressKey?: string): Promise<WorkspaceCopy> {
+export async function importWorkspace(content: string, name: string | null, progressKey?: string, password?: string): Promise<WorkspaceCopy> {
   const data = await graphql<{ importWorkspace: WorkspaceCopy }>(
-    `mutation ImportWorkspace($content: String!, $name: String, $progressKey: String) {
-       importWorkspace(content: $content, name: $name, progressKey: $progressKey) {
+    `mutation ImportWorkspace($content: String!, $name: String, $progressKey: String, $password: String) {
+       importWorkspace(content: $content, name: $name, progressKey: $progressKey, password: $password) {
          workspace { id name description }
          carried { kind count }
          variablesToSet
@@ -896,7 +909,7 @@ export async function importWorkspace(content: string, name: string | null, prog
          problems
        }
      }`,
-    { content, name, progressKey: progressKey ?? null },
+    { content, name, progressKey: progressKey ?? null, password: password ?? null },
   );
   return data.importWorkspace;
 }

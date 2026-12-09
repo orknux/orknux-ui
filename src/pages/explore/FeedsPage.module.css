@@ -155,9 +155,23 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-.row:hover,
-.rowOpen {
+.row:hover {
   background: var(--color-surface);
+}
+
+/*
+ * The entry in the reading pane: the accent's own wash and a bar down its left
+ * edge, so it is told apart from a row the mouse is merely over - which drew
+ * the same grey - and its title in full colour even once it is read.
+ */
+.rowOpen,
+.rowOpen:hover {
+  background: var(--color-accent-brand-soft);
+  box-shadow: inset 3px 0 0 var(--color-accent-brand);
+}
+
+.row.rowOpen .rowTitle {
+  color: var(--color-text-primary);
 }
 
 .bookmark {
@@ -866,4 +880,92 @@
   gap: var(--space-8);
   align-items: stretch;
   margin-bottom: var(--space-8);
+}
+
+/* Feeds to follow next, under the sources: one line of title, one of why. */
+.recommended {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+  margin-top: var(--space-16);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--color-border);
+}
+
+.recommended .linkButton {
+  align-self: flex-start;
+  padding: var(--space-4) var(--space-12);
+  font-size: var(--text-sm);
+}
+
+.recommendedRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-6) var(--space-12);
+  border-radius: var(--radius-6);
+}
+
+.recommendedRow:hover {
+  background: var(--color-surface-raised);
+}
+
+.recommendedText {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.recommendedTitle,
+.recommendedWhy {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recommendedTitle {
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: 18px;
+}
+
+.recommendedWhy {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+/* Back to the top of the list or the article: kept at the pane's bottom right once it has been scrolled well down. */
+.toTop {
+  position: sticky;
+  bottom: var(--space-8);
+  z-index: 1;
+  flex: none;
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-top: -36px;
+  padding: 0;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-modal);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.toTopShown {
+  opacity: 0.9;
+  pointer-events: auto;
+}
+
+.toTopShown:hover {
+  opacity: 1;
 }

@@ -10,6 +10,7 @@ import {
 } from '../../api/plugins';
 import type { PluginParameterSetting, WorkspacePlugin } from '../../api/plugins';
 import { fetchWorkspaceConnections, offersConnection } from '../../api/integrations';
+import { fetchSharedConnections, fetchSharesReceived } from '../../api/sharing';
 import type { PluginConnectionType, WorkspaceConnection } from '../../api/integrations';
 import type { SessionUser } from '../../api/session';
 import type { Variable } from '../../api/variables';
@@ -184,13 +185,24 @@ function WorkspacePluginsView({ session, onSignOut, onDiscard }: WorkspacePlugin
    * one it is, not by a number somebody read off another page's URL, so the row
    * offers the workspace's connections by name and stores the choice.
    */
-  const [connections, setConnections] = useState<WorkspaceConnection[]>([]);
+  const [connections, setConnections] = useState<PickableConnection[]>([]);
 
   useEffect(() => {
     if (workspaceId === '') return;
     let current = true;
-    fetchWorkspaceConnections(workspaceId)
-      .then((found) => {
+    /*
+     * The workspace's own and the ones other workspaces lend it: the server
+     * accepts either for a plugin, as it does for an agent's grant, and a
+     * picker offering only the own ones made a lent wiki unusable here.
+     */
+    Promise.all([
+      fetchWorkspaceConnections(workspaceId),
+      fetchSharedConnections(workspaceId).catch(() => [] as WorkspaceConnection[]),
+      fetchSharesReceived(workspaceId).catch(() => []),
+    ])
+      .then(([own, lent, received]) => {
+        const owners = new Map(received.filter((one) => one.kind === 'CONNECTION').map((one) => [one.componentId, one.ownerWorkspaceName]));
+        const found = [...own, ...lent.map((one) => ({ ...one, sharedBy: owners.get(one.id) ?? t('another workspace') }))];
         if (current) setConnections(found);
       })
       .catch(() => {
@@ -464,7 +476,13 @@ function WorkspacePluginsView({ session, onSignOut, onDiscard }: WorkspacePlugin
                               </span>
                             </button>
                           ) : (
-                            <span title={`${entry.plugin.name} declares no parameters, so it has nothing to set`}>
+                            <span
+                              title={
+                                (entry.plugin.declaredParameters?.length ?? 0) > 0
+                                  ? `${entry.plugin.name} uses the only connection of its kind here, so there is nothing to set`
+                                  : `${entry.plugin.name} declares no parameters, so it has nothing to set`
+                              }
+                            >
                               {entry.plugin.name}
                             </span>
                           )}
@@ -628,6 +646,9 @@ function WorkspacePluginsView({ session, onSignOut, onDiscard }: WorkspacePlugin
   );
 }
 
+/** A connection the picker offers; `sharedBy` names the workspace lending it, absent for the workspace's own. */
+type PickableConnection = WorkspaceConnection & { sharedBy?: string };
+
 /** Whether every plugin in the list declared no parameters at all. */
 function asksForNothing(plugins: WorkspacePlugin[]): boolean {
   return plugins.every((one) => one.parameters.length === 0);
@@ -641,7 +662,16 @@ function Summary({ entry }: { entry: WorkspacePlugin }) {
    * page had decided there was nothing worth showing.
    */
   if (entry.parameters.length === 0) {
-    return <span className={styles.muted}>{t('declares no parameters')}</span>;
+    /*
+     * A plugin that does declare one may still show none: a connection of its
+     * own kind, where the workspace holds only one, is used without being
+     * chosen, and saying it declares nothing would be untrue.
+     */
+    return (
+      <span className={styles.muted}>
+        {(entry.plugin.declaredParameters?.length ?? 0) > 0 ? t('nothing to set') : t('declares no parameters')}
+      </span>
+    );
   }
   if (entry.missing.length > 0) {
     return (
@@ -667,7 +697,7 @@ interface ParameterRowProps {
   kinds: PluginConnectionType[];
   parameter: PluginParameterSetting;
   variables: Variable[];
-  connections: WorkspaceConnection[];
+  connections: PickableConnection[];
   busy: boolean;
   /** A variable chosen under Reference, held until Save like anything typed. */
   onPicked: (variableId: string) => void;
@@ -957,7 +987,9 @@ function ParameterRow({
             </option>
             {offeredConnections.map((held) => (
               <option key={held.id} value={held.id}>
-                {held.name}
+                {held.sharedBy === undefined
+                  ? held.name
+                  : tf('{name} (shared by workspace {workspace})', { name: held.name, workspace: held.sharedBy })}
               </option>
             ))}
             {/*

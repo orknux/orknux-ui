@@ -15,7 +15,7 @@ import { Loader } from '../../components/Loader';
 import { shellUser } from '../../session/user';
 import { zoned } from '../../session/timeZone';
 import styles from './AdminTemplatesPage.module.css';
-import { t } from '../../i18n';
+import { t, tf } from '../../i18n';
 
 export interface AdminTemplatesPageProps {
   session: SessionUser;
@@ -226,7 +226,10 @@ export function AdminTemplatesPage({ session, onSignOut }: AdminTemplatesPagePro
               )}
             </div>
             <div className={styles.colWho}>
-              <span className={styles.who}>{template.createdBy}</span>
+              {/* A plugin's template is the plugin's: it says so where the author would be. */}
+              <span className={styles.who} data-testid={template.fromPlugin !== null ? 'template-from-plugin' : undefined}>
+                {template.fromPlugin !== null ? tf('Plugin {name}', { name: template.fromPlugin }) : template.createdBy}
+              </span>
             </div>
             <div className={styles.colDate}>
               <span className={styles.date} data-template-created="" title={exactly(template.createdAt)}>

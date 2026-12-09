@@ -245,3 +245,12 @@
 .noticeError {
   color: var(--color-danger);
 }
+
+/*
+ * A recipe in the list is a name, a line and its switches: drawn closer than a
+ * memory's card, whose padding is sized for a page of text.
+ */
+article.recipeCard {
+  gap: var(--space-4);
+  padding: var(--space-10) var(--space-14);
+}

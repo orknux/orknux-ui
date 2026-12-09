@@ -22,7 +22,7 @@ import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
 import { shellUser } from '../../session/user';
 import styles from './AdminTemplatePage.module.css';
-import { t } from '../../i18n';
+import { t, tf } from '../../i18n';
 import { MissingFields, needed } from '../../components/MissingFields';
 import { zoned } from '../../session/timeZone';
 
@@ -54,6 +54,8 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [template, setTemplate] = useState<ComponentTemplate | null>(null);
+  /** A plugin's template follows the plugin: shown here, never edited or removed. */
+  const owned = template?.fromPlugin != null;
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   /** The uploaded file: required when publishing, "replace it" when editing. */
@@ -187,6 +189,11 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
         <p className={styles.subtitle}>
           {t('An exported component, published for every workspace on this installation. It holds a copy taken when the file was uploaded and follows nothing: editing what it was made from does not change it, and replacing the file here is what brings it up to date.')}
         </p>
+        {owned && (
+          <p className={styles.subtitle} data-testid="template-plugin-note">
+            {tf('This template comes with the {name} plugin. It changes when the plugin is loaded again and goes when the plugin is removed, so it is not edited here.', { name: template?.fromPlugin ?? '' })}
+          </p>
+        )}
       </header>
 
       {loadError !== null ? (
@@ -222,6 +229,7 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
                 placeholder={t('e.g. Order handling')}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
+                readOnly={owned}
                 maxLength={120}
                 autoFocus
                 required
@@ -243,6 +251,7 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
                 placeholder={t('What it is for, and when somebody would reach for it')}
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
+                readOnly={owned}
                 maxLength={1000}
                 rows={3}
               />
@@ -325,6 +334,7 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
               </>
             )}
 
+            {!owned && (
             <div className={styles.field}>
               <label className={styles.label} htmlFor="template-file">
                 {adding ? (
@@ -361,9 +371,11 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
               </div>
               {fileName !== '' && <p className={styles.fileName}>{fileName}</p>}
             </div>
+            )}
           </section>
 
           {/* Floating at the foot of the window, above the AI button. Drawn into the body, so the button names its form. */}
+          {!owned && (
           <SaveBar>
             <button
               type="button"
@@ -378,6 +390,7 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
               </button>
             </MissingFields>
           </SaveBar>
+          )}
 
           {error !== null && (
             <p className={styles.loadError} role="alert">
@@ -387,7 +400,7 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
         </form>
       )}
 
-      {!adding && loadError === null && template !== null && (
+      {!adding && loadError === null && template !== null && !owned && (
         <section className={styles.dangerCard}>
           <h2 className={styles.dangerHeading}>{t('Danger Zone')}</h2>
           <div className={styles.divider} />

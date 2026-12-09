@@ -15,10 +15,13 @@ import { FeedOpmlImport } from './FeedOpmlImport';
 import { FeedRedditFields, NO_REDDIT } from './FeedRedditSource';
 import { FeedSearchFields } from './FeedSearchSource';
 import { FeedLookBox, useFeedLook } from './FeedPreview';
+import { FeedRecommended } from './FeedRecommended';
 import styles from './FeedsPage.module.css';
 
 export interface AddFeedSourceDialogProps {
   open: boolean;
+  /** Opens on Discover, showing the feeds recommended from the workspace's own. */
+  recommended?: boolean;
   workspaceId: string;
   /** The workspace's sources, so Discover and an OPML file can say which feeds are already read. */
   sources: FeedSource[];
@@ -54,7 +57,7 @@ type Way = 'ADDRESS' | 'DISCOVER' | 'OPML';
  * reads another reader's OPML file; both are wider than an address needs, so
  * the dialog widens while one of them is chosen.
  */
-export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdded, onDiscovered, onImported }: AddFeedSourceDialogProps) {
+export function AddFeedSourceDialog({ open, recommended = false, workspaceId, sources, onClose, onAdded, onDiscovered, onImported }: AddFeedSourceDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState<Kind>('RSS');
   const [way, setWay] = useState<Way>('ADDRESS');
@@ -72,13 +75,16 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
   const [redditReady, setRedditReady] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Whether Discover opens on the feeds recommended from the workspace's own. */
+  const [onRecommended, setOnRecommended] = useState(recommended);
 
   useEffect(() => {
     const element = ref.current;
     if (element === null) return;
     if (open && !element.open) {
       setKind('RSS');
-      setWay('ADDRESS');
+      setWay(recommended ? 'DISCOVER' : 'ADDRESS');
+      setOnRecommended(recommended);
       setUrl('');
       setName('');
       setOpml({ text: null, urls: [] });
@@ -95,7 +101,7 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
     } else if (!open && element.open) {
       element.close();
     }
-  }, [open]);
+  }, [open, recommended]);
 
   useEffect(() => {
     if (!open || kind !== 'WORKFLOW' || workflows !== null) return;
@@ -288,7 +294,7 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
           </div>
         )}
 
-        {kind === 'RSS' && way === 'DISCOVER' && <FeedDiscover workspaceId={workspaceId} sources={sources} onAdded={onDiscovered} />}
+        {kind === 'RSS' && way === 'DISCOVER' && <FeedDiscover workspaceId={workspaceId} sources={sources} onAdded={onDiscovered} recommendedFirst={onRecommended} />}
 
         {kind === 'RSS' && way === 'OPML' && <FeedOpmlImport workspaceId={workspaceId} onChange={onOpml} />}
 
@@ -342,6 +348,23 @@ export function AddFeedSourceDialog({ open, workspaceId, sources, onClose, onAdd
               <input id="feed-name" className={dialog.input} type="text" value={name} onChange={(event) => setName(event.target.value)} data-testid="feed-name" />
             </div>
           </div>
+        )}
+
+        {/*
+          What to follow next, where somebody has come to add a source: the
+          directory's feeds beside the ones already followed, each added in a
+          click. More opens Discover on the whole list.
+        */}
+        {kind === 'RSS' && way === 'ADDRESS' && (
+          <FeedRecommended
+            workspaceId={workspaceId}
+            sources={sources}
+            onAdded={(source) => onDiscovered(source)}
+            onMore={() => {
+              setOnRecommended(true);
+              setWay('DISCOVER');
+            }}
+          />
         )}
 
         {error !== null && (

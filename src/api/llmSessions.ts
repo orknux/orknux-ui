@@ -138,6 +138,12 @@ export interface LlmSessionEvent {
   actor: string;
   content: string | null;
   /**
+   * The plugins whose decorators changed how this line is drawn - a Slack
+   * member's id shown with their name - and empty where none did. Never what
+   * is stored. Absent where a line was built here rather than read.
+   */
+  decoratedBy?: string[];
+  /**
    * What a call gave back, and null on every line that is not one.
    *
    * Null on a call too, while its tool has not answered — the call is recorded
@@ -238,7 +244,7 @@ export interface LlmSessionNote {
   writtenAt: string;
 }
 
-const EVENT_FIELDS = `id kind actor content result millis at ${AGENT_DETAILS_FIELDS}`;
+const EVENT_FIELDS = `id kind actor content result millis at decoratedBy ${AGENT_DETAILS_FIELDS}`;
 
 export async function fetchLlmSessions(
   workspaceId: string,
