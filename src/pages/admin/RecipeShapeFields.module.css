@@ -130,3 +130,124 @@
   white-space: pre-wrap;
   color: var(--color-text-muted);
 }
+
+/* The placeholder's spelling and its (?) in the editor's footer, apart from the word beside them. */
+.slotHint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-right: var(--space-12);
+}
+
+/* The parameters offered at the caret while one is being written in the recipe's text. */
+.completion {
+  position: absolute;
+  z-index: 30;
+  min-width: 220px;
+  max-width: 420px;
+  max-height: 220px;
+  overflow: auto;
+  margin: 2px 0 0;
+  padding: var(--space-4, 4px);
+  list-style: none;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  box-shadow: var(--shadow-menu);
+}
+
+.completionRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8, 8px);
+  padding: 4px 8px;
+  border-radius: var(--radius-4, 4px);
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+
+.completionPicked {
+  background: var(--color-surface-hover, rgba(127, 127, 127, 0.18));
+}
+
+.completionLabel {
+  color: var(--color-text-muted);
+}
+
+/* What is wrong with the parameters written in the text, under it. */
+.problems {
+  margin: 0;
+  padding: var(--space-6) var(--space-12);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+}
+
+.problems li {
+  display: flex;
+  gap: var(--space-8, 8px);
+  align-items: baseline;
+}
+
+.problemError {
+  color: var(--color-danger);
+}
+
+.problemWarning {
+  color: var(--color-amber);
+}
+
+.problemGo {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* A parameter in the recipe editor's coloured copy: one the recipe declares,
+   and one it does not. Colour and underline only - anything that took space
+   would move the copy off the text it lies under. */
+.paramKnown {
+  color: #fbbf24;
+}
+
+.paramUnknown {
+  color: #fca5a5;
+  text-decoration: underline wavy #f87171;
+  text-underline-offset: 3px;
+}
+
+/* A recipe's own secret for a secret parameter: the field, and Remove beside
+   it while one is held. */
+.secretRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.secretRow > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.secretClear {
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm, 6px);
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.secretClear:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-text-muted);
+}

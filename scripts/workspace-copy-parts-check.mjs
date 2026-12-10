@@ -26,7 +26,8 @@ try {
   const dialog = page.getByTestId('copy-workspace-dialog');
   await dialog.waitFor({ timeout: 10_000 });
   const switches = await dialog.locator('[data-copy-part]').count();
-  record(switches === 14, `the dialog offers a switch per part (${switches})`);
+  // Sixteen since 1.5.3 added Feeds and Chat history.
+  record(switches === 16, `the dialog offers a switch per part (${switches})`);
 
   await dialog.getByRole('button', { name: 'None', exact: true }).click();
   await dialog.locator('[data-copy-part="AGENTS"]').check();

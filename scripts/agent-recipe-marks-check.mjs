@@ -62,7 +62,25 @@ const settings = `${BASE}/workspace/${WORKSPACE}/agents/${agent.id}/settings`;
 await page.goto(settings, { waitUntil: 'domcontentloaded' });
 record(await drawn(page, "the agent's settings"), "the agent's settings open");
 
+
+/** Any box's recipes folded under their heading, opened. */
+const unfoldRecipes = async () => {
+  const folds = page.locator('[data-agent-box-recipes] [data-grant-fold][aria-expanded="false"]');
+  await folds.first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+  for (let left = await folds.count(); left > 0; left = await folds.count()) await folds.first().click();
+};
+
 const list = page.locator(`[data-agent-box-recipes-box="${box.name}"]`);
+const fold = list.locator('[data-grant-fold]');
+await fold.waitFor({ timeout: 15_000 }).catch(() => undefined);
+record(
+  (await fold.getAttribute('aria-expanded', { timeout: 5_000 }).catch(() => null)) === 'true' && (await list.locator('[data-grant-name]').count()) > 0,
+  "the box's recipes start open under their heading",
+);
+await fold.click();
+record((await list.locator('[data-grant-name]').count()) === 0, 'and fold away when their heading is pressed');
+await fold.click();
+await unfoldRecipes();
 const row = list.locator(`[data-grant-name="${recipeName}"]`);
 const choice = row.locator('[data-grant-choice]');
 const read = async () => ({
@@ -91,6 +109,7 @@ if (listed) {
   await page.screenshot({ path: shot('agent-recipe-marks.png'), fullPage: false });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
+  await unfoldRecipes();
   await row.waitFor({ timeout: 15_000 });
   await row.scrollIntoViewIfNeeded();
   const after = await read();

@@ -33,6 +33,8 @@ export interface ComponentTemplate {
   depth: ExportDepth | null;
   /** Which kinds are inside, each once. */
   kinds: ComponentKind[];
+  /** What it was made from, by kind - which page offers it; empty from a server that does not say. */
+  rootKinds?: ComponentKind[];
   componentCount: number;
   contents: TemplateComponent[];
   /** A template of models rather than components: its `contents` are empty and `models` says what it holds. */
@@ -67,7 +69,7 @@ export interface ComponentTemplateInput {
 }
 
 const TEMPLATE_FIELDS = `
-  id name description formatVersion producedBy depth kinds componentCount
+  id name description formatVersion producedBy depth kinds rootKinds componentCount
   usable problem createdAt createdBy lastModifiedAt lastModifiedBy fromPlugin
   contents { kind name } ofModels models ofIntegrations connections mcpServers
 `;
@@ -227,4 +229,23 @@ export function contentsSummary(template: ComponentTemplate): string {
   );
   if (parts.length === 1) return parts[0];
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/** What a template is of, as the Templates page filters it: a component's kind, or models, or integrations. */
+export type TemplateType = ComponentKind | 'MODELS' | 'INTEGRATIONS';
+
+/** Every type [template] counts as: what it was made from, not every kind a deep export carries along. */
+export function typesOf(template: ComponentTemplate): TemplateType[] {
+  if (template.ofModels) return ['MODELS'];
+  if (template.ofIntegrations) return ['INTEGRATIONS'];
+  const roots = template.rootKinds ?? [];
+  return roots.length > 0 ? roots : template.kinds;
+}
+
+/** Where a template came from: published by an administrator, brought by a plugin, or shipped with Orknux. */
+export type TemplateSource = 'CUSTOM' | 'PLUGIN' | 'BUILT_IN';
+
+/** None ships with Orknux yet, so a template is an administrator's or a plugin's. */
+export function sourceOf(template: ComponentTemplate): TemplateSource {
+  return template.fromPlugin !== null ? 'PLUGIN' : 'CUSTOM';
 }

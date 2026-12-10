@@ -4,11 +4,11 @@ import { graphql } from './client';
 export type AdminWorkspaceScope = 'SESSIONS' | 'CHATS' | 'AGENTS' | 'ACTIONS' | 'WORKFLOWS' | 'RUNS' | 'REPORTS';
 
 /** One of the installation's admin pages, read by an admin workspace's agents as a tool of its own. */
-export type AdminWorkspaceTool = 'REPORTS' | 'DOCTOR' | 'ROLES' | 'MONITORING' | 'TEMPLATES' | 'PLUGINS' | 'AUDIT' | 'USERS';
+export type AdminWorkspaceTool = 'REPORTS' | 'DOCTOR' | 'ROLES' | 'MONITORING' | 'TEMPLATES' | 'PLUGINS' | 'AUDIT' | 'USERS' | 'AGENT_SETTINGS';
 
 export const ADMIN_WORKSPACE_SCOPES: AdminWorkspaceScope[] = ['SESSIONS', 'CHATS', 'AGENTS', 'ACTIONS', 'WORKFLOWS', 'RUNS', 'REPORTS'];
 
-export const ADMIN_WORKSPACE_TOOLS: AdminWorkspaceTool[] = ['REPORTS', 'DOCTOR', 'ROLES', 'MONITORING', 'TEMPLATES', 'PLUGINS', 'AUDIT', 'USERS'];
+export const ADMIN_WORKSPACE_TOOLS: AdminWorkspaceTool[] = ['REPORTS', 'DOCTOR', 'ROLES', 'MONITORING', 'TEMPLATES', 'PLUGINS', 'AUDIT', 'USERS', 'AGENT_SETTINGS'];
 
 /**
  * What one workspace may read as an admin workspace. Kept while it is switched

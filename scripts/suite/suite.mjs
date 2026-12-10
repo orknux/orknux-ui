@@ -4076,6 +4076,12 @@ export const TESTS = [
     /* Entries and article canned; nothing is written. */
   },
   {
+    name: 'tool-box-reports-check',
+    what: 'Admin -> Reports -> Tools and Boxes: a row per tool or box and agent, opened to the sessions behind it as links',
+    needs: [],
+    /* Reads what the installation holds; nothing is written. */
+  },
+  {
     name: 'feeds-check',
     what: 'Explore -> Feeds: a source added through +, one tight line an entry, the article read beside it, a summary folded and opened, Refresh',
     needs: ['workspace'],
@@ -6359,6 +6365,36 @@ export const TESTS = [
     what: "A plugin's workflow template: in Use template with its plugin named, named on Admin -> Templates, and not editable on its page",
     needs: ['workspace'],
     /* Loads a small plugin of its own and unloads it again. */
+  },
+  {
+    name: 'provider-key-export-check',
+    what: "A provider exported with its API key: the key sealed with a password typed twice, and the import asking for it and setting the key",
+    needs: ['workspace'],
+    /* Makes a provider of its own and removes it again. */
+  },
+  {
+    name: 'box-unsaved-token-check',
+    what: "a box's Refresh asks with the token typed in the field, as Test connection does, and a refusal says which token it was",
+    needs: ['session'],
+    /* Makes a box at an address that never resolves and removes it. */
+  },
+  {
+    name: 'recipe-text-check',
+    what: "the recipe editor offers the recipe's parameters as {{ is typed, lists what is written wrong by line, and its (?) opens on screen",
+    needs: ['session'],
+    /* Makes a recipe of its own and removes it. */
+  },
+  {
+    name: 'recipe-box-override-check',
+    what: "an agent's recipe parameters are the same on every box until one is switched to its own, and a secret can be typed in place - held, never sent back",
+    needs: ['workspace'],
+    /* Makes two boxes, a recipe catalog, a recipe and an agent, and removes them. */
+  },
+  {
+    name: 'template-filters-check',
+    what: 'Admin -> Templates filters by type and by source (Custom, Plugin, Built-in), each choice counted, and the title keeps its explanation in the hint',
+    needs: ['workspace'],
+    /* Reads the templates there are; nothing is written. */
   },
   {
     name: 'connection-more-types-check',

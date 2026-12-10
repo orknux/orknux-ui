@@ -201,7 +201,7 @@ if (usageReport.total === 0) {
 
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 15_000 }),
-    page.getByTestId('usage-export').click(),
+    page.locator('[data-report-export-open]').click().then(() => page.getByTestId('usage-export').click()),
   ]);
   const saved = await download.path();
   const text = saved === null ? '' : (await import('node:fs')).readFileSync(saved, 'utf8');

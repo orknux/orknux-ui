@@ -193,6 +193,8 @@ function toolLabel(tool: AdminWorkspaceTool): string {
     case 'PLUGINS': return t('Plugins');
     case 'AUDIT': return t('Audit Log');
     case 'USERS': return t('Users');
+    // The one that writes: its agents may change the settings of agents in the workspaces it reaches.
+    case 'AGENT_SETTINGS': return t('Change other workspaces\' agents');
   }
 }
 
@@ -301,7 +303,7 @@ export function AdminWorkspaceSettings({ admin, blocking = [] }: { admin: AdminW
             <legend className={styles.labelRow}>
               <span className={styles.label}>{t('Admin tools')}</span>
               <FieldHint label={t('Admin tools')}>
-                {t('Each is a tool its agents may call to read that admin page. Nothing here changes a role, a user or a plugin.')}
+                {t('Each is a tool its agents may call to read that admin page; none changes a role, a user or a plugin. The last is the one that writes: its agents may change the settings of agents in the workspaces it reaches, each change in that workspace\'s audit log.')}
               </FieldHint>
             </legend>
             <div className={styles.choices}>

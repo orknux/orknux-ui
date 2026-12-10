@@ -14,6 +14,27 @@
   min-width: 0;
 }
 
+/* A heading that folds its list: the heading itself is the button. */
+.grantFold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.grantFoldMark {
+  display: inline-block;
+  transition: transform 120ms ease;
+}
+
+.grantFoldMarkClosed {
+  transform: rotate(-90deg);
+}
+
 /* ---- System prompt disclosure ---- */
 
 /*

@@ -468,3 +468,117 @@
   font-weight: 600;
   color: var(--color-text-secondary);
 }
+
+/* A Tools or Boxes row's first cell: the fold, the name - a link where the
+   tool or box has a page - and where a tool comes from. */
+.subjectCell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* An agent's or workspace's name, which leads to its page. */
+.cellLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.cellLink:hover {
+  color: var(--color-accent-brand);
+  text-decoration: underline;
+}
+
+/* The way to a tool's or box's page, as the agent grants lists draw it: the name itself opens its sessions. */
+.jump {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--color-accent-brand);
+  text-decoration: none;
+}
+
+.jump:hover {
+  color: var(--color-text-primary);
+}
+
+.originTag {
+  padding: 1px var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs, 11px);
+  white-space: nowrap;
+}
+
+/* Export, beside a report's filters: one button the height of a picker, level
+   with their boxes, opening a menu of the formats. */
+.exportMenu {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-self: flex-end;
+}
+
+.exportButton {
+  box-sizing: border-box;
+  height: var(--picker-height);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-md);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.exportButton:hover:not(:disabled),
+.exportButton:focus-visible {
+  border-color: var(--color-accent-brand);
+  outline: none;
+}
+
+.exportButton:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.exportItems {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+  background: var(--color-bg-elevated, var(--color-bg));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.exportItems > button {
+  padding: var(--space-8) var(--space-10);
+  border: 0;
+  border-radius: var(--radius-4);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.exportItems > button:hover,
+.exportItems > button:focus-visible {
+  background: var(--color-surface-hover, rgba(255, 255, 255, 0.06));
+  outline: none;
+}
+
+.exportFailed {
+  max-width: 240px;
+  color: var(--color-danger, #f87171);
+  font-size: var(--text-xs, 11px);
+}

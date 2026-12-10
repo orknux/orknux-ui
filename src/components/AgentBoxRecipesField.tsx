@@ -48,6 +48,9 @@ export function AgentBoxRecipesField({ agentId, boxLabels, styles, workspaceId, 
   const [error, setError] = useState<string | null>(null);
   /** The recipe rows, per box, whose parameters are unfolded; every one starts folded. */
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
+  /** The boxes whose recipe list is open; every one starts folded. */
+  /** The boxes whose recipe list is folded: none until somebody folds one - the lists are what this part of the page is for. */
+  const [foldedBoxes, setFoldedBoxes] = useState<ReadonlySet<string>>(new Set());
   const labelsKey = boxLabels.join('\n');
 
   useEffect(() => {
@@ -67,6 +70,12 @@ export function AgentBoxRecipesField({ agentId, boxLabels, styles, workspaceId, 
 
   if (boxes.length === 0) return null;
 
+  /** The boxes whose recipes ask for [parameter], by ref: on more than one, the ones not overwriting it share a value. */
+  const boxesOf = (parameter: string) =>
+    boxes
+      .filter((one) => one.recipes.some((recipe) => slots.some((slot) => slot.name === parameter && slot.recipes.includes(recipe.name))))
+      .map((one) => one.boxId);
+
   async function choose(boxId: string, recipe: AgentBoxRecipe, choice: GrantChoice) {
     setError(null);
     try {
@@ -83,11 +92,21 @@ export function AgentBoxRecipesField({ agentId, boxLabels, styles, workspaceId, 
   }
 
   return (
-    <div data-agent-box-recipes="">
+    <div className={own.boxRecipes} data-agent-box-recipes="">
       {boxes.map((box) => (
         <div key={box.boxId} data-agent-box-recipes-box={box.boxName}>
           <GrantList<AgentBoxRecipe>
             label={`${t('Recipes on')} ${box.boxName}`}
+            folded={foldedBoxes.has(box.boxId)}
+            rowCap={5}
+            onFold={() =>
+              setFoldedBoxes((held) => {
+                const next = new Set(held);
+                if (next.has(box.boxId)) next.delete(box.boxId);
+                else next.add(box.boxId);
+                return next;
+              })
+            }
             what={`recipes on ${box.boxName}`}
             styles={styles}
             catalogue={listed(box.recipes)}
@@ -133,7 +152,7 @@ export function AgentBoxRecipesField({ agentId, boxLabels, styles, workspaceId, 
                     <span className={open ? own.unfoldMark : `${own.unfoldMark} ${own.unfoldMarkClosed}`} aria-hidden="true">▾</span>
                     {tf('Parameters ({given} of {count} set)', { given, count: asked.length })}
                   </button>
-                  {open && <RecipeSlots workspaceId={workspaceId} slots={asked} own={ownVariables} value={variables} onChange={onVariables} />}
+                  {open && <RecipeSlots workspaceId={workspaceId} slots={asked} own={ownVariables} value={variables} onChange={onVariables} box={{ ref: box.boxId, name: box.boxName }} boxesOf={boxesOf} />}
                 </div>
               );
             }}

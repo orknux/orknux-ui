@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { Recipe, RecipeBinding, RecipeParameter, RecipeParameterKind } from '../../api/recipes';
+import { RevealToggle } from '../../components/RevealToggle';
 import { FieldHint } from '../../components/FieldHint';
 import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
@@ -53,12 +55,28 @@ export interface ParametersFieldProps {
   value: RecipeParameter[];
   onChange: (value: RecipeParameter[]) => void;
   styles: Record<string, string>;
+  /** Reads the secret the saved recipe holds for a parameter, for its eye to show; left out where there is no saved recipe. */
+  onReveal?: (name: string) => Promise<string | null>;
 }
 
 const BLANK: RecipeParameter = { name: '', label: null, description: null, kind: 'TEXT', default: null, required: false };
 
 /** What this recipe asks for: each written {{param:name}} in its text, and filled for each agent. */
-export function ParametersField({ value, onChange, styles }: ParametersFieldProps) {
+export function ParametersField({ value, onChange, styles, onReveal }: ParametersFieldProps) {
+  /** Which secrets are on screen, by row; and what was read of the stored ones, by name - never sent back unless edited. */
+  const [shown, setShown] = useState<Set<number>>(new Set());
+  const [read, setRead] = useState<Record<string, string>>({});
+  async function toggle(index: number, one: RecipeParameter) {
+    if (shown.has(index)) {
+      setShown((held) => new Set([...held].filter((at) => at !== index)));
+      return;
+    }
+    if (!one.secret && one.secretSet === true && onReveal !== undefined && read[one.name] === undefined) {
+      const held = await onReveal(one.name).catch(() => null);
+      if (held !== null) setRead((before) => ({ ...before, [one.name]: held }));
+    }
+    setShown((held) => new Set([...held, index]));
+  }
   const set = (index: number, patch: Partial<RecipeParameter>) =>
     onChange(value.map((one, at) => (at === index ? { ...one, ...patch } : one)));
   return (
@@ -66,7 +84,7 @@ export function ParametersField({ value, onChange, styles }: ParametersFieldProp
       <span className={styles.labelWithHint}>
         <span className={styles.label}>{t('Parameters')}</span>
         <FieldHint label={t('Parameters')}>
-          {t('What this recipe asks for. Write {{param:name}} where it belongs. Each agent’s settings give it a value - typed, a workspace variable or a workspace secret - unless a recipe extending this one already does, or its default holds. A secret is never written into the text: the agent reads $NAME, an environment variable set on its box commands. Required ones nothing fills are said to the agent, to ask for.')}
+          {t('What this recipe asks for. Write {{param:name}} where it belongs. Each agent’s settings give it a value - typed, a workspace variable or a workspace secret - unless a recipe extending this one already does, or its default holds. A secret is never written into the text: the agent reads $NAME, an environment variable set on its box commands; its value can be held here, encrypted and never shown again, for every agent that gives none of its own. Required ones nothing fills are said to the agent, to ask for.')}
         </FieldHint>
       </span>
       {value.map((one, index) => (
@@ -119,6 +137,37 @@ export function ParametersField({ value, onChange, styles }: ParametersFieldProp
               <span className={own.subLabel}>{t('Default, used where nothing else gives a value')}</span>
               <input className={styles.input} value={one.default ?? ''} onChange={(event) => set(index, { default: event.target.value || null })} />
             </label>
+          )}
+          {/* A secret held on the recipe itself: stored encrypted, never shown again, and what fills it where no agent or recipe gives one. */}
+          {one.kind === 'SECRET' && (
+            <div className={own.sub}>
+              <label className={own.subLabel} htmlFor={`recipe-parameter-secret-${index}`}>
+                {t('Secret, used where nothing else gives one')}
+              </label>
+              <span className={own.secretRow}>
+                <input
+                  id={`recipe-parameter-secret-${index}`}
+                  className={styles.input}
+                  type={shown.has(index) ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  value={one.secret ?? (shown.has(index) && one.secretSet === true ? (read[one.name] ?? '') : '')}
+                  placeholder={one.secretSet ? t('Stored; type to replace') : one.clearSecret ? t('Removed on save') : t('Optional')}
+                  onChange={(event) => set(index, { secret: event.target.value || undefined, clearSecret: false })}
+                  data-parameter-secret=""
+                />
+                <RevealToggle shown={shown.has(index)} onToggle={() => void toggle(index, one)} label={t('secret')} />
+                {one.secretSet === true && !one.secret && (
+                  <button
+                    type="button"
+                    className={own.secretClear}
+                    onClick={() => set(index, { secretSet: false, clearSecret: true, secret: undefined })}
+                    data-parameter-secret-clear=""
+                  >
+                    {t('Remove')}
+                  </button>
+                )}
+              </span>
+            </div>
           )}
           {one.name !== '' && <code className={own.note}>{one.kind === 'SECRET' ? `$${one.name.toUpperCase()}` : `{{param:${one.name}}}`}</code>}
         </div>

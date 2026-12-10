@@ -761,6 +761,10 @@ export interface ModelImport {
   needsKey: string[];
   models: string[];
   skipped: string[];
+  /** Providers made with the key the file carried sealed; absent from a server before 1.5.5. */
+  keyed?: string[];
+  /** Whether the file carried keys that were not opened, because no password was given. */
+  keysLeftSealed?: boolean;
 }
 
 /** Saves the given models - with their providers, without any key - as a file. */
@@ -777,9 +781,21 @@ export async function exportModels(workspaceId: string, modelIds: string[]): Pro
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Saves one provider - with every model it has, without its key - as a models file named after it. */
-export async function exportProvider(workspaceId: string, provider: { id: string; name: string }): Promise<void> {
-  const answer = await fetch(`/api/workspaces/${workspaceId}/models/export?providers=${provider.id}`, { credentials: 'same-origin' });
+/**
+ * Saves one provider - with every model it has - as a models file named after
+ * it. Given a password, its API key goes in too, sealed with it; asked for in
+ * a body, never in the address.
+ */
+export async function exportProvider(workspaceId: string, provider: { id: string; name: string }, password?: string): Promise<void> {
+  const answer =
+    password === undefined
+      ? await fetch(`/api/workspaces/${workspaceId}/models/export?providers=${provider.id}`, { credentials: 'same-origin' })
+      : await fetch(`/api/workspaces/${workspaceId}/models/export`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ providers: [provider.id], password }),
+        });
   if (!answer.ok) throw new Error(t('Could not export the provider.'));
   const url = URL.createObjectURL(await answer.blob());
   const link = document.createElement('a');
@@ -792,11 +808,20 @@ export async function exportProvider(workspaceId: string, provider: { id: string
 }
 
 /** Reads a models file into the workspace. */
-export async function importModels(workspaceId: string, content: string): Promise<ModelImport> {
-  const data = await graphql<{ importModels: ModelImport }>(
-    `mutation ImportModels($workspaceId: ID!, $content: String!) { importModels(workspaceId: $workspaceId, content: $content) { providers needsKey models skipped } }`,
-    { workspaceId, content },
-  );
+export async function importModels(workspaceId: string, content: string, password?: string): Promise<ModelImport> {
+  // Only a file with sealed keys asks the newer shape, so a plain one still reads on an older server.
+  const data =
+    password === undefined && !sealedKeys(content)
+      ? await graphql<{ importModels: ModelImport }>(
+          `mutation ImportModels($workspaceId: ID!, $content: String!) { importModels(workspaceId: $workspaceId, content: $content) { providers needsKey models skipped } }`,
+          { workspaceId, content },
+        )
+      : await graphql<{ importModels: ModelImport }>(
+          `mutation ImportModels($workspaceId: ID!, $content: String!, $password: String) {
+             importModels(workspaceId: $workspaceId, content: $content, password: $password) { providers needsKey models skipped keyed keysLeftSealed }
+           }`,
+          { workspaceId, content, password: password ?? null },
+        );
   return data.importModels;
 }
 
@@ -857,4 +882,14 @@ export async function checkProviderDraft(workspaceId: string, input: ProviderInp
     signal,
   );
   return data.checkModelProviderDraft;
+}
+
+/** Whether a models file carries keys sealed with a password, which importing it should ask for. */
+export function sealedKeys(content: string): boolean {
+  try {
+    return typeof (JSON.parse(content) as { credentials?: unknown }).credentials === 'object';
+  } catch {
+    // Not JSON: the server says so in words.
+    return false;
+  }
 }

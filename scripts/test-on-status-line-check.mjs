@@ -1,5 +1,10 @@
 /**
- * A page's Test Connection (or Check) is on the status line under the form -
+ * The model provider's, connection's and MCP server's editors have their Test
+ * Connection in the save strip, immediately before Discard, and nowhere else on
+ * the page - see [beside Discard] below. The MCP server's says Test Connection
+ * too, where it said Check.
+ *
+ * A box's Test Connection is on the status line under the form -
  * the line that says what the last check found - at its end, beside that
  * status. Not in the save strip at the foot, which is for Save and Discard,
  * and not in the page's header. Before any check the line still stands, with a
@@ -81,6 +86,37 @@ const placed = async (what) => {
   return inPage > 0 ? button.first() : page.getByRole('button', { name: TEST }).first();
 };
 
+/** The provider editor's Test: one, in the save strip, right before Discard; none in the page above it. */
+const besideDiscard = async (what) => {
+  const strip = page.getByTestId('save-bar');
+  const inStrip = strip.getByRole('button', { name: TEST });
+  await inStrip.first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+  const all = await page.getByRole('button', { name: TEST }).count();
+  const order = await strip.getByRole('button').evaluateAll((buttons) => buttons.map((one) => (one.textContent ?? '').trim()));
+  const at = order.findIndex((label) => /^(Test Connection|Stop testing)$/.test(label));
+  record(
+    (await inStrip.count()) === 1 && all === 1 && at >= 0 && /Discard/.test(order[at + 1] ?? ''),
+    `${what}: Test is in the save strip, right before Discard, and only there (${order.join(' | ')}; ${all} on the page)`,
+  );
+  // And what the last test found is beside it: the status line, in the strip, ending just left of the button and centred with it.
+  const beside = await strip.evaluate((bar) => {
+    const status = bar.querySelector('[data-test-status]');
+    const button = [...bar.querySelectorAll('button')].find((one) => /^(Test Connection|Stop testing)$/.test((one.textContent ?? '').trim()));
+    if (status === null || button === undefined) return null;
+    const left = status.getBoundingClientRect();
+    const right = button.getBoundingClientRect();
+    const text = (status.textContent ?? '').trim();
+    return { text: text.slice(0, 40), gap: Math.round(right.left - left.right), level: Math.abs(left.top + left.height / 2 - (right.top + right.height / 2)) < 6, shown: left.width > 20 };
+  });
+  record(
+    beside !== null && beside.text !== '' && beside.shown && beside.level && beside.gap >= 0 && beside.gap <= 40,
+    `${what}: what the last test found is right beside Test (${JSON.stringify(beside)})`,
+  );
+  const below = await page.locator('[data-test-status]').count();
+  record(below === 1, `${what}: and only there, not left behind in the form (${below})`);
+  return inStrip.first();
+};
+
 const pressed = async (what, button, mutation) => {
   const before = captured.length;
   await button.click();
@@ -95,7 +131,7 @@ try {
   capturing = false;
   await page.goto(`${BASE}/workspace/${WORKSPACE}/models/providers/new`, { waitUntil: 'domcontentloaded' });
   await page.locator('#provider-name').waitFor({ timeout: 20_000 });
-  const addTest = await placed('Add Provider');
+  const addTest = await besideDiscard('Add Provider');
   await page.locator('#provider-name').fill(`${PREFIX} ${Date.now()}`);
   await page.locator('#provider-endpoint').fill('http://strip-test.invalid/v1');
   await page.locator('#provider-secret').fill('sk-strip-check-key');
@@ -118,21 +154,21 @@ try {
   const provider = modelProviders.find((one) => !one.name.startsWith(PREFIX));
   if (provider !== undefined) {
     await page.goto(`${BASE}/workspace/${WORKSPACE}/models/providers/${provider.id}`, { waitUntil: 'domcontentloaded' });
-    await pressed('a provider', await placed('a provider'), 'checkModelProviderDraft');
+    await pressed('a provider', await besideDiscard('a provider'), 'checkModelProviderDraft');
   }
 
   // A connection.
   const { workspaceConnections } = await graphql(`query($w: ID!) { workspaceConnections(workspaceId: $w) { id } }`, { w: WORKSPACE });
   if (workspaceConnections.length > 0) {
     await page.goto(`${BASE}/workspace/${WORKSPACE}/integrations/connections/${workspaceConnections[0].id}`, { waitUntil: 'domcontentloaded' });
-    await pressed('a connection', await placed('a connection'), 'testWorkspaceConnection');
+    await pressed('a connection', await besideDiscard('a connection'), 'testWorkspaceConnection');
   }
 
   // An MCP server.
   const { mcpServers } = await graphql(`query($w: ID!) { mcpServers(workspaceId: $w) { id } }`, { w: WORKSPACE });
   if (mcpServers.length > 0) {
     await page.goto(`${BASE}/workspace/${WORKSPACE}/integrations/servers/${mcpServers[0].id}`, { waitUntil: 'domcontentloaded' });
-    await pressed('an MCP server', await placed('an MCP server'), 'checkMcpServer');
+    await pressed('an MCP server', await besideDiscard('an MCP server'), 'checkMcpServer');
   }
 
   // A remote box.

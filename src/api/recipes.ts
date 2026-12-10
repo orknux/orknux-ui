@@ -72,6 +72,18 @@ export interface RecipeParameter {
   kind: RecipeParameterKind;
   default: string | null;
   required: boolean;
+  /** Secret only: whether the recipe holds a value for it, typed in place - never the value. */
+  secretSet?: boolean;
+  /** Secret only, to send: a value typed in place, replacing any held. */
+  secret?: string;
+  /** Secret only, to send: drop the value held. */
+  clearSecret?: boolean;
+}
+
+/** A parameter as a save sends it: what it holds of a secret is only ever a new one, or "drop it". */
+export function parameterInput(parameter: RecipeParameter) {
+  const { secretSet: _held, secret, clearSecret, ...shape } = parameter;
+  return { ...shape, ...(secret ? { secret } : {}), ...(clearSecret ? { clearSecret: true } : {}) };
 }
 
 /** A value a recipe gives a parameter of the recipe it extends: typed, or a workspace variable by catalog and name. */
@@ -106,7 +118,7 @@ export interface RecipeInput {
   content?: string;
   /** The id (key) of the recipe it extends; '' for none; left out to keep. */
   extendsKey?: string;
-  parameters?: RecipeParameter[];
+  parameters?: ReturnType<typeof parameterInput>[];
   bindings?: RecipeBinding[];
 }
 
@@ -114,7 +126,7 @@ const CATALOG_FIELDS = 'id name recipeCount grantedTo createdAt createdBy isDefa
 const RECIPE_FIELDS =
   'id catalogId catalogName name key description content enabled lastModifiedAt lastModifiedBy marketSlug marketVersion marketEdited extendsKey extendsName';
 /** One recipe read whole, for its editor: its parameters, what it gives its parents, and what it inherits. */
-const PARAMETER_FIELDS = 'name label description kind default required';
+const PARAMETER_FIELDS = 'name label description kind default required secretSet';
 const BINDING_FIELDS = 'name value catalog variable';
 const RECIPE_DETAIL_FIELDS = `${RECIPE_FIELDS} parameters { ${PARAMETER_FIELDS} } bindings { ${BINDING_FIELDS} } inheritedText children usedBy { kind id name workspaceId workspaceName visibility }
   chainParameters { parameter { ${PARAMETER_FIELDS} } declaredIn binding { ${BINDING_FIELDS} } boundBy implicit }`;
@@ -176,6 +188,16 @@ export async function updateRecipe(id: string, input: RecipeInput): Promise<Reci
       { id, input },
     )
   ).updateBoxRecipe;
+}
+
+/** The secret [id] holds for its secret parameter [parameter], for showing it on the recipe's page; null where none is held. Audited. */
+export async function revealRecipeSecret(id: string, parameter: string): Promise<string | null> {
+  return (
+    await graphql<{ revealBoxRecipeSecret: string | null }>('mutation ($id: ID!, $p: String!) { revealBoxRecipeSecret(id: $id, parameter: $p) }', {
+      id,
+      p: parameter,
+    })
+  ).revealBoxRecipeSecret;
 }
 
 export async function setRecipeEnabled(id: string, enabled: boolean): Promise<Recipe> {

@@ -124,6 +124,12 @@
   color: var(--color-danger);
 }
 
+.unsavedToken {
+  margin: var(--space-2, 8px) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
 /* ---- Fields ---- */
 
 

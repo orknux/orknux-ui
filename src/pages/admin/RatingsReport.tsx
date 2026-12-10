@@ -17,7 +17,7 @@ import { t } from '../../i18n';
 import styles from './AdminReportsPage.module.css';
 import { RecordingOff } from './RecordingOff';
 import { RatingsChart } from './RatingsChart';
-import { dayOf, formatDate, Picker, Tile } from './reportParts';
+import { Picker, ReportExport, Tile, dayOf, everyPage, formatDate } from './reportParts';
 
 const PER_PAGE = 25;
 const PAGE_SIZES = [10, 25, 50];
@@ -124,6 +124,27 @@ export function RatingsReport() {
               <option value="ORKNUX">Orknux</option>
               <option value="NONE">{t('Unattributed')}</option>
             </Picker>
+            <ReportExport
+              name={t('Ratings')}
+              columns={[t('When'), t('Score'), t('Review'), t('Person'), t('Source'), t('Agent'), t('Session'), t('Workspace')]}
+              rows={async () =>
+                (
+                  await everyPage(async (at, take) => {
+                    const held = await fetchSessionRatings(filter, at, take, order, ascending);
+                    return { total: held.total, rows: held.rows };
+                  })
+                ).map((one) => [
+                  one.at,
+                  one.score,
+                  one.review ?? '',
+                  one.source === 'NONE' ? t('Unattributed') : (one.personName ?? one.personKey),
+                  one.source,
+                  one.agentName,
+                  `#${one.sessionId} ${one.sessionTitle ?? ''}`.trim(),
+                  one.workspaceName ?? '',
+                ])
+              }
+            />
           </div>
         </div>
 

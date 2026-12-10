@@ -17,6 +17,8 @@ export interface UsageFilter {
   source?: PromptSource;
   /** Over the person alone: their name or id. */
   search?: string;
+  /** The Tools report alone: where the tools come from, as an origin's key. */
+  origin?: string;
 }
 
 /** What the people table can be put in the order of; see the server's usageReport. */

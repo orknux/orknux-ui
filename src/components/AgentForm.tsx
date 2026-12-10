@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useChanged } from '../session/changes';
 import type { FormEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -40,7 +40,7 @@ import { t, tf } from '../i18n';
 import { DiscardButton } from './SaveBar';
 import { useDirty } from './useDirty';
 import { Select } from './Select';
-import { RecipeVariablesField } from './RecipeVariablesField';
+import { bindingInput, RecipeVariablesField } from './RecipeVariablesField';
 import { AgentBoxRecipesField } from './AgentBoxRecipesField';
 import type { RecipeVariableBinding } from './RecipeVariablesField';
 
@@ -382,6 +382,22 @@ interface GrantListProps<Item> {
   /** The heading, spelled as the panel spells it: `Tools`, `Skill Catalogs`. */
   label: string;
   /**
+   * Where the list folds under its heading: whether it is folded now, and the
+   * press on the heading. Left out, the list is always open. A box's recipes
+   * are folded until asked for - one list per box, read for a mark now and
+   * then, pushed the MCP servers and the rest of the page a screen down.
+   */
+  folded?: boolean;
+  onFold?: () => void;
+  /**
+   * Capped at this many rows rather than at 240px: as tall as its first
+   * [rowCap] rows, measured as drawn, with the rest scrolled to and the handle
+   * under it to drag it taller. For a list whose rows open under themselves -
+   * a recipe's parameters - so a row opened among the first ones is shown
+   * whole rather than cut at a fixed edge.
+   */
+  rowCap?: number;
+  /**
    * The same thing mid-sentence - `tools`, `skill catalogs`. It is what the
    * search box is called, and a screen reader reads it as *Search tools*.
    */
@@ -564,6 +580,9 @@ type GrantableVariableCatalog = VariableCatalog & {
 
 export function GrantList<Item>({
   label,
+  folded,
+  onFold,
+  rowCap,
   what,
   styles,
   catalogue,
@@ -645,6 +664,21 @@ export function GrantList<Item>({
   });
   /** What the handle says it controls. */
   const boxId = useId();
+  /*
+   * The [rowCap] cap: the bottom of its last row counted, read after every
+   * draw - a row opened above it moves it - and kept only when it changed, so
+   * reading it does not draw again for nothing.
+   */
+  const rowsBox = useRef<HTMLDivElement | null>(null);
+  const [rowCapHeight, setRowCapHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const box = rowsBox.current;
+    if (rowCap === undefined || box === null) return;
+    const rows = [...box.children] as HTMLElement[];
+    const last = rows.length > rowCap ? rows[rowCap - 1] : null;
+    const next = last === null ? null : Math.ceil(last.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop + 2);
+    if (next !== rowCapHeight) setRowCapHeight(next);
+  });
 
   /*
    * Worked out on the way past rather than memoised. This is one `includes` per
@@ -867,7 +901,14 @@ export function GrantList<Item>({
     <div className={styles.field} data-grants={what} id={`agent-grants-${what.replace(/\s+/g, '-')}`} data-menu-entry={label}>
       <span className={own.grantHead}>
         <span className={own.labelWithHint}>
-          <span className={styles.label}>{label}</span>
+          {onFold === undefined ? (
+            <span className={styles.label}>{label}</span>
+          ) : (
+            <button type="button" className={`${styles.label} ${own.grantFold}`} aria-expanded={!folded} onClick={onFold} data-grant-fold="">
+              <span className={folded ? `${own.grantFoldMark} ${own.grantFoldMarkClosed}` : own.grantFoldMark} aria-hidden="true">▾</span>
+              {label}
+            </button>
+          )}
           {hint !== undefined && <FieldHint label={label}>{hint}</FieldHint>}
         </span>
         {/*
@@ -898,7 +939,7 @@ export function GrantList<Item>({
           again, and hunting for a second control to undo the first is what
           makes people untick twelve boxes by hand.
         */}
-        {matching > 0 && choiceOf === undefined && (
+        {!folded && matching > 0 && choiceOf === undefined && (
           <button
             type="button"
             className={own.grantAll}
@@ -917,6 +958,8 @@ export function GrantList<Item>({
         )}
       </span>
 
+      {!folded && (
+      <>
       {/*
         Above the box rather than inside it: a list that could not be fetched
         must not be able to scroll the reason out of sight.
@@ -1005,10 +1048,13 @@ export function GrantList<Item>({
           at the height it began from.
         */
         <div
-          className={height.size === null ? own.checkList : `${own.checkList} ${own.checkListSized}`}
+          className={rowCap !== undefined || height.size !== null ? `${own.checkList} ${own.checkListSized}` : own.checkList}
           id={boxId}
-          ref={watchBox}
-          style={height.size === null ? undefined : { height: height.size }}
+          ref={(element) => {
+            watchBox(element);
+            rowsBox.current = element;
+          }}
+          style={height.size !== null ? { height: height.size } : rowCapHeight !== null ? { maxHeight: rowCapHeight } : undefined}
           data-grant-rows=""
         >
           {visible.map((row) => {
@@ -1266,6 +1312,8 @@ export function GrantList<Item>({
           handlers={height.handlers}
         />
       )}
+      </>
+      )}
     </div>
   );
 }
@@ -1289,6 +1337,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
   /** Whether it may ask orknux about orknux; the built-in server. */
   const [orknuxAccess, setOrknuxAccess] = useState(agent.orknuxAccess);
   const [mayAskForTools, setMayAskForTools] = useState(agent.mayAskForTools);
+  /** Who may answer its requests from a Slack thread, as typed: member ids, by comma, space or line. */
   /** Which boxes it may open a session on, by label. Every agent starts with none. */
   const [boxLabels, setBoxLabels] = useState<string[]>(agent.boxLabels ?? []);
   /**
@@ -1997,7 +2046,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
     memoryCatalogs,
     secretCatalogs,
     variableCatalogs,
-    recipeVariables,
+    recipeVariables: recipeVariables.map(bindingInput),
     skillCatalogs,
     hiddenSkills,
     requiredSkills,
@@ -3012,7 +3061,11 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
 
 /** The recipe slots an agent holds, as the form sends them back: by catalog and name, in a fixed order so an untouched form is unchanged. */
 function bindingsOf(agent: Agent): RecipeVariableBinding[] {
-  return (agent.recipeVariables ?? []).map(({ parameter, catalog, variable, literal }) =>
-    literal === null || literal === undefined ? { parameter, catalog, variable } : { parameter, catalog, variable, literal },
-  );
+  return (agent.recipeVariables ?? []).map(({ parameter, catalog, variable, literal, boxRef }) => ({
+    parameter,
+    catalog,
+    variable,
+    ...(literal === null || literal === undefined ? {} : { literal }),
+    ...(boxRef ? { boxRef } : {}),
+  }));
 }

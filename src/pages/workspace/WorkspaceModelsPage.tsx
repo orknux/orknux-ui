@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { exportModels, exportProvider, fetchModels, fetchProviders, importModels, modelKindLabel, providerStatusLabel, providerTypeLabel, publishModelTemplate, setModelEnabled } from '../../api/models';
+import { exportModels, exportProvider, fetchModels, fetchProviders, importModels, modelKindLabel, providerStatusLabel, providerTypeLabel, publishModelTemplate, sealedKeys, setModelEnabled } from '../../api/models';
+import { ExportProviderDialog } from '../../components/ExportProviderDialog';
+import { ImportPasswordDialog } from '../../components/ImportPasswordDialog';
 import type { Model, ModelImport, ModelProvider, ProviderStatus } from '../../api/models';
 import { createAgentForModel } from '../../api/agents';
 import type { SessionUser } from '../../api/session';
@@ -226,14 +228,40 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
     const parts = [tf('{count} models added', { count: done.models.length })];
     if (done.providers.length > 0) parts.unshift(tf('{count} providers added', { count: done.providers.length }));
     if (done.skipped.length > 0) parts.push(tf('{count} already here', { count: done.skipped.length }));
+    if ((done.keyed ?? []).length > 0) parts.push(tf('key set for {providers}', { providers: (done.keyed ?? []).join(', ') }));
     if (done.needsKey.length > 0) parts.push(tf('add a key to {providers}', { providers: done.needsKey.join(', ') }));
     setTransferNote({ error: false, text: parts.join(' · '), card });
   }
 
+  /** A provider whose Export was pressed, asked what its file holds; an administrator's alone, since only they may take its key. */
+  const [exporting, setExporting] = useState<{ id: string; name: string } | null>(null);
+  /** A chosen file holding sealed keys, waiting for the password that opens them. */
+  const [sealedFile, setSealedFile] = useState<string | null>(null);
+
+  function exportOne(provider: { id: string; name: string }, password?: string) {
+    setTransferNote(null);
+    exportProvider(workspaceId, provider, password).catch((cause: unknown) =>
+      setTransferNote({ error: true, text: cause instanceof Error ? cause.message : t('Could not export the provider.'), card: 'providers' }));
+  }
+
   async function importFile(file: File) {
     setTransferNote(null);
+    const content = await file.text().catch(() => null);
+    if (content === null) {
+      setTransferNote({ error: true, text: t('That file could not be read.'), card: transferCard });
+      return;
+    }
+    if (sealedKeys(content)) {
+      setSealedFile(content);
+      return;
+    }
+    await importContent(content, undefined);
+  }
+
+  async function importContent(content: string, password: string | undefined) {
+    setTransferNote(null);
     try {
-      noteImported(await importModels(workspaceId, await file.text()), transferCard);
+      noteImported(await importModels(workspaceId, content, password), transferCard);
       load();
     } catch (cause) {
       setTransferNote({ error: true, text: cause instanceof Error ? cause.message : t('Could not import the models.'), card: transferCard });
@@ -469,9 +497,9 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
                 data-testid="provider-export"
                 onClick={(event) => {
                   event.stopPropagation();
-                  setTransferNote(null);
-                  exportProvider(workspaceId, provider).catch((cause: unknown) =>
-                    setTransferNote({ error: true, text: cause instanceof Error ? cause.message : t('Could not export the provider.'), card: 'providers' }));
+                  // An administrator is asked whether the key goes too; anybody else gets the file without one, as before.
+                  if (session.admin) setExporting({ id: provider.id, name: provider.name });
+                  else exportOne(provider);
                 }}
               >
                 <img src={downloadIcon} alt="" width={14} height={14} />
@@ -565,6 +593,24 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
             disabled={providers === null || providers.length === 0}
           >{t('+ Add Model')}</button>
         </div>
+        <ExportProviderDialog
+          provider={exporting}
+          onClose={() => setExporting(null)}
+          onExport={(password) => {
+            const provider = exporting;
+            setExporting(null);
+            if (provider !== null) exportOne(provider, password);
+          }}
+        />
+        <ImportPasswordDialog
+          open={sealedFile !== null}
+          onCancel={() => setSealedFile(null)}
+          onImport={(password) => {
+            const content = sealedFile;
+            setSealedFile(null);
+            if (content !== null) void importContent(content, password);
+          }}
+        />
         <ModelTemplatesDialog
           workspaceId={workspaceId}
           open={templating}

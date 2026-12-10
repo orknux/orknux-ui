@@ -14,6 +14,13 @@
  */
 import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
 
+/** A box's recipes are folded under their heading until asked for; open every one. */
+const unfoldRecipes = async () => {
+  const folds = page.locator('[data-agent-box-recipes] [data-grant-fold][aria-expanded="false"]');
+  await folds.first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+  for (let left = await folds.count(); left > 0; left = await folds.count()) await folds.first().click();
+};
+
 const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 1000 } });
 
 const stamp = Date.now();
@@ -53,6 +60,7 @@ try {
   record((await page.locator('[data-recipe-variables]').count()) === 0, 'an agent holding no box label has no recipe variables to set');
 
   await grant.locator(`[data-grant-name="${LABEL}"] input[type="checkbox"]`).check({ timeout: 10_000 }).catch(() => undefined);
+  await unfoldRecipes();
   await toggle.waitFor({ timeout: 10_000 }).catch(() => undefined);
   record(
     (await block.count()) === 0 && /0 of 2 set/.test(await toggle.innerText().catch(() => '')),
@@ -78,6 +86,7 @@ try {
   );
 
   await page.reload({ waitUntil: 'domcontentloaded' });
+  await unfoldRecipes();
   await toggle.waitFor({ timeout: 20_000 }).catch(() => undefined);
   record(/1 of 2 set/.test(await toggle.innerText().catch(() => '')), `after a reload the fold counts the one set (${await toggle.innerText().catch(() => '')})`);
   await toggle.click().catch(() => undefined);

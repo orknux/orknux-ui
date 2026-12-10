@@ -65,7 +65,8 @@
  */
 .popover {
   position: fixed;
-  z-index: 20;
+  /* Over the save bar and the page's footer too: a note is read over whatever it covers, for the moment it is open. */
+  z-index: 1000;
   width: 240px;
   max-width: 240px;
   padding: var(--space-8) var(--space-10);

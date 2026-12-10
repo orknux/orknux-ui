@@ -142,6 +142,22 @@ export function FieldHint({ label, children }: FieldHintProps) {
     place();
   }, [open]);
 
+  /*
+   * Above the control where there is no room below it. A (?) in an editor's
+   * footer - the recipe editor's, at the foot of the window - opened its note
+   * downward, under the save bar and off the screen. Measured once it is
+   * drawn, since how tall a note is depends on what it says.
+   */
+  useLayoutEffect(() => {
+    const drawn = note.current?.getBoundingClientRect();
+    const rect = control.current?.getBoundingClientRect();
+    if (at === null || drawn === undefined || rect === undefined) return;
+    if (at.top < rect.bottom) return;
+    if (drawn.bottom <= window.innerHeight - GAP) return;
+    const above = rect.top - GAP - drawn.height;
+    if (above >= GAP) setAt({ top: above, left: at.left });
+  }, [at]);
+
   useEffect(() => {
     if (!open) return;
 

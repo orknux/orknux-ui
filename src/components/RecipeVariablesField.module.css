@@ -152,3 +152,35 @@
 .unfoldMarkClosed {
   transform: rotate(-90deg);
 }
+
+/* Whether a parameter is this box's own or the one every box shares. */
+.ownHere {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+/* Overwrite and its hint, on one line. */
+.ownHereRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+/* The last box keeping the shared value: its Overwrite cannot be ticked, and looks it. */
+.ownHereLocked {
+  color: var(--color-text-muted);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* The "Recipes on <box>" lists, one per box: folded, their headings would sit
+   line against line, so each is set apart from the next. */
+.boxRecipes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}

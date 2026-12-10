@@ -1,0 +1,120 @@
+/**
+ * Admin > Reports > Tools and Boxes: a row per tool (or box) and agent, and,
+ * opened, the sessions behind it as links, a page at a time.
+ *
+ *   picker   - Tools and Boxes are in the Report picker, and the address says which
+ *   tools    - rows drawn; one opened lists its sessions, each a link to the transcript
+ *   boxes    - the same, where any box was opened in the period; otherwise it says none was
+ *   columns  - each row names its workspace, as a link; an agent that still
+ *              exists is a link to its settings, and a box to its page
+ *   type     - Tools has a Type filter listing where its tools come from, with
+ *              counts; choosing one leaves only rows of that type
+ *   export   - every report - Usage, Ratings, Errors, Flags, Tools, Boxes -
+ *              downloads as .csv and as .xlsx
+ *
+ * Reads what the installation already holds over the last 30 days; nothing is written.
+ */
+import { BASE, open, record, finish, drawn } from './suite/harness.mjs';
+
+const { browser, page } = await open({ viewport: { width: 1440, height: 1000 } });
+
+async function opened(kind) {
+  await page.goto(`${BASE}/admin/reports?report=${kind}`, { waitUntil: 'domcontentloaded' });
+  await drawn(page, `the ${kind} report`);
+  const card = page.getByTestId(`${kind}-report`);
+  if (!record(await card.waitFor({ timeout: 20_000 }).then(() => true, () => false), `${kind}: the report is drawn`)) return;
+  await page.waitForTimeout(1500);
+
+  const rows = card.getByTestId('use-row');
+  const count = await rows.count();
+  if (count === 0) {
+    const said = (await card.innerText()).replace(/\s+/g, ' ');
+    record(/No (tool was called|box was opened) in this period/.test(said), `${kind}: with nothing used, it says so (${said.slice(0, 120)})`);
+    return;
+  }
+  const first = rows.first();
+  const subject = await first.getAttribute('data-subject');
+  record(subject !== null && subject !== '', `${kind}: a row names what was used (${subject}, ${count} rows)`);
+  record((await first.locator('button[aria-expanded="false"]').count()) === 1, `${kind}: rows start folded`);
+
+  await first.locator('button[aria-expanded]').click();
+  const sessions = card.getByTestId('use-sessions');
+  if (!record(await sessions.waitFor({ timeout: 15_000 }).then(() => true, () => false), `${kind}: opening a row lists its sessions`)) return;
+  const links = await sessions.locator('a[href*="/sessions/"]').evaluateAll((all) => all.map((one) => one.getAttribute('href')));
+  record(links.length >= 1 && links.length <= 5, `${kind}: up to five session links on the first page (${links.length}: ${links.slice(0, 2).join(', ')})`);
+  record(links.every((href) => /^\/workspace\/\d+\/sessions\/\d+$/.test(href)), `${kind}: each links to a session's transcript`);
+
+  /* Columns. */
+  const heads = await card.locator('thead th').evaluateAll((all) => all.map((one) => (one.textContent ?? '').trim().toLowerCase()));
+  record(heads.some((one) => one.startsWith('workspace')), `${kind}: there is a Workspace column (${heads.join(' | ')})`);
+  const places = await card.getByTestId('use-workspace-link').evaluateAll((all) => all.map((one) => one.getAttribute('href')));
+  record(places.length > 0 && places.every((href) => /^\/workspace\/\d+$/.test(href)), `${kind}: the workspace is a link (${places.slice(0, 2).join(', ')})`);
+  const agents = await card.getByTestId('use-agent-link').evaluateAll((all) => all.map((one) => one.getAttribute('href')));
+  record(agents.length > 0 && agents.every((href) => /^\/workspace\/\d+\/agents\/\d+\/settings$/.test(href)), `${kind}: an agent is a link to its settings (${agents.length}: ${agents[0]})`);
+  // The tool's or box's name opens its sessions, so its page is an arrow beside it; an agent's or workspace's name is the link itself.
+  const icons = await card.getByTestId('use-subject-link').evaluateAll((all) => all.map((one) => ({ text: (one.textContent ?? '').trim(), icon: one.querySelector('svg, img, span') !== null, tab: one.getAttribute('target') })));
+  record(kind === 'tools' && icons.length === 0 ? true : icons.length > 0 && icons.every((one) => one.text === '' && one.icon && one.tab === '_blank'), `${kind}: a ${kind === 'tools' ? 'tool' : 'box'} with a page has the grants lists' arrow, opening a new tab (${icons.length})`);
+  const named = await card.locator('[data-testid="use-agent-link"], [data-testid="use-workspace-link"]').evaluateAll((all) => all.map((one) => (one.textContent ?? '').trim()));
+  record(named.length > 0 && named.every((one) => one !== ''), `${kind}: an agent's and a workspace's name is the link itself (${named.slice(0, 2).join(', ')})`);
+  if (kind === 'boxes') {
+    const boxes = await card.getByTestId('use-subject-link').evaluateAll((all) => all.map((one) => one.getAttribute('href')));
+    record(boxes.length > 0 && boxes.every((href) => /^\/admin\/boxes\/[^/]+$/.test(href)), `boxes: a box is a link to its page (${boxes[0]})`);
+  }
+
+  /* Type. */
+  if (kind === 'tools') {
+    const type = card.locator('label', { hasText: /^Type/i }).locator('[data-select]');
+    await type.click();
+    const menu = page.locator('[role="listbox"]').last();
+    await menu.waitFor({ timeout: 5_000 }).catch(() => undefined);
+    const choices = await menu.locator('[role="option"]').evaluateAll((all) => all.map((one) => ({ value: one.getAttribute('data-value'), text: (one.textContent ?? '').trim() })));
+    await page.keyboard.press('Escape');
+    record(choices.length >= 2 && choices.slice(1).every((one) => /\(\d+\)$/.test(one.text ?? '')), `tools: Type lists where tools come from, with counts (${choices.map((one) => one.text).join(' | ')})`);
+    const picked = choices.find((one) => one.value === 'BUILT_IN') ?? choices[1];
+    if (picked !== undefined) {
+      await type.click();
+      await page.locator(`[role="listbox"] [role="option"][data-value="${picked.value}"]`).click();
+      await page.waitForTimeout(1500);
+      const kinds = await card.locator('[data-use-origin]').evaluateAll((all) => [...new Set(all.map((one) => one.getAttribute('data-use-origin')))]);
+      record(kinds.length === 1 && kinds[0] === picked.value, `tools: choosing ${picked.value} leaves only its rows (${kinds.join(', ')})`);
+      await type.click();
+      await page.locator('[role="listbox"] [role="option"][data-value=""]').click();
+      await page.waitForTimeout(800);
+    }
+  }
+}
+
+/** A report's Export: a .csv and a .xlsx, each a real file with its header. */
+async function exported(kind, testId) {
+  await page.goto(`${BASE}/admin/reports?report=${kind}`, { waitUntil: 'domcontentloaded' });
+  await drawn(page, `the ${kind} report`);
+  const box = page.locator('[data-report-export]').first();
+  if (!record(await box.waitFor({ timeout: 20_000 }).then(() => true, () => false), `export: ${kind} has Export`)) return;
+  for (const format of ['csv', 'xlsx']) {
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 30_000 }).catch(() => null),
+      box.locator('[data-report-export-open]').click().then(() => box.locator(`[data-report-export-format="${format}"]`).click()),
+    ]);
+    const saved = download === null ? null : await download.path().catch(() => null);
+    const bytes = saved === null ? Buffer.alloc(0) : (await import('node:fs')).readFileSync(saved);
+    const ok = format === 'csv'
+      ? bytes.length > 0 && bytes.toString('utf8').replace(/^\uFEFF/, '').split(/\r?\n/)[0].includes(',')
+      : bytes.length > 0 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+    record(ok, `export: ${kind} downloads as .${format} (${download?.suggestedFilename() ?? 'nothing'}, ${bytes.length} bytes)`);
+  }
+  record((await box.locator('button').count()) === 1, `export: ${kind}'s Export is one button, its formats in a menu`);
+  if (testId !== undefined) {
+    await box.locator('[data-report-export-open]').click();
+    record((await page.getByTestId(testId).count()) === 1, `export: ${kind}'s CSV keeps its old handle`);
+    await page.keyboard.press('Escape');
+    await page.mouse.click(2, 2);
+  }
+}
+
+await opened('tools');
+record(new URL(page.url()).searchParams.get('report') === 'tools', `picker: the address says tools (${page.url()})`);
+await opened('boxes');
+record(new URL(page.url()).searchParams.get('report') === 'boxes', `picker: the address says boxes (${page.url()})`);
+for (const [kind, testId] of [['usage', 'usage-export'], ['ratings'], ['errors'], ['flags', 'flags-export'], ['tools'], ['boxes']]) await exported(kind, testId);
+
+await finish(browser);

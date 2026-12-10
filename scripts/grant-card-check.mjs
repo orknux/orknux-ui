@@ -94,8 +94,13 @@ await pressRow.locator('[data-grant-press]').first().click();
 const now = await stateOf();
 record(was !== null && now !== null && was !== now, `pressing the name cycles the row (${was} -> ${now})`);
 // Round the ring: Offer, Always, Delegate - the fourth state since agents create agents (1.4.0) - and back to Hide.
-for (let press = 0; press < 3; press += 1) await pressRow.locator('[data-tool-state]').first().click();
-record((await stateOf()) === was, 'and the button still cycles it, all the way round');
+// However many states the cycle has - Hide, Offer, Always, Delegate where it applies, Blocked - it comes round.
+const seen = [now];
+for (let press = 0; press < 6 && (await stateOf()) !== was; press += 1) {
+  await pressRow.locator('[data-tool-state]').first().click();
+  seen.push(await stateOf());
+}
+record((await stateOf()) === was, `and the button still cycles it, all the way round (${was} -> ${seen.join(' -> ')})`);
 
 /* Only the icon at the row's end opens the page; the name is text. Asked for after the name was made a link. */
 const toolRow = page.locator(`[data-grant-name="aaa_card_tool_${stamp}"]`).first();

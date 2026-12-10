@@ -207,3 +207,49 @@
   gap: var(--space-8);
 }
 
+
+/* Type and source, above the list: the audit log's filters, so the two read as one product. */
+.filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+}
+
+.filter {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  cursor: pointer;
+}
+
+.filter:focus-within {
+  border-color: var(--color-accent-brand);
+}
+
+.filterLabel {
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+}
+
+.filterSelect {
+  padding: 0;
+  background: none;
+  background-color: var(--color-surface);
+  border: 0;
+  font-family: inherit;
+  font-weight: 500;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+  appearance: none;
+}
+
+.filterSelect:focus {
+  outline: none;
+}

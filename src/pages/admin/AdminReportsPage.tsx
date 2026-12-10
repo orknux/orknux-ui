@@ -41,8 +41,9 @@ import styles from './AdminReportsPage.module.css';
 import { ErrorsReport } from './ErrorsReport';
 import { FlagsReport } from './FlagsReport';
 import { RatingsReport } from './RatingsReport';
+import { UseReport } from './UseReport';
 import { RecordingOff } from './RecordingOff';
-import { costOf, dayOf, formatDate, Picker, share, Tile } from './reportParts';
+import { Picker, ReportExport, Tile, costOf, dayOf, everyPage, formatDate, share } from './reportParts';
 import { UsageReportChart } from './UsageReportChart';
 
 export interface AdminReportsPageProps {
@@ -56,11 +57,11 @@ const PEOPLE_PAGE_SIZES = [10, 25, 50];
 const SESSIONS_PER_PAGE = 5;
 const SESSION_PAGE_SIZES = [5, 10, 25];
 
-type ReportKind = 'usage' | 'ratings' | 'errors' | 'flags';
+type ReportKind = 'usage' | 'ratings' | 'errors' | 'flags' | 'tools' | 'boxes';
 
 /** A report the address names, or null for one it does not. */
 function reportOf(named: string | null): ReportKind | null {
-  return named === 'usage' || named === 'ratings' || named === 'errors' || named === 'flags' ? named : null;
+  return named === 'usage' || named === 'ratings' || named === 'errors' || named === 'flags' || named === 'tools' || named === 'boxes' ? named : null;
 }
 
 /**
@@ -114,10 +115,12 @@ export function AdminReportsPage({ session, onSignOut }: AdminReportsPageProps) 
             <option value="ratings">{t('Ratings')}</option>
             <option value="errors">{t('Errors')}</option>
             <option value="flags">{t('Flags')}</option>
+            <option value="tools">{t('Tools')}</option>
+            <option value="boxes">{t('Boxes')}</option>
           </Picker>
         </div>
       </header>
-      {kind === 'usage' ? <UsageReportView /> : kind === 'ratings' ? <RatingsReport /> : kind === 'flags' ? <FlagsReport /> : <ErrorsReport />}
+      {kind === 'usage' ? <UsageReportView /> : kind === 'ratings' ? <RatingsReport /> : kind === 'flags' ? <FlagsReport /> : kind === 'tools' || kind === 'boxes' ? <UseReport key={kind} kind={kind} /> : <ErrorsReport />}
     </AppShell>
   );
 }
@@ -144,7 +147,6 @@ function UsageReportView() {
   const [order, ascending, sortBy] = useTableSort<UsageOrder>('usage-report', 'TOKENS', false, [
     'TOKENS', 'SESSIONS', 'INPUT', 'CACHED', 'OUTPUT', 'COST', 'LAST_ACTIVE',
   ]);
-  const [exporting, setExporting] = useState(false);
   const [page, setPage] = useState(1);
   const [peopleSize, setPeopleSize] = useState(PEOPLE_PER_PAGE);
   const [report, setReport] = useState<UsageReport | null>(null);
@@ -201,24 +203,6 @@ function UsageReportView() {
   }, [filterKey]);
 
   /** The report as the table shows it - every page, in this order - saved as a file. */
-  async function exportCsv() {
-    setExporting(true);
-    try {
-      const csv = await usageReportCsv(filter, order, ascending);
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-      link.download = `usage-${filter.from ?? ''}-${filter.to ?? ''}.csv`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(link.href);
-    } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : t('Could not export the report.'));
-    } finally {
-      setExporting(false);
-    }
-  }
-
   return (
     <>
       {tracking !== null && !tracking.enabled && (
@@ -254,9 +238,31 @@ function UsageReportView() {
               <option value="ORKNUX">Orknux</option>
               <option value="NONE">{t('Unattributed')}</option>
             </Picker>
-            <button type="button" className={styles.export} onClick={() => void exportCsv()} disabled={exporting || report === null || report.total === 0} data-testid="usage-export">
-              {exporting ? t('Exporting…') : t('Export CSV')}
-            </button>
+            <ReportExport
+              name={t('Usage')}
+              testId="usage-export"
+              csv={() => usageReportCsv(filter, order, ascending)}
+              columns={[t('Person'), t('Source'), t('Id'), t('Connection'), t('Sessions'), t('Input'), t('Cached'), t('Output'), t('Cost'), t('Last active')]}
+              rows={async () =>
+                (
+                  await everyPage(async (at, take) => {
+                    const held = await fetchUsageReport(filter, at, take, order, ascending);
+                    return { total: held.total, rows: held.rows };
+                  })
+                ).map((one) => [
+                  one.name ?? one.personKey,
+                  one.source,
+                  one.personKey,
+                  one.connectionName ?? '',
+                  one.sessions,
+                  one.inputTokens,
+                  one.cachedInputTokens,
+                  one.outputTokens,
+                  one.cost ?? '',
+                  one.lastActiveAt,
+                ])
+              }
+            />
           </div>
         </div>
 

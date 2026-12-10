@@ -15,6 +15,13 @@
  */
 import { BASE, WORKSPACE, open, record, drawn, finish, shot, chooseOption } from './suite/harness.mjs';
 
+/** A box's recipes are folded under their heading until asked for; open every one. */
+const unfoldRecipes = async () => {
+  const folds = page.locator('[data-agent-box-recipes] [data-grant-fold][aria-expanded="false"]');
+  await folds.first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+  for (let left = await folds.count(); left > 0; left = await folds.count()) await folds.first().click();
+};
+
 const PREFIX = 'paramCheck';
 const LABEL = 'param-check';
 
@@ -88,6 +95,7 @@ if (editorReady) {
 
   await page.goto(`${BASE}/workspace/${WORKSPACE}/agents/${agent.id}/settings`, { waitUntil: 'domcontentloaded' });
   record(await drawn(page, "the agent's settings"), "the agent's settings open");
+  await unfoldRecipes();
   // Folded in the recipe's row until its Parameters line is opened.
   const fold = page.locator(`[data-agent-recipe-parameters-toggle="${childName}"]`).first();
   await fold.waitFor({ timeout: 15_000 }).catch(() => undefined);
@@ -96,8 +104,19 @@ if (editorReady) {
   const slot = page.locator('[data-recipe-variable="check_user"]');
   const listed = await slot.waitFor({ timeout: 15_000 }).then(() => true, () => false);
   record(listed, 'the parameter is listed under Boxes on the agent\'s settings');
+  // Opened, its fields are drawn whole: the recipe list grows to them rather than hiding them below its edge.
+  const clipped = await slot.evaluate((element) => {
+    const rows = element.closest('[data-grant-rows]');
+    if (rows === null) return 'no list';
+    const field = element.getBoundingClientRect();
+    const box = rows.getBoundingClientRect();
+    return rows.scrollHeight > rows.clientHeight + 1 || field.bottom > box.bottom + 1 ? `${Math.round(field.bottom)} past ${Math.round(box.bottom)}` : null;
+  }).catch((failure) => String(failure));
+  record(clipped === null, `the opened parameters are not cut off by the recipe list's edge (${clipped ?? 'whole'})`);
   if (listed) {
     record((await slot.innerText()).includes('Reddit user'), 'with its label');
+    // One box: nothing is shared, so there is nothing to overwrite - the value is simply edited.
+    record((await slot.locator('[data-recipe-variable-own]').count()) === 0, 'on its only box there is no Overwrite, only the value');
     // Its variable list opens whole: the recipe list is a scrolling box, and it cut the list to a row and a half.
     await slot.locator('button').last().click();
     await page.waitForSelector('[data-field-menu]', { timeout: 5_000 }).catch(() => undefined);

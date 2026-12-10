@@ -1345,37 +1345,6 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               </p>
             )}
 
-            <div className={styles.statusRow}>
-              {shownEdited !== null ? (
-                <>
-                  <span className={statusClass(shownEdited.status)} aria-hidden="true" />
-                  <span className={styles.statusLabel} data-tested-unsaved="">
-                    {statusLabel(shownEdited.status)} {t('with unsaved changes')}
-                  </span>
-                  <span className={styles.statusDetail}>{shownEdited.message}</span>
-                </>
-              ) : (
-                <>
-                  <span className={statusClass(connection?.status)} aria-hidden="true" />
-                  <span className={styles.statusLabel}>
-                    {connection === null ? '…' : statusLabel(connection.status)}
-                  </span>
-                  {connection?.lastCheckMessage != null && (
-                    <span className={styles.statusDetail}>{connection.lastCheckMessage}</span>
-                  )}
-                </>
-              )}
-              {/* Test on the line that says what it found; Save is in the strip at the foot of the window. */}
-              <button
-                type="button"
-                className={`${styles.testButton} ${styles.statusAction}`}
-                onClick={handleTest}
-                aria-busy={testing}
-                data-status-action=""
-              >
-                {testing ? t('Stop testing') : t('Test Connection')}
-              </button>
-            </div>
 
             {/*
               What this token cannot do, beside what it is.
@@ -1455,6 +1424,32 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
           <SaveBar>
             {nameError !== null && <p className={styles.savedNote}>{nameError}</p>}
             {saveError === null && nameError === null && (saved || namedSaved) && <p className={styles.savedNote}>{t('Saved.')}</p>}
+            {/* What the last test found, right before the button that tests again - as on a model provider. */}
+            <div className={`${styles.statusRow} ${styles.barStatus}`} data-test-status="">
+              {shownEdited !== null ? (
+                <>
+                  <span className={statusClass(shownEdited.status)} aria-hidden="true" />
+                  <span className={styles.statusLabel} data-tested-unsaved="">
+                    {statusLabel(shownEdited.status)} {t('with unsaved changes')}
+                  </span>
+                  <span className={styles.statusDetail} title={shownEdited.message}>{shownEdited.message}</span>
+                </>
+              ) : (
+                <>
+                  <span className={statusClass(connection?.status)} aria-hidden="true" />
+                  <span className={styles.statusLabel}>
+                    {connection === null ? '…' : statusLabel(connection.status)}
+                  </span>
+                  {connection?.lastCheckMessage != null && (
+                    <span className={styles.statusDetail} title={connection.lastCheckMessage}>{connection.lastCheckMessage}</span>
+                  )}
+                </>
+              )}
+            </div>
+            {/* Beside Discard and Save, as on a model provider. */}
+            <button type="button" className={styles.testButton} onClick={handleTest} aria-busy={testing} data-status-action="">
+              {testing ? t('Stop testing') : t('Test Connection')}
+            </button>
             <DiscardButton onDiscard={onDiscard} disabled={saving || savingName || !changed} />
             <button
               type="button"

@@ -181,28 +181,31 @@ export async function fetchBox(id: string): Promise<Box | null> {
 }
 
 /** What the box says about itself. Refused as BoxUnreachable when it cannot be asked. */
-export async function fetchBoxInfo(id: string): Promise<BoxInfo> {
+export async function fetchBoxInfo(id: string, token?: string): Promise<BoxInfo> {
+  /* A typed token is asked with only where there is one: a server before 1.5.5 knows no such argument. */
+  const typed = token !== undefined && token.trim() !== '';
   const data = await graphql<{ boxInfo: BoxInfo }>(
-    `query BoxInfo($id: ID!) {
-       boxInfo(id: $id) {
+    `query BoxInfo($id: ID!${typed ? ', $token: String' : ''}) {
+       boxInfo(id: $id${typed ? ', token: $token' : ''}) {
          name version defaultRuntime defaultTtlSeconds maxTtlSeconds defaultIdleTimeoutSeconds maxSessions
          runtimes { ${RUNTIME_FIELDS} }
        }
      }`,
-    { id },
+    typed ? { id, token } : { id },
   );
   return data.boxInfo;
 }
 
-export async function fetchBoxSessions(id: string): Promise<BoxRemoteSession[]> {
+export async function fetchBoxSessions(id: string, token?: string): Promise<BoxRemoteSession[]> {
+  const typed = token !== undefined && token.trim() !== '';
   const data = await graphql<{ boxSessions: BoxRemoteSession[] }>(
-    `query BoxSessions($id: ID!) {
-       boxSessions(id: $id) {
+    `query BoxSessions($id: ID!${typed ? ', $token: String' : ''}) {
+       boxSessions(id: $id${typed ? ', token: $token' : ''}) {
          id status runtime image labels createdAt lastActivityAt expiresAt runningExecutions totalExecutions
          orknuxSessionId orknuxSessionUrl agentName active
        }
      }`,
-    { id },
+    typed ? { id, token } : { id },
   );
   return data.boxSessions;
 }

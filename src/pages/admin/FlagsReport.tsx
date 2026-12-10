@@ -25,7 +25,7 @@ import styles from './AdminReportsPage.module.css';
 import { FlagsChart } from './FlagsChart';
 import { RecordingOff } from './RecordingOff';
 import own from './FlagsReport.module.css';
-import { dayOf, formatDate, Picker, Tile } from './reportParts';
+import { Picker, ReportExport, Tile, dayOf, everyPage, formatDate } from './reportParts';
 
 const PER_PAGE = 25;
 const PAGE_SIZES = [10, 25, 50];
@@ -63,7 +63,6 @@ export function FlagsReport() {
   const [size, setSize] = useState(PER_PAGE);
   const [report, setReport] = useState<SessionFlagReport | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
   const [clearing, setClearing] = useState<string | null>(null);
   const [flagging, setFlagging] = useState<boolean | null>(null);
 
@@ -114,24 +113,6 @@ export function FlagsReport() {
   }
 
   /** The report as the table shows it - every page, in this order - saved as a file. */
-  async function exportCsv() {
-    setExporting(true);
-    try {
-      const csv = await sessionFlagsCsv(filter, order, ascending);
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-      link.download = `flags-${filter.from ?? ''}-${filter.to ?? ''}.csv`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(link.href);
-    } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : t('Could not export the report.'));
-    } finally {
-      setExporting(false);
-    }
-  }
-
   return (
     <>
       {flagging === false && (
@@ -179,15 +160,30 @@ export function FlagsReport() {
               <option value="OPEN">{t('Not cleared')}</option>
               <option value="CLEARED">{t('Cleared')}</option>
             </Picker>
-            <button
-              type="button"
-              className={styles.export}
-              onClick={() => void exportCsv()}
-              disabled={exporting || report === null || report.total === 0}
-              data-testid="flags-export"
-            >
-              {exporting ? t('Exporting…') : t('Export CSV')}
-            </button>
+            <ReportExport
+              name={t('Flags')}
+              testId="flags-export"
+              csv={() => sessionFlagsCsv(filter, order, ascending)}
+              columns={[t('When'), t('Workspace'), t('Session'), t('Agent'), t('Type'), t('Severity'), t('Note'), t('State'), t('Cleared by')]}
+              rows={async () =>
+                (
+                  await everyPage(async (at, take) => {
+                    const held = await fetchSessionFlagReport(filter, at, take, order, ascending);
+                    return { total: held.total, rows: held.rows };
+                  })
+                ).map((one) => [
+                  one.at,
+                  one.workspaceName ?? '',
+                  `#${one.sessionId} ${one.sessionTitle ?? ''}`.trim(),
+                  one.agentName,
+                  flagTypeLabel(one.type),
+                  one.severity,
+                  one.note,
+                  flagStateLabel(one.state),
+                  one.clearedBy ?? '',
+                ])
+              }
+            />
           </div>
         </div>
 

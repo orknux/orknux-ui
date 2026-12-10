@@ -173,7 +173,7 @@ export interface SessionMemoryBudget {
 }
 
 const AGENT_FIELDS =
-  'id workspaceId name type description systemPrompt enabled modelId modelName mcpServers orknuxAccess mayAskForTools memoryCatalogs secretCatalogs variableCatalogs recipeVariables { parameter catalog variable kind variableId literal } skillCatalogs hiddenSkills requiredSkills tools connectionIds agentIds boxLabels maxTools requiredTools delegatedTools blockedTools creatableModelIds icon memoryShare maxRounds maxSubagentsAtOnce reasoningEffort chattiness';
+  'id workspaceId name type description systemPrompt enabled modelId modelName mcpServers orknuxAccess mayAskForTools memoryCatalogs secretCatalogs variableCatalogs recipeVariables { parameter catalog variable kind variableId literal boxRef } skillCatalogs hiddenSkills requiredSkills tools connectionIds agentIds boxLabels maxTools requiredTools delegatedTools blockedTools creatableModelIds icon memoryShare maxRounds maxSubagentsAtOnce reasoningEffort chattiness';
 
 /**
  * What switches one of the server's own tools on an agent. Issue #444.
@@ -388,7 +388,7 @@ export async function updateAgent(
     /** Variable catalogs whose plain values it may read; left out, the grant is unchanged. */
     variableCatalogs?: string[];
     /** What each recipe {{var:name}} reads, the whole list; left out, unchanged. */
-    recipeVariables?: { parameter: string; catalog: string; variable: string; literal?: string | null }[];
+    recipeVariables?: { parameter: string; catalog: string; variable: string; literal?: string | null; boxRef?: string | null }[];
     /** Which skill catalogs it may draw on; left out, the grant is unchanged. */
     skillCatalogs?: string[];
     hiddenSkills?: string[];
@@ -497,6 +497,8 @@ export interface AgentRecipeVariable {
   variableId: string | null;
   /** A value typed on the settings instead of a variable, for a text parameter. */
   literal?: string | null;
+  /** The box it holds on, over the one for every box; null for every box. */
+  boxRef?: string | null;
 }
 
 /** A {{var:name}} slot the recipes on some boxes have, the environment variable a secret in it becomes, and the recipes using it. */
@@ -512,11 +514,13 @@ export interface RecipeVariableSlot {
   default?: string | null;
   /** The recipe that already gives it a value; the agent's own wins over it. */
   boundBy?: string | null;
+  /** Whether a recipe holds a secret for it, typed in place: what fills it where the agent gives nothing. */
+  secretInRecipe?: boolean;
 }
 
 const RECIPE_VARIABLE_SLOTS_QUERY = `
   query RecipeVariableSlots($workspaceId: ID!, $boxLabels: [String!]!) {
-    recipeVariableSlots(workspaceId: $workspaceId, boxLabels: $boxLabels) { name environment recipes label description kind required default boundBy }
+    recipeVariableSlots(workspaceId: $workspaceId, boxLabels: $boxLabels) { name environment recipes label description kind required default boundBy secretInRecipe }
   }
 `;
 

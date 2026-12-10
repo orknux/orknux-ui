@@ -445,3 +445,29 @@ select.input {
   font-size: var(--text-base);
   color: var(--color-text-primary);
 }
+
+/* The status line in the save strip, right before Test Connection: what the
+   last test found, beside the button that tests again. One line, cut short
+   with the whole of it on hover, so a long answer cannot push the buttons off. */
+.barStatus {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-8);
+  width: auto;
+  min-width: 0;
+  max-width: min(640px, 50vw);
+  margin-right: var(--space-8);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.barStatus > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barStatus > span[aria-hidden='true'] {
+  flex: none;
+}

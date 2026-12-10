@@ -130,6 +130,8 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
 
   const [info, setInfo] = useState<BoxInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
+  /** Whether the Details shown were asked with the typed, unsaved token rather than the saved one. */
+  const [askedWithTyped, setAskedWithTyped] = useState(false);
   const [sessions, setSessions] = useState<BoxRemoteSession[] | null>(null);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [sessionPage, setSessionPage] = useState(1);
@@ -191,17 +193,27 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
    * edited - which is how an address gets mended - so a refusal here is drawn
    * where the details would be and nowhere else.
    */
+  /*
+   * Refresh asks with the token in the field where one is typed, as Test
+   * connection does: asked with the saved one, a token that had just passed
+   * the test left Details refused until it was saved. Opening the page and
+   * saving ask as saved - the field is empty then.
+   */
+  const typedToken = useRef('');
+  typedToken.current = clearToken ? '' : token;
   const loadDetails = useCallback(() => {
     if (boxId === undefined) return;
     setInfoError(null);
     setSessionsError(null);
-    fetchBoxInfo(boxId)
+    const typed = typedToken.current;
+    setAskedWithTyped(typed.trim() !== '');
+    fetchBoxInfo(boxId, typed)
       .then((answer) => setInfo(answer))
       .catch((cause: unknown) => {
         setInfo(null);
         setInfoError(cause instanceof Error ? cause.message : t('Could not ask the box.'));
       });
-    fetchBoxSessions(boxId)
+    fetchBoxSessions(boxId, typed)
       .then((answer) => setSessions(answer))
       .catch((cause: unknown) => {
         setSessions(null);
@@ -604,9 +616,19 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
             </div>
             <div className={styles.divider} />
             {infoError !== null ? (
-              <p className={styles.loadError} role="alert" data-box-info-error="">
-                {infoError}
-              </p>
+              <>
+                <p className={styles.loadError} role="alert" data-box-info-error="">
+                  {infoError}
+                </p>
+                {/* Which token was refused, where a typed one is in the field: Refresh asks with it, opening the page does not. */}
+                {!local && (token !== '' || clearToken) && (
+                  <p className={styles.unsavedToken} data-box-info-unsaved-token="">
+                    {askedWithTyped
+                      ? t('Asked with the token in the field, not saved yet.')
+                      : t('Asked with the saved token. Refresh asks with the one in the field.')}
+                  </p>
+                )}
+              </>
             ) : info === null ? (
               <Loader />
             ) : (

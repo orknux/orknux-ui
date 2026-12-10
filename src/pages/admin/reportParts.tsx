@@ -1,4 +1,9 @@
+import { useEffect, useRef, useState } from 'react';
+
 import { costAmount, tokenCount } from '../../api/chat';
+import { graphql } from '../../api/client';
+import { Loader } from '../../components/Loader';
+import { t } from '../../i18n';
 import chevronDown12Icon from '../../assets/chevron-down-12.svg';
 import { zoned } from '../../session/timeZone';
 import styles from './AdminReportsPage.module.css';
@@ -54,4 +59,142 @@ export function formatDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat('en-US', zoned({ month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })).format(date);
+}
+
+/** A cell of an exported report: text, a number, or nothing. */
+export type ExportCell = string | number | null | undefined;
+
+/** Every page of a paged report, read [size] at a time until [total] is reached: what Export writes, rather than the page on screen. */
+export async function everyPage<Row>(read: (page: number, size: number) => Promise<{ total: number; rows: Row[] }>, size = 200): Promise<Row[]> {
+  const held: Row[] = [];
+  for (let page = 0; ; page += 1) {
+    const { total, rows } = await read(page, size);
+    held.push(...rows);
+    if (rows.length === 0 || held.length >= total || page > 500) return held;
+  }
+}
+
+/** [rows] under [columns] as CSV: every cell quoted where it has to be, a BOM first so a spreadsheet reads it as UTF-8. */
+export function csvOf(columns: string[], rows: ExportCell[][]): string {
+  const cell = (value: ExportCell) => {
+    const text = value === null || value === undefined ? '' : String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  return `﻿${[columns, ...rows].map((line) => line.map(cell).join(',')).join('\r\n')}\r\n`;
+}
+
+function save(blob: Blob, file: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Export on a report: its rows under the filters it shows - every page of
+ * them, not only the one on screen - as .csv, written here, or .xlsx, which
+ * the server writes from the same rows.
+ */
+export function ReportExport({
+  name,
+  columns,
+  rows,
+  csv,
+  testId,
+}: {
+  name: string;
+  columns: string[];
+  rows: () => Promise<ExportCell[][]>;
+  /** The server's own CSV of the report, where it writes one, used instead of one made from [rows]. */
+  csv?: () => Promise<string>;
+  /** Kept on the CSV button, for a report whose CSV a check already downloads by it. */
+  testId?: string;
+}) {
+  const [busy, setBusy] = useState<'csv' | 'xlsx' | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  // Closed by a press anywhere else, as every menu is.
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: MouseEvent) => {
+      if (!(event.target instanceof Node) || !menu.current?.contains(event.target)) setOpen(false);
+    };
+    window.addEventListener('mousedown', away);
+    return () => window.removeEventListener('mousedown', away);
+  }, [open]);
+  const file = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${dayOf(new Date())}`;
+
+  async function run(format: 'csv' | 'xlsx') {
+    setBusy(format);
+    setFailed(null);
+    try {
+      if (format === 'csv') {
+        const text = csv === undefined ? csvOf(columns, await rows()) : await csv();
+        save(new Blob([text], { type: 'text/csv;charset=utf-8' }), `${file}.csv`);
+      } else {
+        const held = await rows();
+        const text = held.map((line) => line.map((value) => (value === null || value === undefined ? null : String(value))));
+        const encoded = (
+          await graphql<{ reportWorkbook: string }>('query ($n: String!, $c: [String!]!, $r: [[String]!]!) { reportWorkbook(name: $n, columns: $c, rows: $r) }', {
+            n: name,
+            c: columns,
+            r: text,
+          })
+        ).reportWorkbook;
+        const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+        save(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${file}.xlsx`);
+      }
+    } catch (cause) {
+      setFailed(cause instanceof Error ? cause.message : t('Could not export the report.'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className={styles.exportMenu} ref={menu} data-report-export="">
+      <button
+        type="button"
+        className={styles.exportButton}
+        disabled={busy !== null}
+        onClick={() => setOpen((held) => !held)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-busy={busy !== null}
+        title={failed ?? undefined}
+        data-report-export-open=""
+      >
+        {busy !== null ? <Loader /> : `${t('Export')} ▾`}
+      </button>
+      {open && (
+        <div className={styles.exportItems} role="menu">
+          {(['csv', 'xlsx'] as const).map((format) => (
+            <button
+              key={format}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                void run(format);
+              }}
+              data-report-export-format={format}
+              data-testid={format === 'csv' ? testId : undefined}
+            >
+              {format === 'csv' ? t('CSV, plain text') : t('Excel workbook (.xlsx)')}
+            </button>
+          ))}
+        </div>
+      )}
+      {failed !== null && (
+        <span className={styles.exportFailed} role="alert">
+          {failed}
+        </span>
+      )}
+    </div>
+  );
 }

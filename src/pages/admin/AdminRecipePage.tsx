@@ -1,7 +1,7 @@
 import { RecipeUsedBy } from './RecipeUsedBy';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { deleteRecipe, fetchRecipe, fetchRecipeCatalogs, fetchRecipes, setRecipeEnabled, updateRecipe } from '../../api/recipes';
+import { deleteRecipe, fetchRecipe, fetchRecipeCatalogs, fetchRecipes, parameterInput, revealRecipeSecret, setRecipeEnabled, updateRecipe } from '../../api/recipes';
 import type { Recipe, RecipeBinding, RecipeCatalog, RecipeParameter } from '../../api/recipes';
 import { BasedOnField, InheritedBindingsField, ParametersField } from './RecipeShapeFields';
 import shape from './RecipeShapeFields.module.css';
@@ -18,8 +18,10 @@ import { SaveBar } from '../../components/SaveBar';
 import { Select } from '../../components/Select';
 import { shellUser } from '../../session/user';
 import { highlightMarkdown } from '../workspace/highlightMarkdown';
+import { caretPoint, completingAt, highlightRecipe, offered, recipeTextProblems, written } from './recipeText';
+import type { KnownParameter } from './recipeText';
 import styles from '../workspace/EditorPage.module.css';
-import { t } from '../../i18n';
+import { t, tf } from '../../i18n';
 
 export interface AdminRecipePageProps {
   session: SessionUser;
@@ -52,6 +54,10 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
   const [saved, setSaved] = useState(false);
   const highlightRef = useRef<HTMLPreElement>(null);
   const proseRef = useRef<HTMLTextAreaElement>(null);
+  /** Where the caret goes once a completion's text is drawn. */
+  const caretAfter = useRef<number | null>(null);
+  /** The parameter list offered at the caret while one is being written, and which of it is picked. */
+  const [completion, setCompletion] = useState<{ from: number; caret: number; choices: KnownParameter[]; picked: number; top: number; left: number } | null>(null);
   /*
    * The coloured copy follows the textarea's scroll after every change too,
    * not only on its scroll event: text taken out shortens the textarea, the
@@ -74,20 +80,84 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
     return () => cancelAnimationFrame(next);
   });
 
+  /** What the text may name: this recipe's parameters and those declared up its chain. */
+  const known = useMemo<KnownParameter[]>(() => {
+    const held = new Map<string, KnownParameter>();
+    for (const one of parameters) if (one.name.trim() !== '') held.set(one.name, { name: one.name, kind: one.kind, label: one.label });
+    for (const one of recipe?.chainParameters ?? []) {
+      if (!one.implicit && !held.has(one.parameter.name)) {
+        held.set(one.parameter.name, { name: one.parameter.name, kind: one.parameter.kind, label: one.parameter.label });
+      }
+    }
+    return [...held.values()];
+  }, [parameters, recipe]);
+
+  const problems = useMemo(() => recipeTextProblems(content, known), [content, known]);
+
+  /** The text coloured as Markdown, its parameters coloured on top, drawn under the textarea. */
   const highlighted = useMemo(
     () =>
-      highlightMarkdown(content, {
-        frontmatter: styles.mdFrontmatter,
-        heading: styles.mdHeading,
-        code: styles.mdCode,
-        quote: styles.mdQuote,
-        bullet: styles.mdBullet,
-        link: styles.mdLink,
-        bold: styles.mdBold,
-        italic: styles.mdItalic,
-      }),
-    [content],
+      highlightRecipe(
+        content,
+        known,
+        (text) =>
+          highlightMarkdown(text, {
+            frontmatter: styles.mdFrontmatter,
+            heading: styles.mdHeading,
+            code: styles.mdCode,
+            quote: styles.mdQuote,
+            bullet: styles.mdBullet,
+            link: styles.mdLink,
+            bold: styles.mdBold,
+            italic: styles.mdItalic,
+          }),
+        { known: shape.paramKnown, unknown: shape.paramUnknown },
+      ),
+    [content, known],
   );
+
+  /** Opens, narrows or closes the list at the caret, after a change or a move. */
+  function complete(area: HTMLTextAreaElement) {
+    const caret = area.selectionStart;
+    const at = area.selectionEnd === caret ? completingAt(area.value, caret) : null;
+    const choices = at === null ? [] : offered(known, at.typed);
+    if (at === null || choices.length === 0) {
+      setCompletion(null);
+      return;
+    }
+    const point = caretPoint(area, caret);
+    setCompletion((held) => ({
+      from: at.from,
+      caret,
+      choices,
+      picked: held !== null && held.from === at.from ? Math.min(held.picked, choices.length - 1) : 0,
+      top: point.top + point.height,
+      left: point.left,
+    }));
+  }
+
+  function choose(choice: KnownParameter) {
+    if (completion === null) return;
+    const after = content.slice(completion.caret);
+    // A closing already there is the one this writes.
+    const rest = choice.kind === 'SECRET' ? after : after.replace(/^[A-Za-z0-9_]*\s*\}\}/, '');
+    const put = written(choice);
+    const next = content.slice(0, completion.from) + put + rest;
+    setContent(next);
+    changed();
+    setCompletion(null);
+    // Put in the same commit as the text: a frame later, keys typed meanwhile landed before it.
+    caretAfter.current = completion.from + put.length;
+  }
+
+  useLayoutEffect(() => {
+    const at = caretAfter.current;
+    const area = proseRef.current;
+    if (at === null || area === null) return;
+    caretAfter.current = null;
+    area.focus();
+    area.setSelectionRange(at, at);
+  }, [content]);
 
   function apply(found: Recipe) {
     setRecipe(found);
@@ -133,7 +203,7 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
           description: description.trim() || null,
           content,
           extendsKey,
-          parameters,
+          parameters: parameters.map(parameterInput),
           // A value given and then emptied is no value: the parameter stays open.
           bindings: bindings.filter((one) => (one.value ?? '') !== '' || ((one.catalog ?? '') !== '' && (one.variable ?? '') !== '')),
         }),
@@ -232,9 +302,30 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
                   onChange={(event) => {
                     setContent(event.target.value);
                     changed();
+                    complete(event.currentTarget);
                   }}
+                  onKeyDown={(event) => {
+                    if (completion === null) return;
+                    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                      event.preventDefault();
+                      const step = event.key === 'ArrowDown' ? 1 : -1;
+                      setCompletion({ ...completion, picked: (completion.picked + step + completion.choices.length) % completion.choices.length });
+                    } else if (event.key === 'Enter' || event.key === 'Tab') {
+                      event.preventDefault();
+                      choose(completion.choices[completion.picked]);
+                    } else if (event.key === 'Escape') {
+                      // Only the list: Escape on the page around it is somebody else's.
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setCompletion(null);
+                    }
+                  }}
+                  onBlur={() => setCompletion(null)}
                   // Moving the caret scrolls too, without a change of text.
-                  onSelect={followProse}
+                  onSelect={(event) => {
+                    followProse();
+                    if (completion !== null && event.currentTarget.selectionStart !== completion.caret) complete(event.currentTarget);
+                  }}
                   onScroll={(event) => {
                     const { scrollTop, scrollLeft } = event.currentTarget;
                     if (highlightRef.current !== null) {
@@ -243,17 +334,67 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
                     }
                   }}
                 />
+                {completion !== null && (
+                  <ul
+                    className={shape.completion}
+                    role="listbox"
+                    aria-label={t('Recipe parameters')}
+                    style={{ top: completion.top, left: completion.left }}
+                    data-recipe-completion=""
+                  >
+                    {completion.choices.map((choice, index) => (
+                      <li
+                        key={choice.name}
+                        role="option"
+                        aria-selected={index === completion.picked}
+                        className={index === completion.picked ? `${shape.completionRow} ${shape.completionPicked}` : shape.completionRow}
+                        // Before the textarea's blur, which would close the list under the press.
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          choose(choice);
+                        }}
+                        data-recipe-completion-option={choice.name}
+                      >
+                        <code>{written(choice)}</code>
+                        {choice.label !== null && choice.label !== '' && <span className={shape.completionLabel}>{choice.label}</span>}
+                        {choice.kind === 'SECRET' && <span className={shape.completionLabel}>{t('secret')}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
+              {problems.length > 0 && (
+                <ul className={shape.problems} data-recipe-text-problems="">
+                  {problems.map((problem) => (
+                    <li key={`${problem.start}-${problem.message}`} className={problem.severity === 'error' ? shape.problemError : shape.problemWarning}>
+                      <button
+                        type="button"
+                        className={shape.problemGo}
+                        onClick={() => {
+                          const area = proseRef.current;
+                          if (area === null) return;
+                          area.focus();
+                          area.setSelectionRange(problem.start, problem.end);
+                        }}
+                        data-recipe-text-problem={problem.severity}
+                      >
+                        {tf('Line {line}', { line: problem.line })}
+                      </button>
+                      <span>{problem.message}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <footer className={`${styles.editorFooter} ${styles.editorFooterEnd}`}>
                 {/*
                   A recipe is the installation's, so a token or a repository it
                   needs is a slot each agent fills from its own workspace.
                 */}
-                <span className={styles.caret} data-recipe-slot-hint="">
-                  {'{{var:name}}'}
-                  <FieldHint label={t('Recipe variables')}>
+                <span className={`${styles.caret} ${shape.slotHint}`} data-recipe-slot-hint="">
+                  {'{{param:name}}'}
+                  <FieldHint label={t('Recipe parameters')}>
                     {t(
-                      "Write {{var:name}} where something of a workspace's belongs - {{var:git_token}} in a push command, say. Each agent that uses this box chooses on its settings which variable fills it: a value is written in, and a secret is set as the environment variable $GIT_TOKEN on every command the agent runs, so the agent reads $GIT_TOKEN and never the token.",
+                      "Write {{param:name}} where something of a workspace's belongs - {{param:git_token}} in a push command, say - naming one of the recipe's Parameters. Each agent that uses this box chooses on its settings what fills it: a value is written in, and a secret is set as the environment variable $GIT_TOKEN on every command the agent runs, so the agent reads $GIT_TOKEN and never the token.",
                     )}
                   </FieldHint>
                 </span>
@@ -316,6 +457,7 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
               <div className={styles.panelSection}>
                 <ParametersField
                   value={parameters}
+                  onReveal={(name) => revealRecipeSecret(recipe.id, name)}
                   onChange={(next) => {
                     setParameters(next);
                     changed();

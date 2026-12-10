@@ -400,49 +400,11 @@ function McpServerSettingsView({ session, onSignOut, onDiscard }: McpServerSetti
 
             <hr className={styles.divider} />
 
-            {/*
-              Whether this server actually answers.
-
-              The same vocabulary a connection's status uses, because it is the
-              same question and somebody who has read one row should not have to
-              learn a second way of saying it. What differs is that this one is
-              asked rather than kept: there is no monitor behind an MCP server,
-              so the dot is grey until somebody presses the button.
-
-              The detail is clipped to one line, as a connection's is, with the
-              whole of it on hover - a server that refuses can answer with a
-              paragraph, and a paragraph in this row would push the button off
-              the screen.
-            */}
-            <div className={styles.statusRow}>
-              <span
-                className={`${styles.statusDot} ${
-                  check === null ? styles.statusIdle : check.reachable ? styles.statusConnected : styles.statusFailed
-                }`}
-              />
-              <span className={styles.statusLabel}>
-                {check === null ? t('Not checked') : check.reachable ? t('Connected') : t('Failed')}
-              </span>
-              <span className={styles.statusDetail} title={check?.detail ?? undefined}>
-                {check?.detail ?? t('Ask the server whether it answers, and what it offers.')}
-              </span>
-              <button
-                type="button"
-                className={`${styles.testButton} ${styles.statusAction}`}
-                onClick={() => void handleCheck()}
-                aria-busy={checking}
-                data-status-action=""
-              >
-                {checking ? t('Stop checking') : t('Check')}
-              </button>
-            </div>
-
             {saveError !== null && (
               <p className={styles.error} role="alert">
                 {saveError}
               </p>
             )}
-            {/* Check is on the status line above, beside what it found; Save is in the strip at the foot of the window. */}
           </form>
 
           {/*
@@ -478,6 +440,38 @@ function McpServerSettingsView({ session, onSignOut, onDiscard }: McpServerSetti
       {server !== null && (
         <SaveBar>
           {saved && saveError === null && <p className={styles.savedNote}>{t('Saved.')}</p>}
+          {/*
+            Whether this server actually answers.
+
+            The same vocabulary a connection's status uses, because it is the
+            same question and somebody who has read one row should not have to
+            learn a second way of saying it. What differs is that this one is
+            asked rather than kept: there is no monitor behind an MCP server,
+            so the dot is grey until somebody presses the button.
+
+            The detail is clipped to one line, as a connection's is, with the
+            whole of it on hover - a server that refuses can answer with a
+            paragraph, and a paragraph in the strip would push the buttons off
+            the screen.
+          */}
+          {/* What the last test found, right before the button that tests again - as on a model provider and a connection. */}
+          <div className={`${styles.statusRow} ${styles.barStatus}`} data-test-status="">
+            <span
+              className={`${styles.statusDot} ${
+                check === null ? styles.statusIdle : check.reachable ? styles.statusConnected : styles.statusFailed
+              }`}
+            />
+            <span className={styles.statusLabel}>
+              {check === null ? t('Not checked') : check.reachable ? t('Connected') : t('Failed')}
+            </span>
+            <span className={styles.statusDetail} title={check?.detail ?? undefined}>
+              {check?.detail ?? t('Ask the server whether it answers, and what it offers.')}
+            </span>
+          </div>
+          {/* Beside Discard and Save, as on a model provider and a connection. */}
+          <button type="button" className={styles.testButton} onClick={() => void handleCheck()} aria-busy={checking} data-status-action="">
+            {checking ? t('Stop testing') : t('Test Connection')}
+          </button>
           <DiscardButton onDiscard={onDiscard} disabled={saving || !changed} />
           <button
             type="submit"

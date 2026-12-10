@@ -219,7 +219,7 @@ export function TriggerForm({
    * not a second thing to remember afterwards.
    */
   const [enabled, setEnabled] = useState(trigger?.enabled ?? true);
-  const [showWorking, setShowWorking] = useState(trigger?.showWorking ?? false);
+  const [showWorking, setShowWorking] = useState(trigger?.showWorking ?? true);
   const [webhookPath, setWebhookPath] = useState(trigger?.webhookPath ?? '');
   const [objectId, setObjectId] = useState(trigger?.objectId ?? '');
   const [authType, setAuthType] = useState<WebhookAuthType>(trigger?.authType ?? 'NONE');

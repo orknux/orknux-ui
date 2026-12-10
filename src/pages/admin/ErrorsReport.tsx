@@ -16,7 +16,7 @@ import { useSearch } from '../../components/useSearch';
 import { t } from '../../i18n';
 import styles from './AdminReportsPage.module.css';
 import { ErrorsChart } from './ErrorsChart';
-import { dayOf, formatDate, Picker, Tile } from './reportParts';
+import { Picker, ReportExport, Tile, dayOf, everyPage, formatDate } from './reportParts';
 
 const PER_PAGE = 25;
 const PAGE_SIZES = [10, 25, 50];
@@ -121,6 +121,18 @@ export function ErrorsReport() {
             <option value="AGENT">{sourceName('AGENT')}</option>
             <option value="MODEL">{sourceName('MODEL')}</option>
           </Picker>
+          <ReportExport
+            name={t('Errors')}
+            columns={[t('When'), t('Source'), t('What'), t('Error'), t('Workspace')]}
+            rows={async () =>
+              (
+                await everyPage(async (at, take) => {
+                  const held = await fetchErrorReport(filter, source || null, at, take, order, ascending);
+                  return { total: held.total, rows: held.rows };
+                })
+              ).map((one) => [one.at, sourceName(one.source), one.subject, one.message, one.workspaceName ?? ''])
+            }
+          />
         </div>
       </div>
 

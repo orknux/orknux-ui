@@ -1122,71 +1122,6 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
             </label>
           </section>
 
-          <div className={styles.footer}>
-            <div className={styles.status}>
-              {saveError !== null ? (
-                <span className={styles.statusFailed} role="alert">
-                  {saveError}
-                </span>
-              ) : checked !== null ? (
-                <>
-                  <span className={`${styles.dot} ${checked.connected ? styles.dotConnected : styles.dotFailed}`} aria-hidden="true" />
-                  <span className={checked.connected ? styles.statusConnected : styles.statusFailed} data-testid="provider-check">
-                    {checked.message}
-                  </span>
-                </>
-              ) : provider !== null ? (
-                <>
-                  <span
-                    className={`${styles.dot} ${
-                      provider.status === 'CONNECTED'
-                        ? styles.dotConnected
-                        : provider.status === 'FAILED'
-                          ? styles.dotFailed
-                          : styles.dotIdle
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span
-                    className={
-                      provider.status === 'CONNECTED'
-                        ? styles.statusConnected
-                        : provider.status === 'FAILED'
-                          ? styles.statusFailed
-                          : styles.statusIdle
-                    }
-                  >
-                    {/* What the check found, in its own words. A hardcoded
-                        "Connection successful" over the top of it is how an
-                        answer of 415 gets reported as a working provider. */}
-                    {provider.lastCheckMessage ??
-                      (provider.status === 'CONNECTED'
-                        ? t('Connection successful')
-                        : providerStatusLabel(provider.status))}
-                  </span>
-                </>
-              ) : saved ? (
-                <span className={styles.statusConnected}>{t('Saved.')}</span>
-              ) : (
-                // Before any check the line still stands, so Test has its place on it.
-                <>
-                  <span className={`${styles.dot} ${styles.dotIdle}`} aria-hidden="true" />
-                  <span className={styles.statusIdle}>{t('Not checked')}</span>
-                </>
-              )}
-            </div>
-            {/* Test on the line that says what it found; Save is in the strip at the foot of the window. */}
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              onClick={() => void handleTest()}
-              disabled={!testing && (name.trim() === '' || endpoint.trim() === '')}
-              aria-busy={testing}
-              data-status-action=""
-            >
-              {testing ? t('Stop testing') : t('Test Connection')}
-            </button>
-          </div>
         </form>
       )}
 
@@ -1217,6 +1152,70 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
       {/* Save floats at the foot of the window, in view wherever the reader has scrolled to - and above the AI button. */}
       {loadError === null && (adding || provider !== null) && (
         <SaveBar>
+          {/* What the last test found, right before the button that tests again - beside Discard and Save. */}
+          <div className={`${styles.status} ${styles.barStatus}`} data-test-status="">
+            {saveError !== null ? (
+              <span className={styles.statusFailed} role="alert">
+                {saveError}
+              </span>
+            ) : checked !== null ? (
+              <>
+                <span className={`${styles.dot} ${checked.connected ? styles.dotConnected : styles.dotFailed}`} aria-hidden="true" />
+                <span className={checked.connected ? styles.statusConnected : styles.statusFailed} data-testid="provider-check">
+                  {checked.message}
+                </span>
+              </>
+            ) : provider !== null ? (
+              <>
+                <span
+                  className={`${styles.dot} ${
+                    provider.status === 'CONNECTED'
+                      ? styles.dotConnected
+                      : provider.status === 'FAILED'
+                        ? styles.dotFailed
+                        : styles.dotIdle
+                  }`}
+                  aria-hidden="true"
+                />
+                <span
+                  className={
+                    provider.status === 'CONNECTED'
+                      ? styles.statusConnected
+                      : provider.status === 'FAILED'
+                        ? styles.statusFailed
+                        : styles.statusIdle
+                  }
+                >
+                  {/* What the check found, in its own words. A hardcoded
+                      "Connection successful" over the top of it is how an
+                      answer of 415 gets reported as a working provider. */}
+                  {provider.lastCheckMessage ??
+                    (provider.status === 'CONNECTED'
+                      ? t('Connection successful')
+                      : providerStatusLabel(provider.status))}
+                </span>
+              </>
+            ) : saved ? (
+              <span className={styles.statusConnected}>{t('Saved.')}</span>
+            ) : (
+              // Before any check the line still stands, so Test has its place on it.
+              <>
+                <span className={`${styles.dot} ${styles.dotIdle}`} aria-hidden="true" />
+                <span className={styles.statusIdle}>{t('Not checked')}</span>
+              </>
+            )}
+          </div>
+          {/* Beside Discard and Save, where every other action on what was typed is. */}
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() => void handleTest()}
+            disabled={!testing && (name.trim() === '' || endpoint.trim() === '')}
+            aria-busy={testing}
+            data-status-action=""
+          >
+            {testing ? t('Stop testing') : t('Test Connection')}
+          </button>
           <DiscardButton onDiscard={discard} disabled={saving || !changed} />
       <ConfirmDialog
         subject={confirmingRemove ? (provider?.name ?? name) : null}
