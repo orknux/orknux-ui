@@ -50,7 +50,8 @@ await page.waitForTimeout(1200);
 const plugins = componentTemplates.filter((one) => one.fromPlugin !== null).map((one) => one.name).sort();
 const shownPlugins = (await rows()).sort();
 record(JSON.stringify(shownPlugins) === JSON.stringify(plugins), `source Plugin leaves the plugins' ${plugins.length}`);
-if (plugins.length === 0) {
+// With no templates at all the page says it has none, which is another sentence; only a filter that empties a list says no template matches.
+if (plugins.length === 0 && componentTemplates.length > 0) {
   record((await page.getByTestId('templates-filtered-empty').count()) === 1, 'with none, it says no template matches');
 }
 await page.getByTestId('template-source-filter').click();

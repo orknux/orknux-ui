@@ -233,6 +233,10 @@ const LISTS = [
   // The Flags report: one answer somebody flagged a row.
   { file: 'FlagsReport.tsx', path: null, title: 'Reports', unit: 'flags', sourceOnly: true, column: null },
   // Research is its own word in the singular; empty until somebody has run one, as CI's fixture is.
+  // The Tools and Boxes reports: a row is a tool or box with an agent and a workspace, so neither noun alone fits.
+  { file: 'UseReport.tsx', path: null, title: 'Reports', unit: 'rows', sourceOnly: true, column: null },
+  // And the sessions folded open under one of those rows.
+  { file: 'UseReport.tsx', path: null, title: 'Reports', unit: 'sessions', sourceOnly: true, column: null },
   { file: 'ResearchPage.tsx', path: null, title: 'Research', unit: 'research', sourceOnly: true, column: null },
   { file: 'WorkspaceSchedulesPage.tsx', path: null, title: 'Schedules', unit: 'schedules', sourceOnly: true, column: null },
   { file: 'AdminBoxPage.tsx', path: null, title: 'Box', unit: 'sessions', sourceOnly: true, column: null },

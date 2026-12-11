@@ -172,7 +172,7 @@ async function drill(spec) {
   record((await asking()) === false, `${label} untouched: nothing is being asked`);
   await outLink.click();
   await page.waitForTimeout(900);
-  record(page.url().endsWith(list), `${label} clean then leave: the link was followed (${page.url()})`);
+  record(new URL(page.url()).pathname === list, `${label} clean then leave: the link was followed (${page.url()})`);
   record((await asking()) === false, `${label} clean then leave: without a question`);
 
   /* --------------------------------------------------------- dirty, and asked */
@@ -209,7 +209,7 @@ async function drill(spec) {
   record((await wouldAsk()) === false, `${label} undone: so the browser would not ask`);
   await outLink.click();
   await page.waitForTimeout(900);
-  record(page.url().endsWith(list), `${label} undone then leave: the link was followed (${page.url()})`);
+  record(new URL(page.url()).pathname === list, `${label} undone then leave: the link was followed (${page.url()})`);
   record((await asking()) === false, `${label} undone then leave: without a question`);
 
   /* ----------------------------------------------------- leave without saving */
@@ -221,7 +221,7 @@ async function drill(spec) {
   record(await asking(), `${label} leave without saving: asked`);
   await press('Leave');
   await page.waitForTimeout(1200);
-  record(page.url().endsWith(list), `${label} leave without saving: the link was followed (${page.url()})`);
+  record(new URL(page.url()).pathname === list, `${label} leave without saving: the link was followed (${page.url()})`);
   record(!(await stored()).includes('//thrown-away'), `${label} leave without saving: the server never heard about it`);
 
   /* ------------------------------------------------------------- save & leave */
@@ -233,7 +233,7 @@ async function drill(spec) {
   record(await asking(), `${label} save & leave: asked`);
   await press('Save & Leave');
   await page.waitForTimeout(6000);
-  record(page.url().endsWith(list), `${label} save & leave: the link was followed (${page.url()})`);
+  record(new URL(page.url()).pathname === list, `${label} save & leave: the link was followed (${page.url()})`);
   record((await stored()).includes('//kept'), `${label} save & leave: and the change was stored`);
 
   /* ------------------------------------- saved by hand, then leave: no question */
@@ -247,7 +247,7 @@ async function drill(spec) {
   await outLink.click();
   await page.waitForTimeout(900);
   record((await asking()) === false, `${label} saved then leave: the editor does not ask either`);
-  record(page.url().endsWith(list), `${label} saved then leave: the link was followed (${page.url()})`);
+  record(new URL(page.url()).pathname === list, `${label} saved then leave: the link was followed (${page.url()})`);
 
   /* ---------------------------------------- Back, once, on an editor left clean */
 

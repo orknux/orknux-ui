@@ -264,28 +264,30 @@ record(marked, 'and pinning one tool adds one to the count, so the form has it, 
  * finish_answer was a flag with no Offer between Hide and Always (#413); since
  * #444 it is a name in the grant list, and since agents create agents (1.4.0)
  * the ring has a fourth state after Always - Delegate, held only to hand to an
- * agent it makes - so Always -> Delegate -> Hide -> Offer -> Always.
+ * agent it makes - and since 1.5.4 Block, refused even through tool_run - so
+ * Always -> Delegate -> Block -> Hide -> Offer -> Always.
  */
 const flag = page.locator('[data-grant-name="finish_answer"] [data-tool-state]');
 const start = await flag.getAttribute('data-tool-state');
 const ring = [];
-for (let press = 0; press < 4; press += 1) {
+for (let press = 0; press < 5; press += 1) {
   await flag.click();
   ring.push(await flag.getAttribute('data-tool-state'));
 }
 record(
-  start === 'always' && ring.join(',') === 'delegate,hide,offer,always',
-  `a built-in cycles Always -> Delegate -> Hide -> Offer -> Always like any tool (${[start, ...ring].join(' -> ')})`,
+  start === 'always' && ring.join(',') === 'delegate,block,hide,offer,always',
+  `a built-in cycles Always -> Delegate -> Block -> Hide -> Offer -> Always like any tool (${[start, ...ring].join(' -> ')})`,
 );
 
 /*
  * Hiding one is the server withholding it: the name leaves `tools`, and with
  * it the Always mark. BuiltInToolsTest pins that a name off the list is
  * neither declared to the model nor answered; what is measured here is that
- * the form's Hide reaches the list the server reads. Two presses from Always,
- * through Delegate.
+ * the form's Hide reaches the list the server reads. Three presses from Always,
+ * through Delegate and Block.
  */
 const note = page.locator('[data-grant-name="note_to_self"] [data-tool-state]');
+await note.click();
 await note.click();
 await note.click();
 record((await note.getAttribute('data-tool-state')) === 'hide', 'note_to_self can be hidden');

@@ -966,7 +966,7 @@ export const TESTS = [
   },
   {
     name: 'mcp-check-button-check',
-    what: 'the Check button on an MCP server, and whether its reason names what failed',
+    what: 'the Test Connection button on an MCP server, and whether its reason names what failed',
     needs: ['workspace'],
     /*
      * Issue #315. There was no way to ask an MCP server whether it was there,
@@ -1508,7 +1508,7 @@ export const TESTS = [
   },
   {
     name: 'trigger-show-working-check',
-    what: "a Slack trigger's Show that the bot is working: drawn unticked, saved on and off with the rest of the form",
+    what: "a Slack trigger's Show that the bot is working: on for a new one, saved off and on with the rest of the form",
     needs: ['workspace'],
     /* Needs a Slack connection in the workspace; makes its own trigger and deletes it. */
   },

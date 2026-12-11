@@ -31,7 +31,9 @@ if (shown) {
   await link.click();
   await page.waitForURL(/\/admin\/plugins\?tab=catalog/, { timeout: 10_000 }).catch(() => {});
   record(/\/admin\/plugins\?tab=catalog/.test(page.url()), `follows: on Plugins, Catalog tab (${page.url()})`);
-  record(await page.getByTestId('connection-more-types').count() === 0, 'follows: the dialog is gone');
+  // The dialog closes a render after the address changes, so it is waited out rather than counted on the spot.
+  const closed = await page.getByTestId('connection-more-types').waitFor({ state: 'detached', timeout: 5_000 }).then(() => true, () => false);
+  record(closed, 'follows: the dialog is gone');
 }
 
 await finish(browser);

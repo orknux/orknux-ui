@@ -543,7 +543,8 @@ await save('Save Changes');
 await page.getByRole('button', { name: 'Test Connection', exact: true }).click();
 await page.waitForTimeout(6000);
 
-const said = (await page.locator('form').innerText()).replace(/\s+/g, ' ');
+// The status line sits in the save bar beside Test Connection since 1.5.5, outside the form.
+const said = (await page.locator('[data-test-status]').first().innerText().catch(() => '')).replace(/\s+/g, ' ');
 record(
   said.includes(empty.name) && /has no value/i.test(said),
   `the check's own words are shown, naming the variable: ${JSON.stringify(said.slice(-240))}`,

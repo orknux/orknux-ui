@@ -304,7 +304,7 @@ async function untouched({ label, where, list, settled, held, stored }) {
   await page.locator(`a[href="${list}"]`).last().click();
   await page.waitForTimeout(900);
   record((await asking()) === false, `${label} untouched then leave: without a question`);
-  record(page.url().endsWith(list), `${label} untouched then leave: the link was followed (${page.url()})`);
+  record(new URL(page.url()).pathname === list, `${label} untouched then leave: the link was followed (${page.url()})`);
 }
 
 /* ------------------------------------------------------------- the function */

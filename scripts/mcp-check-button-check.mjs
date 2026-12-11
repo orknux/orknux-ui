@@ -63,9 +63,9 @@ try {
   });
   await drawn(page, 'the MCP server form', { within: 30_000 });
 
-  const button = page.getByRole('button', { name: /^Check$/ });
+  const button = page.getByRole('button', { name: /^Test Connection$/ });
   await button.waitFor({ state: 'visible', timeout: 30_000 });
-  record(true, 'the server page offers a Check button');
+  record(true, 'the server page offers a Test Connection button');
 
   // Before anything is asked, the row says so rather than claiming a verdict it
   // has not got. A remembered green from an hour ago would be worse than none.

@@ -37,7 +37,10 @@ record((await workspaceShown(page)) === String(WORKSPACE), 'the top bar names th
 await menu.click();
 const options = page.locator('[role="listbox"] [role="option"]');
 await options.first().waitFor({ timeout: 5000 });
-record((await options.count()) === ids.length, `the menu lists every workspace (${await options.count()} of ${ids.length})`);
+// Another check in the suite may add or remove a workspace meanwhile, so the menu is held to the list as it was either side of opening it.
+const listed = await options.count();
+const now = (await graphql('query { workspaces(page: 0, size: 200) { content { id } } }')).workspaces.content.length;
+record(listed === ids.length || listed === now, `the menu lists every workspace (${listed} of ${ids.length}, ${now} now)`);
 const ticked = await page.locator('[role="option"][aria-selected="true"]').getAttribute('data-workspace-id');
 record(ticked === String(WORKSPACE), `the one we are in is the ticked one (${ticked})`);
 

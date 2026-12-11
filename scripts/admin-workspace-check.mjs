@@ -78,8 +78,8 @@ for (let at = 0; at < (await tools.count()); at += 1) {
   if (await tools.nth(at).isChecked()) tickedTools.push(await tools.nth(at).getAttribute('data-admin-workspace-tool'));
 }
 record(
-  (await tools.count()) === 8 && tickedTools.sort().join(',') === 'DOCTOR,MONITORING,PLUGINS,REPORTS,TEMPLATES',
-  `the admin tools start with the five about the installation ticked (${tickedTools.join(', ')})`,
+  (await tools.count()) === 9 && tickedTools.sort().join(',') === 'DOCTOR,MONITORING,PLUGINS,REPORTS,TEMPLATES',
+  `the admin tools start with the five about the installation ticked, of nine with Agent settings (${tickedTools.join(', ')})`,
 );
 record(await page.locator('[data-admin-workspace-reach="all"]').isChecked(), 'it reaches every workspace until told otherwise');
 

@@ -68,6 +68,9 @@ try {
     `the provider row offers Export beside its settings (${JSON.stringify(placed)})`);
   const waitingOne = page.waitForEvent('download', { timeout: 10_000 }).catch(() => null);
   await button.click().catch(() => undefined);
+  // An administrator is asked first whether the key goes too (1.5.4); left unticked, the file carries none.
+  const asked = page.getByTestId('export-provider-submit');
+  if (await asked.waitFor({ timeout: 3_000 }).then(() => true, () => false)) await asked.click();
   const one = await waitingOne;
   let oneFile = null;
   if (one !== null) {

@@ -1054,6 +1054,25 @@ const IN_THE_OPEN = [
     because: 'in-flight',
     why: 'the same four editors, issue #175. A plain explanation above a list of parameters, which belongs behind the (?) on that heading. Delete this entry when #175 lands',
   },
+  // ---- Added in 1.5.4 and 1.5.5 ---------------------------------------------
+  {
+    file: 'src/components/TriggerForm.tsx',
+    says: 'Show that the bot is working',
+    because: 'label',
+    why: "the checkbox's own name; what it does in Slack is behind the (?) beside it",
+  },
+  {
+    file: 'src/components/WorkspaceConnectionDialog.tsx',
+    says: 'More connection types come with plugins, which an Orknux administrator adds.',
+    because: 'status',
+    why: 'what this person can do here: the catalog link an administrator sees, said instead to somebody who cannot open it',
+  },
+  {
+    file: 'src/pages/admin/AdminTemplatesPage.tsx',
+    says: 'No template matches these filters.',
+    because: 'status',
+    why: 'the state of the list just narrowed, so an empty list is not read as no templates at all',
+  },
 ];
 
 // ---------------------------------------------------------------------------
