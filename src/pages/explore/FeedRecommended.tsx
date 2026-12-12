@@ -96,6 +96,8 @@ export function FeedRecommended({ workspaceId, sources, onAdded, onMore }: FeedR
   return (
     <section className={styles.recommended} aria-label={t('Recommended feeds')} data-testid="feed-recommended">
       <p className={rail.catalogsTitle}>{t('RECOMMENDED')}</p>
+      {/* The rows scroll in a box of their own, so More in Discover and the dialog's Add stay in view. */}
+      <div className={styles.recommendedList} data-testid="feed-recommended-list">
       {shown.map((one) => {
         const site = siteOf(one.url);
         return (
@@ -145,6 +147,7 @@ export function FeedRecommended({ workspaceId, sources, onAdded, onMore }: FeedR
         </div>
         );
       })}
+      </div>
       <button type="button" className={styles.linkButton} onClick={onMore} data-testid="feed-recommended-more">
         {t('More in Discover')}
       </button>

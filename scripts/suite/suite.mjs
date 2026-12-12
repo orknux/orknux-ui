@@ -4136,6 +4136,12 @@ export const TESTS = [
     /* Recommendations and directory canned; nothing is written. */
   },
   {
+    name: 'feeds-add-fits-check',
+    what: 'Feeds: Add a source scrolls a long list of recommendations in a box of its own and keeps Cancel and Add in view',
+    needs: ['workspace'],
+    /* Recommendations and preview canned; nothing is written. */
+  },
+  {
     name: 'feed-to-top-check',
     what: 'Feeds: a button back to the top of the list and of a long article, shown only once scrolled down',
     needs: ['workspace'],

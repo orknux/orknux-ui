@@ -373,7 +373,7 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
           </p>
         )}
 
-        <div className={dialog.actions}>
+        <div className={`${dialog.actions} ${styles.addActions}`} data-testid="feed-add-actions">
           <button type="button" className={dialog.ghost} onClick={onClose} disabled={busy} data-testid="feed-add-close">
             {kind === 'RSS' && way === 'DISCOVER' ? t('Done') : t('Cancel')}
           </button>
