@@ -446,6 +446,24 @@ const IN_THE_OPEN = [
     why: 'the result of the search just typed, in the place the rows would have been',
   },
   {
+    file: 'src/pages/explore/FeedsPage.tsx',
+    says: 'Summarize articles as they open',
+    because: 'label',
+    why: "the switch's own label, beside its checkbox - what ticking it does is behind its title, and the sentence is the control's name",
+  },
+  {
+    file: 'src/pages/workspace/WorkspaceBoardsPage.tsx',
+    says: 'No boards yet. A board is a query - make one with + New board on the left.',
+    because: 'status',
+    why: 'the state of the workspace, where the boards would have been, and where to make the first',
+  },
+  {
+    file: 'src/pages/workspace/WorkspaceBoardsPage.tsx',
+    says: 'A new status, at the end. Enter adds it.',
+    because: 'status',
+    why: 'the column being added, drawn where it will go: what Enter does with the name typed in it',
+  },
+  {
     file: 'src/pages/workspace/WorkspaceSkillsPage.tsx',
     says: 'This plugin brings no skills.',
     because: 'status',
