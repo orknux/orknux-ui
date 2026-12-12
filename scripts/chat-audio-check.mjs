@@ -66,6 +66,13 @@ await context.addInitScript((history) => {
   };
 }, HISTORY);
 
+// The upload goes by XMLHttpRequest since it reports its progress, which the fetch above never sees.
+await context.route(/\/api\/workspaces\/[^/]+\/attachments$/, (route) =>
+  route.request().method() === 'POST'
+    ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ attachments: [{ id: '902', filename: 'take.flac', contentType: 'audio/flac', sizeBytes: 4096 }] }) })
+    : route.continue(),
+);
+
 /** How a file under a message is drawn: its tag, whether it has controls, its box, and whose row it is in. */
 const drawnAs = (id) =>
   page.evaluate((wanted) => {

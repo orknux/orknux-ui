@@ -116,7 +116,7 @@ if (inline && (await drawn(page, 'admin settings'))) {
   await page.locator(`button[data-hint="${LABEL}"]`).first().hover();
   await page.waitForTimeout(400);
   const note = (await page.locator('[role="note"]').first().innerText().catch(() => '')).replace(/\s+/g, ' ');
-  record(note.includes('that hand-over can be lost'), 'and the (?) is where the sentence went');
+  record(note.includes('that hand-over can be lost'), `and the (?) is where the sentence went (${note.slice(0, 160)})`);
   await page.mouse.move(1400, 980);
   await page.waitForTimeout(300);
 

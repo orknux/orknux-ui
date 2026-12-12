@@ -199,7 +199,12 @@ export function FieldHint({ label, children }: FieldHintProps) {
      * note was asked to stay, so it is moved to wherever its control has gone
      * instead of being taken away.
      */
-    function onScroll() {
+    function onScroll(event: Event) {
+      // Only a scroll that moves the control: a menu beside it scrolling itself
+      // (Admin Settings' follows the reader) left the field where it was and shut every note.
+      const scrolled = event.target;
+      const held = control.current;
+      if (scrolled instanceof globalThis.Node && scrolled !== document && held !== null && !scrolled.contains(held)) return;
       if (pinned) place();
       else shut();
     }

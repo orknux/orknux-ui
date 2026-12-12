@@ -3974,6 +3974,24 @@ ${named}`;
     </div>
   );
 
+  /* Above the early return for chat switched off: a hook after it is a page that crashes when it is. */
+  const spentTotal = (current?.spentInputTokens ?? 0) + (current?.spentOutputTokens ?? 0);
+  /*
+   * Read again whenever the totals move - the end of every turn - for the chat
+   * that is open. A failed read draws the tokens alone, as before.
+   */
+  const [spentCost, setSpentCost] = useState<{ amount: string | null; partlyUnpriced: boolean } | null>(null);
+  const costChat = current?.id ?? null;
+  useEffect(() => {
+    setSpentCost(null);
+    if (costChat === null || session.chatCostShown === false) return;
+    let live = true;
+    fetchChatSpentCost(costChat)
+      .then((read) => { if (live) setSpentCost(read); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [costChat, spentTotal, session.chatCostShown]);
+
   if (chatOff) {
     return (
       <AppShell
@@ -4050,21 +4068,6 @@ ${named}`;
    * one that says nothing.
    */
   const spentTokens = (current?.spentInputTokens ?? 0) + (current?.spentOutputTokens ?? 0);
-  /*
-   * Read again whenever the totals move - the end of every turn - for the chat
-   * that is open. A failed read draws the tokens alone, as before.
-   */
-  const [spentCost, setSpentCost] = useState<{ amount: string | null; partlyUnpriced: boolean } | null>(null);
-  const costChat = current?.id ?? null;
-  useEffect(() => {
-    setSpentCost(null);
-    if (costChat === null || session.chatCostShown === false) return;
-    let live = true;
-    fetchChatSpentCost(costChat)
-      .then((read) => { if (live) setSpentCost(read); })
-      .catch(() => undefined);
-    return () => { live = false; };
-  }, [costChat, spentTokens, session.chatCostShown]);
   const spentPictures = current?.spentPictures ?? 0;
   /*
    * Pictures are said beside the tokens, never folded into them.

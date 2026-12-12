@@ -774,6 +774,12 @@
  * gap is for turns, and between six lookups in a row it spread them down a
  * screen as though each were a message.
  */
+/* Opened, a call is the log's width past its inset: at 70% its JSON was cut off beside empty space. */
+.call:has([data-collapsed='false']) {
+  align-self: stretch;
+  max-width: none;
+}
+
 .call + .call {
   margin-top: calc(var(--working-gap, 10px) - var(--space-24));
 }

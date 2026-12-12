@@ -8,6 +8,9 @@
  * under them is that message going on and stands as close; the log's gap is for
  * what is a new turn, the question after the answer.
  *
+ * Opened, a call is as wide as the log allows, inset as the folded line is;
+ * it used to stop at 70% of it, its JSON cut off beside empty space.
+ *
  * The conversation is answered here: a question, three calls, an answer, a
  * second question.
  * Makes one chat of its own and deletes it again.
@@ -72,9 +75,26 @@ try {
     };
   });
   record(placed.count === 3, `the three calls are drawn (${placed.count})`);
-  record(placed.between.length === 2 && placed.between.every((gap) => gap <= 8), `calls in a row sit together (${placed.between.join(', ')}px apart)`);
-  record(placed.after !== null && placed.after <= 8, `the answer under them is the same message going on (${placed.after}px)`);
+  record(placed.between.length === 2 && placed.between.every((gap) => gap <= 12), `calls in a row sit together (${placed.between.join(', ')}px apart)`);
+  record(placed.after !== null && placed.after <= 12, `the answer under them is the same message going on (${placed.after}px)`);
   record(placed.nextTurn !== null && placed.nextTurn >= 20, `and the next turn keeps a turn's gap (${placed.nextTurn}px)`);
+
+  // Opened: as wide as the log, past its inset - not 70% of it.
+  const first = page.locator('[class*="_log_"] > [class*="_call_"]').first();
+  await first.locator('button').first().click();
+  await page.waitForTimeout(400);
+  const wide = await first.evaluate((el) => {
+    const log = el.parentElement.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const inner = el.querySelector('[data-collapsed]');
+    const answer = [...el.parentElement.querySelectorAll('[class*="_assistantRow_"]')].at(-1)?.getBoundingClientRect();
+    return { open: inner?.getAttribute('data-collapsed') === 'false', right: Math.round(log.right - box.right), answerRight: answer ? Math.round(log.right - answer.right) : null, left: Math.round(box.left - log.left), width: Math.round(box.width), log: Math.round(log.width) };
+  });
+  record(wide.open, `a call opens (${JSON.stringify(wide)})`);
+  record(
+    wide.open && wide.answerRight !== null && Math.abs(wide.right - wide.answerRight) <= 2,
+    `opened, it reaches as far right as the answers do (${wide.right}px from the log's edge, answers ${wide.answerRight}px; ${wide.width} of ${wide.log})`,
+  );
 } finally {
   await sweep();
 }

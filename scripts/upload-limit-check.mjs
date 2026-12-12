@@ -41,7 +41,7 @@ page.on('request', (request) => {
 const saidAbout = (name) =>
   page.evaluate((wanted) => {
     const text = document.body.innerText;
-    const line = text.split('\n').find((one) => one.includes(wanted));
+    const line = text.split('\n').find((one) => one.includes(`${wanted} is `)) ?? text.split('\n').find((one) => one.includes(wanted));
     return { line: line ?? null, failedToFetch: text.includes('Failed to fetch') };
   }, name);
 
@@ -53,7 +53,8 @@ async function attach(name, bytes) {
   if ((await input.count()) === 0) return null;
   await input.setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.alloc(bytes) });
   await page
-    .waitForFunction((wanted) => document.body.innerText.includes(wanted) || document.body.innerText.includes('Failed to fetch'), name, {
+    // What is said about the file, not its chip: a file going up is shown by name at once, with its progress.
+    .waitForFunction((wanted) => document.body.innerText.includes(`${wanted} is `) || document.body.innerText.includes('Failed to fetch'), name, {
       timeout: 60_000,
     })
     .catch(() => undefined);
