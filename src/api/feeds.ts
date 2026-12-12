@@ -1,21 +1,32 @@
 import { graphql } from './client';
 
-/** Where a source's items come from: an RSS or Atom address, a workflow returning a list, or a web search run on a schedule (`FeedSourceKind`). */
-export type FeedSourceKind = 'RSS' | 'WORKFLOW' | 'SEARCH' | 'REDDIT';
+/**
+ * Where a source's items come from (`FeedSourceKind`): an RSS or Atom address,
+ * a workflow returning a list, a web search run on a schedule, a Mastodon
+ * server's posts or a Lemmy community's. REDDIT is no longer read: a source of
+ * it an older server left keeps its items and says why as its `lastError`.
+ */
+export type FeedSourceKind = 'RSS' | 'WORKFLOW' | 'SEARCH' | 'MASTODON' | 'LEMMY' | 'REDDIT';
 
-/** Which posts a Reddit source lists, and the range a TOP listing covers. */
-export type FeedRedditSort = 'HOT' | 'NEW' | 'TOP';
-export type FeedRedditTime = 'DAY' | 'WEEK' | 'MONTH' | 'YEAR' | 'ALL';
+/** What a Mastodon source lists: a hashtag, an account's posts, or the server's local or federated timeline. */
+export type FeedMastodonTimeline = 'TAG' | 'ACCOUNT' | 'LOCAL' | 'PUBLIC';
 
-/** What a Reddit source reads: `r/name` or `u/name` (or a reddit.com address, when sent), a search, the sort, its range, NSFW. */
-export interface FeedRedditListing {
+/** What a Mastodon source reads: a server (`mastodon.social`), a timeline, and the hashtag or account it needs. */
+export interface FeedMastodonListing {
+  instance: string;
+  timeline: FeedMastodonTimeline;
+  /** `#rust` or `@name@server` as typed; `rust` or `name@server` as the server answers it. Null on the timelines. */
   target: string | null;
-  query: string | null;
-  sort: FeedRedditSort | null;
-  time: FeedRedditTime | null;
-  nsfw: boolean | null;
-  /** The Reddit connection it reads with; null where none was chosen, which reads with the workspace's first. */
-  connectionId?: string | null;
+}
+
+/** How a Lemmy source orders a community's posts. */
+export type FeedLemmySort = 'HOT' | 'NEW' | 'TOP_DAY';
+
+/** What a Lemmy source reads: a server (`lemmy.world`), a community on it or federated to it (`technology@lemmy.ml`), the order. */
+export interface FeedLemmyListing {
+  instance: string;
+  community: string;
+  sort: FeedLemmySort;
 }
 
 /** How often the server reads an RSS source again (`FeedUpdateEvery`); DEFAULT is the installation's `feed.fetch.minutes`. */
@@ -38,8 +49,9 @@ export interface FeedSource {
   /** A SEARCH source's query, and whether it asks for recent news only. */
   query: string | null;
   news: boolean;
-  /** What a REDDIT source reads; null on any other kind. */
-  reddit: FeedRedditListing | null;
+  /** What a MASTODON or a LEMMY source reads; null on any other kind. */
+  mastodon: FeedMastodonListing | null;
+  lemmy: FeedLemmyListing | null;
   /** What DEFAULT means on this installation, in minutes. */
   defaultUpdateMinutes: number;
 }
@@ -56,9 +68,9 @@ export interface FeedItem {
   publishedAt: string;
   read: boolean;
   bookmarked: boolean;
-  /** Where it is discussed, where that is not `link`: a Reddit post's thread, which Open original goes to. */
+  /** Where it is discussed, where that is not `link`: a Lemmy post's page, which Open original goes to; a Mastodon post's own address. */
   discussionUrl: string | null;
-  /** A Reddit post's score and comment count, as last read. */
+  /** A post's score - a Lemmy post's votes, a Mastodon post's boosts and favourites - and how many replies it has, as last read. */
   points: number | null;
   commentCount: number | null;
 }
@@ -91,7 +103,7 @@ export interface FeedWorkflow {
   returnsOutput: boolean;
 }
 
-const SOURCE_FIELDS = 'id workspaceId kind name url siteUrl workflowId workflowName lastFetchedAt lastError itemCount unreadCount updateEvery defaultUpdateMinutes query news reddit { target query sort time nsfw connectionId }';
+const SOURCE_FIELDS = 'id workspaceId kind name url siteUrl workflowId workflowName lastFetchedAt lastError itemCount unreadCount updateEvery defaultUpdateMinutes query news mastodon { instance timeline target } lemmy { instance community sort }';
 const ITEM_FIELDS = 'id sourceId sourceName title link summary author imageUrl publishedAt read bookmarked discussionUrl points commentCount';
 
 export async function fetchFeedSources(workspaceId: string): Promise<FeedSource[]> {
@@ -144,13 +156,8 @@ export async function addFeedSource(input: {
   workflowId?: string | null;
   query?: string | null;
   news?: boolean | null;
-  redditTarget?: string | null;
-  redditQuery?: string | null;
-  redditSort?: FeedRedditSort | null;
-  redditTime?: FeedRedditTime | null;
-  redditNsfw?: boolean | null;
-  /** A REDDIT source's Reddit connection; left out, the workspace's first. */
-  connectionId?: string | null;
+  mastodon?: FeedMastodonListing | null;
+  lemmy?: FeedLemmyListing | null;
 }): Promise<FeedSource> {
   const data = await graphql<{ addFeedSource: FeedSource }>(
     `mutation AddFeedSource($input: AddFeedSourceInput!) { addFeedSource(input: $input) { ${SOURCE_FIELDS} } }`,
@@ -393,12 +400,13 @@ export async function updateFeedSource(
     updateEvery?: FeedUpdateEvery | null;
     query?: string | null;
     news?: boolean | null;
-    reddit?: FeedRedditListing | null;
+    mastodon?: FeedMastodonListing | null;
+    lemmy?: FeedLemmyListing | null;
   },
 ): Promise<FeedSource> {
   const data = await graphql<{ updateFeedSource: FeedSource }>(
-    `mutation UpdateFeedSource($id: ID!, $name: String, $url: String, $updateEvery: FeedUpdateEvery, $query: String, $news: Boolean, $reddit: RedditSourceInput) {
-       updateFeedSource(id: $id, name: $name, url: $url, updateEvery: $updateEvery, query: $query, news: $news, reddit: $reddit) { ${SOURCE_FIELDS} } }`,
+    `mutation UpdateFeedSource($id: ID!, $name: String, $url: String, $updateEvery: FeedUpdateEvery, $query: String, $news: Boolean, $mastodon: MastodonSourceInput, $lemmy: LemmySourceInput) {
+       updateFeedSource(id: $id, name: $name, url: $url, updateEvery: $updateEvery, query: $query, news: $news, mastodon: $mastodon, lemmy: $lemmy) { ${SOURCE_FIELDS} } }`,
     {
       id,
       name: changes.name ?? null,
@@ -406,7 +414,8 @@ export async function updateFeedSource(
       updateEvery: changes.updateEvery ?? null,
       query: changes.query ?? null,
       news: changes.news ?? null,
-      reddit: changes.reddit ?? null,
+      mastodon: changes.mastodon ?? null,
+      lemmy: changes.lemmy ?? null,
     },
   );
   return data.updateFeedSource;
@@ -443,12 +452,22 @@ export async function previewFeedSearch(workspaceId: string, query: string, news
   return data.feedSearchPreview;
 }
 
-/** What a Reddit listing finds now, as a Reddit source would start; nothing is kept. */
-export async function previewFeedReddit(workspaceId: string, reddit: FeedRedditListing): Promise<FeedSearchResult[]> {
-  const data = await graphql<{ feedRedditPreview: FeedSearchResult[] }>(
-    `query FeedRedditPreview($workspaceId: ID!, $reddit: RedditSourceInput!) {
-       feedRedditPreview(workspaceId: $workspaceId, reddit: $reddit) { title url snippet publishedAt } }`,
-    { workspaceId, reddit },
+/** What a Mastodon listing finds now, as a Mastodon source would start; nothing is kept. */
+export async function previewFeedMastodon(workspaceId: string, mastodon: FeedMastodonListing): Promise<FeedSearchResult[]> {
+  const data = await graphql<{ feedMastodonPreview: FeedSearchResult[] }>(
+    `query FeedMastodonPreview($workspaceId: ID!, $mastodon: MastodonSourceInput!) {
+       feedMastodonPreview(workspaceId: $workspaceId, mastodon: $mastodon) { title url snippet publishedAt } }`,
+    { workspaceId, mastodon },
   );
-  return data.feedRedditPreview;
+  return data.feedMastodonPreview;
+}
+
+/** What a Lemmy community lists now, as a Lemmy source would start; nothing is kept. */
+export async function previewFeedLemmy(workspaceId: string, lemmy: FeedLemmyListing): Promise<FeedSearchResult[]> {
+  const data = await graphql<{ feedLemmyPreview: FeedSearchResult[] }>(
+    `query FeedLemmyPreview($workspaceId: ID!, $lemmy: LemmySourceInput!) {
+       feedLemmyPreview(workspaceId: $workspaceId, lemmy: $lemmy) { title url snippet publishedAt } }`,
+    { workspaceId, lemmy },
+  );
+  return data.feedLemmyPreview;
 }

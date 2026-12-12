@@ -1926,7 +1926,7 @@ A connection has a kind — **Slack**, **Email (SMTP)**, **Email inbox (IMAP)**,
 decides what it asks for. A **Reddit** connection is a Reddit app — a "script"
 app made at reddit.com/prefs/apps — and asks for its client id and secret and
 nothing else: there is one Reddit API, and its Test asks Reddit for a token with
-them. It is what a Reddit feed source reads with; see Feeds.
+them. Feeds no longer read Reddit; see Feeds.
 
 **The Add Connection dialog has Test Connection**, which checks what is typed
 and stores nothing, so a token or an address is known to work before anything is

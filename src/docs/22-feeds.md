@@ -111,9 +111,9 @@ entry opens folded; one you have just asked for is always shown whole.
 
 ## Adding a source
 
-The **+** beside FEED SOURCES opens **Add a source**, with four kinds: an RSS
+The **+** beside FEED SOURCES opens **Add a source**, with five kinds: an RSS
 feed - by its address, from **Discover**, or from an OPML file - a workflow, a
-web search, and Reddit.
+web search, Mastodon and Lemmy.
 
 ![Add a source: a feed's address typed, and the feed it leads to shown below it
 before it is added](/screens/feeds-add-source.png)
@@ -173,31 +173,57 @@ with no marketplace - Discover says so and offers **Try again**; an address or
 an OPML file still adds a feed. The list says where its feeds come from, and
 under what licence.
 
-### Reddit
+### Mastodon
 
-**Reddit**, the fourth kind, reads a subreddit - `r/LocalLLaMA`, or its pasted
-reddit.com address - a user's posts (`u/name`), or a search, of all of Reddit or
-within the subreddit; sorted **Hot**, **New** or **Top** over a day, a week, a
-month, a year or all time. The dialog shows what it lists now before it is
-added, and the source is named after it - `r/LocalLLaMA` - unless you name it.
+**Mastodon** reads posts from a Mastodon server - `mastodon.social`, or any
+other - through its public API, with no account and nothing to set up first.
+**Reads** chooses what: **A hashtag** (`#rust`), **An account's posts**
+(`@name`, `@name@server`, or the profile's pasted address; its replies left
+out), **Everything posted on the server** - its local timeline - or
+**Everything the server knows of**, the federated one. The dialog shows what it
+lists now before it is added, and the source is named after it - `#rust on
+mastodon.social` - unless you name it. Some servers keep their timelines, or a
+hashtag's, to their own members; the dialog then says what the server answered.
 
-Reddit answers no anonymous reader, so a workspace reads it with **its own
-Reddit app**, kept as a **Reddit connection** under **Integrations**: make a
-"script" app at reddit.com/prefs/apps, then **+ Add Connection**, choose
-**Reddit**, and give it the app's client id (the line under its name) and its
-secret - as its own copy or a workspace secret it reads. **Test Connection** asks
-Reddit for a token with them. A Reddit source names the connection it reads with:
-the dialog lists the workspace's Reddit connections, the first chosen, and until
-there is one it says so and links to Integrations. The server keeps the token
-until it lapses, and reads Reddit's rate limits: when Reddit says to wait it
-waits, and the source shows why rather than asking again.
+A post has no title, so its first words are one - or, where the post carries a
+content warning, the warning, and the post stays behind it until it is opened.
+The post is its own article: the reading pane shows its text and its pictures,
+and **Open original** goes to it on its server. Its boosts and favourites
+together are its score and its replies its comments, small in the row. A post
+reached through somebody's boost is the post itself, never a second entry.
 
-Each post is an entry: its title, its date, and its score and comment count small
-in the row. A link post opens on the article it links to; a self post opens on its
-own text; **Open original** goes to the post's Reddit thread either way. Posts
-Reddit marks NSFW are left out unless the source keeps them. The Edit dialog
-changes what it reads, the connection it reads with and how often; what it found
-before stays.
+### Lemmy
+
+**Lemmy** reads a community's posts through a Lemmy server's public API, with no
+account: the server - `lemmy.world` - and the community, `technology`, or
+`technology@lemmy.ml` (`!technology@lemmy.ml`, or its pasted address) for one
+another server holds; sorted **Hot**, **New** or **Top today**. The dialog shows
+what it lists now, and the source is named after the community -
+`!technology@lemmy.world` - unless you name it.
+
+Each post is an entry: its title, its date, and its score and comment count
+small in the row. A link post opens on the article it links to, a text post on
+its own text, and a link straight to a picture on the picture; **Open
+original** goes to the post's page on the server it was read from either way.
+Posts Lemmy marks NSFW, and removed or deleted ones, are left out.
+
+Both are somebody else's servers. They say how much they will take, and the
+server listens: one that answers *too many requests* is left alone until the
+time it names - a minute where it names none (`feed.fediverse.wait.seconds`) -
+and its sources show why rather than asking again. A read asks for the 40
+newest posts (`feed.fediverse.posts`). The Edit dialog changes what a source
+reads and how often; what it found before stays.
+
+### Reddit sources
+
+Reddit is no longer a kind of source. Reddit closed its pages and feeds to
+readers who do not sign in and approves no new API apps, so it is not offered
+in **Add a source**. A Reddit source added before is kept, with every entry it
+read and what anybody read or bookmarked of them; it is marked as not read, its
+tooltip and its Edit dialog say why, and Refresh leaves it as it is. Remove it
+when its entries are no longer wanted. A workspace copy or export leaves it out.
+A Reddit **connection** under **Integrations** is still a connection, with its
+Test; only feeds stopped reading it.
 
 ### Import and export OPML
 

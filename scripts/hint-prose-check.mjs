@@ -726,9 +726,15 @@ const IN_THE_OPEN = [
   },
   {
     file: 'src/pages/explore/AddFeedSourceDialog.tsx',
-    says: 'A subreddit, a user’s posts, or a search, read with one of the workspace’s Reddit connections.',
+    says: 'A hashtag, an account’s posts, or a server’s timeline, read without an account.',
     because: 'status',
-    why: 'the line on the fourth kind of source, for the same reason as the other three',
+    why: 'the line on the Mastodon kind of source, for the same reason as the other kinds',
+  },
+  {
+    file: 'src/pages/explore/AddFeedSourceDialog.tsx',
+    says: 'A community’s posts, with their score and comments, read without an account.',
+    because: 'status',
+    why: 'the line on the Lemmy kind of source, for the same reason as the other kinds',
   },
   {
     file: 'src/pages/explore/AddFeedSourceDialog.tsx',

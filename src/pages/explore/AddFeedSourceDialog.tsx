@@ -2,17 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { addFeedSource, createFeedWorkflow, fetchFeedWorkflows, importFeedOpml } from '../../api/feeds';
-import type { FeedRedditListing, FeedSource, FeedWorkflow } from '../../api/feeds';
+import type { FeedLemmyListing, FeedMastodonListing, FeedSource, FeedWorkflow } from '../../api/feeds';
 import rssIcon from '../../assets/rss.svg';
 import globeIcon from '../../assets/globe.svg';
-import messageIcon from '../../assets/message-circle.svg';
+import atIcon from '../../assets/at-sign.svg';
+import usersIcon from '../../assets/users.svg';
 import workflowIcon from '../../assets/workflow.svg';
 import dialog from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
 import { FeedDiscover } from './FeedDiscover';
 import { FeedOpmlImport } from './FeedOpmlImport';
-import { FeedRedditFields, NO_REDDIT } from './FeedRedditSource';
+import { FeedLemmyFields, FeedMastodonFields, lemmyReady, lemmySent, mastodonReady, mastodonSent, NO_LEMMY, NO_MASTODON } from './FeedFediverseSource';
 import { FeedSearchFields } from './FeedSearchSource';
 import { FeedLookBox, useFeedLook } from './FeedPreview';
 import { FeedRecommended } from './FeedRecommended';
@@ -34,7 +35,7 @@ export interface AddFeedSourceDialogProps {
   onAdded: (source: FeedSource, edit: boolean) => Promise<void> | void;
 }
 
-type Kind = 'RSS' | 'WORKFLOW' | 'SEARCH' | 'REDDIT';
+type Kind = 'RSS' | 'WORKFLOW' | 'SEARCH' | 'MASTODON' | 'LEMMY';
 
 /** How an RSS source is found: its address typed, picked from the directory, or read from another reader's OPML file. */
 type Way = 'ADDRESS' | 'DISCOVER' | 'OPML';
@@ -52,6 +53,10 @@ type Way = 'ADDRESS' | 'DISCOVER' | 'OPML';
  * A web search source is a query the workspace's own web search runs on the
  * source's schedule; the dialog shows what it finds now, or - where the
  * workspace has no search set up - says so, with the way to its settings.
+ *
+ * A Mastodon source is a hashtag, an account or a timeline on a server, and a
+ * Lemmy source a community; both are read without an account, and the dialog
+ * shows what they list now.
  *
  * Beside the address, Discover offers a directory of known feeds and Import
  * reads another reader's OPML file; both are wider than an address needs, so
@@ -71,8 +76,8 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
   const [query, setQuery] = useState('');
   const [news, setNews] = useState(false);
   const [searchReady, setSearchReady] = useState(true);
-  const [reddit, setReddit] = useState<FeedRedditListing>(NO_REDDIT);
-  const [redditReady, setRedditReady] = useState(true);
+  const [mastodon, setMastodon] = useState<FeedMastodonListing>(NO_MASTODON);
+  const [lemmy, setLemmy] = useState<FeedLemmyListing>(NO_LEMMY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Whether Discover opens on the feeds recommended from the workspace's own. */
@@ -94,7 +99,8 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
       setTopic('');
       setQuery('');
       setNews(false);
-      setReddit(NO_REDDIT);
+      setMastodon(NO_MASTODON);
+      setLemmy(NO_LEMMY);
       setError(null);
       setBusy(false);
       element.showModal();
@@ -129,18 +135,11 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
         if (opml.text === null) return;
         const result = await importFeedOpml(workspaceId, opml.text, opml.urls);
         await onImported(result.added);
-      } else if (kind === 'REDDIT') {
-        const made = await addFeedSource({
-          workspaceId,
-          kind,
-          name: name.trim() || null,
-          redditTarget: reddit.target?.trim() || null,
-          redditQuery: reddit.query?.trim() || null,
-          redditSort: reddit.sort,
-          redditTime: reddit.sort === 'TOP' ? reddit.time : null,
-          redditNsfw: reddit.nsfw === true,
-          connectionId: reddit.connectionId || null,
-        });
+      } else if (kind === 'MASTODON') {
+        const made = await addFeedSource({ workspaceId, kind, name: name.trim() || null, mastodon: mastodonSent(mastodon) });
+        await onAdded(made, false);
+      } else if (kind === 'LEMMY') {
+        const made = await addFeedSource({ workspaceId, kind, name: name.trim() || null, lemmy: lemmySent(lemmy) });
         await onAdded(made, false);
       } else if (kind === 'SEARCH') {
         const made = await addFeedSource({ workspaceId, kind, query: query.trim(), news, name: name.trim() || null });
@@ -162,8 +161,10 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
   }
 
   const ready =
-    kind === 'REDDIT'
-      ? redditReady && (reddit.connectionId ?? '') !== '' && ((reddit.target?.trim() ?? '') !== '' || (reddit.query?.trim() ?? '') !== '')
+    kind === 'MASTODON'
+      ? mastodonReady(mastodon)
+      : kind === 'LEMMY'
+      ? lemmyReady(lemmy)
       : kind === 'SEARCH'
       ? searchReady && query.trim() !== ''
       : kind === 'WORKFLOW'
@@ -173,7 +174,7 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
           : way === 'OPML'
             ? opml.text !== null && opml.urls.length > 0
             : false;
-  // Three kinds side by side need the room, and so do Discover's list and an OPML file's.
+  // Five kinds side by side need the room, and so do Discover's list and an OPML file's.
   const wide = true;
 
   return (
@@ -223,18 +224,32 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
           <button
             type="button"
             role="radio"
-            aria-checked={kind === 'REDDIT'}
-            className={kind === 'REDDIT' ? styles.kindChosen : styles.kind}
-            onClick={() => setKind('REDDIT')}
-            data-testid="feed-kind-reddit"
+            aria-checked={kind === 'MASTODON'}
+            className={kind === 'MASTODON' ? styles.kindChosen : styles.kind}
+            onClick={() => setKind('MASTODON')}
+            data-testid="feed-kind-mastodon"
           >
-            <img src={messageIcon} alt="" width={16} height={16} />
-            <span className={styles.kindName}>{t('Reddit')}</span>
-            <span className={styles.kindHint}>{t('A subreddit, a user’s posts, or a search, read with one of the workspace’s Reddit connections.')}</span>
+            <img src={atIcon} alt="" width={16} height={16} />
+            <span className={styles.kindName}>Mastodon</span>
+            <span className={styles.kindHint}>{t('A hashtag, an account’s posts, or a server’s timeline, read without an account.')}</span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={kind === 'LEMMY'}
+            className={kind === 'LEMMY' ? styles.kindChosen : styles.kind}
+            onClick={() => setKind('LEMMY')}
+            data-testid="feed-kind-lemmy"
+          >
+            <img src={usersIcon} alt="" width={16} height={16} />
+            <span className={styles.kindName}>Lemmy</span>
+            <span className={styles.kindHint}>{t('A community’s posts, with their score and comments, read without an account.')}</span>
           </button>
         </div>
 
-        {kind === 'REDDIT' && <FeedRedditFields workspaceId={workspaceId} listing={reddit} onListing={setReddit} onConfigured={setRedditReady} />}
+        {kind === 'MASTODON' && <FeedMastodonFields workspaceId={workspaceId} listing={mastodon} onListing={setMastodon} />}
+
+        {kind === 'LEMMY' && <FeedLemmyFields workspaceId={workspaceId} listing={lemmy} onListing={setLemmy} />}
 
         {kind === 'SEARCH' && (
           <FeedSearchFields workspaceId={workspaceId} query={query} news={news} onQuery={setQuery} onNews={setNews} onConfigured={setSearchReady} />
@@ -338,11 +353,11 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
           </>
         )}
 
-        {(kind !== 'RSS' || way === 'ADDRESS') && (kind !== 'SEARCH' || searchReady) && (kind !== 'REDDIT' || redditReady) && (
+        {(kind !== 'RSS' || way === 'ADDRESS') && (kind !== 'SEARCH' || searchReady) && (
           <div className={dialog.field}>
             <label className={dialog.label} htmlFor="feed-name">
               {t('Name')}
-              <span className={dialog.optional}> {kind === 'RSS' ? t('(the feed\'s own title when empty)') : kind === 'SEARCH' ? t('(the query when empty)') : kind === 'REDDIT' ? t('(r/name, u/name or the search when empty)') : t('(the workflow\'s name when empty)')}</span>
+              <span className={dialog.optional}> {kind === 'RSS' ? t('(the feed\'s own title when empty)') : kind === 'SEARCH' ? t('(the query when empty)') : kind === 'MASTODON' ? t('(the hashtag, account or timeline when empty)') : kind === 'LEMMY' ? t('(the community when empty)') : t('(the workflow\'s name when empty)')}</span>
             </label>
             <div className={dialog.inputWrapper}>
               <input id="feed-name" className={dialog.input} type="text" value={name} onChange={(event) => setName(event.target.value)} data-testid="feed-name" />
