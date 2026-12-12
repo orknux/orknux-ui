@@ -220,6 +220,15 @@ const CLAUDE_CODE_ENTRY = 'claude-code';
 /** An error that says only that the server could not be reached, which passes by itself. */
 const UNREACHABLE = /status 50[234]\b|Failed to fetch|NetworkError|Load failed|network error/i;
 
+/**
+ * Whether [error] is only that. The API client says a dropped connection in a
+ * sentence of its own, in the reader's language - which the pattern above never
+ * matched, so that line stayed under a chat that was working again.
+ */
+function unreachable(error: string): boolean {
+  return UNREACHABLE.test(error) || error === t('The server could not be reached, or the connection to it broke before it answered.');
+}
+
 /** How often a page showing [UNREACHABLE] asks whether the server is back. */
 const UNREACHABLE_LOOK_MS = 4000;
 
@@ -1049,7 +1058,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    * chats are read again, the answer that was being written included.
    */
   useEffect(() => {
-    if (error === null || !UNREACHABLE.test(error)) return;
+    if (error === null || !unreachable(error)) return;
     let live = true;
     const look = window.setInterval(() => {
       void fetch('/api/client/compatibility?client=1.0.0', { cache: 'no-store' })
