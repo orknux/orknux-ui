@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { FeedSummaryDepth } from '../../api/feeds';
 import chevronIcon from '../../assets/chevron-down.svg';
 import sparklesIcon from '../../assets/sparkles.svg';
+import volumeIcon from '../../assets/volume-2.svg';
 import { Markdown } from '../../components/Markdown';
 import { Select } from '../../components/Select';
 import { t } from '../../i18n';
@@ -66,6 +67,8 @@ export interface SummaryBoxProps {
   text: string;
   folded: boolean;
   onFold: (folded: boolean) => void;
+  /** Reading it aloud, where the workspace has a speech model: the speaker in its header. */
+  listen?: { state: 'idle' | 'preparing' | 'playing'; onToggle: () => void };
 }
 
 /**
@@ -73,10 +76,11 @@ export interface SummaryBoxProps {
  * `aria-expanded`, and Enter or Space as any button takes them - and folded,
  * the header alone with the summary's first words trailing after it.
  */
-export function SummaryBox({ testId, label, text, folded, onFold }: SummaryBoxProps) {
+export function SummaryBox({ testId, label, text, folded, onFold, listen }: SummaryBoxProps) {
   const body = `${testId}-body`;
   return (
     <section className={folded ? styles.summaryFolded : styles.summary} data-testid={testId} data-folded={folded ? 'true' : 'false'}>
+      <div className={styles.summaryHead}>
       <button
         type="button"
         className={styles.summaryLabel}
@@ -91,6 +95,21 @@ export function SummaryBox({ testId, label, text, folded, onFold }: SummaryBoxPr
         <span>{label}</span>
         {folded && <span className={styles.summaryFirstLine}>{firstLineOf(text)}</span>}
       </button>
+      {listen !== undefined && (
+        <button
+          type="button"
+          className={styles.summaryListen}
+          onClick={listen.onToggle}
+          aria-pressed={listen.state !== 'idle'}
+          aria-label={listen.state === 'idle' ? t('Read it aloud') : t('Stop reading')}
+          title={listen.state === 'idle' ? t('Read it aloud') : listen.state === 'preparing' ? t('Getting the voice ready… press to stop') : t('Stop reading')}
+          data-testid={`${testId}-listen`}
+          data-state={listen.state}
+        >
+          <img src={volumeIcon} alt="" width={14} height={14} />
+        </button>
+      )}
+      </div>
       {!folded && (
         <div id={body} data-testid={body}>
           <Markdown>{text}</Markdown>

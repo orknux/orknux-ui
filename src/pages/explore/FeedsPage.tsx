@@ -49,6 +49,10 @@ import { Loader } from '../../components/Loader';
 import { Select } from '../../components/Select';
 import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { t, tf } from '../../i18n';
+import { fetchWorkspace } from '../../api/workspaces';
+import { CHUNKING_DEFAULT, readAloud, type Reading, type SpeechChunking } from '../../components/readAloud';
+import volumeIcon from '../../assets/volume-2.svg';
+import radioIcon from '../../assets/audio-lines.svg';
 import { currentLanguage } from '../../session/language';
 import { shellUser } from '../../session/user';
 import rail from '../workspace/WorkspaceMemoryPage.module.css';
@@ -67,6 +71,9 @@ export interface FeedsPageProps {
 const PAGE_SIZE = 50;
 /** How long the list's search waits after the last key before asking the server. */
 const SEARCH_PAUSE_MS = 300;
+
+/** What the page can read aloud. */
+type Listened = 'article' | 'bulletin' | 'summary' | 'digest';
 
 /** The menu's row for every source at once; not a source id. */
 const ALL = 'all';
@@ -193,6 +200,18 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const [summaryFolded, setSummaryFolded] = useState(summaryFoldedBefore);
   const [summarizing, setSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  /*
+   * Reading aloud, with the workspace's speech model, as a chat's answers are:
+   * the article as written, the article retold as a radio news item, an
+   * entry's summary, or the list's digest. One at a time - a second press on
+   * the one sounding stops it, and opening another entry stops whatever was.
+   */
+  const [speaks, setSpeaks] = useState(false);
+  const [chunking, setChunking] = useState<SpeechChunking>(CHUNKING_DEFAULT);
+  const [hearing, setHearing] = useState<{ what: Listened; state: 'preparing' | 'playing' } | null>(null);
+  const reading = useRef<Reading | null>(null);
+  /** Counts presses and stops, so a bulletin still being written knows it was called off. */
+  const listenTurn = useRef(0);
   /** Whether the list's digest panel is open: the sparkle over the list opens it, its cross closes it. */
   const [digestOpen, setDigestOpen] = useState(false);
   /**
@@ -290,6 +309,12 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     fetchModels(workspaceId)
       .then((found) => setModels(found.filter((one) => one.kind === 'CHAT')))
       .catch(() => setModels([]));
+    fetchWorkspace(workspaceId)
+      .then((held) => {
+        setSpeaks(held?.speechModelId != null);
+        setChunking(held?.voiceSpeechChunking ?? CHUNKING_DEFAULT);
+      })
+      .catch(() => setSpeaks(false));
     fetchWorkspaceAgents(workspaceId, 0, 200)
       .then((found) => setAgents(found.content.filter((one) => one.enabled && one.modelId !== null)))
       .catch(() => setAgents([]));
@@ -406,6 +431,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     setSummary(null);
     setSummaryError(null);
     setSummaryFolded(summaryFoldedBefore());
+    hush();
     if (openId === null) return;
     let left = false;
     fetchFeedArticle(openId)
@@ -579,6 +605,70 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     setDepth(value);
     rememberDepth(value);
     showKept(answeredBy, value);
+  }
+
+  /** Stops whatever is being read. */
+  function hush() {
+    listenTurn.current += 1;
+    reading.current?.stop();
+    reading.current = null;
+    setHearing(null);
+  }
+
+  /** Stops reading when the page goes. */
+  useEffect(() => () => reading.current?.stop(), []);
+
+  /**
+   * Reads [what] aloud - its words, or where they have to be written first (a
+   * bulletin) the promise of them. Pressed again while it is being read, or
+   * got ready, it stops.
+   */
+  async function listen(what: Listened, words: string | (() => Promise<string>)) {
+    const again = hearing?.what === what;
+    hush();
+    if (again) return;
+    setSummaryError(null);
+    setHearing({ what, state: 'preparing' });
+    const turn = listenTurn.current;
+    let text: string;
+    try {
+      text = typeof words === 'string' ? words : await words();
+    } catch (cause) {
+      if (listenTurn.current !== turn) return;
+      setHearing(null);
+      setSummaryError(cause instanceof Error ? cause.message : t('The bulletin could not be written.'));
+      return;
+    }
+    // Pressed again, or another entry opened, while it was being written.
+    if (listenTurn.current !== turn) return;
+    if (text.trim() === '') {
+      setHearing(null);
+      return;
+    }
+    const say = readAloud(
+      workspaceId,
+      {
+        onStart: () => {
+          if (reading.current === say) setHearing({ what, state: 'playing' });
+        },
+        onEnd: () => {
+          if (reading.current === say) hush();
+        },
+        onFailure: (reason) => {
+          if (reading.current !== say) return;
+          hush();
+          setSummaryError(reason);
+        },
+      },
+      chunking,
+    );
+    reading.current = say;
+    say.push(text, true);
+  }
+
+  /** The state a speaker shows for [what]. */
+  function heard(what: Listened): 'idle' | 'preparing' | 'playing' {
+    return hearing?.what === what ? hearing.state : 'idle';
   }
 
   async function summarize(again: boolean) {
@@ -911,7 +1001,14 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                 </p>
               )}
               {digest !== null && (
-                <SummaryBox testId="feed-digest-summary" label={t('Digest')} text={digest} folded={digestFolded} onFold={setDigestFolded} />
+                <SummaryBox
+                  testId="feed-digest-summary"
+                  label={t('Digest')}
+                  text={digest}
+                  folded={digestFolded}
+                  onFold={setDigestFolded}
+                  listen={speaks ? { state: heard('digest'), onToggle: () => void listen('digest', digest) } : undefined}
+                />
               )}
             </section>
           )}
@@ -1049,6 +1146,45 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                   {t('Open original')}
                 </a>
               )}
+              {speaks && (
+                <>
+                  <button
+                    type="button"
+                    className={styles.listen}
+                    onClick={() => void listen('article', article?.text ?? open.summary ?? open.title)}
+                    aria-pressed={heard('article') !== 'idle'}
+                    title={heard('article') === 'idle' ? t('Read the article aloud') : t('Stop reading')}
+                    data-testid="feed-listen"
+                    data-state={heard('article')}
+                  >
+                    <img src={volumeIcon} alt="" width={14} height={14} />
+                    {heard('article') === 'preparing' ? t('Getting ready…') : heard('article') === 'playing' ? t('Stop') : t('Listen')}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.listen}
+                    onClick={() => {
+                      if (answeredBy === '' && hearing?.what !== 'bulletin') {
+                        setSummaryError(t('Choose a model or an agent to write the bulletin with.'));
+                        return;
+                      }
+                      const id = open.id;
+                      void listen('bulletin', () => summarizeFeedItem(id, answeredBy, language, false, 'BULLETIN'));
+                    }}
+                    aria-pressed={heard('bulletin') !== 'idle'}
+                    title={
+                      heard('bulletin') === 'idle'
+                        ? t('The article retold as a radio news item by whoever is chosen to summarize, then read aloud')
+                        : t('Stop reading')
+                    }
+                    data-testid="feed-listen-bulletin"
+                    data-state={heard('bulletin')}
+                  >
+                    <img src={radioIcon} alt="" width={14} height={14} />
+                    {heard('bulletin') === 'preparing' ? t('Writing the bulletin…') : heard('bulletin') === 'playing' ? t('Stop') : t('Bulletin')}
+                  </button>
+                </>
+              )}
               <SummarizeControls
                 testId="feed"
                 depthTestId="feed-summary-depth"
@@ -1076,6 +1212,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                 testId="feed-summary"
                 label={t('Summary')}
                 text={summary}
+                listen={speaks ? { state: heard('summary'), onToggle: () => void listen('summary', summary) } : undefined}
                 folded={summaryFolded}
                 onFold={(folded) => {
                   setSummaryFolded(folded);

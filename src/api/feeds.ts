@@ -219,9 +219,8 @@ export async function createFeedWorkflow(workspaceId: string, name: string, topi
   );
   return data.createFeedWorkflow;
 }
-
-/** How long a summary is (`FeedSummaryDepth`); a summary is kept per depth. */
-export type FeedSummaryDepth = 'GIST' | 'BRIEF' | 'DETAILED';
+/** How long a summary is; BULLETIN is the article retold to be heard, which Listen as a bulletin reads aloud. */
+export type FeedSummaryDepth = 'GIST' | 'BRIEF' | 'DETAILED' | 'BULLETIN';
 
 /** The summary kept for an item by this answerer in this language at this depth, or null where none was asked for. */
 export async function fetchFeedSummary(itemId: string, answeredBy: string, language: string, depth: FeedSummaryDepth): Promise<string | null> {

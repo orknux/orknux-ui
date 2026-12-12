@@ -4142,6 +4142,12 @@ export const TESTS = [
     /* Recommendations and preview canned; nothing is written. */
   },
   {
+    name: 'feeds-listen-check',
+    what: 'Feeds: Listen reads the article, Bulletin reads it retold as a radio news item, the Summary\'s speaker reads only the summary - and none is offered without a speech model',
+    needs: ['workspace'],
+    /* Speech model, summary, bulletin and the clips canned; nothing is written. Needs entries in the workspace. */
+  },
+  {
     name: 'feed-to-top-check',
     what: 'Feeds: a button back to the top of the list and of a long article, shown only once scrolled down',
     needs: ['workspace'],

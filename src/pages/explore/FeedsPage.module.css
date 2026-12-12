@@ -338,7 +338,8 @@
 }
 
 .original,
-.summarize {
+.summarize,
+.listen {
   display: inline-flex;
   align-items: center;
   gap: var(--space-6);
@@ -355,7 +356,8 @@
 }
 
 .original:hover,
-.summarize:hover:not(:disabled) {
+.summarize:hover:not(:disabled),
+.listen:hover {
   background: var(--color-surface-hover);
 }
 
@@ -409,6 +411,59 @@
   color: var(--color-text-secondary);
   text-align: left;
   cursor: pointer;
+}
+
+.summaryHead {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+
+.summaryHead .summaryLabel {
+  flex: 1 1 auto;
+}
+
+/* The speaker in a summary's header: quiet until pointed at, lit while it reads. */
+.summaryListen {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-top: -4px;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-6);
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.summaryListen:hover,
+.summaryListen:focus-visible {
+  opacity: 1;
+  background: var(--color-surface-hover);
+}
+
+.summaryListen[data-state='playing'],
+.summaryListen[data-state='preparing'] {
+  opacity: 1;
+  border-color: var(--color-accent-brand);
+}
+
+.summaryListen[data-state='preparing'] img {
+  animation: listenPulse 1s ease-in-out infinite;
+}
+
+@keyframes listenPulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.listen[aria-pressed='true'] {
+  border-color: var(--color-accent-brand);
 }
 
 .summaryFolded .summaryLabel {
