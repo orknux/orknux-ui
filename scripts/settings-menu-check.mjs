@@ -34,7 +34,8 @@ for (const [where, path, settle] of [
   const labels = await menu.locator('a').allInnerTexts();
   record(labels.every((one) => !/\?$/.test(one.trim())), `${where}: no entry carries a hint's question mark (${labels.filter((one) => /\?$/.test(one.trim())).join(', ') || 'none'})`);
 
-  const sticky = await menu.evaluate((one) => getComputedStyle(one).position);
+  // Held by the column it sits in with its drag handle, or by itself.
+  const sticky = await menu.evaluate((one) => (getComputedStyle(one).position === 'sticky' ? 'sticky' : getComputedStyle(one.parentElement).position));
   record(sticky === 'sticky', `${where}: the menu stays with the frame (${sticky})`);
 
   // A middle entry: the last section may be too short to reach the top of the frame.

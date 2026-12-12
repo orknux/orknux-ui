@@ -79,6 +79,12 @@ const SECURITY: { value: MailSecurity; label: string; port: number }[] = [
 ];
 
 /** The same for reading a mailbox, on IMAP's ports. */
+/** An SMS gateway: plain on 2775, or TLS where it offers it - commonly 3550. */
+const SMPP_SECURITY: { value: MailSecurity; label: string; port: number }[] = [
+  { value: 'NONE', label: t('None'), port: 2775 },
+  { value: 'TLS', label: t('TLS (implicit)'), port: 3550 },
+];
+
 const IMAP_SECURITY: { value: MailSecurity; label: string; port: number }[] = [
   { value: 'TLS', label: t('TLS (implicit)'), port: 993 },
   { value: 'STARTTLS', label: 'STARTTLS', port: 143 },
@@ -94,7 +100,7 @@ const IMAP_SECURITY: { value: MailSecurity; label: string; port: number }[] = [
  * them - so choosing here and choosing there are the same list in the same
  * order rather than two lists that drift.
  */
-const CONNECTION_TYPES: ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'REDDIT', 'HTTP'];
+const CONNECTION_TYPES: ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'SMPP', 'REDDIT', 'HTTP'];
 
 /**
  * What this field is called, which is what the service filling it calls it.
@@ -107,6 +113,7 @@ function secretLabel(kind: ConnectionType | null): string {
   switch (kind) {
     case 'SMTP':
     case 'IMAP':
+    case 'SMPP':
       return 'Password';
     case 'SLACK':
       return t('Bot token');
@@ -148,6 +155,8 @@ function secretHint(kind: ConnectionType | null) {
           own: Google account → Security → App passwords, which needs 2-step verification.
         </>
       );
+    case 'SMPP':
+      return <>{t('The password the gateway gave this system id.')}</>;
     case 'REDDIT':
       return <>{t("The app's secret, beside \"secret\" on its page at reddit.com/prefs/apps.")}</>;
     default:
@@ -353,8 +362,10 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const mail = kind === 'SMTP';
   /** A mailbox to read: a mail server too, without a from-address. */
   const imap = kind === 'IMAP';
-  const mailServer = mail || imap;
-  const securities = imap ? IMAP_SECURITY : SECURITY;
+  /** An SMS gateway: drawn as a mail server is - host, port, security, a login, its password and a sender. */
+  const smpp = kind === 'SMPP';
+  const mailServer = mail || imap || smpp;
+  const securities = imap ? IMAP_SECURITY : smpp ? SMPP_SECURITY : SECURITY;
   /*
    * One Slack kind, where there were two.
    *
@@ -667,7 +678,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
       // settings nothing reads and clear what somebody typed elsewhere.
       smtpPort: mailServer ? Number(smtpPort) : undefined,
       smtpUsername: mailServer ? smtpUsername.trim() : undefined,
-      smtpFrom: mail ? smtpFrom.trim() : undefined,
+      smtpFrom: mail || smpp ? smtpFrom.trim() : undefined,
       smtpSecurity: mailServer ? smtpSecurity : undefined,
       // Empty is an answer: back to the inbox.
       ...(imap ? { mailFolder: mailFolder.trim() } : {}),
@@ -956,7 +967,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
             {addressEditable && !presetHost ? (
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="connection-url">
-                  {mailServer ? t('Mail Server') : t('URL')}
+                  {smpp ? t('SMPP Host') : mailServer ? t('Mail Server') : t('URL')}
                 </label>
                 <div className={styles.inputWrapper}>
                   <input
@@ -969,7 +980,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
                     onBlur={() => {
                       if (!mailServer) setAddress(withScheme(address));
                     }}
-                    placeholder={mail ? 'smtp.example.com' : imap ? 'imap.gmail.com' : 'api.example.com'}
+                    placeholder={mail ? 'smtp.example.com' : imap ? 'imap.gmail.com' : smpp ? 'smsc.example.com' : 'api.example.com'}
                   />
                 </div>
               </div>
@@ -1038,14 +1049,16 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
 
             {mailServer && (
               <>
-                {mail && (
+                {(mail || smpp) && (
                 <div className={styles.field}>
                   <span className={styles.labelWithHint}>
                     <label className={styles.label} htmlFor="connection-smtp-from">
-                      {t('From Address')}
+                      {smpp ? t('Sender') : t('From Address')}
                     </label>
-                    <FieldHint label={t('From Address')}>
-                      {t('Every mail this connection sends is from this address, and a provider that has not authorised it refuses the message however good the password is.')}
+                    <FieldHint label={smpp ? t('Sender') : t('From Address')}>
+                      {smpp
+                        ? t('What a phone shows the text is from: a number with its country code, or a name of up to eleven letters where the gateway allows one.')
+                        : t('Every mail this connection sends is from this address, and a provider that has not authorised it refuses the message however good the password is.')}
                     </FieldHint>
                   </span>
                   <div className={styles.inputWrapper}>
@@ -1053,8 +1066,8 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
                       id="connection-smtp-from"
                       name="smtpFrom"
                       className={styles.input}
-                      type="email"
-                      placeholder="orknux@example.com"
+                      type={smpp ? 'text' : 'email'}
+                      placeholder={smpp ? '+48600123456' : 'orknux@example.com'}
                       value={smtpFrom}
                       onChange={(event) => setSmtpFrom(event.target.value)}
                     />
@@ -1103,7 +1116,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
 
                 <div className={styles.field}>
                   <label className={styles.label} htmlFor="connection-smtp-username">
-                    {t('Username')}
+                    {smpp ? t('System ID') : t('Username')}
                   </label>
                   <div className={styles.inputWrapper}>
                     <input

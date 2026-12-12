@@ -670,6 +670,16 @@
 
 /* ---- The log ---- */
 
+/*
+ * One gap between the lines of a turn's work - thinking, calls, what it said
+ * between them - wherever they are drawn: inside the answer, or between turns
+ * where a turn went on. The two were 6 and 21 pixels, and a page with both
+ * looked uneven.
+ */
+.chat {
+  --working-gap: 10px;
+}
+
 .log {
   display: flex;
   flex: 1 0 0;
@@ -765,7 +775,7 @@
  * screen as though each were a message.
  */
 .call + .call {
-  margin-top: calc(var(--space-6) - var(--space-24));
+  margin-top: calc(var(--working-gap, 10px) - var(--space-24));
 }
 
 /*
@@ -784,8 +794,12 @@
 .working {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
-  margin-bottom: var(--space-4);
+  gap: var(--working-gap, 10px);
+}
+
+/* Inside an answer, whose own gap is smaller: the space to what is said next is the working's gap too. */
+.assistantBody > .working:not(:last-child) {
+  margin-bottom: calc(var(--working-gap, 10px) - var(--space-6));
 }
 
 
@@ -805,7 +819,10 @@
 .userBubble {
   max-width: 70%;
   padding: var(--space-12) var(--space-16);
-  background: var(--accent-brand-fill, var(--color-accent-brand));
+  /* The person's accent, a shade down: at full strength it outshone the answers it was asking for. */
+  background:
+    linear-gradient(rgb(0 0 0 / 30%), rgb(0 0 0 / 30%)),
+    var(--accent-brand-fill, var(--color-accent-brand));
   border-radius: var(--radius-12) var(--radius-12) var(--space-2) var(--radius-12);
   font-size: var(--text-base);
   line-height: 20px;
@@ -1386,6 +1403,50 @@ button.attachmentName:hover {
 
 button.attachmentName {
   cursor: pointer;
+}
+
+.attachmentUploading {
+  position: relative;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+}
+
+.uploadSpinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-border);
+  border-top-color: var(--color-text-secondary);
+  border-radius: 50%;
+  animation: uploadSpin 0.8s linear infinite;
+}
+
+@keyframes uploadSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.uploadBar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--color-border);
+}
+
+.uploadBarFill {
+  display: block;
+  height: 100%;
+  background: var(--color-text-secondary);
+  transition: width 0.2s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uploadSpinner {
+    animation: none;
+  }
 }
 
 .attachmentSize {
@@ -2297,11 +2358,29 @@ button.attachmentName {
  * rather than a new one. The log's gap is for turns.
  */
 .turnContinued {
-  margin-top: calc(var(--space-6) - var(--space-24));
+  margin-top: calc(var(--working-gap, 10px) - var(--space-24));
 }
 
 /* Where the avatar would be on a line that continues a turn, so its text lines up with the first line's. */
 .assistantAvatarSpace {
   flex-shrink: 0;
   width: 32px;
+}
+
+/*
+ * The copy row of an answer the turn goes on after - calls under it, then
+ * nothing more to say - takes no room. Invisible until pointed at, it held
+ * the gap between that line and the next call open at four times every other
+ * gap in the turn. It appears where it is pointed at instead: the top right of
+ * the answer.
+ */
+.assistantRow:has(+ .turnContinued) .assistantBody {
+  position: relative;
+}
+
+.assistantRow:has(+ .turnContinued) .rowActions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
 }

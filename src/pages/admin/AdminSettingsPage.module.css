@@ -308,3 +308,15 @@
   color: var(--color-success, var(--color-accent-brand));
   font-size: var(--text-sm);
 }
+
+/* The setting a link pointed at: marked for a moment, so the eye lands on it among the rest. */
+[data-linked='true'] {
+  outline: 2px solid var(--color-accent-brand);
+  outline-offset: 2px;
+  animation: linkedSetting 1.2s ease-in-out 2;
+}
+
+@keyframes linkedSetting {
+  0%, 100% { outline-color: var(--color-accent-brand); }
+  50% { outline-color: transparent; }
+}

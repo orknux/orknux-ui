@@ -28,6 +28,7 @@ import {
   setChatPinned,
   startChat,
   costAmount,
+  fetchChatSpentCost,
   fetchChatCommands,
   runChatCommand,
   spendKnown,
@@ -128,6 +129,8 @@ import { actOnChatWidget, fetchChatWidgets, removeChatWidget, type ChatWidget } 
 import { PromptMeter, SpeedMeter, speedText } from './speedMeter';
 import styles from './ChatPage.module.css';
 import { t, tf } from '../../i18n';
+import { commandAnswer } from './commandAnswer';
+import { SaidWithLinks } from '../../components/SaidWithLinks';
 import { ChatEffort } from './ChatEffort';
 import { zoned } from '../../session/timeZone';
 import { matches, useSendNowShortcut } from '../../session/shortcut';
@@ -214,6 +217,12 @@ function progressLevelName(level: ProgressCommand['level']): string {
 /** The picker's entry for "My Claude Code"; never an agent's id, which are numbers. */
 const CLAUDE_CODE_ENTRY = 'claude-code';
 
+/** An error that says only that the server could not be reached, which passes by itself. */
+const UNREACHABLE = /status 50[234]\b|Failed to fetch|NetworkError|Load failed|network error/i;
+
+/** How often a page showing [UNREACHABLE] asks whether the server is back. */
+const UNREACHABLE_LOOK_MS = 4000;
+
 export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<ChatSession[] | null>(null);
@@ -268,6 +277,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   /** The timers and stopwatches the agent keeps in this chat, drawn above the composer. */
   const [widgets, setWidgets] = useState<ChatWidget[]>([]);
   const [attaching, setAttaching] = useState(false);
+  /** Files on their way up, each with how much of it has gone: drawn as chips with a bar until the server has them. */
+  const [uploading, setUploading] = useState<{ key: string; name: string; size: number; sent: number }[]>([]);
   /** What has already been sent with this chat, for opening again later. */
   /**
    * Whether a picture was drawn during the turn being answered.
@@ -1025,6 +1036,37 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       setError(cause instanceof Error ? cause.message : t('Could not load the chats.')),
     );
   }, [workspaceId, remembered, loadSessions]);
+
+  /*
+   * An error that only said the server could not be reached clears itself
+   * once it can be again.
+   *
+   * A server restarting - after running out of memory, after an upgrade -
+   * answers 502 to whatever the page asked meanwhile, and that line stayed
+   * under the composer until the next message was sent, over a chat that was
+   * working again. So while one is shown, the server is asked every few
+   * seconds whether it is there; when it answers, the line goes and the
+   * chats are read again, the answer that was being written included.
+   */
+  useEffect(() => {
+    if (error === null || !UNREACHABLE.test(error)) return;
+    let live = true;
+    const look = window.setInterval(() => {
+      void fetch('/api/client/compatibility?client=1.0.0', { cache: 'no-store' })
+        .then((answer) => {
+          if (!live || !answer.ok) return;
+          live = false;
+          window.clearInterval(look);
+          setError((shown) => (shown === error ? null : shown));
+          void loadSessions().catch(() => undefined);
+        })
+        .catch(() => undefined);
+    }, UNREACHABLE_LOOK_MS);
+    return () => {
+      live = false;
+      window.clearInterval(look);
+    };
+  }, [error, loadSessions]);
 
   /*
    * What the chat can be pointed at.
@@ -2173,8 +2215,14 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
 
     setAttaching(true);
     setError(null);
+    const picked = Array.from(files);
+    const keys = new Map(picked.map((file, index) => [file, `${Date.now()}-${index}-${file.name}`]));
+    setUploading(picked.map((file) => ({ key: keys.get(file) ?? file.name, name: file.name, size: file.size, sent: 0 })));
     try {
-      const held = await uploadAttachments(workspaceId, Array.from(files));
+      const held = await uploadAttachments(workspaceId, picked, (file, sent) => {
+        const key = keys.get(file);
+        setUploading((going) => going.map((one) => (one.key === key ? { ...one, sent } : one)));
+      });
       setAttached((current) => [...current, ...held]);
       // What comes after a file is what to say about it: the caret goes to the end of the box.
       const box = composerRef.current;
@@ -2186,6 +2234,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       setError(cause instanceof Error ? cause.message : t('Those files could not be uploaded.'));
     } finally {
       setAttaching(false);
+      setUploading([]);
       // Cleared so the same file can be picked twice in a row.
       if (filesRef.current !== null) filesRef.current.value = '';
     }
@@ -2712,7 +2761,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       { role: 'user', content: said, actor: null, takes: [], thinking: null, thinkingMillis: null, at: new Date().toISOString() },
     ]);
 
-    const answer = await runChatCommand(workspaceId, head, rest.join(' ').trim() || null).catch(
+    const answer = await runChatCommand(workspaceId, head, rest.join(' ').trim() || null).then(
+      (said) => commandAnswer(head, said),
       (cause: unknown) => (cause instanceof Error ? cause.message : t('The command could not be run.')),
     );
     setMessages((present) => [
@@ -2733,7 +2783,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
 
   /**
    * `/goal`: shows the chat's goal, `/goal stop` stops it, and
-   * `/goal <what> until <condition> [max <n>] [reviewer <model>]` sets one.
+   * `/goal <what> [until <condition>] [max <n>] [reviewer <model>]` sets one;
+   * without `until` the goal is its own condition.
    * The server judges everything else; what it refuses is said in its words.
    */
   async function runGoal(said: string, argument: string): Promise<boolean> {
@@ -3521,7 +3572,14 @@ ${named}`;
         setCommandsShut(true);
         return;
       }
-      if ((event.key === 'Enter' || event.key === 'Tab') && chosen !== null) {
+      /*
+       * Already typed in full, Enter is the second Enter: it falls through and
+       * runs. The menu still matches a whole name, so without this every Enter
+       * "completed" `/schedules` into itself and nothing ever happened.
+       */
+      const typedInFull = event.key === 'Enter' && chosen !== null && chosen.argument === null
+        && draft.slice(1).toLowerCase() === chosen.name.toLowerCase();
+      if ((event.key === 'Enter' || event.key === 'Tab') && chosen !== null && !typedInFull) {
         /*
          * Completed rather than run. A command with an argument is not finished
          * being typed, and one without is still a thing with consequences -
@@ -3773,7 +3831,7 @@ ${named}`;
   const errorBanner =
     error === null ? null : (
       <p className={styles.error} role="alert">
-        {error}
+        <SaidWithLinks text={error} />
       </p>
     );
 
@@ -3992,6 +4050,21 @@ ${named}`;
    * one that says nothing.
    */
   const spentTokens = (current?.spentInputTokens ?? 0) + (current?.spentOutputTokens ?? 0);
+  /*
+   * Read again whenever the totals move - the end of every turn - for the chat
+   * that is open. A failed read draws the tokens alone, as before.
+   */
+  const [spentCost, setSpentCost] = useState<{ amount: string | null; partlyUnpriced: boolean } | null>(null);
+  const costChat = current?.id ?? null;
+  useEffect(() => {
+    setSpentCost(null);
+    if (costChat === null || session.chatCostShown === false) return;
+    let live = true;
+    fetchChatSpentCost(costChat)
+      .then((read) => { if (live) setSpentCost(read); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [costChat, spentTokens, session.chatCostShown]);
   const spentPictures = current?.spentPictures ?? 0;
   /*
    * Pictures are said beside the tokens, never folded into them.
@@ -4018,12 +4091,22 @@ ${named}`;
       : spentPictures === 1
         ? t('1 picture')
         : tf('{count} pictures', { count: tokenCount(spentPictures) });
+  const spentAmount = spentCost?.amount != null && Number(spentCost.amount) > 0 ? costAmount(Number(spentCost.amount)) : null;
+  const spentCounted =
+    spentPart !== null && drawnPart !== null
+      ? tf('{tokens} and {pictures}', { tokens: spentPart, pictures: drawnPart })
+      : (spentPart ?? drawnPart);
+  /*
+   * The money beside the tokens, where the models carry prices: what the
+   * chat's turns and every agent they asked were charged. A bare token count
+   * is the one number nobody pays in.
+   */
   const spent =
     session.chatCostShown === false
       ? null
-      : spentPart !== null && drawnPart !== null
-        ? tf('{tokens} and {pictures}', { tokens: spentPart, pictures: drawnPart })
-        : (spentPart ?? drawnPart);
+      : spentCounted !== null && spentAmount !== null
+        ? `${spentCounted} · ${spentAmount}${spentCost?.partlyUnpriced ? '+' : ''}`
+        : spentCounted;
 
   const speedShown = session.chatSpeedShown !== false ? speed : null;
   const evalShown = session.chatSpeedShown !== false ? evalSpeed : null;
@@ -4598,7 +4681,7 @@ ${named}`;
                           {(message.actor ?? shellUser(session).name).slice(0, 2).toUpperCase()}
                         </span>
                       )}
-                      <div className={styles.userBubble}>{message.content}</div>
+                      {shownText(message) !== '' && <div className={styles.userBubble}>{shownText(message)}</div>}
                     </div>
                     {filesOf(filesUnder(message), 'user')}
                     {/*
@@ -5115,7 +5198,20 @@ ${named}`;
 
           {(spent !== null || speedShown !== null || evalShown !== null) && (
             <p className={styles.spent}>
-              {spent !== null && <span title={t('What this chat has read and written, all of it')}>{spent}</span>}
+              {spent !== null && (
+                <span
+                  data-testid="chat-spent"
+                  title={
+                    spentAmount === null
+                      ? t('What this chat has read and written, all of it')
+                      : spentCost?.partlyUnpriced
+                        ? t('What this chat has read and written, and what it cost with every agent it asked. Some calls were on a model with no price; they are not in the cost.')
+                        : t('What this chat has read and written, and what it cost with every agent it asked')
+                  }
+                >
+                  {spent}
+                </span>
+              )}
               {evalShown !== null && (
                 <>
                   {spent !== null && ' · '}
@@ -5159,8 +5255,36 @@ ${named}`;
           />
           <form ref={composerForm} className={styles.composer} onSubmit={handleSend}>
             {/* What is going with the message, above the box it is going from. */}
-            {attached.length > 0 && (
+            {(attached.length > 0 || uploading.length > 0) && (
               <div className={styles.attachments}>
+                {uploading.map((file) => {
+                  const percent = file.size === 0 ? 100 : Math.floor((file.sent / file.size) * 100);
+                  return (
+                    <span
+                      key={file.key}
+                      className={`${styles.attachment} ${styles.attachmentUploading}`}
+                      data-testid="chat-upload"
+                      aria-busy="true"
+                      title={tf('Uploading {name}', { name: file.name })}
+                    >
+                      <span className={styles.uploadSpinner} aria-hidden="true" />
+                      <span className={styles.attachmentName}>{file.name}</span>
+                      <span className={styles.attachmentSize} data-testid="chat-upload-percent">
+                        {percent >= 100 ? t('Saving…') : `${percent}%`} · {formatSize(file.size)}
+                      </span>
+                      <span
+                        className={styles.uploadBar}
+                        role="progressbar"
+                        aria-label={tf('Uploading {name}', { name: file.name })}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={percent}
+                      >
+                        <span className={styles.uploadBarFill} style={{ width: `${percent}%` }} />
+                      </span>
+                    </span>
+                  );
+                })}
                 {attached.map((file) => (
                   <span key={file.id} className={styles.attachment}>
                     {isShowable(file.contentType) && (
@@ -5915,11 +6039,27 @@ function goalLine(goal: ChatGoal): string {
  * saying what is missing. The two optional parts may come in either order;
  * a reviewer's name runs to the end of the line or to `max`.
  */
+/**
+ * What a person's message shows: what they typed, without the "Attached: …"
+ * line the send adds for the model. The model is told which files came with
+ * the message in words because it cannot see the chips; the person can, so
+ * the line drawn above the chips only said the same thing twice.
+ */
+function shownText(message: { content: string; attachments?: { filename: string }[] | null }): string {
+  const files = message.attachments ?? [];
+  if (files.length === 0) return message.content;
+  const line = /(?:^|\n\n)Attached: ([^\n]*)$/.exec(message.content);
+  if (line === null) return message.content;
+  const named = line[1].split(', ');
+  if (!named.every((name) => files.some((file) => file.filename === name))) return message.content;
+  return message.content.slice(0, line.index).trim();
+}
+
 function parseGoal(argument: string): { goal: string; condition: string; max: number | null; reviewer: string | null } | string {
-  const until = /\s+until\s+/i.exec(argument);
-  if (until === null) return t('Say when the goal is met: /goal <what> until <condition>.');
-  const goal = argument.slice(0, until.index).trim();
-  let rest = argument.slice(until.index + until[0].length);
+  // Without `until` the goal is its own condition, met once what it asks for is true.
+  const until = /\s+until\s+/i.exec(` ${argument}`);
+  const padded = ` ${argument}`;
+  let rest = until === null ? padded : padded.slice(until.index + until[0].length);
   let max: number | null = null;
   let reviewer: string | null = null;
   for (let pass = 0; pass < 2; pass += 1) {
@@ -5934,7 +6074,8 @@ function parseGoal(argument: string): { goal: string; condition: string; max: nu
       rest = rest.slice(0, named.index);
     }
   }
-  const condition = rest.trim();
+  const goal = until === null ? rest.trim() : padded.slice(0, until.index).trim();
+  const condition = until === null ? goal : rest.trim();
   if (goal === '') return t('Say what the goal is: /goal <what> until <condition>.');
   if (condition === '') return t('Say when the goal is met: /goal <what> until <condition>.');
   return { goal, condition, max, reviewer };

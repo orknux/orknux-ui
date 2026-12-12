@@ -344,3 +344,45 @@
 :root[data-theme='light'] .swatchColour[data-swatch='amber'] { background: #86601f; }
 .swatchColour[data-swatch='slate'] { background: #6b7a90; }
 :root[data-theme='light'] .swatchColour[data-swatch='slate'] { background: #4b5868; }
+
+/* The browsers switched on for push, one line each. */
+.hint {
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.deviceList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.deviceRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-12);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.deviceRow .hint {
+  margin: 0;
+}
+
+.linkButton {
+  margin-left: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: var(--color-accent-brand);
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}

@@ -11,9 +11,9 @@ import { t } from '../i18n';
  * is something this installation exposes and somebody else calls, which is what
  * a webhook *trigger* is and now the only thing that word means here.
  */
-export type ConnectionType = 'SLACK' | 'SMTP' | 'IMAP' | 'REDDIT' | 'HTTP';
+export type ConnectionType = 'SLACK' | 'SMTP' | 'IMAP' | 'SMPP' | 'REDDIT' | 'HTTP';
 /** The kinds the server itself knows, which is what `ConnectionType` spells. */
-export const CORE_CONNECTION_TYPES: readonly ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'REDDIT', 'HTTP'];
+export const CORE_CONNECTION_TYPES: readonly ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'SMPP', 'REDDIT', 'HTTP'];
 
 /**
  * A kind of connection a plugin declares. Issue #363.
@@ -1156,6 +1156,8 @@ export function connectionTypeLabel(type: ConnectionType): string {
       return t('Email (SMTP)');
     case 'IMAP':
       return t('Email inbox (IMAP)');
+    case 'SMPP':
+      return t('Text messages (SMPP)');
     case 'REDDIT':
       return 'Reddit';
     case 'HTTP':

@@ -370,6 +370,25 @@ export async function fetchChatEffort(id: string): Promise<ChatEffort | null> {
   return data.chatSession;
 }
 
+/**
+ * What a chat has cost in money: its session's spend and every agent it asked,
+ * priced at each model's prices when the calls were made. Null where nothing
+ * was recorded. Asked for the open chat alone, like the efforts above: the
+ * sidebar's list has no use for it, and it walks the chat's sessions.
+ */
+export interface ChatSpentCost {
+  amount: string | null;
+  partlyUnpriced: boolean;
+}
+
+export async function fetchChatSpentCost(id: string): Promise<ChatSpentCost | null> {
+  const data = await graphql<{ chatSession: { spentCost: ChatSpentCost | null } | null }>(
+    'query ChatSpentCost($id: ID!) { chatSession(id: $id) { spentCost { amount partlyUnpriced } } }',
+    { id },
+  );
+  return data.chatSession?.spentCost ?? null;
+}
+
 /** Sets the effort this chat's next turns ask for; null goes back to the model's own. */
 export async function setChatReasoningEffort(id: string, effort: string | null): Promise<ChatEffort> {
   const data = await graphql<{ setChatReasoningEffort: ChatEffort }>(

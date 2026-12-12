@@ -32,7 +32,7 @@ function wordsOf(kind: UseReportKind) {
         subject: t('Tool'),
         uses: t('Calls'),
         subjects: t('Tools used'),
-        search: t('Search tools or agents...'),
+        search: t('Search tools...'),
         none: t('No tool was called in this period.'),
         sessionUses: t('Calls in it'),
       }
@@ -42,7 +42,7 @@ function wordsOf(kind: UseReportKind) {
         subject: t('Box'),
         uses: t('Opened'),
         subjects: t('Boxes used'),
-        search: t('Search boxes or agents...'),
+        search: t('Search boxes...'),
         none: t('No box was opened in this period.'),
         sessionUses: t('Times opened'),
       };

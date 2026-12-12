@@ -931,6 +931,22 @@
   line-height: 18px;
 }
 
+.recommendedLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.recommendedLink:hover,
+.recommendedLink:focus-visible {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+}
+
+.recommendedSite {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
 .recommendedWhy {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
@@ -968,4 +984,15 @@
 
 .toTopShown:hover {
   opacity: 1;
+}
+
+/* The preview's title and address: links, in the colour of what they sit in until pointed at. */
+.previewLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.previewLink:hover {
+  color: var(--color-text-primary);
+  text-decoration: underline;
 }

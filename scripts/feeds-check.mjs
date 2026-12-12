@@ -90,6 +90,11 @@ const previewed = await page
   .then(() => page.textContent('[data-testid="feed-preview-title"]'))
   .catch(() => null);
 record(previewed === 'Harbour Gazette', `the dialog reads the feed as its address is typed and shows its title (${previewed})`);
+// Both are links: the title to the site, the address to the feed - an address shown and not clickable was a dead end.
+const titleHref = await page.locator('[data-testid="feed-preview-title"] a').getAttribute('href').catch(() => null);
+const feedHref = await page.locator('[data-testid="feed-preview-url"]').getAttribute('href').catch(() => null);
+record(titleHref === `${new URL(STUB).origin}/`, `the preview's title links to the site (${titleHref})`);
+record(feedHref !== null && feedHref.startsWith(STUB), `the preview's address is a link to the feed (${feedHref})`);
 await page.screenshot({ path: shot('feeds-add.png') });
 await page.click('[data-testid="feed-add-submit"]');
 await page.waitForSelector('[data-testid="feed-add-dialog"]:not([open])', { state: 'attached', timeout: 15_000 });

@@ -17,7 +17,8 @@ export type NotificationKind =
   | 'OBSERVING'
   | 'LINKED'
   | 'TASK_WAITING'
-  | 'TASK_FINISHED';
+  | 'TASK_FINISHED'
+  | 'NOTE';
 
 /**
  * One thing that happened, as the bell shows it.
@@ -39,12 +40,14 @@ export interface Notification {
   actor: string;
   /** What was said, the status it moved to, or the link that was made as "BLOCKS #4". */
   says: string | null;
+  /** Where a NOTE opens - its conversation, as a path; absent from a server older than notes. */
+  link?: string | null;
   at: string;
   /** Still unread when it was asked for. The bell counts these; the panel shows everything. */
   unread: boolean;
 }
 
-const FIELDS = 'id workspaceId issueNumber issueTitle taskId taskTitle kind actor says at unread';
+const FIELDS = 'id workspaceId issueNumber issueTitle taskId taskTitle kind actor says at unread link';
 
 export async function fetchNotifications(limit?: number): Promise<Notification[]> {
   const data = await graphql<{ myNotifications: Notification[] }>(

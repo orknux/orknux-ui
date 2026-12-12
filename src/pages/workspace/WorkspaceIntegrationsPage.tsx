@@ -15,7 +15,7 @@ import {
 } from '../../api/integrations';
 import type { ConnectionStatus, IntegrationImport, IntegrationKind, McpServer, PluginConnectionPreset, PluginConnectionType, WorkspaceConnection } from '../../api/integrations';
 import { DuplicateButton, SaveAsTemplateButton } from '../../components/ComponentTransfer';
-import { duplicateMcpServer } from '../../api/transfer';
+import { duplicateMcpServer, duplicateWorkspaceConnection } from '../../api/transfer';
 import { IntegrationTemplatesDialog } from '../../components/IntegrationTemplatesDialog';
 import { ConnectionExportDialog } from '../../components/ConnectionExportDialog';
 import { RecommendedIntegrations } from '../../components/RecommendedIntegrations';
@@ -613,6 +613,15 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
               {statusLabel(connection.status)}
             </span>
             <span className={styles.colActions}>
+              {/* A copy beside it, credentials and all: the same service on another account is a field away. */}
+              <span onClick={(event) => event.stopPropagation()} data-connection-copy="">
+                <DuplicateButton
+                  name={connection.name}
+                  className={styles.rowAction}
+                  run={() => duplicateWorkspaceConnection(connection.id).then((made) => made.name)}
+                  onDone={() => load()}
+                />
+              </span>
               {/* This connection, with its settings and without its credentials. */}
               <span onClick={(event) => event.stopPropagation()}>
                 <SaveAsTemplateButton

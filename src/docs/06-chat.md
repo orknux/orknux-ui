@@ -255,7 +255,8 @@ no longer counts in the reports.
 
 `/goal <what> until <condition>` sets the agent a goal rather than a question:
 it works at it, a reviewer judges each iteration against the condition, and it
-goes on until the condition is met or the iterations run out - `max <n>` sets
+goes on until the condition is met or the iterations run out. `until` may be
+left out, and the goal is then its own condition - `/goal the tests pass`. `max <n>` sets
 how many, `reviewer <model>` which model judges, both optional. The status of
 a running goal is drawn above the message box with its iteration, `/goal` says
 where it stands, and `/goal stop` ends it. Stop ends it too. The reviewer is a

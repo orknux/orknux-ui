@@ -60,6 +60,25 @@ set up only to post carries none of them.
 Add the bot to the channel as well. A subscription and a scope do not put it in
 a room it was never invited to.
 
+**Buttons, under Interactivity & Shortcuts.** An agent in a Slack thread asks
+its questions with `ask_person` as buttons - one per answer, or boxes to tick and
+a **Submit** where several may be chosen - and a press answers the question the
+way the card in a chat does: the agent is woken in the thread with the answer
+and its reply is posted there. Slack only sends a press to an app that has
+**Interactivity** switched on (api.slack.com → your app → *Interactivity &
+Shortcuts*). With Socket Mode there is no request URL to fill in; the switch is
+all it takes. Without it the buttons are drawn and do nothing when pressed.
+
+**Goals in a thread.** `/goal <what> until <condition>` in a message to the bot
+sets a goal on the thread, as it does in a chat - `until` is optional, and
+without it the goal is its own condition (`/goal news for today presented`), `max <n>` for how many turns,
+`reviewer <model>` for who judges. The agent's turn is the first; after each,
+a reviewer decides whether the condition is met, and if not the agent is woken
+in the thread with its feedback and the next answer is posted there. `/goal`
+alone says how the goal stands and `/goal stop` stops it. Write it after the
+mention, or with the workspace's command marker (`!goal`) - Slack takes a
+message that *starts* with `/` for one of its own slash commands.
+
 **What the product can and cannot tell you.** It asks Slack which scopes a
 token holds and says so where it matters: the trigger's row in the list is
 marked **Will not fire**, its own settings page prints the reason under the

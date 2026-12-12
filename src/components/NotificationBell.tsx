@@ -28,6 +28,7 @@ export const SAYS: Record<Notification['kind'], string> = {
   LINKED: t('linked'),
   TASK_WAITING: t('a task needs you'),
   TASK_FINISHED: t('a task finished'),
+  NOTE: t('a note for you'),
 };
 
 /**
@@ -174,9 +175,11 @@ export function NotificationBell() {
               className={item.unread ? `${styles.item} ${styles.itemUnread}` : styles.item}
               /* Whichever of the two subjects this one is about. */
               to={
-                item.taskId !== null
-                  ? `/workspace/${item.workspaceId}/tasks/${item.taskId}`
-                  : `/workspace/${item.workspaceId}/issues/${item.issueNumber}`
+                item.kind === 'NOTE'
+                  ? (item.link ?? '/chat')
+                  : item.taskId !== null
+                    ? `/workspace/${item.workspaceId}/tasks/${item.taskId}`
+                    : `/workspace/${item.workspaceId}/issues/${item.issueNumber}`
               }
               onClick={() => setOpen(false)}
             >
@@ -185,7 +188,10 @@ export function NotificationBell() {
                 <span className={styles.when}>{timeAgo(item.at)}</span>
               </span>
               <span className={styles.title}>
-                {item.taskId !== null ? item.taskTitle : `#${item.issueNumber} ${item.issueTitle}`}
+                {/* A note is what an agent wrote: its message is the title. */}
+                {item.kind === 'NOTE'
+                  ? (item.says ?? '').slice(0, 140)
+                  : item.taskId !== null ? item.taskTitle : `#${item.issueNumber} ${item.issueTitle}`}
               </span>
               <span className={styles.by}>
                 {item.actor}

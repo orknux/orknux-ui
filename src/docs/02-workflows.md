@@ -434,6 +434,12 @@ answer:
 | Medium | That, and every few calls what it has found. Every agent that predates the setting is on Medium. |
 | High | A line at every step. |
 
+**Initiative** is how far the agent goes on its own on this node, in place of the
+agent's own setting - see *Initiative* under Agents. **Agent's setting** uses the
+agent's; **Default** says nothing about it to the model; **Passive** does what
+was asked and stops; **Active** does the next step itself and keeps trying until
+the goal is reached, asking first only before something risky.
+
 **Output streaming**, on unless you turn it off, decides *when* those messages
 go on. On, each message the agent writes beside its tool calls is handed to the
 nodes after this one as it is written - a run of its own, carried on from this

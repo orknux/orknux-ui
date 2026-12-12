@@ -7,6 +7,9 @@ export type AgentType = 'LLM';
 /** How much an agent says while it works, beside its tool calls. */
 export type Chattiness = 'NONE' | 'LOW' | 'MEDIUM' | 'HIGH';
 
+/** How far an agent goes on its own before it hands back to the person; DEFAULT says nothing to the model. */
+export type Initiative = 'DEFAULT' | 'PASSIVE' | 'ACTIVE';
+
 export interface Agent {
   id: string;
   workspaceId: string;
@@ -113,6 +116,8 @@ export interface Agent {
   reasoningEffort: string | null;
   /** How much it says while it works; a workflow node may override it. */
   chattiness: Chattiness;
+  /** Absent from a server older than this setting, which behaves as DEFAULT. */
+  initiative?: Initiative;
   /**
    * Which boxes it may open a session on, by label. Empty is none, which is
    * where every agent starts; a box added later under a label held here is
@@ -173,7 +178,7 @@ export interface SessionMemoryBudget {
 }
 
 const AGENT_FIELDS =
-  'id workspaceId name type description systemPrompt enabled modelId modelName mcpServers orknuxAccess mayAskForTools memoryCatalogs secretCatalogs variableCatalogs recipeVariables { parameter catalog variable kind variableId literal boxRef } skillCatalogs hiddenSkills requiredSkills tools connectionIds agentIds boxLabels maxTools requiredTools delegatedTools blockedTools creatableModelIds icon memoryShare maxRounds maxSubagentsAtOnce reasoningEffort chattiness';
+  'id workspaceId name type description systemPrompt enabled modelId modelName mcpServers orknuxAccess mayAskForTools memoryCatalogs secretCatalogs variableCatalogs recipeVariables { parameter catalog variable kind variableId literal boxRef } skillCatalogs hiddenSkills requiredSkills tools connectionIds agentIds boxLabels maxTools requiredTools delegatedTools blockedTools creatableModelIds icon memoryShare maxRounds maxSubagentsAtOnce reasoningEffort chattiness initiative';
 
 /**
  * What switches one of the server's own tools on an agent. Issue #444.
@@ -199,6 +204,7 @@ export type BuiltInToolGovernance =
   | 'CREATABLE_MODELS'
   /** Any email inbox (IMAP) connection granted: the mail_* tools that read it. */
   | 'MAIL_CONNECTIONS'
+  | 'SMS_CONNECTIONS'
   /** The agent's workspace is an admin workspace with this tool switched on, in Admin > Workspaces. */
   | 'ADMIN_WORKSPACE';
 
@@ -426,6 +432,7 @@ export async function updateAgent(
     maxSubagentsAtOnce?: number | null;
     reasoningEffort?: string | null;
     chattiness?: Chattiness;
+    initiative?: Initiative;
   },
 ): Promise<Agent> {
   const data = await graphql<{ updateAgent: Agent }>(UPDATE_AGENT_MUTATION, { id, input });

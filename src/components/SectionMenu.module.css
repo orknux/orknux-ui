@@ -18,14 +18,28 @@
   min-width: 0;
 }
 
-.menu {
+/* The menu and its drag handle, held at the top of the frame together; the width is the dragged one. */
+.menuColumn {
   position: sticky;
   top: var(--space-24);
-  display: flex;
   flex: none;
+}
+
+/* The gap beside the menu's right edge is the handle: as wide as the gap, the line drawn in its middle. */
+.menuResize {
+  position: absolute;
+  top: 0;
+  right: calc(-1 * var(--space-24));
+  bottom: 0;
+}
+
+.menu {
+  display: flex;
   flex-direction: column;
   gap: 2px;
-  width: 176px;
+  width: 100%;
+  /* A setting's long name is cut with an ellipsis, never scrolled to sideways. */
+  overflow-x: hidden;
   /* Its height is set to what is left above the Save bar; past that the menu scrolls itself, and the page is left alone at either end. */
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -58,8 +72,16 @@
     flex-direction: column;
   }
 
-  .menu {
+  .menuColumn {
     position: static;
+    width: 100% !important;
+  }
+
+  .menuResize {
+    display: none;
+  }
+
+  .menu {
     flex-direction: row;
     flex-wrap: wrap;
     width: 100%;
@@ -68,10 +90,16 @@
 
 /* The search over the settings, at the top of the menu: what is typed narrows the page and the menu with it. */
 .search {
+  /* Held at the top of the menu while its entries scroll under it. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-6);
   margin-bottom: var(--space-8);
+  box-shadow: 0 -8px 0 0 var(--color-bg);
   padding: var(--space-6) var(--space-10);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -101,4 +129,47 @@
   padding: var(--space-6) var(--space-10);
   font-size: var(--text-sm);
   color: var(--color-text-muted);
+}
+
+/* A section and, while it is being read, its groups and settings. */
+.entryGroup {
+  display: flex;
+  flex-direction: column;
+}
+
+.subs {
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 4px 10px;
+  padding-left: 8px;
+  border-left: 1px solid var(--color-border);
+}
+
+.subs[data-menu-depth='3'] {
+  margin-left: 6px;
+}
+
+.sub {
+  overflow: hidden;
+  padding: 3px 8px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-4, 4px);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  color: var(--color-text-muted);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sub:hover {
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+}
+
+.subCurrent {
+  color: var(--color-text-primary);
 }

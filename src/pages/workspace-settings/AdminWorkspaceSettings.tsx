@@ -195,6 +195,7 @@ function toolLabel(tool: AdminWorkspaceTool): string {
     case 'USERS': return t('Users');
     // The one that writes: its agents may change the settings of agents in the workspaces it reaches.
     case 'AGENT_SETTINGS': return t('Change other workspaces\' agents');
+    case 'CREATE_WORKSPACE': return t('Make new workspaces');
   }
 }
 

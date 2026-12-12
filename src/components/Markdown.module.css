@@ -23,7 +23,9 @@
   margin-top: 0;
 }
 
-.markdown > :last-child {
+.markdown > :last-child,
+/* The picture viewer's closed dialog sits at the end and is not something said. */
+.markdown > :has(+ dialog:last-child:not([open])) {
   margin-bottom: 0;
 }
 

@@ -218,3 +218,79 @@
   font-size: var(--text-sm);
   text-decoration: underline;
 }
+
+/*
+ * Folded, the row is a line and not a card: as wide as what it says, with no
+ * box or tint, and only the kind's colour as a thin mark at its left. A turn
+ * of a dozen rounds drew a dozen full-width boxes between the answers, and the
+ * page read as its bookkeeping. Opened, it is the card again.
+ */
+.call[data-collapsed='true'] {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px var(--space-12) 3px var(--space-8);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-8);
+  opacity: 0.7;
+}
+
+.call[data-collapsed='true']:hover,
+.call[data-collapsed='true']:focus-within {
+  background: var(--color-surface);
+  opacity: 1;
+}
+
+.call[data-collapsed='true'] .badge {
+  padding: 0 var(--space-4);
+  font-size: 10px;
+}
+
+/* Folded, the status and time sit beside the name rather than pushed to a far edge there no longer is. */
+.call[data-collapsed='true'] .name + .state {
+  margin-left: var(--space-8);
+}
+
+/*
+ * Movement, quietly: a folded row arrives by fading in, its tint runs from
+ * the kind's colour into nothing, and while it is still going - a model
+ * thinking, a tool running - a light passes along it, so a row that is
+ * working never reads as one that stopped.
+ */
+.call[data-collapsed='true'] {
+  background: linear-gradient(90deg, var(--kind-soft) 0%, transparent 85%);
+  background-size: 100% 100%;
+  transition: opacity 0.25s ease, background-color 0.25s ease;
+  animation: callArrive 0.35s ease-out backwards;
+}
+
+.call[data-collapsed='true']:hover {
+  background: linear-gradient(90deg, var(--kind-soft) 0%, var(--color-surface) 60%, transparent 100%);
+}
+
+.call[data-collapsed='true'][data-running='true'] {
+  background:
+    linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--kind-colour) 22%, transparent) 50%, transparent 80%),
+    linear-gradient(90deg, var(--kind-soft) 0%, transparent 85%);
+  background-size: 250% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  animation: callArrive 0.35s ease-out backwards, callSweep 1.8s ease-in-out infinite;
+}
+
+@keyframes callArrive {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 0.7; transform: none; }
+}
+
+@keyframes callSweep {
+  from { background-position: 150% 0, 0 0; }
+  to { background-position: -50% 0, 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .call[data-collapsed='true'],
+  .call[data-collapsed='true'][data-running='true'] {
+    animation: none;
+  }
+}

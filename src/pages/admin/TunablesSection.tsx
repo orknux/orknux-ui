@@ -93,11 +93,16 @@ export function TunablesSection({ onPending }: TunablesSectionProps) {
     }
   }
 
-  // In the order the server lists them, which is the order of its sections.
+  /*
+   * One group per section, in the order each section first appears. Joining
+   * only neighbours assumed the server lists a section's settings together,
+   * and it does not always: a setting added among another section's drew its
+   * section a second time - Agents twice, Plugins and libraries three times.
+   */
   const sections: { title: string; section: string; items: Tunable[] }[] = [];
   for (const one of tunables ?? []) {
-    const last = sections[sections.length - 1];
-    if (last !== undefined && last.section === one.section) last.items.push(one);
+    const held = sections.find((group) => group.section === one.section);
+    if (held !== undefined) held.items.push(one);
     else sections.push({ title: one.sectionTitle, section: one.section, items: [one] });
   }
 

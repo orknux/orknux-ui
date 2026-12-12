@@ -24,7 +24,12 @@ export interface Attachment {
  * request: a request is then never larger than its file, which is what the
  * server's multipart cap is sized for.
  */
-export async function uploadAttachments(workspaceId: string, files: File[]): Promise<Attachment[]> {
+export async function uploadAttachments(
+  workspaceId: string,
+  files: File[],
+  /** Each file's bytes sent so far, as it goes; a file is reported done once the server has kept it. */
+  onProgress?: (file: File, sent: number) => void,
+): Promise<Attachment[]> {
   await refuseOversized(files);
   const kept: Attachment[] = [];
   for (const file of files) {
@@ -34,6 +39,7 @@ export async function uploadAttachments(workspaceId: string, files: File[]): Pro
       `/api/workspaces/${workspaceId}/attachments`,
       form,
       t('Those files could not be uploaded.'),
+      onProgress === undefined ? undefined : (sent, total) => onProgress(file, Math.min(file.size, Math.round((sent / total) * file.size))),
     );
     kept.push(...(said.attachments ?? []));
   }

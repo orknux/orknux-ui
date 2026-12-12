@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 
 import { fetchBuiltInTools, fetchMemoryBudget, fetchWorkspaceAgents, updateAgent } from '../api/agents';
-import type { Agent, BuiltInToolGovernance, Chattiness, SessionMemoryBudget } from '../api/agents';
+import type { Agent, BuiltInToolGovernance, Chattiness, Initiative, SessionMemoryBudget } from '../api/agents';
 import { fetchPluginTools } from '../api/plugins';
 import { fetchMcpServers, fetchWorkspaceConnections } from '../api/integrations';
 import type { McpServer, WorkspaceConnection } from '../api/integrations';
@@ -324,6 +324,8 @@ function fixedBecause(governance: BuiltInToolGovernance | null): string | null {
       return t('Granted by Dynamic subagents models — switch it there.');
     case 'MAIL_CONNECTIONS':
       return t('Granted with an email inbox (IMAP) connection — grant one under Connections.');
+    case 'SMS_CONNECTIONS':
+      return t('Granted with a text messages (SMPP) connection — grant one under Connections.');
     case 'ADMIN_WORKSPACE':
       return t('Granted by this admin workspace — switch it in Admin > Workspaces.');
     default:
@@ -1430,6 +1432,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
   );
   const [installationAtOnce, setInstallationAtOnce] = useState<number | null>(null);
   const [chattiness, setChattiness] = useState<Chattiness>(agent.chattiness ?? 'MEDIUM');
+  const [initiative, setInitiative] = useState<Initiative>(agent.initiative ?? 'DEFAULT');
   /** How hard its model thinks; '' is the provider's default. */
   const [effort, setEffort] = useState<string>(agent.reasoningEffort ?? '');
   /**
@@ -1760,6 +1763,8 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
         return creatableModelIds.length > 0;
       case 'MAIL_CONNECTIONS':
         return connectionCatalogue.items.some((one) => one.type === 'IMAP' && connectionIds.includes(one.id));
+      case 'SMS_CONNECTIONS':
+        return connectionCatalogue.items.some((one) => one.type === 'SMPP' && connectionIds.includes(one.id));
       // Listed only while the workspace offers it, so a row drawn is a tool held.
       case 'ADMIN_WORKSPACE':
         return true;
@@ -2069,6 +2074,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
     maxSubagentsAtOnce: atOnce.trim() === '' ? null : Number(atOnce),
     reasoningEffort: effort === '' ? null : effort,
     chattiness,
+    initiative,
   };
   /*
    * Whether there is anything to save, on a page that offers Discard. The
@@ -2119,6 +2125,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
       setAtOnce(updated.maxSubagentsAtOnce == null ? '' : String(updated.maxSubagentsAtOnce));
       setEffort(updated.reasoningEffort ?? '');
       setChattiness(updated.chattiness ?? 'MEDIUM');
+      setInitiative(updated.initiative ?? 'DEFAULT');
       setSaved(true);
       onSaved(updated);
     } catch (cause) {
@@ -2465,6 +2472,30 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
             <option value="LOW">{t('Low')}</option>
             <option value="MEDIUM">{t('Medium')}</option>
             <option value="HIGH">{t('High')}</option>
+          </Select>
+        </div>
+
+        {/*
+          How far it goes on its own before handing back. Default says nothing
+          to the model, so it keeps its own habit. A workflow node may override
+          it for itself.
+        */}
+        <div className={`${styles.field} ${own.inlineField}`} id="agent-initiative" data-menu-entry={t('Initiative')}>
+          <span className={own.labelWithHint}>
+            <label className={styles.label} htmlFor="agent-initiative-level">{t('Initiative')}</label>
+            <FieldHint label={t('Initiative')}>
+              {t('How far the agent goes on its own before it hands back to you. Default: nothing is said about it, so the model keeps its own habit. Passive: it does what was asked and stops, and offers more rather than doing it. Active: it does the next step itself instead of suggesting it, and keeps trying other ways until the goal is reached - it asks first only before something risky, such as deleting, sending to other people or changing production. A workflow node can set its own.')}
+            </FieldHint>
+          </span>
+          <Select
+            id="agent-initiative-level"
+            className={own.levelBox}
+            value={initiative}
+            onChange={(picked) => setInitiative(picked as Initiative)}
+          >
+            <option value="DEFAULT">{t('Default')}</option>
+            <option value="PASSIVE">{t('Passive')}</option>
+            <option value="ACTIVE">{t('Active')}</option>
           </Select>
         </div>
 

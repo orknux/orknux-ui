@@ -492,6 +492,12 @@ export const PAGES = [
     // it gets written down at all.
     action: { label: t('Create issue'), also: 'new report file bug raise ticket' },
   },
+  // Before `.../issues/:number`, which would otherwise take "boards" for a number.
+  {
+    path: '/workspace/:workspaceId/issues/boards',
+    access: 'signed-in',
+    goTo: { label: t('Boards'), where: 'Workspace', icon: alertTriangleIcon, also: 'kanban board jql columns' },
+  },
   { path: '/workspace/:workspaceId/issues/:number', access: 'signed-in', goTo: false },
   {
     path: '/workspace/:workspaceId/audit',

@@ -25,6 +25,7 @@ import { AdminRolesPage } from './pages/admin/AdminRolesPage';
 import { AdminUserPage } from './pages/admin/AdminUserPage';
 import { WorkspaceIssuePage } from './pages/workspace/WorkspaceIssuePage';
 import { WorkspaceIssuesPage } from './pages/workspace/WorkspaceIssuesPage';
+import { WorkspaceBoardsPage } from './pages/workspace/WorkspaceBoardsPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { ActionSettingsPage } from './pages/workspace/ActionSettingsPage';
@@ -116,6 +117,7 @@ export const PAGE_ELEMENTS: Record<PagePath, PageElement> = {
   '/workspace/:workspaceId/actions': (session, onSignOut) => <WorkspaceActionsPage session={session} onSignOut={onSignOut} />,
   '/workspace/:workspaceId/conditions': (session, onSignOut) => <WorkspaceConditionsPage session={session} onSignOut={onSignOut} />,
   '/workspace/:workspaceId/issues': (session, onSignOut) => <WorkspaceIssuesPage session={session} onSignOut={onSignOut} />,
+  '/workspace/:workspaceId/issues/boards': (session, onSignOut) => <WorkspaceBoardsPage session={session} onSignOut={onSignOut} />,
   /* Before the one with an id in it: `new` is a page, not an issue called new. */
   '/workspace/:workspaceId/issues/new': (session, onSignOut) => <WorkspaceIssuePage session={session} onSignOut={onSignOut} />,
   '/workspace/:workspaceId/issues/:number': (session, onSignOut) => <WorkspaceIssuePage session={session} onSignOut={onSignOut} />,

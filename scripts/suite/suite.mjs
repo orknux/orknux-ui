@@ -1245,6 +1245,12 @@ export const TESTS = [
     // Read-only: it opens the workspace's newest session and two list pages.
   },
   {
+    name: 'agent-initiative-check',
+    what: "an agent's initiative (Default, Passive, Active) is chosen beside its name on its page, and an agent node can choose its own",
+    needs: ['workspace', 'workflow'],
+    // Changes the first agent's initiative and the first agent node's, and puts both back.
+  },
+  {
     name: 'agent-chattiness-check',
     what: "an agent's progress messages level is chosen beside its name on its page, and an agent node can choose its own",
     needs: ['workspace', 'workflow'],
@@ -1505,6 +1511,66 @@ export const TESTS = [
     what: "a transcript line a plugin's decorator changed carries the plugin's name, and the others nothing",
     needs: ['workspace'],
     /* The decoration is canned onto a real session's first line; nothing is written. */
+  },
+  {
+    name: 'sign-in-returns-check',
+    what: "a hosted page opened signed out shows the sign-in page, and signing in goes back to it",
+    needs: [],
+    /* Signs in and reads an artifact address; nothing is written. */
+  },
+  {
+    name: 'chat-upload-progress-check',
+    what: 'a file going up from the chat shows a chip with a bar until it is kept, and a refusal for its size links to the upload limit, which the settings open at and mark',
+    needs: ['workspace'],
+    /* The upload is answered by the check; a chat is made and deleted. */
+  },
+  {
+    name: 'settings-menu-levels-check',
+    what: 'Admin Settings\' menu opens the section being read to its groups and settings, three levels deep, and a setting picked there is brought into view',
+    needs: [],
+    /* Reads the page; nothing is changed. */
+  },
+  {
+    name: 'chat-command-table-check',
+    what: 'a slash command\'s answer is drawn as a table - /schedules a row per thing coming, /runs a row per run linked to it - not the tool\'s JSON',
+    needs: ['workspace'],
+    /* Reads the workspace's runs; a chat is made and deleted. */
+  },
+  {
+    name: 'chat-folded-rows-check',
+    what: 'folded thinking and tool calls in a chat are as wide as what they say, with no box, and a card again once opened',
+    needs: ['workspace'],
+    /* The history is canned onto a chat made and deleted by the check. */
+  },
+  {
+    name: 'agent-notes-check',
+    what: "an agent's note reads as one in the bell, from the agent, and opens its chat; Preferences offers switching this browser on for notifications",
+    needs: ['workspace'],
+    /* The note is canned onto the bell; nothing is written and push is not switched on. */
+  },
+  {
+    name: 'issue-board-check',
+    what: 'a board draws a column per status with the cards its JQL-style query finds, a dragged card moves its issue, and the editor says what a query finds or what is wrong with it',
+    needs: ['workspace'],
+    /* An issue and a board are made for the check and removed at the end. */
+  },
+  {
+    name: 'chat-error-clears-check',
+    what: "an error under the chat that only said the server could not be reached clears once it answers again, and a refusal stays",
+    needs: ['workspace'],
+    /* The failures are canned onto the chats query and the compatibility probe; nothing is written. */
+  },
+  {
+    name: 'chat-spent-cost-check',
+    what: "the line by a chat's composer says what the chat cost beside its tokens, marks a partial total, and shows tokens alone where nothing is priced",
+    needs: ['workspace'],
+    /* The totals and the cost are canned onto a real chat; what fills the cost is ChatAPI.spentCost's. Nothing is written. */
+  },
+  {
+    name: 'code-run-description-check',
+    what: "a code_run call's description sits beside its name on the line head, and another tool's description argument does not",
+    needs: ['workspace'],
+    /* The calls are canned onto a real session's lines; nothing is written. */
   },
   {
     name: 'trigger-show-working-check',
@@ -4065,7 +4131,7 @@ export const TESTS = [
   },
   {
     name: 'feed-recommended-check',
-    what: 'Feeds: recommendations under the sources, each saying which source led there, and More in Discover opening on them',
+    what: 'Feeds: recommendations under the sources, each saying which source led there and linking its website, and More in Discover opening on them',
     needs: ['workspace'],
     /* Recommendations and directory canned; nothing is written. */
   },
@@ -5264,6 +5330,12 @@ export const TESTS = [
      * The rows are a fixture: what a session's spend adds up to and the server's
      * TOKENS and COST orders are SessionSpendTest's business. Changes nothing.
      */
+  },
+  {
+    name: 'run-step-timeout-check',
+    what: "a step's panel on a run says the timeout it was held to, None where it had none, and no row on a trigger",
+    needs: ['workspace'],
+    /* The run is a fixture; what fills the field is NodeTimeoutTest's business. Changes nothing. */
   },
   {
     name: 'run-step-session-link-check',

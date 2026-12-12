@@ -130,6 +130,13 @@ export interface AppShellProps {
    * threw the whole manual away and drew it again, a freeze of seconds.
    */
   contentKey?: string;
+  /**
+   * The content arrives where it is, with no entrance. For a move between two
+   * pages that share what is drawn around them - the tracker's menu beside
+   * Issues and every board - where the slide made the part that stayed the
+   * same look as if it jumped.
+   */
+  still?: boolean;
   onSignOut?: () => void;
   children: ReactNode;
 }
@@ -292,6 +299,7 @@ export function AppShell({
   scrollContent = !fills,
   quickChat = true,
   contentKey,
+  still = false,
   showAdmin,
   title,
   onSignOut,
@@ -552,7 +560,7 @@ export function AppShell({
           className={
             [
               styles.content,
-              hideSidebar ? styles.contentFlush : styles.contentEnter,
+              hideSidebar ? styles.contentFlush : still ? '' : styles.contentEnter,
               fills ? styles.contentFills : '',
               scrollContent ? styles.contentScroll : '',
             ]

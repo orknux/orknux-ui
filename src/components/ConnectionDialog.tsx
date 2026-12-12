@@ -36,6 +36,7 @@ const TYPE_LABELS: Record<ConnectionType, string> = {
   SLACK: 'Slack',
   SMTP: t('Email (SMTP)'),
   IMAP: t('Email inbox (IMAP)'),
+  SMPP: t('Text messages (SMPP)'),
   REDDIT: 'Reddit',
   HTTP: t('HTTP endpoint'),
 };

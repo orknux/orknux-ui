@@ -132,7 +132,7 @@ export function Thinking({ text, live = false, millis = null, startOpen = false 
   const shown = live ? since : (millis ?? (since >= TICK ? since : 0));
 
   return (
-    <div className={styles.thinking} data-testid="thinking" data-live={live}>
+    <div className={styles.thinking} data-testid="thinking" data-live={live} data-collapsed={!open}>
       <button
         type="button"
         className={styles.head}

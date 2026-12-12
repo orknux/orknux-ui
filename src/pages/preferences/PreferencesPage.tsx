@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { SessionUser } from '../../api/session';
+import { PushSettings } from './PushSettings';
 import { setChatAvatarShown, setChatCostShown, setChatSpeedShown, setMyLanguage, setMyTimeZone, setUserEmail, setUserEmailNotifications } from '../../api/users';
 import moonIcon from '../../assets/moon.svg';
 import sunIcon from '../../assets/sun.svg';
@@ -915,6 +916,8 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
                 </div>
               </div>
             )}
+
+            <PushSettings />
           </section>
 
           <section className={styles.card}>

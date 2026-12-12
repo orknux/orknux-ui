@@ -1,0 +1,14 @@
+/* A few lines tall: a query is a sentence, not a program. Sized by the layout, never by Monaco (see CodeEditor.module.css). */
+.host {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: 88px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+}
+
+.host:focus-within {
+  border-color: var(--color-text-muted);
+}

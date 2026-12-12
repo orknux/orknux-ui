@@ -31,6 +31,8 @@ import { SortControl } from '../../components/SortControl';
 import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { PAGE_SIZES, usePageSize } from '../../components/pageSize';
 import { shellUser } from '../../session/user';
+import { IssuesNav, useArrivedWithinIssues } from './IssuesNav';
+import navStyles from './IssuesNav.module.css';
 import styles from './WorkspaceIssuesPage.module.css';
 import { t } from '../../i18n';
 import { Select } from '../../components/Select';
@@ -108,6 +110,7 @@ const ORDERS: { label: string; order: IssueOrder }[] = [
  */
 export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageProps) {
   const { workspaceId = '' } = useParams();
+  const arrivedWithin = useArrivedWithinIssues();
   const navigate = useNavigate();
 
   const [issues, setIssues] = useState<IssuePage | null>(null);
@@ -372,6 +375,7 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
       showAdmin={session.admin}
       onSignOut={onSignOut}
       sidebar={<WorkspaceSidebar workspaceId={workspaceId} />}
+      still={arrivedWithin}
       /*
        * The list scrolls inside the frame rather than growing it.
        *
@@ -383,6 +387,8 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
        */
       scrollContent
     >
+      <div className={navStyles.layout}>
+      <IssuesNav workspaceId={workspaceId} current="issues" />
       <section className={styles.card}>
         <header className={styles.header}>
           <div className={styles.titleGroup}>
@@ -625,6 +631,7 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
           />
         )}
       </section>
+      </div>
     </AppShell>
   );
 }

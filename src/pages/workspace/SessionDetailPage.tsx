@@ -358,6 +358,25 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
+/** The tools whose calls carry a description of themselves for the reader, by the argument that holds it. */
+const DESCRIBED_TOOLS = new Set(['code_run']);
+
+/**
+ * What a call says it is for, where its tool takes a description: a program
+ * is read by what it does, and that is a line beside its name rather than the
+ * code under it. Null for every other tool - another's `description`, an
+ * agent's or a recipe's, is something it is making, not what the call is.
+ */
+function describedCall(tool: string | null, content: string | null): string | null {
+  if (tool === null || !DESCRIBED_TOOLS.has(tool) || content === null) return null;
+  try {
+    const said = (JSON.parse(content) as { description?: unknown }).description;
+    return typeof said === 'string' && said.trim() !== '' ? said.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** One line of the transcript: what happened, and for a tool, what came back. */
 function EventLine({ event, workspaceId }: { event: LlmSessionEvent; workspaceId: string }) {
   const text = readable(event.kind, event.content);
@@ -379,6 +398,7 @@ function EventLine({ event, workspaceId }: { event: LlmSessionEvent; workspaceId
    * agent's line is what it said, and there is no second half to show.
    */
   const answered = event.kind === 'TOOL' ? readable(event.kind, event.result) : '';
+  const described = event.kind === 'TOOL' ? describedCall(event.actor, event.content) : null;
   /*
    * A line with one long block says its size and folds from its own head, on
    * the line with the time and "still thinking", rather than on a row of its
@@ -390,7 +410,15 @@ function EventLine({ event, workspaceId }: { event: LlmSessionEvent; workspaceId
     <article className={`${styles.event} ${styles[KIND_CLASS[event.kind]]}`}>
       <div className={styles.eventHead}>
         <span className={styles.kindBadge}>{EVENT_KIND_LABEL[event.kind]}</span>
-        <span className={styles.actor}>{event.actor}</span>
+        <span className={styles.actor} title={described ?? undefined}>
+          {event.actor}
+          {/* Inside the name's span, so it shares its one line and is cut off with it rather than pushing the time away. */}
+          {described !== null && (
+            <span className={styles.callDescription} data-testid="session-event-description">
+              {described}
+            </span>
+          )}
+        </span>
         {/*
           Said, because what is drawn is not what is stored: a search for the
           name a decorator put here finds nothing, and the reader should know

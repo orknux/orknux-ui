@@ -54,6 +54,7 @@ const FIELD_LABELS: Record<string, string> = {
   maxRounds: 'Round limit',
   maxSubagentsAtOnce: 'Agents at once',
   chattiness: 'Progress messages',
+  initiative: 'Initiative',
   content: 'Content',
   source: 'Code',
   typescript: 'Code',

@@ -120,6 +120,7 @@ import { AppShell } from '../../components/AppShell';
 import { DiscardButton, SaveBar } from '../../components/SaveBar';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
+import { useSettingInView } from '../../components/settingLinks';
 import { forgetInstallation } from '../../session/installation';
 import { shellUser } from '../../session/user';
 import styles from './AdminSettingsPage.module.css';
@@ -154,6 +155,7 @@ export interface AdminSettingsPageProps {
  * it says.
  */
 function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageProps & { onDiscard: () => void }) {
+  useSettingInView();
   const [settings, setSettings] = useState<InstallationSettings | null>(null);
   /** What the default completion model may be; empty until read, and for good if it cannot be. */
   const [chatModels, setChatModels] = useState<Model[]>([]);
@@ -708,7 +710,7 @@ function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageP
     >
       {/* The sections down the side, read off the headings below: eighteen of them, and the menu is how one is found. */}
       <div className={menuStyles.withMenu}>
-      <SectionMenu within={sectionsRef} />
+      <SectionMenu within={sectionsRef} nested={{ group: 'h3', row: `.${styles.setting}`, label: `.${styles.settingLabel}` }} />
       <section className={styles.card} ref={sectionsRef}>
         <header className={styles.header}>
           <div className={styles.titleBlock}>
@@ -2949,7 +2951,7 @@ function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageP
               </div>
             </dl>
 
-            <div className={styles.setting}>
+            <div className={styles.setting} data-setting-row="">
               <div className={styles.settingText}>
                 <span className={styles.labelWithHint}>
                   <p className={styles.settingLabel}>{t('Largest file')}</p>

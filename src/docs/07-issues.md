@@ -4,7 +4,7 @@ Each workspace has a tracker of its own. An issue about a workflow belongs
 beside the workflow, and the alternative - a link to another product - is a link
 nobody follows while they are in the middle of fixing something.
 
-It is small on purpose. There are no projects, no milestones, no boards and no
+It is small on purpose. There are no projects, no milestones and no
 workflow of its own: a title, what is wrong, who is looking at it, and the
 conversation underneath.
 
@@ -382,6 +382,44 @@ Attachments use the installation's own storage and its size limit, and can be
 switched off for the whole installation; see Administration. Switched off, the
 buttons are not offered, and what has already been attached stays readable.
 
+## Boards
+
+The menu to the left of the tracker lists **Issues** - the list - and every
+board under it, with **+ New board** at the end. A board shows the workspace's issues as columns of cards, one
+column per status, holding what a **query** finds. A card dragged to another
+column is that issue moved to that status - the list, the issue page and the
+bell all see it - so a board is a way of working the tracker, not a copy of it.
+A board keeps only its name and its query: the cards are whatever the query
+finds when it is opened, so it is never out of date.
+
+The query is written the way Jira's **JQL** is:
+
+    status in (Open, "In progress") AND assignee = currentUser() ORDER BY updated DESC
+
+| Field | Means | Example |
+| --- | --- | --- |
+| `status` | a status, by its name or key | `status != Closed` |
+| `type` | an issue type | `type in (Bug, Feature)` |
+| `labels` | a label it carries | `labels = p1` |
+| `assignee` | who has it: a person, an agent or a model | `assignee = currentUser()`, `assignee is EMPTY` |
+| `reporter` | who filed it | `reporter = alice` |
+| `text`, `title`, `description` | words in it, with `~` | `text ~ login` |
+| `number` | its number | `number in (4, 7)` |
+| `created`, `updated`, `commented` | when | `updated >= -7d`, `created >= startOfWeek()` |
+
+Clauses combine with `AND`, `OR`, `NOT` and brackets, and `ORDER BY` sorts
+(`ORDER BY updated DESC, number`). A date is `2026-12-01`, a time from now
+(`-7d`, `-2w`, `-3h`), `now()`, `startOfDay()`, `startOfWeek()` or
+`startOfMonth()`. The query is not on the board itself: **Board settings**
+opens the name and the query, and **Remove board**. The query editor colours
+fields, keywords, values and dates as you type and completes them - a field at
+the start of a clause, its operators after it, and after the operator that
+field's values: the workspace's statuses, types, labels and people, or a date
+(Ctrl+Space asks anywhere). It checks the query as you type and says how many
+issues it finds, or what is wrong and at which character, marking it in the text - a status, type or
+person the workspace does not have is an error rather than an empty board. A
+board draws at most 500 cards and says so when there are more.
+
 ## Notifications
 
 ![The bell, open beside the account menu](/screens/notifications.png)
@@ -396,6 +434,7 @@ waiting.
 | new comment | somebody said something on an issue you filed, hold or watch |
 | mentioned you | somebody wrote your name in a comment |
 | you are now an observer | somebody put you on an issue's observers |
+| a note for you | an agent working for you sent it with `notify_person` - a reminder you asked for, or news of its work |
 
 You are never told about your own doing, and the feed crosses workspaces: it is
 everything on the issues that concern you, in every workspace your roles let you
@@ -404,6 +443,23 @@ see, newest first. Each row opens the issue it is about.
 Opening the panel is what marks them seen. The count is asked for on a timer of
 about a minute and again whenever you come back to the window, rather than
 pushed down a socket held open all day for a number that changes a few times.
+
+**Notes from agents.** An agent can tell you something with `notify_person`, at
+once or at a time: *"remind me in two hours to call the supplier"* is a note
+that rings at two hours, whether or not the chat is still open. It goes to the
+person the conversation belongs to - a chat's owner, a task's starter - and to
+nobody else; an agent answering in a Slack thread has nobody in Orknux to ring
+and is not offered it. Pressing it opens the chat it came from.
+
+**On your phone.** What the bell rings for can also arrive as a notification of
+your phone or computer, even with Orknux closed: Preferences -> Notifications ->
+**On your devices** -> *Switch on in this browser*, in each browser you want it
+in - open Orknux on your phone and switch it on there. *Send a test* shows one at
+once. On an iPhone, add Orknux to the home screen first (Share, then *Add to Home
+Screen*) and switch it on from there; Safari in a tab cannot show them. Browsers
+allow this only on an installation reached over **https** (or on localhost), so
+an address like `http://192.168.0.10:8080` cannot offer it. The mail, where you
+chose it under *Issue Email*, follows the same news.
 
 ## From an assistant
 

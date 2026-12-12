@@ -23,7 +23,7 @@ const { browser, context, page } = await open({ viewport: { width: 1440, height:
 const at = (secondsAgo) => new Date(Date.now() - secondsAgo * 1000).toISOString();
 const file = (id, filename, contentType = 'text/plain') => ({ id, filename, contentType, sizeBytes: 1200 });
 const HISTORY = [
-  { role: 'user', content: 'Here is the log.', actor: null, takes: [], thinking: null, thinkingMillis: null, at: at(300), attachments: [file('701', 'server.log')] },
+  { role: 'user', content: 'Here is the log.\n\nAttached: server.log', actor: null, takes: [], thinking: null, thinkingMillis: null, at: at(300), attachments: [file('701', 'server.log')] },
   { role: 'assistant', content: 'I wrote up what I found.', actor: null, takes: [], thinking: null, thinkingMillis: null, at: at(280), attachments: [file('702', 'findings.md')] },
 ];
 
@@ -72,6 +72,21 @@ await context.addInitScript((history) => {
   };
 }, HISTORY);
 
+/*
+ * The upload goes by XMLHttpRequest - fetch cannot say how far a file has got -
+ * so it is answered at the network, where either is caught, and nothing is
+ * stored.
+ */
+await page.route('**/api/workspaces/*/attachments', (route) =>
+  route.request().method() === 'POST'
+    ? route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ attachments: [{ id: '801', filename: 'notes.txt', contentType: 'text/plain', sizeBytes: 5 }] }),
+      })
+    : route.continue(),
+);
+
 /** Which kind of row a file chip is drawn in: the person's message, an answer, or neither. */
 const rowOf = (id) =>
   page.evaluate((wanted) => {
@@ -107,6 +122,10 @@ await page.waitForSelector('[data-message-file="801"]', { timeout: 10_000 }).cat
 record((await rowOf('801')) === 'user', `a file sent with a message is under it the moment it is sent (${await rowOf('801')})`);
 const sentIds = await page.evaluate(() => window.__files.sentIds);
 record(JSON.stringify(sentIds) === '["801"]', `and it went with that message (${JSON.stringify(sentIds)})`);
+// The "Attached: …" the send adds is for the model; the person sees the chip, so the bubble shows only what they typed.
+const bubbles = await page.locator('[class*="_userBubble_"]').allInnerTexts();
+record(bubbles.includes('Here is the log.') && bubbles.includes('And here are my notes.') && !bubbles.some((one) => one.includes('Attached:')),
+  `a message's bubble shows what was typed, not the Attached line (${JSON.stringify(bubbles)})`);
 
 /* Filed by the agent's side mid-turn: under the answer while the turn runs. */
 await page.waitForSelector('[data-message-file="802"]', { timeout: 10_000 }).catch(() => {});

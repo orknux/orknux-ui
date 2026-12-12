@@ -449,6 +449,20 @@ they are the lines above its answer.
 | **Medium** | That, and every few calls what it has found. Every agent that existed before this setting is on Medium, which is what agents had always been told. |
 | **High** | A line at every step. |
 
+**Initiative.** How far the agent goes on its own before it hands back to you.
+Models differ most here: one does a step and ends with *"next I would check
+X"*, or gives up at the first thing that fails, where another goes on fixing
+what nobody asked about.
+
+| Level | What the agent does |
+|---|---|
+| **Default** | Nothing is said to the model about it, so it keeps its own habit. Every agent that existed before this setting is on Default and behaves exactly as before. |
+| **Passive** | Does what was asked, with as few steps as it takes, and stops. Where more could be done it says so in a sentence rather than doing it, and when something fails it says what failed rather than working round it. |
+| **Active** | Does the next step itself - looks it up, checks the guess, runs the query - instead of suggesting it or asking whether to, and when an attempt fails it tries another way until the goal is reached. It hands back when the goal is reached, when it has run out of things to try (saying what it tried and what is in the way), or when only you can decide. It still asks first before anything that cannot be undone or goes beyond what was asked: deleting or overwriting, sending to other people, spending money, or changing production or shared settings. |
+
+A workflow node can set its own, for that node only; see *An agent node's own
+settings* under Workflows.
+
 A workflow node running the agent can set a level of its own, which wins for
 that node (see *An agent node's own settings* under Workflows). A person can set
 it for **one message**, too: a command word in the message - `!progress-none`,
@@ -1164,7 +1178,8 @@ provider's limit. Under that, every tool it holds is carried anyway.
   `draw_picture`, `picture_link`, `svg_draw`, `svg_toPng`, `pdf_toPng`,
   `pdf_preview`, `charts_render` and `diagram_render`; the music tools
   `midi_read`, `midi_write` and `midi_render`; and the readers `svg_read`,
-  `svg_measure`, `xml_query`, `pdf_search` and `validate_format`.
+  `svg_measure`, `xml_query`, `pdf_search`, `sqlite_tables`, `sqlite_query` and
+  `validate_format`.
 
 **The tools that reach outside start off** - `http_get`, `http_request`,
 `http_download`, `web_search`, `web_searchImages` and `feed_read` - and are
@@ -1291,6 +1306,14 @@ and `svg_read` and `pdf_read` all point at them.
   applied: their boxes, the drawing's extent and its scale in millimetres, and,
   asked for, the distinct sizes, the nearest-neighbour pitch, the closest gaps
   and the shapes grouped by how close they are - the pads of a footprint, say.
+- **`sqlite_tables`** and **`sqlite_query`** read a **SQLite database** somebody
+  attached - a `.db`, `.sqlite` or `.sqlite3` file: the first lists its tables and
+  views with their columns and row counts, the second runs one statement that
+  reads (SELECT, WITH, VALUES, EXPLAIN or PRAGMA) and answers the columns and a
+  page of rows. The file is opened read-only on a private copy, so nothing in it
+  can be changed and no other file can be reached. A hundred rows an answer, and
+  a query still running after 30 seconds is stopped; both are under Limits in
+  Admin Settings.
 - **`pdf_search`** finds words, a phrase or a regular expression in a PDF and
   answers the pages and the text around each match, saying when a scan has no
   text layer to search. `pdf_read` reads a range of pages; a read that would be
@@ -1899,7 +1922,7 @@ endpoints. A connection made in the admin section can be marked as the default
 for new workspaces; that setting lives on the connection's own page.
 
 A connection has a kind — **Slack**, **Email (SMTP)**, **Email inbox (IMAP)**,
-**Reddit** or **HTTP endpoint**, or one a loaded plugin brings — and the kind
+**Text messages (SMPP)**, **Reddit** or **HTTP endpoint**, or one a loaded plugin brings — and the kind
 decides what it asks for. A **Reddit** connection is a Reddit app — a "script"
 app made at reddit.com/prefs/apps — and asks for its client id and secret and
 nothing else: there is one Reddit API, and its Test asks Reddit for a token with
@@ -2089,6 +2112,24 @@ naming the host — carries the connection through that web proxy with a
 
 New mail does not start a workflow: there is no "new mail" trigger yet, because
 nothing watches the mailbox between an agent's reads.
+
+### Sending text messages (SMPP)
+
+A **Text messages (SMPP)** connection is an SMS gateway or a carrier's SMSC,
+spoken to over SMPP - the protocol SMS providers offer businesses. It asks for
+the gateway's **host** and **port** (2775, or 3550 with TLS where the gateway
+offers it), the **system ID** and **password** the provider gave you, and the
+**sender** a phone shows: a number with its country code, or a name of up to
+eleven letters where your provider allows one. **Test Connection** logs in to
+the gateway and out again.
+
+An agent granted the connection under its Connections gets **sms_send**, which
+texts a phone: a number with its country code and up to 1000 characters, sent as
+several messages joined on the phone where it runs past one. A text costs money
+and reaches somebody's pocket at once, so every one is written in the
+workspace's audit log, with the number and the agent. Like every outbound call it
+follows the proxy rules: a rule matching `smpp://host:port` sends it through that
+proxy.
 
 ### Recommended integrations
 

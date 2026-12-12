@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { previewFeed } from '../../api/feeds';
 import type { FeedPreview } from '../../api/feeds';
 import dialog from '../../components/Dialog.module.css';
+import { siteOf } from './FeedRecommended';
 import { t } from '../../i18n';
 import styles from './FeedsPage.module.css';
 
@@ -63,8 +64,13 @@ export function useFeedLook(workspaceId: string, url: string, enabled: boolean, 
   return { preview, looking, lookError };
 }
 
-/** The look drawn: a line while reading, the reason it could not be read, or the feed's title and items. */
-export function FeedLookBox({ look, asked }: { look: FeedLook; asked: string }) {
+/**
+ * The look drawn: a line while reading, the reason it could not be read, or the
+ * feed's title and items. The address is always drawn, as a link, even where
+ * it is what was typed: in Discover nothing was typed, and an address nobody
+ * could open was a dead end. [asked] is kept for the callers that pass it.
+ */
+export function FeedLookBox({ look }: { look: FeedLook; asked?: string }) {
   const { preview, looking, lookError } = look;
   return (
     <>
@@ -76,10 +82,19 @@ export function FeedLookBox({ look, asked }: { look: FeedLook; asked: string }) 
       )}
       {preview !== null && (
         <div className={styles.preview} data-testid="feed-preview">
+          {/* Both are links: the title to the site the feed belongs to, the address to the feed itself. */}
           <p className={styles.previewTitle} data-testid="feed-preview-title">
-            {preview.title ?? preview.url}
+            {(preview.siteUrl ?? siteOf(preview.url)?.href ?? null) === null ? (preview.title ?? preview.url) : (
+              <a className={styles.previewLink} href={preview.siteUrl ?? siteOf(preview.url)?.href} target="_blank" rel="noreferrer noopener">
+                {preview.title ?? preview.url}
+              </a>
+            )}
           </p>
-          {preview.url !== asked.trim() && <p className={styles.previewUrl}>{preview.url}</p>}
+          <p className={styles.previewUrl}>
+            <a className={styles.previewLink} href={preview.url} target="_blank" rel="noreferrer noopener" data-testid="feed-preview-url">
+              {preview.url}
+            </a>
+          </p>
           <ul className={styles.previewItems}>
             {preview.titles.map((title, index) => (
               <li key={index}>{title}</li>

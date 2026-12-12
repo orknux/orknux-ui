@@ -54,7 +54,14 @@ interface Refused {
  * the server's refusal in the reader's language where it sent one, and a
  * connection that broke said as one rather than as "Failed to fetch".
  */
-export async function sendUpload<T>(url: string, form: FormData, fallback: string): Promise<T> {
+export async function sendUpload<T>(
+  url: string,
+  form: FormData,
+  fallback: string,
+  /** How many bytes of the request have gone up, of how many; asked for, the request goes by XMLHttpRequest, which can say. */
+  onProgress?: (sent: number, total: number) => void,
+): Promise<T> {
+  if (onProgress !== undefined) return sendWatched<T>(url, form, fallback, onProgress);
   let answer: Response;
   try {
     answer = await fetch(url, { method: 'POST', body: form, credentials: 'include' });
@@ -67,4 +74,37 @@ export async function sendUpload<T>(url: string, form: FormData, fallback: strin
     throw new Error(message === undefined ? fallback : refusalOf(message, said?.code, said?.arguments));
   }
   return (said ?? {}) as T;
+}
+
+/**
+ * [sendUpload] with progress: `fetch` cannot say how much of a request body
+ * has gone, and a 200 MB file going up for a minute with nothing moving looks
+ * like nothing happening at all.
+ */
+function sendWatched<T>(url: string, form: FormData, fallback: string, onProgress: (sent: number, total: number) => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', url);
+    request.withCredentials = true;
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded, event.total);
+    };
+    request.onerror = () =>
+      reject(new Error(t('The server could not be reached, or the connection to it broke before it answered.')));
+    request.onload = () => {
+      let said: (T & Refused) | null = null;
+      try {
+        said = JSON.parse(request.responseText) as T & Refused;
+      } catch {
+        said = null;
+      }
+      if (request.status < 200 || request.status >= 300) {
+        const message = said?.message ?? said?.error;
+        reject(new Error(message === undefined ? fallback : refusalOf(message, said?.code, said?.arguments)));
+        return;
+      }
+      resolve((said ?? {}) as T);
+    };
+    request.send(form);
+  });
 }

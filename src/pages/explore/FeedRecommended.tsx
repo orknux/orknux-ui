@@ -30,6 +30,21 @@ export function becauseSaid(because: string[]): string {
 }
 
 /**
+ * The website a feed belongs to, from its address alone: the directory keeps
+ * only the feed's, and the feed's own XML is no page to look at before
+ * deciding. Null for anything that is not http(s).
+ */
+export function siteOf(feedUrl: string): { href: string; host: string } | null {
+  try {
+    const address = new URL(feedUrl);
+    if (address.protocol !== 'https:' && address.protocol !== 'http:') return null;
+    return { href: `${address.origin}/`, host: address.hostname.replace(/^www\./, '') };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Feeds to follow next, under the sources: the directory's other feeds of the
  * topics and countries the workspace's own are filed under, each saying which
  * of them led there, and added in one click.
@@ -81,14 +96,32 @@ export function FeedRecommended({ workspaceId, sources, onAdded, onMore }: FeedR
   return (
     <section className={styles.recommended} aria-label={t('Recommended feeds')} data-testid="feed-recommended">
       <p className={rail.catalogsTitle}>{t('RECOMMENDED')}</p>
-      {shown.map((one) => (
+      {shown.map((one) => {
+        const site = siteOf(one.url);
+        return (
         <div key={one.url} className={styles.recommendedRow} data-testid="feed-recommended-row" data-url={one.url}>
           <img src={rssIcon} alt="" width={14} height={14} />
           <span
             className={styles.recommendedText}
             title={[one.title, one.category, one.description, one.url].filter((part) => part !== null && part !== '').join('\n')}
           >
-            <span className={styles.recommendedTitle}>{one.title}</span>
+            <span className={styles.recommendedTitle}>
+              {site === null ? (
+                one.title
+              ) : (
+                <a
+                  className={styles.recommendedLink}
+                  href={site.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={tf('Open {site}', { site: site.host })}
+                  data-testid="feed-recommended-link"
+                >
+                  {one.title}
+                </a>
+              )}
+              {site !== null && <span className={styles.recommendedSite}> · {site.host}</span>}
+            </span>
             <span className={styles.recommendedWhy} data-testid="feed-recommended-why">
               {becauseSaid(one.because)}
             </span>
@@ -110,7 +143,8 @@ export function FeedRecommended({ workspaceId, sources, onAdded, onMore }: FeedR
             <img src={plusIcon} alt="" width={10} height={10} />
           </button>
         </div>
-      ))}
+        );
+      })}
       <button type="button" className={styles.linkButton} onClick={onMore} data-testid="feed-recommended-more">
         {t('More in Discover')}
       </button>

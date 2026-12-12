@@ -362,6 +362,15 @@ export async function duplicateModelProvider(id: string): Promise<{ id: string; 
   return data.duplicateModelProvider;
 }
 
+/** A copy of a connection beside it, under "(copy)", with every field and its credentials. */
+export async function duplicateWorkspaceConnection(id: string): Promise<{ id: string; name: string }> {
+  const data = await graphql<{ duplicateWorkspaceConnection: { id: string; name: string } }>(
+    `mutation DuplicateWorkspaceConnection($id: ID!) { duplicateWorkspaceConnection(id: $id) { id name } }`,
+    { id },
+  );
+  return data.duplicateWorkspaceConnection;
+}
+
 /** A copy of an MCP server beside it, under "(copy)", with its address, headers and credential. */
 export async function duplicateMcpServer(id: string): Promise<{ id: string; name: string }> {
   const data = await graphql<{ duplicateMcpServer: { id: string; name: string } }>(

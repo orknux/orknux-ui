@@ -106,6 +106,11 @@ export interface ExecutionStep {
    */
   attempts: number;
   /**
+   * How long one attempt of the step may take, in seconds, as its node said
+   * when the run started; null where it may take as long as it takes.
+   */
+  timeoutSeconds?: number | null;
+  /**
    * Copied from an earlier run rather than performed here, which is what every
    * step ahead of a re-run's starting point is. Its status and its times are
    * that earlier run's, so the page has to say where they came from.
@@ -361,7 +366,7 @@ const EXECUTION_DETAIL_FIELDS = `
   cost { amount partlyUnpriced sessions }
   version { draft publicationId publishedAt publishedBy current editedSince newestPublishedAt }
   parameters { nodeKey name value reference expression }
-  steps { key kind name description status startedAt finishedAt durationSeconds input output error actionId conditionId agentId sessionId streamOutput branch branchOption childExecutionId attempts carriedOver enabled x y }
+  steps { key kind name description status startedAt finishedAt durationSeconds input output error actionId conditionId agentId sessionId streamOutput branch branchOption childExecutionId attempts timeoutSeconds carriedOver enabled x y }
   edges { source target branch option }
   logs { id nodeKey at level message }
   pictures { id nodeKey url prompt filename contentType }

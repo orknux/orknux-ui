@@ -8150,7 +8150,7 @@ Change the keystroke in Preferences.`}
                             with it, and the next Backspace reached the canvas — where
                             it deleted the selected node.
                           */}
-                          {draft.mappings.map((mapping, index) => (draft.kind === 'AGENT' && (mapping.name === 'chattiness' || mapping.name === 'reasoningEffort')) ? null : (
+                          {draft.mappings.map((mapping, index) => (draft.kind === 'AGENT' && (mapping.name === 'chattiness' || mapping.name === 'initiative' || mapping.name === 'reasoningEffort')) ? null : (
                             <div className={styles.parameter} key={index} data-mapping-name={mapping.name}>
                               <span className={styles.parameterHead}>
                                 {(draft.kind === 'OBJECT' && draft.objectId === null) || draft.kind === 'WORKFLOW' ? (
@@ -8568,6 +8568,42 @@ Change the keystroke in Preferences.`}
                         <option value="LOW">{t('Low')}</option>
                         <option value="MEDIUM">{t('Medium')}</option>
                         <option value="HIGH">{t('High')}</option>
+                      </Select>
+                    </div>
+                  </div>
+                )}
+
+                {/*
+                  How far the agent goes on its own, for this node only: its own
+                  initiative parameter, which the agent's setting gives way to.
+                  Empty is the agent's.
+                */}
+                {draft.kind === 'AGENT' && (
+                  <div className={styles.field}>
+                    <span className={styles.labelWithHint}>
+                      <label className={styles.label} htmlFor="node-initiative">{t('Initiative')}</label>
+                      <FieldHint label={t('Initiative')}>
+                        {t('How far the agent goes on its own before it hands back. Passive: does what was asked and stops. Active: does the next step itself and keeps trying until the goal is reached, asking first only before something risky. Default: says nothing about it. Agent’s setting uses the agent’s own.')}
+                      </FieldHint>
+                    </span>
+                    <div className={styles.inputWrapper}>
+                      <Select
+                        id="node-initiative"
+                        className={`${styles.input} ${styles.select}`}
+                        data-node-initiative=""
+                        value={draft.mappings.find((one) => one.name === 'initiative')?.expression ?? ''}
+                        onChange={(picked) => {
+                          const others = draft.mappings.filter((one) => one.name !== 'initiative');
+                          setDraft({
+                            ...draft,
+                            mappings: picked === '' ? others : [...others, { name: 'initiative', expression: picked, mode: 'VALUE' as MappingMode }],
+                          });
+                        }}
+                      >
+                        <option value="">{t('Agent’s setting')}</option>
+                        <option value="DEFAULT">{t('Default')}</option>
+                        <option value="PASSIVE">{t('Passive')}</option>
+                        <option value="ACTIVE">{t('Active')}</option>
                       </Select>
                     </div>
                   </div>

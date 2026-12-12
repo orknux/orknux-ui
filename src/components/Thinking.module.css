@@ -61,3 +61,74 @@
   max-height: 18rem;
   overflow: auto;
 }
+
+/*
+ * Folded, the row is a line and not a card: as wide as what it says, with no
+ * box or tint, and only the kind's colour as a thin mark at its left. A turn
+ * of a dozen rounds drew a dozen full-width boxes between the answers, and the
+ * page read as its bookkeeping. Opened, it is the card again.
+ */
+.thinking[data-collapsed='true'] {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px var(--space-12) 3px var(--space-8);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-8);
+  opacity: 0.7;
+}
+
+.thinking[data-collapsed='true']:hover,
+.thinking[data-collapsed='true']:focus-within {
+  background: var(--color-surface);
+  opacity: 1;
+}
+
+.thinking[data-collapsed='true'] .badge {
+  padding: 0 var(--space-4);
+  font-size: 10px;
+}
+
+/*
+ * Movement, quietly: a folded row arrives by fading in, its tint runs from
+ * the kind's colour into nothing, and while it is still going - a model
+ * thinking, a tool running - a light passes along it, so a row that is
+ * working never reads as one that stopped.
+ */
+.thinking[data-collapsed='true'] {
+  background: linear-gradient(90deg, var(--kind-soft) 0%, transparent 85%);
+  background-size: 100% 100%;
+  transition: opacity 0.25s ease, background-color 0.25s ease;
+  animation: thinkingArrive 0.35s ease-out backwards;
+}
+
+.thinking[data-collapsed='true']:hover {
+  background: linear-gradient(90deg, var(--kind-soft) 0%, var(--color-surface) 60%, transparent 100%);
+}
+
+.thinking[data-collapsed='true'][data-live='true'] {
+  background:
+    linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--kind-colour) 22%, transparent) 50%, transparent 80%),
+    linear-gradient(90deg, var(--kind-soft) 0%, transparent 85%);
+  background-size: 250% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  animation: thinkingArrive 0.35s ease-out backwards, thinkingSweep 1.8s ease-in-out infinite;
+}
+
+@keyframes thinkingArrive {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 0.7; transform: none; }
+}
+
+@keyframes thinkingSweep {
+  from { background-position: 150% 0, 0 0; }
+  to { background-position: -50% 0, 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thinking[data-collapsed='true'],
+  .thinking[data-collapsed='true'][data-live='true'] {
+    animation: none;
+  }
+}

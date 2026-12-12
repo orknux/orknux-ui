@@ -545,6 +545,12 @@
   white-space: nowrap;
 }
 
+.callDescription {
+  margin-left: var(--space-8);
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+
 .at {
   flex-shrink: 0;
   font-family: var(--font-mono);

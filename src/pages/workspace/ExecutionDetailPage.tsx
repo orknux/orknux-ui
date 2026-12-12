@@ -1570,6 +1570,18 @@ function NodeDetailsPanel({
         every node in every run is a row nobody reads twice.
       */}
       {step.attempts > 1 && <PanelField label={t('Attempts')}>{step.attempts}</PanelField>}
+      {/*
+        The node's timeout as this run held it to, so a step cut short reads
+        against the number that cut it, and one still going says how long it
+        has. Not on a trigger or an object, which run no work to time.
+      */}
+      {step.kind !== 'TRIGGER' && step.kind !== 'OBJECT' && (
+        <PanelField label={t('Timeout')}>
+          <span data-testid="step-timeout">
+            {(step.timeoutSeconds ?? 0) > 0 ? formatDuration(step.timeoutSeconds ?? null) : t('None')}
+          </span>
+        </PanelField>
+      )}
       <PanelField label={t('Duration')}>{formatDuration(step.durationSeconds)}</PanelField>
       <PanelField label={t('Started')}>{timeOf(step.startedAt)}</PanelField>
       <PanelField label={t('Finished')}>{timeOf(step.finishedAt)}</PanelField>

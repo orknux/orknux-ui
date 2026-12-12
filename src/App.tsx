@@ -129,7 +129,7 @@ export function App() {
    * app's "Open in Orknux" (which names its files in the query) used to land on
    * the home page once they had signed in, and what it was for was gone.
    */
-  const goingTo = returnAddress(location.state);
+  const goingTo = returnAddress(location.state) ?? returnAddress({ from: new URLSearchParams(location.search).get('from') });
 
   return (
     <Routes>
@@ -137,7 +137,11 @@ export function App() {
         path="/login"
         element={
           session ? (
-            <Navigate to={goingTo ?? signedInHome} replace />
+            goingTo && servedByServer(goingTo) ? (
+              <LeaveFor address={goingTo} />
+            ) : (
+              <Navigate to={goingTo ?? signedInHome} replace />
+            )
           ) : (
             <LoginPage onSubmit={handleSignIn} onResetPassword={() => navigate('/forgot-password')} />
           )
@@ -193,8 +197,25 @@ function AnalysisMoved() {
 }
 
 /** The address a sign-in was asked from, when it is a page of this interface; never the sign-in page or another site. */
+/**
+ * An address the server answers itself rather than a page of this interface - a
+ * hosted page under /api/artifacts, an attachment. The server sends a signed-out
+ * browser that opened one to /login?from=..., and the router cannot show it, so
+ * signing in leaves for it with a full page load.
+ */
+function servedByServer(address: string): boolean {
+  return address.startsWith('/api/');
+}
+
+function LeaveFor({ address }: { address: string }) {
+  useEffect(() => {
+    window.location.replace(address);
+  }, [address]);
+  return null;
+}
+
 function returnAddress(state: unknown): string | null {
   const from = (state as { from?: unknown } | null)?.from;
-  if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//') || from.startsWith('/login')) return null;
+  if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//') || from.startsWith('/\\') || from.startsWith('/login')) return null;
   return from;
 }
