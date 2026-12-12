@@ -97,6 +97,21 @@
   }
 }
 
+.autoSummarize {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-top: var(--space-16);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.autoSummarize + .section {
+  margin-top: var(--space-8);
+}
+
 .section {
   margin: var(--space-16) 0 var(--space-6);
   font-weight: 600;

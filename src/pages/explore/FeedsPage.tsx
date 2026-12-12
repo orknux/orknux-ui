@@ -212,6 +212,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const reading = useRef<Reading | null>(null);
   /** Counts presses and stops, so a bulletin still being written knows it was called off. */
   const listenTurn = useRef(0);
+  const [autoSummarize, setAutoSummarize] = useState(autoSummarizeBefore);
   /** Whether the list's digest panel is open: the sparkle over the list opens it, its cross closes it. */
   const [digestOpen, setDigestOpen] = useState(false);
   /**
@@ -432,6 +433,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     setSummaryError(null);
     setSummaryFolded(summaryFoldedBefore());
     hush();
+    setSummarizing(false);
     if (openId === null) return;
     let left = false;
     fetchFeedArticle(openId)
@@ -444,7 +446,22 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     if (answeredBy !== '') {
       fetchFeedSummary(openId, answeredBy, language, depth)
         .then((kept) => {
-          if (!left) setSummary(kept);
+          if (left) return;
+          setSummary(kept);
+          // Off unless chosen: a summary is a model call, and opening an entry should not spend one by itself.
+          if (kept === null && autoSummarize) {
+            setSummarizing(true);
+            summarizeFeedItem(openId, answeredBy, language, false, depth)
+              .then((written) => {
+                if (!left) setSummary(written);
+              })
+              .catch((cause) => {
+                if (!left) setSummaryError(cause instanceof Error ? cause.message : t('The summary could not be written.'));
+              })
+              .finally(() => {
+                if (!left) setSummarizing(false);
+              });
+          }
         })
         .catch(() => undefined);
     }
@@ -1013,6 +1030,18 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
             </section>
           )}
 
+          <label className={styles.autoSummarize} title={t('Each article you open is summarized by whoever is chosen to summarize, unless a summary is kept already')}>
+            <input
+              type="checkbox"
+              checked={autoSummarize}
+              onChange={(event) => {
+                setAutoSummarize(event.target.checked);
+                rememberAutoSummarize(event.target.checked);
+              }}
+              data-testid="feed-auto-summarize"
+            />
+            {t('Summarize articles as they open')}
+          </label>
           <p className={styles.section}>{t('Latest')}</p>
           {freshAbove > 0 && (
             <button type="button" className={styles.freshPill} onClick={toTop} data-testid="feed-fresh-pill">
@@ -1287,6 +1316,26 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
       />
     </AppShell>
   );
+}
+
+/** Where the choice to summarize every article as it opens is remembered, per browser; off until chosen. */
+const AUTO_SUMMARIZE_KEY = 'orknux.feeds.autoSummarize';
+
+function autoSummarizeBefore(): boolean {
+  try {
+    return window.localStorage.getItem(AUTO_SUMMARIZE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberAutoSummarize(on: boolean) {
+  try {
+    if (on) window.localStorage.setItem(AUTO_SUMMARIZE_KEY, '1');
+    else window.localStorage.removeItem(AUTO_SUMMARIZE_KEY);
+  } catch {
+    // Not remembered, then: it holds for this visit.
+  }
 }
 
 /** Where the reading pane remembers that its summary was folded away, for every entry after. */

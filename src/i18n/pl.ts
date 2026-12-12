@@ -5200,6 +5200,8 @@ export const PL: Record<string, string> = {
   "The article retold as a radio news item by whoever is chosen to summarize, then read aloud": "Artykuł opowiedziany jak wiadomość radiowa przez wybrany model lub agenta, a potem przeczytany na głos",
   "Choose a model or an agent to write the bulletin with.": "Wybierz model lub agenta, który napisze serwis.",
   "The bulletin could not be written.": "Nie udało się napisać serwisu.",
+  "Summarize articles as they open": "Streszczaj artykuły przy otwarciu",
+  "Each article you open is summarized by whoever is chosen to summarize, unless a summary is kept already": "Każdy otwarty artykuł jest streszczany przez wybrany model lub agenta, chyba że streszczenie już istnieje",
   "Summarizing…": "Streszczam…",
   "That address could not be read as a feed.": "Tego adresu nie da się odczytać jako kanału.",
   "(the feed's own title when empty)": "(tytuł kanału, gdy puste)",

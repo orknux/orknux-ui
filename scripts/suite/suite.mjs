@@ -4148,6 +4148,12 @@ export const TESTS = [
     /* Speech model, summary, bulletin and the clips canned; nothing is written. Needs entries in the workspace. */
   },
   {
+    name: 'feeds-auto-summarize-check',
+    what: 'Feeds: a switch above Latest, off by default, that summarizes each article as it opens unless a summary is kept',
+    needs: ['workspace'],
+    /* Entries, the article and summaries canned; nothing is written. */
+  },
+  {
     name: 'feed-to-top-check',
     what: 'Feeds: a button back to the top of the list and of a long article, shown only once scrolled down',
     needs: ['workspace'],
