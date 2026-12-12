@@ -93,6 +93,23 @@ await page.waitForURL(/\/chat\/group\/\d+/, { timeout: 15_000 });
 const groupId = /\/chat\/group\/(\d+)/.exec(page.url())[1];
 await page.waitForSelector('[data-testid="group-chat-input"]', { state: 'visible', timeout: 15_000 });
 record((await page.locator('[data-testid="group-chat-title"]').textContent())?.trim() === title, 'the + starts a group chat and opens it');
+
+// Drawn as a one-to-one chat is: a title bar ruled off the conversation, and the same composer box.
+const drawnAs = await page.evaluate(() => {
+  const bar = document.querySelector('[data-testid="group-chat-title"]')?.closest('header');
+  const box = document.querySelector('[data-testid="group-chat-input"]')?.parentElement;
+  const send = document.querySelector('[data-testid="group-chat-send"]');
+  const css = (el) => (el ? getComputedStyle(el) : null);
+  return {
+    barRule: css(bar)?.borderBottomStyle ?? null,
+    barFill: css(bar)?.backgroundColor ?? null,
+    pageFill: css(document.querySelector('[data-testid="group-chat"]'))?.backgroundColor ?? null,
+    sendInsideBox: box !== null && send !== null && box.contains(send),
+    boxClass: box?.className ?? '',
+  };
+});
+record(drawnAs.barRule === 'solid' && drawnAs.barFill !== drawnAs.pageFill, `the name and Members sit in a title bar, not among the messages (${JSON.stringify(drawnAs)})`);
+record(drawnAs.sendInsideBox && /composerBox/.test(drawnAs.boxClass), `the composer is the one-to-one chat's box, Send inside it (${drawnAs.boxClass})`);
 record(
   (await page.locator(`[data-testid="group-chat-row"][data-group-id="${groupId}"]`).count()) === 1,
   'and it is listed in the section',

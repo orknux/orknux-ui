@@ -36,6 +36,9 @@ import { Select } from '../../components/Select';
 import { Thinking } from '../../components/Thinking';
 import { t, tf } from '../../i18n';
 import styles from './GroupChatView.module.css';
+import chat from './ChatPage.module.css';
+import cpuIcon from '../../assets/cpu.svg';
+import usersIcon from '../../assets/users.svg';
 
 export interface GroupChatViewProps {
   groupId: string;
@@ -315,6 +318,16 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     caretAfter.current = suggest.start + member.mention.length + 2;
   }
 
+  // The field grows a line at a time, as the one-to-one composer does, up to a third of the window.
+  useLayoutEffect(() => {
+    const field = composer.current;
+    if (field === null) return;
+    field.style.height = '20px';
+    const most = Math.max(60, Math.round(window.innerHeight / 3));
+    field.style.height = `${Math.min(field.scrollHeight, most)}px`;
+    field.style.overflowY = field.scrollHeight > most ? 'auto' : 'hidden';
+  }, [draft]);
+
   useLayoutEffect(() => {
     const place = caretAfter.current;
     if (place === null) return;
@@ -410,13 +423,27 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             {tf('{people} people, {agents} agents', { people: people.length, agents: agentsIn.length })}
           </span>
         </div>
-        <button
-          type="button"
-          className={styles.headerButton}
-          onClick={() => setMembersOpen(!membersOpen)}
-          aria-expanded={membersOpen}
-          data-testid="group-chat-members-toggle"
-        >{t('Members')}</button>
+        <div className={styles.headerRight}>
+          {/* Who is in it, at a glance: the first few, then how many more. */}
+          <span className={styles.faces} aria-hidden="true" data-testid="group-chat-faces">
+            {members.slice(0, 5).map((one) => (
+              <span key={`${one.kind}:${one.id}`} className={one.kind === 'AGENT' ? styles.faceAgent : styles.face} title={one.name}>
+                {initialsOf(one.name)}
+              </span>
+            ))}
+            {members.length > 5 && <span className={styles.faceMore}>+{members.length - 5}</span>}
+          </span>
+          <button
+            type="button"
+            className={membersOpen ? styles.membersButtonOpen : styles.membersButton}
+            onClick={() => setMembersOpen(!membersOpen)}
+            aria-expanded={membersOpen}
+            data-testid="group-chat-members-toggle"
+          >
+            <img src={usersIcon} alt="" width={14} height={14} />
+            {t('Members')}
+          </button>
+        </div>
       </header>
 
       {membersOpen && (
@@ -441,23 +468,41 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         {messages.map((message) => {
           const mine = message.username === me;
           const forMe = !mine && names(message.content, me);
+          const when = message.at === null ? null : new Date(message.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           return (
-            <article
+            /* Drawn as a one-to-one chat draws its lines: your own as a bubble on the right, everybody else's - people and agents - on the left under their name. */
+            <div
               key={message.index}
-              className={`${styles.message} ${mine ? styles.mine : ''} ${forMe ? styles.forMe : ''}`}
+              className={`${mine ? chat.userRow : chat.assistantRow} ${forMe ? styles.forMe : ''}`}
               data-testid="group-chat-message"
               data-author={message.username ?? `agent:${message.agentId ?? ''}`}
               data-for-me={forMe ? 'true' : undefined}
             >
-              <div className={styles.messageHead}>
-                <span className={message.agentId !== null ? styles.agentName : styles.personName}>{message.authorName}</span>
-                {message.agentId !== null && <span className={styles.agentBadge}>{t('agent')}</span>}
-                {message.at !== null && <time className={styles.time}>{new Date(message.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>}
-              </div>
-              <div className={styles.messageBody}>
-                <Markdown>{message.content}</Markdown>
-              </div>
-            </article>
+              {mine ? (
+                <div className={chat.userBody}>
+                  {when !== null && <span className={chat.sentAt}>{when}</span>}
+                  <div className={chat.userLine}>
+                    <span className={chat.userAvatar} aria-hidden="true">{initialsOf(message.authorName)}</span>
+                    <div className={chat.userBubble}>{message.content}</div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <span className={chat.assistantAvatar} aria-hidden="true">
+                    {message.agentId !== null ? <img src={cpuIcon} alt="" width={16} height={16} /> : <span className={styles.personInitials}>{initialsOf(message.authorName)}</span>}
+                  </span>
+                  <div className={chat.assistantBody}>
+                    <span className={chat.assistantName}>
+                      {message.authorName}
+                      {when !== null && <span className={`${chat.sentAt} ${styles.inlineTime}`}>{when}</span>}
+                    </span>
+                    <div className={chat.assistantText}>
+                      <Markdown>{message.content}</Markdown>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           );
         })}
         {notes.map((one) => (
@@ -544,7 +589,21 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
 
       {error !== null && <p className={styles.error} role="alert">{error}</p>}
 
-      <div className={styles.composer}>
+      <form
+        className={`${chat.composer} ${styles.composerEdge}`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
+        }}
+      >
+        <div
+          className={chat.composerBox}
+          onMouseDown={(event) => {
+            if (event.target !== event.currentTarget) return;
+            event.preventDefault();
+            composer.current?.focus();
+          }}
+        >
         {suggest !== null && options.length > 0 && (
           <ul className={styles.suggestions} role="listbox" data-testid="group-chat-mentions">
             {options.map((one, at) => (
@@ -566,9 +625,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         )}
         <textarea
           ref={composer}
-          className={styles.input}
+          className={chat.composerInput}
           value={draft}
-          rows={2}
+          rows={1}
           placeholder={t('Write to the group - @ names somebody')}
           aria-label={t('Message')}
           data-testid="group-chat-input"
@@ -580,13 +639,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           onBlur={() => window.setTimeout(() => setSuggest(null), 150)}
         />
         <button
-          type="button"
-          className={styles.send}
-          onClick={() => void send()}
+          type="submit"
+          className={chat.sendButton}
           disabled={sending || draft.trim() === ''}
           data-testid="group-chat-send"
         >{t('Send')}</button>
-      </div>
+        </div>
+      </form>
 
       <ConfirmDialog
         subject={confirming === null ? null : group.title}
@@ -721,4 +780,10 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
       </div>
     </section>
   );
+}
+
+/** One or two letters for a member's face in the header: the first of each of the first two words. */
+function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter((one) => one !== '');
+  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '?').slice(0, 2)).toUpperCase();
 }
