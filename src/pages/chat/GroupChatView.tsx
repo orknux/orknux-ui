@@ -721,6 +721,7 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
             </span>
             {member.kind === 'AGENT' && member.agentId !== null && (
               <Select
+                className={styles.pick}
                 value={member.replies ?? 'MENTIONED'}
                 aria-label={tf('When {name} replies', { name: member.name })}
                 onChange={(value) => void act(() => addGroupChatAgent(group.id, member.agentId as string, value as GroupChatReplies))}
@@ -738,7 +739,7 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
         ))}
       </ul>
       <div className={styles.addRow}>
-        <Select value={person} onChange={setPerson} aria-label={t('Person to add')}>
+        <Select className={styles.pick} value={person} onChange={setPerson} aria-label={t('Person to add')}>
           <option value="">{t('Add a person…')}</option>
           {peopleOut.map((one) => (
             <option key={one.username} value={one.username}>{`${one.displayName} (@${one.username})`}</option>
@@ -753,13 +754,13 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
         >{t('Add')}</button>
       </div>
       <div className={styles.addRow}>
-        <Select value={agent} onChange={setAgent} aria-label={t('Agent to add')}>
+        <Select className={styles.pick} value={agent} onChange={setAgent} aria-label={t('Agent to add')}>
           <option value="">{t('Add an agent…')}</option>
           {agentsOut.map((one) => (
             <option key={one.id} value={one.id}>{one.name}</option>
           ))}
         </Select>
-        <Select value={replies} onChange={(value) => setReplies(value as GroupChatReplies)} aria-label={t('When it replies')}>
+        <Select className={styles.pick} value={replies} onChange={(value) => setReplies(value as GroupChatReplies)} aria-label={t('When it replies')}>
           <option value="MENTIONED">{t('When mentioned')}</option>
           <option value="JUDGES">{t('When it judges it should')}</option>
         </Select>

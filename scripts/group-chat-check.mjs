@@ -110,6 +110,23 @@ const drawnAs = await page.evaluate(() => {
 });
 record(drawnAs.barRule === 'solid' && drawnAs.barFill !== drawnAs.pageFill, `the name and Members sit in a title bar, not among the messages (${JSON.stringify(drawnAs)})`);
 record(drawnAs.sendInsideBox && /composerBox/.test(drawnAs.boxClass), `the composer is the one-to-one chat's box, Send inside it (${drawnAs.boxClass})`);
+const flush = await page.evaluate(() => {
+  const bar = document.querySelector('[data-testid="group-chat-title"]')?.closest('header')?.getBoundingClientRect();
+  const frame = document.querySelector('[data-testid="group-chat"]')?.parentElement?.getBoundingClientRect();
+  return bar && frame ? { gapAbove: Math.round(bar.top - frame.top), left: Math.round(bar.left - frame.left), right: Math.round(frame.right - bar.right) } : null;
+});
+record(flush !== null && flush.gapAbove <= 1 && flush.left <= 1 && flush.right <= 1, `the title bar meets the top bar and the frame's sides, with no margin round it (${JSON.stringify(flush)})`);
+await page.click('[data-testid="group-chat-members-toggle"]');
+await page.waitForSelector('[data-testid="group-chat-members"]', { timeout: 5_000 }).catch(() => undefined);
+const sizes = await page.evaluate(() => {
+  const panel = document.querySelector('[data-testid="group-chat-members"]');
+  const px = (el) => (el ? parseFloat(getComputedStyle(el).fontSize) : null);
+  const pick = panel?.querySelector('button[aria-haspopup], [role="combobox"]');
+  const button = [...(panel?.querySelectorAll('button') ?? [])].find((one) => (one.textContent ?? '').trim() === 'Add');
+  return { pick: px(pick), button: px(button) };
+});
+record(sizes.pick !== null && sizes.button !== null && sizes.pick <= sizes.button + 1, `the Members panel's pickers are the size of its buttons (${JSON.stringify(sizes)})`);
+await page.click('[data-testid="group-chat-members-toggle"]');
 record(
   (await page.locator(`[data-testid="group-chat-row"][data-group-id="${groupId}"]`).count()) === 1,
   'and it is listed in the section',
