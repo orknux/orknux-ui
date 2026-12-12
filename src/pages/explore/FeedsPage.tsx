@@ -32,6 +32,8 @@ import downloadIcon from '../../assets/download.svg';
 import externalLinkIcon from '../../assets/external-link.svg';
 import globeIcon from '../../assets/globe.svg';
 import messageIcon from '../../assets/message-circle.svg';
+import atIcon from '../../assets/at-sign.svg';
+import usersIcon from '../../assets/users.svg';
 import listChecksIcon from '../../assets/list-checks.svg';
 import newspaperIcon from '../../assets/newspaper.svg';
 import penIcon from '../../assets/pen.svg';
@@ -644,8 +646,10 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   function originOf(item: FeedItem): { site: string; via: string | null } {
     const source = sources?.find((one) => one.id === item.sourceId);
     const site = item.link === null ? null : siteOf(item.link);
-    // A Reddit post is the subreddit's, as the source names it: the site it links to is not where it came from.
-    if (source === undefined || source.kind === 'RSS' || source.kind === 'REDDIT' || site === null) return { site: item.sourceName, via: null };
+    // A post is its community's or its hashtag's, as the source names it: the site it links to is not where it came from.
+    if (source === undefined || source.kind === 'RSS' || source.kind === 'MASTODON' || source.kind === 'LEMMY' || source.kind === 'REDDIT' || site === null) {
+      return { site: item.sourceName, via: null };
+    }
     return {
       site,
       via: source.kind === 'SEARCH' ? tf('via search “{query}”', { query: source.query ?? source.name }) : tf('via {name}', { name: source.name }),
@@ -749,11 +753,15 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                   className={chosen ? rail.catalogCurrent : rail.catalog}
                   onClick={() => select(source.id)}
                   aria-current={chosen ? 'true' : undefined}
-                  title={`${source.lastError ?? source.siteUrl ?? source.url ?? source.workflowName ?? source.name}\n${updatedSaid(source.lastFetchedAt)}`}
+                  title={`${
+                    source.kind === 'REDDIT'
+                      ? t('Reddit is no longer read: it closed its pages and feeds to readers who do not sign in. The items this source read stay; remove it when they are no longer wanted.')
+                      : (source.lastError ?? source.siteUrl ?? source.url ?? source.workflowName ?? source.name)
+                  }\n${updatedSaid(source.lastFetchedAt)}`}
                   data-testid="feed-source-row"
                   data-source={source.name}
                 >
-                  <img src={source.kind === 'RSS' ? rssIcon : source.kind === 'SEARCH' ? globeIcon : source.kind === 'REDDIT' ? messageIcon : workflowIcon} alt="" width={14} height={14} />
+                  <img src={iconOf(source.kind)} alt="" width={14} height={14} />
                   <span className={rail.catalogName}>{source.name}</span>
                   {source.lastError !== null && <span className={styles.failedDot} aria-label={t('The last read failed')} data-testid="feed-source-failed" />}
                   {source.unreadCount > 0 && (
@@ -1043,7 +1051,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
             </h2>
             <div className={styles.readerActions}>
               {(open.discussionUrl ?? open.link) !== null && (
-                /* A Reddit post's thread is where it is - the link it points at is what the pane reads. */
+                /* A Lemmy post's page is where it is - the link it points at is what the pane reads. */
                 <a className={styles.original} href={open.discussionUrl ?? open.link ?? undefined} target="_blank" rel="noreferrer" data-testid="feed-open-original">
                   <img src={externalLinkIcon} alt="" width={14} height={14} />
                   {t('Open original')}
@@ -1154,6 +1162,24 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
 
 /** Where the reading pane remembers that its summary was folded away, for every entry after. */
 const SUMMARY_FOLDED_KEY = 'orknux.feeds.summaryFolded';
+
+/** The icon a source is drawn with in the menu, by its kind; a Reddit source keeps the speech bubble it had. */
+function iconOf(kind: FeedSource['kind']): string {
+  switch (kind) {
+    case 'RSS':
+      return rssIcon;
+    case 'SEARCH':
+      return globeIcon;
+    case 'MASTODON':
+      return atIcon;
+    case 'LEMMY':
+      return usersIcon;
+    case 'REDDIT':
+      return messageIcon;
+    default:
+      return workflowIcon;
+  }
+}
 
 /** Whether the person folded the summary last; storage that cannot be read (a private window, a policy) reads as open. */
 function summaryFoldedBefore(): boolean {

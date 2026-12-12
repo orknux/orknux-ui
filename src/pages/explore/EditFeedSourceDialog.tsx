@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { minutesSaid, updateFeedSource } from '../../api/feeds';
-import type { FeedRedditListing, FeedSource, FeedUpdateEvery } from '../../api/feeds';
+import type { FeedLemmyListing, FeedMastodonListing, FeedSource, FeedUpdateEvery } from '../../api/feeds';
 import dialog from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
-import { FeedRedditFields, NO_REDDIT } from './FeedRedditSource';
+import { FeedLemmyFields, FeedMastodonFields, lemmyReady, lemmySent, mastodonReady, mastodonSent, NO_LEMMY, NO_MASTODON } from './FeedFediverseSource';
 import { FeedSearchFields } from './FeedSearchSource';
 import { FeedLookBox, useFeedLook } from './FeedPreview';
 
@@ -27,6 +27,10 @@ export interface EditFeedSourceDialogProps {
  * read of them; the new feed's entries join them. A workflow source has no
  * address, so its dialog asks only for the name.
  *
+ * A Mastodon or Lemmy source changes what it reads here, whole, and keeps what
+ * it read before. A Reddit source an older server left is no longer read: its
+ * dialog says so, and offers only its name.
+ *
  * How often the server reads an RSS source again is chosen here too, beside
  * when it last did - the page's own auto-update, beside Refresh, is a different
  * thing: how often this browser shows what the server already has.
@@ -41,10 +45,13 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
   const open = source !== null;
   const rss = source?.kind === 'RSS';
   const searching = source?.kind === 'SEARCH';
-  const onReddit = source?.kind === 'REDDIT';
-  const [reddit, setReddit] = useState<FeedRedditListing>(NO_REDDIT);
-  /** What the clock reads, and so what has an interval: an address, or a query. */
-  const clocked = rss || searching || onReddit;
+  const onMastodon = source?.kind === 'MASTODON';
+  const onLemmy = source?.kind === 'LEMMY';
+  const retired = source?.kind === 'REDDIT';
+  const [mastodon, setMastodon] = useState<FeedMastodonListing>(NO_MASTODON);
+  const [lemmy, setLemmy] = useState<FeedLemmyListing>(NO_LEMMY);
+  /** What the clock reads, and so what has an interval: an address, a query, a server. */
+  const clocked = rss || searching || onMastodon || onLemmy;
   const [query, setQuery] = useState('');
   const [news, setNews] = useState(false);
   const moved = rss && url.trim() !== '' && url.trim() !== (source?.url ?? '');
@@ -59,7 +66,8 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
       setEvery(source.updateEvery);
       setQuery(source.query ?? '');
       setNews(source.news);
-      setReddit(source.reddit ?? NO_REDDIT);
+      setMastodon(source.mastodon ?? NO_MASTODON);
+      setLemmy(source.lemmy ?? NO_LEMMY);
       setError(null);
       setBusy(false);
       element.showModal();
@@ -80,7 +88,8 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
         updateEvery: clocked && every !== source.updateEvery ? every : null,
         query: searching && query.trim() !== '' && query.trim() !== source.query ? query.trim() : null,
         news: searching && news !== source.news ? news : null,
-        reddit: onReddit ? { ...reddit, target: reddit.target?.trim() || null, query: reddit.query?.trim() || null } : null,
+        mastodon: onMastodon ? mastodonSent(mastodon) : null,
+        lemmy: onLemmy ? lemmySent(lemmy) : null,
       });
       await onSaved(saved);
     } catch (cause) {
@@ -136,7 +145,15 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
           <FeedSearchFields workspaceId={source.workspaceId} query={query} news={news} onQuery={setQuery} onNews={setNews} />
         )}
 
-        {onReddit && source !== null && <FeedRedditFields workspaceId={source.workspaceId} listing={reddit} onListing={setReddit} />}
+        {onMastodon && source !== null && <FeedMastodonFields workspaceId={source.workspaceId} listing={mastodon} onListing={setMastodon} />}
+
+        {onLemmy && source !== null && <FeedLemmyFields workspaceId={source.workspaceId} listing={lemmy} onListing={setLemmy} />}
+
+        {retired && (
+          <p className={dialog.fieldHint} data-testid="feed-edit-retired">
+            {t('Reddit is no longer read: it closed its pages and feeds to readers who do not sign in. The items this source read stay; remove it when they are no longer wanted.')}
+          </p>
+        )}
 
         {clocked && source !== null && (
           <div className={dialog.field}>
@@ -168,7 +185,7 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
           <button type="button" className={dialog.ghost} onClick={onClose} disabled={busy}>
             {t('Cancel')}
           </button>
-          <button type="submit" className={dialog.filled} disabled={busy || name.trim() === '' || (rss && url.trim() === '') || (searching && query.trim() === '')} data-testid="feed-edit-save">
+          <button type="submit" className={dialog.filled} disabled={busy || name.trim() === '' || (rss && url.trim() === '') || (searching && query.trim() === '') || (onMastodon && !mastodonReady(mastodon)) || (onLemmy && !lemmyReady(lemmy))} data-testid="feed-edit-save">
             {busy ? t('Saving…') : t('Save')}
           </button>
         </div>
