@@ -132,6 +132,10 @@ import { t, tf } from '../../i18n';
 import { commandAnswer } from './commandAnswer';
 import { SaidWithLinks } from '../../components/SaidWithLinks';
 import { ChatEffort } from './ChatEffort';
+import { GroupChatView } from './GroupChatView';
+import { NewGroupChatDialog } from './NewGroupChatDialog';
+import { fetchGroupChat, fetchGroupChats } from '../../api/groupChats';
+import type { GroupChat } from '../../api/groupChats';
 import { zoned } from '../../session/timeZone';
 import { matches, useSendNowShortcut } from '../../session/shortcut';
 
@@ -242,9 +246,18 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    * link to and reload, and a page that always opened the most recent one made
    * both of those impossible.
    */
-  const { chatId = null } = useParams();
+  const { chatId = null, groupId = null } = useParams();
   const navigate = useNavigate();
   const currentId = chatId;
+  /** A group chat open instead of one of the person's own, from /chat/group/:groupId. */
+  const openGroup = useRef(groupId);
+  openGroup.current = groupId;
+  /** The group chats this person is in, here, for the section above Recent; null until read. */
+  const [groupChats, setGroupChats] = useState<GroupChat[] | null>(null);
+  const [groupsOpen, setGroupsOpen] = useState(true);
+  /** Whether the section lists every group chat rather than the first few the person chose in Preferences. */
+  const [allGroups, setAllGroups] = useState(false);
+  const [newGroupOpen, setNewGroupOpen] = useState(false);
   /** A batch of files the desktop app's "Open in Orknux" sent here, which becomes a chat of its own; see below. */
   const openBatch = new URLSearchParams(useLocation().search).get('open');
   /** The same, for the callbacks that would otherwise open the newest chat over it. */
@@ -812,7 +825,10 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
      * always done.
      */
     async function decide(): Promise<string | null> {
-      if (switched || chatId === null) return null;
+      if (switched) return null;
+      // A group chat in the address is about its own workspace, as a chat is.
+      if (chatId === null && groupId !== null) return (await fetchGroupChat(groupId).catch(() => null))?.workspaceId ?? null;
+      if (chatId === null) return null;
       const held = await fetchChatSession(chatId).catch(() => null);
       return held?.workspaceId ?? null;
     }
@@ -826,6 +842,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
           page.content[0];
         wanted.current = live?.id ?? null;
         setWorkspaceId(live?.id ?? null);
+        // The corner moved while a group chat was open: it belongs to the workspace that was left.
+        if (switched && openGroup.current !== null) navigate('/chat', { replace: true });
         // So the corner names what the page is about. A selector still reading
         // the workspace somebody came from, over a chat belonging to another,
         // is the same wrong answer drawn in a second place.
@@ -840,7 +858,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     return () => {
       abandoned = true;
     };
-  }, [remembered, chatId]);
+  }, [remembered, chatId, groupId]);
 
   /*
    * The chat on screen is read: when it is opened, and whenever the list says
@@ -914,6 +932,32 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     };
   }, [workspaceId]);
 
+  /** The group chats again: on opening, on a change one of them reports, and on the same clock as the chats. */
+  const loadGroupChats = useCallback(() => {
+    const asked = wanted.current;
+    if (asked === null) return;
+    fetchGroupChats(asked)
+      .then((loaded) => {
+        if (wanted.current === asked) setGroupChats(loaded);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (workspaceId === null) return undefined;
+    setGroupChats(null);
+    loadGroupChats();
+    const refresh = () => {
+      if (document.visibilityState === 'visible') loadGroupChats();
+    };
+    const timer = window.setInterval(refresh, ASK_EVERY_MS);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [workspaceId, loadGroupChats]);
+
   const loadSessions = useCallback(
     async (select?: string) => {
       if (workspaceId === null) return;
@@ -934,6 +978,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
         if (present !== null && loaded.some((entry) => entry.id === present)) return present;
         // Opening a batch of files: the chat it makes is what opens, not the newest one before it.
         if (openingBatch.current !== null) return present;
+        // A group chat is open: it stays open, rather than the newest chat being opened over it.
+        if (openGroup.current !== null) return present;
         return loaded[0]?.id ?? null;
       });
     },
@@ -2084,6 +2130,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     if (workspaceId === null || chatId !== null || sessions === null || sessions.length > 0) return;
     // A batch of opened files makes its own chat; a second, empty one beside it is the pile this promises not to make.
     if (openBatch !== null) return;
+    // A group chat open is a conversation already, and a chat made under it would take the page from it.
+    if (groupId !== null) return;
     if (agentCatalogue.loading || agentCatalogue.failure !== null || noAgents) return;
     if (!claudeCodeConnected && !agents.some((one) => one.enabled && one.modelId !== null)) return;
     if (autoStarted.current.has(workspaceId)) return;
@@ -2091,7 +2139,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     void handleNew();
     // handleNew reads the same state this lists; naming it would restart the effect on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceId, chatId, sessions, agentCatalogue.loading, agentCatalogue.failure, noAgents, agents, openBatch]);
+  }, [workspaceId, chatId, groupId, sessions, agentCatalogue.loading, agentCatalogue.failure, noAgents, agents, openBatch]);
 
   useEffect(() => {
     if (focusWhenOpen.current === null || focusWhenOpen.current !== chatId) return;
@@ -3850,6 +3898,75 @@ ${named}`;
    * type is worse than none — so searching opens the column first and puts the
    * caret where it belongs.
    */
+  /*
+   * Group chats, above Recent: the few spoken in most lately - as many as the
+   * person chose in Preferences - and the rest behind Show all. A group chat is
+   * not one of their own chats, so it is a section of its own rather than rows
+   * among them, and it is listed even while it is empty, for the + that starts one.
+   */
+  const groupsMatching = (groupChats ?? []).filter((one) => search.trim() === '' || one.title.toLowerCase().includes(search.trim().toLowerCase()));
+  const groupsShown = allGroups ? groupsMatching : groupsMatching.slice(0, Math.max(1, session.groupChatsShown ?? 5));
+  const groupSection = (
+    <>
+      <div className={styles.groupSectionHeader}>
+        <button type="button" className={styles.sectionHeader} onClick={() => setGroupsOpen(!groupsOpen)}>
+          <img
+            className={groupsOpen ? styles.sectionChevronOpen : styles.sectionChevron}
+            src={chevronDown12Icon}
+            alt=""
+            width={8}
+            height={6}
+          />
+          {t('Group chats')}
+        </button>
+        <button
+          type="button"
+          className={styles.groupNewButton}
+          onClick={() => setNewGroupOpen(true)}
+          disabled={workspaceId === null}
+          aria-label={t('New group chat')}
+          title={t('New group chat')}
+          data-testid="new-group-chat-button"
+        >
+          <img src={plusIcon} alt="" width={12} height={12} />
+        </button>
+      </div>
+      {groupsOpen && (
+        <div className={styles.sessionList} data-testid="group-chat-list">
+          {groupChats !== null && groupsMatching.length === 0 && (
+            <p className={styles.sidebarNotice}>{t('No group chats yet.')}</p>
+          )}
+          {groupsShown.map((one) => (
+            <div key={one.id} className={`${styles.sessionRow} ${one.id === groupId ? styles.sessionRowCurrent : ''}`}>
+              <button
+                type="button"
+                className={styles.sessionButton}
+                onClick={() => navigate(`/chat/group/${one.id}`, { replace: true })}
+                data-testid="group-chat-row"
+                data-group-id={one.id}
+              >
+                <span className={one.unreadCount > 0 && one.id !== groupId ? `${styles.sessionTitle} ${styles.sessionTitleUnread}` : styles.sessionTitle}>
+                  {one.title}
+                </span>
+                {one.unreadCount > 0 && one.id !== groupId && (
+                  <span className={styles.unreadPill} aria-label={tf('{count} unread', { count: one.unreadCount })}>{one.unreadCount}</span>
+                )}
+              </button>
+            </div>
+          ))}
+          {groupsMatching.length > groupsShown.length && (
+            <button type="button" className={styles.groupShowAll} onClick={() => setAllGroups(true)} data-testid="group-chats-show-all">
+              {tf('Show all {count}', { count: groupsMatching.length })}
+            </button>
+          )}
+          {allGroups && groupsMatching.length > (session.groupChatsShown ?? 5) && (
+            <button type="button" className={styles.groupShowAll} onClick={() => setAllGroups(false)}>{t('Show fewer')}</button>
+          )}
+        </div>
+      )}
+    </>
+  );
+
   const sidebar = collapsed ? (
     <div className={styles.sidebarCollapsed}>
       <button
@@ -3946,6 +4063,8 @@ ${named}`;
           )}
         </>
       )}
+
+      {groupSection}
 
       {recent.length > 0 && (
         <>
@@ -4141,7 +4260,18 @@ ${named}`;
       sidebarResizeKey="orknux.chat.sidebar.width"
       fills
     >
-      {current === null ? (
+      {groupId !== null ? (
+        <GroupChatView
+          key={groupId}
+          groupId={groupId}
+          me={session.username}
+          onChanged={loadGroupChats}
+          onGone={() => {
+            loadGroupChats();
+            navigate('/chat', { replace: true });
+          }}
+        />
+      ) : current === null ? (
         <div className={styles.empty}>
           {errorBanner}
           {passingBanner}
@@ -5855,6 +5985,20 @@ ${named}`;
         onClose={() => setPreviewId(null)}
         onOpen={setPreviewId}
       />
+
+      {workspaceId !== null && (
+        <NewGroupChatDialog
+          open={newGroupOpen}
+          workspaceId={workspaceId}
+          me={session.username}
+          onClose={() => setNewGroupOpen(false)}
+          onCreated={(made) => {
+            setNewGroupOpen(false);
+            loadGroupChats();
+            navigate(`/chat/group/${made.id}`, { replace: true });
+          }}
+        />
+      )}
     </AppShell>
   );
 }

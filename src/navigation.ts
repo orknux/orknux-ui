@@ -592,6 +592,8 @@ export const PAGES = [
     followsWorkspace: true,
   },
   { path: '/chat/:chatId', access: 'signed-in', goTo: false },
+  // A group chat opens in the same page, beside the person's own chats.
+  { path: '/chat/group/:groupId', access: 'signed-in', goTo: false },
   {
     path: '/docs',
     access: 'signed-in',

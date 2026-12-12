@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SessionUser } from '../../api/session';
 import { PushSettings } from './PushSettings';
 import { setChatAvatarShown, setChatCostShown, setChatSpeedShown, setMyLanguage, setMyTimeZone, setUserEmail, setUserEmailNotifications } from '../../api/users';
+import { setGroupChatsShown } from '../../api/groupChats';
 import moonIcon from '../../assets/moon.svg';
 import sunIcon from '../../assets/sun.svg';
 import { AccessTokens } from '../../components/AccessTokens';
@@ -616,6 +617,10 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
   const [speedShown, setSpeedShown] = useState(session.chatSpeedShown !== false);
   const [savedSpeed, setSavedSpeed] = useState(session.chatSpeedShown !== false);
   const [speedError, setSpeedError] = useState<string | null>(null);
+  /* How many group chats the Chat sidebar lists before Show all; theirs, on the server, for the cost line's reasons. */
+  const [groupsShown, setGroupsShown] = useState(String(session.groupChatsShown ?? 5));
+  const [savedGroups, setSavedGroups] = useState(String(session.groupChatsShown ?? 5));
+  const [groupsError, setGroupsError] = useState<string | null>(null);
 
   const [savedTheme, setSavedTheme] = useState<Theme>(currentTheme);
   const [accent, setAccent] = useState<Accent>(currentAccent);
@@ -636,6 +641,7 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
     costShown !== savedCost,
     avatarShown !== savedAvatar,
     speedShown !== savedSpeed,
+    groupsShown.trim() !== savedGroups,
     zone !== savedZone,
     theme !== savedTheme,
     accent !== savedAccent,
@@ -700,6 +706,17 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
         setSavedSpeed(held.chatSpeedShown);
       } catch (cause) {
         setSpeedError(cause instanceof Error ? cause.message : t('Could not save that.'));
+        failed = true;
+      }
+    }
+    if (groupsShown.trim() !== savedGroups) {
+      setGroupsError(null);
+      try {
+        const held = String(await setGroupChatsShown(Number(groupsShown.trim())));
+        setGroupsShown(held);
+        setSavedGroups(held);
+      } catch (cause) {
+        setGroupsError(cause instanceof Error ? cause.message : t('Could not save that.'));
         failed = true;
       }
     }
@@ -1032,6 +1049,31 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
               {speedError !== null && (
                 <p className={styles.error} role="alert">
                   {speedError}
+                </p>
+              )}
+            </div>
+
+            <div className={styles.setting}>
+              <span className={styles.labelWithHint}>
+                <label className={styles.settingLabel} htmlFor="group-chats-shown">{t('Group Chats Listed')}</label>
+                <FieldHint label={t('Group Chats Listed')}>
+                  <p>{t('How many group chats the Chat page lists above Recent before Show all, from 1 to 50.')}</p>
+                </FieldHint>
+              </span>
+              <input
+                id="group-chats-shown"
+                className={styles.input}
+                type="number"
+                min={1}
+                max={50}
+                value={groupsShown}
+                disabled={saving}
+                onChange={(event) => setGroupsShown(event.target.value)}
+                data-testid="group-chats-shown"
+              />
+              {groupsError !== null && (
+                <p className={styles.error} role="alert">
+                  {groupsError}
                 </p>
               )}
             </div>

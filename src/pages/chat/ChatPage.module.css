@@ -2390,3 +2390,42 @@ button.attachmentName {
   right: 0;
   z-index: 1;
 }
+
+/* ---- Group chats, a section of their own above Recent ---- */
+
+.groupSectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.groupNewButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--radius-4);
+  background: none;
+  cursor: pointer;
+}
+
+.groupNewButton:hover:not(:disabled) {
+  background: var(--color-surface-raised);
+}
+
+.groupShowAll {
+  align-self: flex-start;
+  padding: var(--space-2) var(--space-12);
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.groupShowAll:hover {
+  color: var(--color-text-primary);
+}

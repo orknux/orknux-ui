@@ -203,6 +203,7 @@ export const PAGE_ELEMENTS: Record<PagePath, PageElement> = {
   '/workspace/:workspaceId/tasks/:taskId': (session, onSignOut) => <TaskPage session={session} onSignOut={onSignOut} />,
   '/chat': (session, onSignOut) => <ChatPage session={session} onSignOut={onSignOut} />,
   '/chat/:chatId': (session, onSignOut) => <ChatPage session={session} onSignOut={onSignOut} />,
+  '/chat/group/:groupId': (session, onSignOut) => <ChatPage session={session} onSignOut={onSignOut} />,
   '/docs': (session, onSignOut) => <DocsPage session={session} onSignOut={onSignOut} />,
   '/docs/:page': (session, onSignOut) => <DocsPage session={session} onSignOut={onSignOut} />,
   '/admin': (session, onSignOut) => <AdminPage session={session} onSignOut={onSignOut} />,

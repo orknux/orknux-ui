@@ -27,6 +27,14 @@ import { currentLanguage } from '../session/language';
  * protecting: a refusal is never a bare code on a screen.
  */
 const PL: Record<string, string> = {
+  GroupChatNotFound: 'Nie ma czatu grupowego o identyfikatorze {id}',
+  GroupChatTitleInvalid: 'Czat grupowy potrzebuje nazwy',
+  GroupChatMessageEmpty: 'Nie ma czego wysłać',
+  GroupChatPersonUnknown: 'Nie można dodać {username}: nie ma takiej osoby, która może otworzyć tę przestrzeń roboczą',
+  GroupChatMemberNotFound: 'W tym czacie grupowym nie ma uczestnika o identyfikatorze {id}',
+  GroupChatLastPerson: 'Ostatnia osoba nie może opuścić czatu grupowego; zamiast tego usuń go',
+  GroupChatNotDeletable: 'Czat grupowy może usunąć tylko osoba, która go założyła, albo administrator przestrzeni roboczej',
+  GroupChatsShownInvalid: 'Liczba wyświetlanych czatów grupowych musi być między {least} a {most}',
   FeedSourceNotFound: 'Nie znaleziono źródła {id}.',
   FeedItemNotFound: 'Nie znaleziono wpisu {id}.',
   FeedWorkflowNotFound: 'Przepływ {id} nie należy do tej przestrzeni roboczej, więc kanał nie może go czytać.',

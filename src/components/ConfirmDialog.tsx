@@ -4,13 +4,15 @@ import type { ReactNode } from 'react';
 import alertTriangleIcon from '../assets/alert-triangle.svg';
 import trash2Icon from '../assets/trash-2.svg';
 import styles from './Dialog.module.css';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
 
 export type ConfirmKind =
   | 'disable'
   | 'remove'
   | 'discard'
   | 'deleteChat'
+  | 'deleteGroupChat'
+  | 'leaveGroupChat'
   | 'removeLibrary'
   | 'bundleLibrary'
   | 'unloadPlugin'
@@ -60,6 +62,8 @@ export type ConfirmKind =
 const DESTRUCTIVE = new Set<ConfirmKind>([
   'remove',
   'deleteChat',
+  'deleteGroupChat',
+  'leaveGroupChat',
   'removeComment',
   'unloadPlugin',
   'removeSession',
@@ -458,6 +462,16 @@ export function ConfirmDialog({ subject, kind, detail, onClose, onConfirm }: Con
         </>
       ),
       button: submitting ? t('Deleting…') : 'Delete',
+    },
+    deleteGroupChat: {
+      title: t('Delete group chat'),
+      message: <>{tf('Delete {name}? Everything said in it goes, for everybody in it, and there is no way back from this one.', { name: `"${subject ?? ''}"` })}</>,
+      button: submitting ? t('Deleting…') : t('Delete'),
+    },
+    leaveGroupChat: {
+      title: t('Leave group chat'),
+      message: <>{tf('Leave {name}? You stop seeing it until somebody in it adds you again.', { name: `"${subject ?? ''}"` })}</>,
+      button: submitting ? t('Leaving…') : t('Leave'),
     },
     discard: {
       title: t('Discard changes'),

@@ -4075,6 +4075,29 @@ export const TESTS = [
     needs: ['workspace'],
   },
   {
+    name: 'group-chat-check',
+    what: 'group chats: a section above Recent listing as many as Preferences says, + starting one, @ offering the names, and two people seeing each other live',
+    needs: ['workspace'],
+    /*
+     * Makes its own second person, an internal user, and sets the signed-in
+     * person's Group Chats Listed for the length of the check - it puts it back.
+     */
+  },
+  {
+    name: 'group-chat-working-check',
+    what: 'a group chat says "<Agent> is working…"; clicked it shows the lookup and the thinking, right-clicked it offers Open session and Stop, and Stop ends the turn',
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * Needs a model the server calls, which looks something up and thinks
+     * long enough to be watched and stopped:
+     *
+     *   python3 scripts/suite/group-stub.py 8233
+     *
+     * with ORKNUX_GROUP_STUB set to it as the server reaches it.
+     */
+  },
+  {
     name: 'chat-stop-keeps-check',
     what: 'Stop pressed while the agent thinks: what it said and looked up stays drawn, without a reload',
     needs: ['workspace'],

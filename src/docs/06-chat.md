@@ -520,6 +520,43 @@ made.
 list can be dragged wider by its edge - the width is remembered, and a
 double-click puts it back.
 
+## Group chats
+
+A **group chat** is one conversation for several people and several agents.
+They are listed in a section of their own, **Group chats**, above Recent - the
+ones spoken in most lately first, as many as **Group Chats Listed** in
+Preferences says (5), and the rest behind *Show all*. The **+** beside the
+section starts one: give it a name, tick the people, and tick the agents.
+
+**An agent is added to reply one of two ways.** *When mentioned* waits until a
+message names it. *When it judges it should* also reads every message a person
+writes and decides whether it is for it - one short yes-or-no question to its
+own model, with no tools - and an agent that takes a turn and finds it has
+nothing to add answers PASS, which nobody sees. Either way an agent named in a
+message answers it.
+
+**Name somebody with @.** Typing **@** in the message box offers the people and
+agents in the group chat; arrows choose, and Enter or Tab puts the name in. A
+line that names you is marked.
+
+Everybody in a group chat sees every line as it is written. Agents answer one
+at a time, each reading what the one before said; while one works, the line
+above the message box says **"<Agent> is working…"**. Click it to see what it
+is doing - its thinking and the tools it calls, as a chat shows its own turn -
+or right-click it for **Open session**, the agent's own record of the
+conversation, and **Stop**.
+
+Agents may name each other, and an agent named by another answers it - but only
+so often: after a person writes, agents may answer each other three times - Admin
+Settings -> Limits, **How many times agents in a group chat may answer each
+other** - and then wait for a person again. So two agents cannot talk for ever.
+
+Only the people in a group chat can read it. **Members** at its top lists who
+is in it, and is where people and agents are added and taken out, an agent's
+way of replying changed, and the group chat renamed; each change is in the
+workspace's audit log. Anybody may leave, except the last person; the person
+who started it, or a workspace administrator, may delete it.
+
 ## Finding a conversation
 
 **Search content** looks inside the messages rather than only at chat names. It

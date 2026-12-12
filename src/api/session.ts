@@ -33,6 +33,8 @@ export interface SessionUser {
   chatAvatarShown?: boolean;
   /** Whether a chat shows how fast the model is writing, beside the tokens; true until turned off on Preferences. */
   chatSpeedShown?: boolean;
+  /** How many group chats the Chat page's sidebar lists before Show all. */
+  groupChatsShown?: number;
   /** Whether Preferences offers them access tokens of their own - internal users only. Issue #2. */
   tokensAllowed?: boolean;
   /** Whether they sign in with a password this installation holds, so Preferences offers to change it. */
