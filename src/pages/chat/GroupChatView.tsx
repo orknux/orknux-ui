@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -151,6 +151,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
   const [confirming, setConfirming] = useState<'delete' | 'leave' | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  /** Where the caret goes once the text a mention was put into is drawn. */
+  const caretAfter = useRef<number | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const noteId = useRef(0);
   const onChangedRef = useRef(onChanged);
@@ -308,12 +310,18 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     const next = `${draft.slice(0, suggest.start)}@${member.mention} ${draft.slice(caret)}`;
     setDraft(next);
     setSuggest(null);
-    const place = suggest.start + member.mention.length + 2;
-    window.requestAnimationFrame(() => {
-      composer.current?.focus();
-      composer.current?.setSelectionRange(place, place);
-    });
+    // Placed as the new text is committed, not a frame later: keys typed in between went in where the caret
+    // had been put back from, and "are you there?" arrived as "there?are you".
+    caretAfter.current = suggest.start + member.mention.length + 2;
   }
+
+  useLayoutEffect(() => {
+    const place = caretAfter.current;
+    if (place === null) return;
+    caretAfter.current = null;
+    composer.current?.focus();
+    composer.current?.setSelectionRange(place, place);
+  }, [draft]);
 
   async function send() {
     const text = draft.trim();
