@@ -49,6 +49,8 @@ function usePreview<T>(workspaceId: string, listing: T, ready: boolean, key: str
   useEffect(() => {
     setResults(null);
     setProblem(null);
+    // Whatever was being asked about is no longer the question.
+    setAsking(false);
     if (!ready) return;
     let left = false;
     const timer = window.setTimeout(() => {

@@ -179,6 +179,9 @@ export interface GroupWorking {
   frames: GroupWorkFrame[];
 }
 
+/** The server refused to let this reader follow the group chat; following again would be refused too. */
+export class FollowRefused extends Error {}
+
 export interface GroupChatStreamHandlers {
   onState: (working: GroupWorking[]) => void;
   onMessage: (message: GroupChatMessage) => void;
@@ -199,6 +202,16 @@ export interface GroupChatStreamHandlers {
  */
 export async function followGroupChat(id: string, handlers: GroupChatStreamHandlers, signal?: AbortSignal): Promise<void> {
   const response = await fetch(`/api/group-chats/${id}/follow`, { credentials: 'same-origin', signal });
+  if (response.status >= 400 && response.status < 500) {
+    // Refused - signed out, taken out of it, or it is gone: asking again will be refused again.
+    let said = '';
+    try {
+      await readEventStream(response, () => undefined);
+    } catch (cause) {
+      said = cause instanceof Error ? cause.message : '';
+    }
+    throw new FollowRefused(said || `The server answered ${response.status}.`);
+  }
   await readEventStream(response, (frame) => {
     const payload = payloadOf<Record<string, unknown>>(frame) ?? {};
     const text = (key: string) => (typeof payload[key] === 'string' ? (payload[key] as string) : null);

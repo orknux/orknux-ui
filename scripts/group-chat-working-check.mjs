@@ -115,7 +115,9 @@ const gone = await until(async () => (await working.count()) === 0, 15_000);
 record(gone, 'Stop ends the turn: the working line goes');
 const stoppedNote = await until(async () => (await page.locator('[data-testid="group-chat-note"]').innerText()).includes('was stopped'), 5_000);
 record(stoppedNote, 'and the page says it was stopped');
-await page.waitForTimeout(3_000);
+// Past the whole of the stand-in's thinking (THINK_SECONDS in group-stub.py, 30 s from the turn's start):
+// any sooner and the answer could not have landed yet whether Stop aborted anything or not.
+await page.waitForTimeout(32_000);
 record(!(await page.locator('[data-testid="group-chat-messages"]').innerText()).includes(ANSWER), 'and the answer it would have given never lands');
 
 if (href !== null) {

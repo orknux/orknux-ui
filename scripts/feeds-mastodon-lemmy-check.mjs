@@ -25,7 +25,8 @@ const MASTODON = { id: '990001', name: '#rust on mastodon.social', kind: 'MASTOD
 const LEMMY = { id: '990002', name: '!technology@lemmy.world', kind: 'LEMMY', mastodon: null, lemmy: { instance: 'https://lemmy.world', community: 'technology', sort: 'TOP_DAY' } };
 const REDDIT = {
   id: '990003', name: 'r/LocalLLaMA', kind: 'REDDIT', mastodon: null, lemmy: null,
-  lastError: 'Reddit is no longer read: it closed its pages and feeds to readers who do not sign in and approves no new apps.',
+  // What an older server left on it: the page's own words have to come from the kind, not from this.
+  lastError: 'The feed answered 403 Forbidden.',
 };
 
 /** A source as the server answers one, with the fields every kind has. */
@@ -182,7 +183,7 @@ try {
     if (record((await reddit.count()) === 1, 'reddit: the Reddit source an older server left is still in the menu')) {
       record((await reddit.getByTestId('feed-source-failed').count()) === 1, 'reddit: marked as not read');
       const said = (await reddit.getAttribute('title')) ?? '';
-      record(said.includes('Reddit is no longer read'), `reddit: it says it is no longer read (${said.split('\n')[0].slice(0, 80)})`);
+      record(said.includes('Reddit is no longer read') && said.includes('The items this source read stay'), `reddit: it says it is no longer read (${said.split('\n')[0].slice(0, 80)})`);
     }
   }
 } finally {

@@ -17,7 +17,8 @@ import { BASE, USER, WORKSPACE, open, record, finish, shot } from './suite/harne
 
 const PREFIX = 'zzGroupCheck';
 const MATE = 'zzgroupmate';
-const MATE_PASSWORD = 'zz-group-mate-password-1';
+// Made for this run and never written down, so the second person cannot be signed in as once the check is over.
+const MATE_PASSWORD = `zz-${crypto.randomUUID()}`;
 const stamp = Date.now();
 
 const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 900 } });
@@ -32,25 +33,47 @@ async function sweep() {
 }
 
 /** The second person: an internal user holding the built-in administrator role, so it can open any workspace. */
+let mateId;
 async function mate() {
   const held = (await graphql('query ($s: String) { users(search: $s) { id username } }', { s: MATE })).users.find((one) => one.username === MATE);
   let id = held?.id;
-  if (id === undefined) {
-    const roles = (await graphql('{ roles { id builtin } }')).roles;
+  const roles = (await graphql('{ roles { id builtin } }')).roles;
+  if (id !== undefined) {
+    // Left with no role by the run before.
+    await graphql('mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }', {
+      id,
+      input: { displayName: 'Group Mate', roleIds: roles.filter((one) => one.builtin).map((one) => one.id) },
+    });
+  } else {
     id = (
       await graphql('mutation ($input: UserInput!) { createUser(input: $input) { id } }', {
         input: { username: MATE, displayName: 'Group Mate', roleIds: roles.filter((one) => one.builtin).map((one) => one.id) },
       })
     ).createUser.id;
   }
+  mateId = id;
   await graphql('mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }', { id, p: MATE_PASSWORD });
 }
 
+/** There is no deleting a user, so the second person is left holding no role and a password nobody knows. */
+async function disarm() {
+  if (mateId === undefined) return;
+  await graphql('mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }', {
+    id: mateId,
+    input: { displayName: 'Group Mate', roleIds: [] },
+  }).catch(() => undefined);
+  await graphql('mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }', { id: mateId, p: `zz-${crypto.randomUUID()}` }).catch(
+    () => undefined,
+  );
+}
+
 await sweep();
-await mate();
 const before =
   (await graphql('query ($s: String) { users(search: $s) { username groupChatsShown } }', { s: USER })).users.find((one) => one.username === USER)
     ?.groupChatsShown ?? 5;
+let other;
+try {
+await mate();
 await graphql('mutation { setGroupChatsShown(count: 2) { groupChatsShown } }');
 for (const at of [1, 2, 3]) {
   await graphql('mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }', {
@@ -134,7 +157,7 @@ record(
 
 /* --------------------------------------------- the other person, live */
 
-const other = await browser.newContext({
+other = await browser.newContext({
   viewport: { width: 1280, height: 860 },
   storageState: { cookies: [], origins: [{ origin: new URL(BASE).origin, localStorage: [{ name: 'orknux.lastWorkspace', value: WORKSPACE }] }] },
 });
@@ -158,7 +181,7 @@ await page.keyboard.type('are you there?');
 await page.keyboard.press('Enter');
 
 const heard = await matePage
-  .waitForSelector(`[data-testid="group-chat-message"][data-for-me="true"]:has-text("are you there?")`, { timeout: 10_000 })
+  .waitForSelector(`[data-testid="group-chat-message"][data-for-me="true"]:has-text("Hello @${MATE} are you there?")`, { timeout: 10_000 })
   .then(() => true)
   .catch(() => false);
 record(heard, "the other person's page draws the line without a reload, marked as naming them");
@@ -172,9 +195,12 @@ const answered = await page
 record(answered, 'and the answer comes back to the first page the same way');
 await page.screenshot({ path: shot('group-chat.png') });
 
-/* -------------------------------------------------------------- tidy up */
-
-await graphql('mutation ($c: Int!) { setGroupChatsShown(count: $c) { groupChatsShown } }', { c: before });
-await sweep();
-await other.close();
-await finish(browser);
+} finally {
+  /* ------------------------------------------------------------ tidy up */
+  // Put back whatever happened above, a throw included: the next run reads this as how it was.
+  await graphql('mutation ($c: Int!) { setGroupChatsShown(count: $c) { groupChatsShown } }', { c: before }).catch(() => undefined);
+  await sweep().catch(() => undefined);
+  await disarm();
+  await other?.close().catch(() => undefined);
+  await finish(browser);
+}

@@ -9,6 +9,7 @@ import {
   fetchGroupChat,
   fetchGroupChatCandidates,
   fetchGroupChatMessages,
+  FollowRefused,
   followGroupChat,
   leaveGroupChat,
   markGroupChatRead,
@@ -52,6 +53,7 @@ export interface GroupChatViewProps {
 
 /** How long a page waits before following again after the stream ended. */
 const FOLLOW_AGAIN_MS = 1500;
+const FOLLOW_MOST_MS = 30_000;
 
 /** How long a note about an agent - it passed, it was stopped - stays under the messages. */
 const NOTE_MS = 6000;
@@ -196,7 +198,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           return;
         }
         setGroup(held);
-        setMessages(said);
+        // A message the stream brought before this answer did is kept, not lost.
+        setMessages((early) => {
+          const extra = (early ?? []).filter((one) => !said.some((had) => had.index === one.index));
+          return extra.length === 0 ? said : [...said, ...extra].sort((a, b) => a.index - b.index);
+        });
         void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
       })
       .catch((cause: unknown) => {
@@ -211,6 +217,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   useEffect(() => {
     const stop = new AbortController();
     let first = true;
+    let failures = 0;
     const follow = async () => {
       while (!stop.signal.aborted) {
         let gone = false;
@@ -228,7 +235,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               onState: (now) => setWorking(now),
               onMessage: (message) => {
                 setMessages((held) => {
-                  if (held === null) return held;
+                  if (held === null) return [message];
                   if (held.some((one) => one.index === message.index)) return held;
                   return [...held, message].sort((a, b) => a.index - b.index);
                 });
@@ -264,16 +271,34 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             },
             stop.signal,
           );
+          failures = 0;
         } catch (cause) {
           if (givenUp(cause) || stop.signal.aborted) return;
+          if (cause instanceof FollowRefused) {
+            setError(cause.message);
+            return;
+          }
+          failures += 1;
         }
         if (gone) return;
-        await new Promise((resolve) => window.setTimeout(resolve, FOLLOW_AGAIN_MS));
+        // Longer each time it fails in a row, so a server that is down is not asked twice a second.
+        const wait = Math.min(FOLLOW_AGAIN_MS * 2 ** failures, FOLLOW_MOST_MS);
+        await new Promise((resolve) => window.setTimeout(resolve, wait));
       }
     };
     void follow();
     return () => stop.abort();
   }, [groupId, loadGroup, note]);
+
+  // What arrived while the tab was hidden is read once it is looked at.
+  useEffect(() => {
+    const seen = () => {
+      if (document.visibilityState !== 'visible') return;
+      void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', seen);
+    return () => document.removeEventListener('visibilitychange', seen);
+  }, [groupId]);
 
   // The newest line in view as lines arrive.
   useEffect(() => {
@@ -343,7 +368,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setError(null);
     try {
       const said = await sendGroupChatMessage(groupId, text);
-      setDraft('');
+      // Whatever was typed while it went is the next message, not something to throw away.
+      setDraft((now) => (now.trim() === text ? '' : now));
       setMessages((held) => (held === null || held.some((one) => one.index === said.index) ? held : [...held, said].sort((a, b) => a.index - b.index)));
       onChangedRef.current();
     } catch (cause) {
@@ -680,16 +706,22 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
   const [title, setTitle] = useState(group.title);
   const [error, setError] = useState<string | null>(null);
 
+  // A rename made by somebody else shows up here too.
+  useEffect(() => setTitle(group.title), [group.title]);
+
   useEffect(() => {
     fetchGroupChatCandidates(group.workspaceId).then(setCandidates).catch(() => setCandidates({ people: [], agents: [] }));
   }, [group.workspaceId]);
 
-  async function act(change: () => Promise<GroupChat>) {
+  /** Applies [change]; true if it was, so a picker is cleared only once what it chose is in. */
+  async function act(change: () => Promise<GroupChat>): Promise<boolean> {
     setError(null);
     try {
       onChanged(await change());
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not apply the change.'));
+      return false;
     }
   }
 
@@ -749,7 +781,7 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
           type="button"
           className={styles.smallButton}
           disabled={person === ''}
-          onClick={() => void act(() => addGroupChatPerson(group.id, person)).then(() => setPerson(''))}
+          onClick={() => void act(() => addGroupChatPerson(group.id, person)).then((done) => done && setPerson(''))}
           data-testid="group-chat-add-person"
         >{t('Add')}</button>
       </div>
@@ -768,7 +800,7 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
           type="button"
           className={styles.smallButton}
           disabled={agent === ''}
-          onClick={() => void act(() => addGroupChatAgent(group.id, agent, replies)).then(() => setAgent(''))}
+          onClick={() => void act(() => addGroupChatAgent(group.id, agent, replies)).then((done) => done && setAgent(''))}
           data-testid="group-chat-add-agent"
         >{t('Add')}</button>
       </div>

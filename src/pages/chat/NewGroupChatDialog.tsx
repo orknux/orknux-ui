@@ -39,11 +39,20 @@ export function NewGroupChatDialog({ open, workspaceId, me, onClose, onCreated }
       setAgents({});
       setError(null);
       setSubmitting(false);
+      // Who could be asked last time may be another workspace's people.
+      setCandidates(null);
       dialog.showModal();
-      fetchGroupChatCandidates(workspaceId).then(setCandidates).catch(() => setCandidates({ people: [], agents: [] }));
     } else if (!open && dialog.open) {
       dialog.close();
     }
+    if (!open) return undefined;
+    let current = true;
+    fetchGroupChatCandidates(workspaceId)
+      .then((found) => current && setCandidates(found))
+      .catch(() => current && setCandidates({ people: [], agents: [] }));
+    return () => {
+      current = false;
+    };
   }, [open, workspaceId]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {

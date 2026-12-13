@@ -6,6 +6,7 @@
  *   bulletin - Bulletin asks for the article retold as a radio news item (depth BULLETIN) and reads that
  *   summary  - the speaker in the Summary's header reads the summary, and only the summary
  *   stop     - pressed again, it stops
+ *   left     - a bulletin still being written when the page is left is never read
  *
  * The entries, the article, the speech model, the summary and the bulletin are canned (page.route), and the
  * clip handed back is a short silence: what is asserted is what is sent to be read.
@@ -25,6 +26,7 @@ const ITEMS = Array.from({ length: 3 }, (_, at) => ({
 }));
 const spoken = [];
 const bulletinsAsked = [];
+let bulletinTakes = 0;
 
 /** Three seconds of silence, as WAV: something a browser will play, long enough to be stopped. */
 function silence() {
@@ -58,6 +60,7 @@ await page.route('**/graphql', async (route) => {
     }
     if (query.includes('summarizeFeedItem(') && body.variables?.depth === 'BULLETIN') {
       bulletinsAsked.push(body.variables);
+      if (bulletinTakes > 0) await new Promise((done) => setTimeout(done, bulletinTakes));
       return await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { summarizeFeedItem: BULLETIN } }) });
     }
     if (query.includes('feedSummary(')) {
@@ -127,6 +130,21 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-testid="feed-summary-listen"]')?.getAttribute('data-state') !== 'idle', null, { timeout: 5_000 }).catch(() => undefined);
   await page.waitForTimeout(800);
   record(spoken.length === 1 && spoken[0].includes('kept summary, to be heard alone'), `summary: it reads the summary only (${JSON.stringify(spoken)})`);
+  await summarySpeaker.click();
+  await page.waitForTimeout(300);
+
+  // Bulletin pressed, then the page left in the app (not reloaded) while it is still being written.
+  spoken.length = 0;
+  bulletinTakes = 2_000;
+  await bulletinButton.click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="feed-listen-bulletin"]')?.getAttribute('data-state') === 'preparing', null, { timeout: 5_000 }).catch(() => undefined);
+  await page.evaluate(() => {
+    window.history.pushState({}, '', '/chat');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await page.waitForFunction(() => document.querySelector('[data-testid="feed-listen-bulletin"]') === null, null, { timeout: 5_000 }).catch(() => undefined);
+  await page.waitForTimeout(3_500);
+  record(spoken.length === 0, `left: a bulletin written after the page was left is not read (${JSON.stringify(spoken)})`);
 } catch (cause) {
   record(false, `the check stopped: ${cause instanceof Error ? cause.message.split('\n')[0] : String(cause)}`);
 } finally {

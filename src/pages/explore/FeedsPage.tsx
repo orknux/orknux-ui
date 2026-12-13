@@ -214,6 +214,8 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const reading = useRef<Reading | null>(null);
   /** Counts presses and stops, so a bulletin still being written knows it was called off. */
   const listenTurn = useRef(0);
+  /** Bumped whenever what the summary box is for changes - another entry, answerer or depth - so a summary asked for before lands nowhere. */
+  const summaryTurn = useRef(0);
   const [autoSummarize, setAutoSummarize] = useState(autoSummarizeBefore);
   /** Whether the list's digest panel is open: the sparkle over the list opens it, its cross closes it. */
   const [digestOpen, setDigestOpen] = useState(false);
@@ -436,8 +438,10 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     setSummaryFolded(summaryFoldedBefore());
     hush();
     setSummarizing(false);
+    const turn = ++summaryTurn.current;
     if (openId === null) return;
     let left = false;
+    const current = () => !left && summaryTurn.current === turn;
     fetchFeedArticle(openId)
       .then((found) => {
         if (!left) setArticle(found);
@@ -448,20 +452,20 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     if (answeredBy !== '') {
       fetchFeedSummary(openId, answeredBy, language, depth)
         .then((kept) => {
-          if (left) return;
+          if (!current()) return;
           setSummary(kept);
           // Off unless chosen: a summary is a model call, and opening an entry should not spend one by itself.
           if (kept === null && autoSummarize) {
             setSummarizing(true);
             summarizeFeedItem(openId, answeredBy, language, false, depth)
               .then((written) => {
-                if (!left) setSummary(written);
+                if (current()) setSummary(written);
               })
               .catch((cause) => {
-                if (!left) setSummaryError(cause instanceof Error ? cause.message : t('The summary could not be written.'));
+                if (current()) setSummaryError(cause instanceof Error ? cause.message : t('The summary could not be written.'));
               })
               .finally(() => {
-                if (!left) setSummarizing(false);
+                if (current()) setSummarizing(false);
               });
           }
         })
@@ -605,11 +609,17 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
 
   /** The summary kept for the open entry by [by] at [at], or none - Summarize then offers to write it. */
   function showKept(by: string, at: FeedSummaryDepth) {
+    const turn = ++summaryTurn.current;
     setSummary(null);
     setSummaryError(null);
+    setSummarizing(false);
+    // The summary being read is not the one about to be shown.
+    if (hearing?.what === 'summary') hush();
     if (openId !== null && by !== '') {
       fetchFeedSummary(openId, by, language, at)
-        .then(setSummary)
+        .then((kept) => {
+          if (summaryTurn.current === turn) setSummary(kept);
+        })
         .catch(() => undefined);
     }
   }
@@ -635,7 +645,20 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   }
 
   /** Stops reading when the page goes. */
-  useEffect(() => () => reading.current?.stop(), []);
+  useEffect(
+    () => () => {
+      // A bulletin still being written must not start reading once it is.
+      listenTurn.current += 1;
+      reading.current?.stop();
+    },
+    [],
+  );
+
+  // A digest being read is for the list, answerer and length it was written for; another choice silences it.
+  useEffect(() => {
+    if (hearing?.what === 'digest') hush();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listKey, answeredBy, depth]);
 
   /**
    * Reads [what] aloud - its words, or where they have to be written first (a
@@ -698,14 +721,17 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     }
     setSummarizing(true);
     setSummaryError(null);
+    const turn = summaryTurn.current;
     try {
-      setSummary(await summarizeFeedItem(open.id, answeredBy, language, again, depth));
+      const written = await summarizeFeedItem(open.id, answeredBy, language, again, depth);
+      if (summaryTurn.current !== turn) return;
+      setSummary(written);
       // What was just asked for is shown whole; the remembered choice still holds for the next entry.
       setSummaryFolded(false);
     } catch (cause) {
-      setSummaryError(cause instanceof Error ? cause.message : t('The summary could not be written.'));
+      if (summaryTurn.current === turn) setSummaryError(cause instanceof Error ? cause.message : t('The summary could not be written.'));
     } finally {
-      setSummarizing(false);
+      if (summaryTurn.current === turn) setSummarizing(false);
     }
   }
 
