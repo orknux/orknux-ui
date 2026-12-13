@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
 import { currentSession, login, logout } from './api/session';
@@ -11,9 +11,14 @@ import { ForgotPasswordPage } from './pages/login/ForgotPasswordPage';
 import { LoginPage } from './pages/login/LoginPage';
 import { ResetPasswordPage } from './pages/login/ResetPasswordPage';
 import { PairLinkPage } from './pages/login/PairLinkPage';
+import { Loader } from './components/Loader';
 import { PAGES } from './navigation';
 import { PAGE_ELEMENTS } from './routes';
+import { ModuleGate } from './components/ModuleGate';
+import { modulesOffNow, useModulesOff } from './session/modules';
 import { t } from './i18n';
+
+const NOTHING_OFF: ReadonlySet<string> = new Set();
 
 export function App() {
   const navigate = useNavigate();
@@ -36,6 +41,23 @@ export function App() {
    * everything else it throws, and a throw means "ask again", not "you are out".
    */
   const [reachable, setReachable] = useState(true);
+
+  /*
+   * Which modules are switched off (Admin -> Settings -> Modules), asked
+   * alongside the session. A page is not drawn - and its code not fetched -
+   * until this is known, so a switched-off page never starts loading for
+   * somebody it is off for. Asked again once somebody signs in, since the
+   * first asking had nobody to answer for; if it cannot be had at all, nothing
+   * is taken as off rather than nothing being drawn, and the server's own
+   * refusals still stand.
+   */
+  const modulesOff = useModulesOff();
+  const [modulesUnknown, setModulesUnknown] = useState(false);
+  useEffect(() => {
+    if (session === null) return;
+    setModulesUnknown(false);
+    modulesOffNow().catch(() => setModulesUnknown(true));
+  }, [session]);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,6 +142,7 @@ export function App() {
 
   if (checkingSession) return null;
   if (session !== null && home === undefined) return null;
+  if (session !== null && modulesOff === null && !modulesUnknown) return null;
 
   const signedInHome = home === null ? '/no-workspaces' : (home ?? '/no-workspaces');
   /*
@@ -131,62 +154,81 @@ export function App() {
    */
   const goingTo = returnAddress(location.state) ?? returnAddress({ from: new URLSearchParams(location.search).get('from') });
 
+  /*
+   * Each page's code arrives when it is first opened (see `routes.tsx`). Only the
+   * first page of a visit ever shows this: a move between pages is a transition,
+   * so the page being left stays on the screen until the next one has arrived.
+   */
   return (
-    <Routes>
-      <Route
-        path="/login"
-        element={
-          session ? (
-            goingTo && servedByServer(goingTo) ? (
-              <LeaveFor address={goingTo} />
-            ) : (
-              <Navigate to={goingTo ?? signedInHome} replace />
-            )
-          ) : (
-            <LoginPage onSubmit={handleSignIn} onResetPassword={() => navigate('/forgot-password')} />
-          )
-        }
-      />
-      {/*
-        The two screens somebody reaches without being anybody, and the only ones
-        besides sign-in that are not in `PAGES`: those are the pages the palette
-        offers to a person who is signed in, and neither of these is a place to go
-        - one is a form for somebody who cannot get in, and the other is where a
-        link in a mail lands. Not redirected away when a session exists either: a
-        link followed on a shared machine is still that link's business.
-      */}
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
-      {/* A pairing link opened in a browser rather than pasted into a client: says where it goes. */}
-      <Route path="/pair/:code" element={<PairLinkPage />} />
-      {/*
-        Every page, from the one list that also feeds Quick actions. Written out as
-        forty-nine near-identical blocks before this, each repeating the same guard —
-        which is how two pages came to exist without ever appearing in the palette.
-        A page is now one entry in `navigation.ts` and one element in `routes.tsx`,
-        and neither compiles without the other.
-      */}
-      {PAGES.map((page) => (
+    <Suspense
+      fallback={
+        <div className={styles.pageLoading}>
+          <Loader />
+        </div>
+      }
+    >
+      <Routes>
         <Route
-          key={page.path}
-          path={page.path}
+          path="/login"
           element={
-            session === null ? (
-              <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
-            ) : page.access === 'admin' && !session.admin ? (
-              // Signed in, but this is not theirs: their own home, not the login
-              // screen, which would be a lie about why they cannot see it.
-              <Navigate to={signedInHome} replace />
+            session ? (
+              goingTo && servedByServer(goingTo) ? (
+                <LeaveFor address={goingTo} />
+              ) : (
+                <Navigate to={goingTo ?? signedInHome} replace />
+              )
             ) : (
-              PAGE_ELEMENTS[page.path](session, handleSignOut)
+              <LoginPage onSubmit={handleSignIn} onResetPassword={() => navigate('/forgot-password')} />
             )
           }
         />
-      ))}
-      {/* Explore was called Analysis while 1.2.0 was being built; a link from then still lands. */}
-      <Route path="/workspace/:workspaceId/analysis/*" element={<AnalysisMoved />} />
-      <Route path="*" element={<Navigate to={session ? signedInHome : '/login'} replace />} />
-    </Routes>
+        {/*
+          The two screens somebody reaches without being anybody, and the only ones
+          besides sign-in that are not in `PAGES`: those are the pages the palette
+          offers to a person who is signed in, and neither of these is a place to go
+          - one is a form for somebody who cannot get in, and the other is where a
+          link in a mail lands. Not redirected away when a session exists either: a
+          link followed on a shared machine is still that link's business.
+        */}
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        {/* A pairing link opened in a browser rather than pasted into a client: says where it goes. */}
+        <Route path="/pair/:code" element={<PairLinkPage />} />
+        {/*
+          Every page, from the one list that also feeds Quick actions. Written out as
+          forty-nine near-identical blocks before this, each repeating the same guard —
+          which is how two pages came to exist without ever appearing in the palette.
+          A page is now one entry in `navigation.ts` and one element in `routes.tsx`,
+          and neither compiles without the other.
+        */}
+        {PAGES.map((page) => (
+          <Route
+            key={page.path}
+            path={page.path}
+            element={
+              session === null ? (
+                <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
+              ) : page.access === 'admin' && !session.admin ? (
+                // Signed in, but this is not theirs: their own home, not the login
+                // screen, which would be a lie about why they cannot see it.
+                <Navigate to={signedInHome} replace />
+              ) : (
+                <ModuleGate
+                  path={page.path}
+                  session={session}
+                  off={modulesOff ?? NOTHING_OFF}
+                  onSignOut={handleSignOut}
+                  page={() => PAGE_ELEMENTS[page.path](session, handleSignOut)}
+                />
+              )
+            }
+          />
+        ))}
+        {/* Explore was called Analysis while 1.2.0 was being built; a link from then still lands. */}
+        <Route path="/workspace/:workspaceId/analysis/*" element={<AnalysisMoved />} />
+        <Route path="*" element={<Navigate to={session ? signedInHome : '/login'} replace />} />
+      </Routes>
+    </Suspense>
   );
 }
 

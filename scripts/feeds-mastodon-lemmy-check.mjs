@@ -233,10 +233,33 @@ try {
       await community.click();
       const top = await offered(dialog, 'feed-lemmy-community');
       record(top.join(' | ') === 'technology | linux@lemmy.ml | world', `lemmy: an empty field offers the server's biggest communities (${top.join(' | ')})`);
+      // Drawn over the dialog, not inside it: the dialog scrolls, and a list hung in it was cut off at its edge -
+      // on a window as short as a laptop's.
+      await page.setViewportSize({ width: 1280, height: 950 });
+      await page.waitForTimeout(400);
+      const whole = await page.evaluate(() => {
+        const list = document.querySelector('dialog[open] [data-testid="feed-lemmy-community-suggestions"]');
+        if (list === null) return null;
+        // Whatever box scrolls or hides overflow around it cuts it off where the list is longer than the room left in
+        // that box - unless the list is fixed to the window, which no such box clips.
+        const fixed = getComputedStyle(list).position === 'fixed';
+        const clippers = [];
+        for (let up = list.parentElement; up !== null; up = up.parentElement) {
+          const style = getComputedStyle(up);
+          if (['auto', 'scroll', 'hidden', 'clip'].includes(style.overflowY)) clippers.push(up.tagName.toLowerCase());
+        }
+        return { fixed, clippers };
+      });
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.waitForTimeout(300);
+      record(whole !== null && (whole.fixed || whole.clippers.length === 0), `lemmy: the list is drawn over the dialog, where its scrolling cannot cut it off (${JSON.stringify(whole)})`);
       await community.pressSequentially('tec', { delay: 40 });
       await page.waitForFunction(() => document.querySelectorAll('dialog[open] [data-testid="feed-lemmy-community-suggestion"]').length === 1, null, { timeout: 5_000 }).catch(() => undefined);
       const matching = await offered(dialog, 'feed-lemmy-community');
       record(matching.join(' | ') === 'technology', `lemmy: typing narrows them to what matches (${matching.join(' | ')})`);
+      // A half-typed name is not looked up while it is being picked: it could only say the community does not exist.
+      await page.waitForTimeout(1_500);
+      record(!previews.some((one) => one.kind === 'LEMMY' && one.community === 'tec'), `lemmy: nothing is previewed while the list is open (${JSON.stringify(previews.filter((one) => one.kind === 'LEMMY'))})`);
       const communityAsked = suggested.filter((one) => one.what === 'COMMUNITY').at(-1);
       record(communityAsked?.instance === 'lemmy.world' && communityAsked?.prefix === 'tec', `lemmy: asked of the server chosen, for what is typed (${JSON.stringify(communityAsked)})`);
       const row = (await dialog.locator('[data-testid="feed-lemmy-community-suggestion"]').first().innerText().catch(() => '')).replace(/\s+/g, ' ');

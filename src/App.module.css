@@ -30,3 +30,11 @@
   font-size: var(--text-md);
   color: var(--color-text-muted);
 }
+
+/* While the first page's code is on its way; the loader itself stays quiet for its first seconds. */
+.pageLoading {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  background: var(--color-bg);
+}

@@ -185,6 +185,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [membersOpen, setMembersOpen] = useState(false);
   const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
   const [confirming, setConfirming] = useState<'delete' | 'leave' | null>(null);
+  /** Somebody chosen from @ who is not in the channel yet, waiting for a yes before they are added. */
+  const [inviting, setInviting] = useState<{ offer: Exclude<Offer, { kind: 'member' }>; start: number; query: string } | null>(null);
   /** The workspace's people and agents, for @ to invite whoever is not in it yet. */
   const [candidates, setCandidates] = useState<GroupChatCandidates | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -399,7 +401,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   function choose(offer: Offer) {
     if (suggest === null) return;
     if (offer.kind !== 'member') {
-      void invite(offer, suggest.start, suggest.query);
+      // Adding somebody lets them read the whole channel, so it is asked first rather than done by a keystroke.
+      setInviting({ offer, start: suggest.start, query: suggest.query });
+      setSuggest(null);
       return;
     }
     const member = offer.member;
@@ -418,15 +422,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
    * never read it is worse than none.
    */
   async function invite(offer: Exclude<Offer, { kind: 'member' }>, start: number, query: string) {
-    setSuggest(null);
     setError(null);
-    let next: GroupChat;
-    try {
-      next = offer.kind === 'person' ? await addGroupChatPerson(groupId, offer.username) : await addGroupChatAgent(groupId, offer.agentId, 'MENTIONED');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('Could not apply the change.'));
-      return;
-    }
+    // Refused, it throws, and the confirmation says why.
+    const next: GroupChat =
+      offer.kind === 'person' ? await addGroupChatPerson(groupId, offer.username) : await addGroupChatAgent(groupId, offer.agentId, 'MENTIONED');
     setGroup(next);
     onChangedRef.current();
     const joined = next.members.find((one) => (offer.kind === 'person' ? one.username === offer.username : one.agentId === offer.agentId));
@@ -791,6 +790,19 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         </div>
       </form>
 
+      <ConfirmDialog
+        subject={inviting === null ? null : inviting.offer.name}
+        kind="inviteToGroupChat"
+        onClose={() => {
+          setInviting(null);
+          composer.current?.focus();
+        }}
+        onConfirm={async () => {
+          if (inviting === null) return;
+          await invite(inviting.offer, inviting.start, inviting.query);
+          setInviting(null);
+        }}
+      />
       <ConfirmDialog
         subject={confirming === null ? null : group.title}
         kind={confirming === 'delete' ? 'deleteGroupChat' : 'leaveGroupChat'}

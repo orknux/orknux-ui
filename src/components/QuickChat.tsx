@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 
@@ -6,8 +6,6 @@ import { awaitQuickChat, beginQuickChat, clearQuickChatThread, fetchQuickChatThr
 import type { QuickChatAsked } from '../api/quickChat';
 import { fetchClaudeCodeChat } from '../api/chat';
 import type { QuickChatSuggestion } from '../api/quickChat';
-import { CodeSuggestion } from './CodeSuggestion';
-import { ToolSuggestion } from './ToolSuggestion';
 import type { QuickChatToolSuggestion, QuickChatTurn } from '../api/quickChat';
 import { fetchWorkspace } from '../api/workspaces';
 import { fetchModels } from '../api/models';
@@ -19,15 +17,26 @@ import alertIcon from '../assets/alert-triangle.svg';
 import botIcon from '../assets/bot.svg';
 import helpIcon from '../assets/circle-help.svg';
 import scanIcon from '../assets/scan-search.svg';
-import { Markdown } from './Markdown';
+import type { MarkdownProps } from './Markdown';
 import { CopyButton } from './CopyButton';
 import { ResizeHandle, useDragSize, useWindowHeight } from './DragSize';
 import { PAGES } from '../navigation';
 import { pageSubject } from '../session/pageSubject';
 import styles from './QuickChat.module.css';
 import { t, tf } from '../i18n';
-import plusIcon from '../assets/plus.svg';
+import eraserIcon from '../assets/eraser.svg';
 
+/*
+ * What an answer is drawn with, fetched once the panel is first opened. This
+ * panel sits in the corner of every page, and with these imported it brought
+ * the markdown renderer, KaTeX, highlight.js and Monaco into the first
+ * download of every page - several megabytes for a phone that had not asked a
+ * question.
+ */
+const loadMarkdown = () => import('./Markdown');
+const Markdown = lazy(() => loadMarkdown().then(({ Markdown: Drawn }) => ({ default: (props: MarkdownProps) => <Drawn {...props} /> })));
+const CodeSuggestion = lazy(() => import('./CodeSuggestion').then((module) => ({ default: module.CodeSuggestion })));
+const ToolSuggestion = lazy(() => import('./ToolSuggestion').then((module) => ({ default: module.ToolSuggestion })));
 
 export interface QuickChatProps {
   /** The workspace it asks about, or undefined while none is known. */
@@ -188,6 +197,10 @@ export function QuickChat({ workspacePath, userName }: QuickChatProps) {
   /** Whether this workspace lets it start things; only wording depends on it here. */
   const [mayWrite, setMayWrite] = useState(false);
   const [open, setOpen] = useState(false);
+  // Its answers' renderer, on its way as soon as there may be an answer to draw.
+  useEffect(() => {
+    if (open) void loadMarkdown().catch(() => undefined);
+  }, [open]);
   const [said, setSaid] = useState<QuickChatTurn[]>([]);
   const [draft, setDraft] = useState('');
   const [asking, setAsking] = useState(false);
@@ -385,7 +398,9 @@ export function QuickChat({ workspacePath, userName }: QuickChatProps) {
 
   /** New conversation: what was said is put away on the server too, so it does not come back on the next page. */
   async function startAfresh() {
-    if (workspaceId === undefined || asking) return;
+    if (workspaceId === undefined) return;
+    // Cleared while an answer is still coming: that answer is stopped first, or it would land in the empty panel.
+    if (asking) stop();
     try {
       await clearQuickChatThread(workspaceId);
       setSaid([]);
@@ -589,16 +604,16 @@ export function QuickChat({ workspacePath, userName }: QuickChatProps) {
           */}
           <header className={styles.header} data-testid="quick-chat-header">
             <span className={styles.title}>{t('Ask AI')}</span>
-            {said.length > 0 && !asking && (
+            {said.length > 0 && (
               <button
                 type="button"
                 className={styles.fresh}
                 onClick={() => void startAfresh()}
-                title={t('New conversation')}
-                aria-label={t('New conversation')}
+                title={t('Clear the conversation and start a new one')}
                 data-testid="quick-chat-new"
               >
-                <img src={plusIcon} alt="" width={14} height={14} />
+                <img src={eraserIcon} alt="" width={14} height={14} />
+                {t('Clear')}
               </button>
             )}
             <button type="button" className={styles.close} onClick={() => setOpen(false)} aria-label={t('Close')}>
@@ -671,6 +686,7 @@ export function QuickChat({ workspacePath, userName }: QuickChatProps) {
                 </p>
               </div>
             )}
+            <Suspense fallback={null}>
             {said.map((turn, index) =>
               turn.role === 'user' ? (
                 <div key={index} className={styles.asked}>
@@ -708,6 +724,7 @@ export function QuickChat({ workspacePath, userName }: QuickChatProps) {
                 </div>
               ),
             )}
+            </Suspense>
             {asking && <p className={styles.thinking}>{t('Looking…')}</p>}
             {error !== null && (
               <p className={styles.error} role="alert">

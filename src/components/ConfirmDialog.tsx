@@ -13,6 +13,7 @@ export type ConfirmKind =
   | 'deleteChat'
   | 'deleteGroupChat'
   | 'leaveGroupChat'
+  | 'inviteToGroupChat'
   | 'removeLibrary'
   | 'bundleLibrary'
   | 'unloadPlugin'
@@ -41,6 +42,8 @@ export type ConfirmKind =
   | 'removeDiagram'
   | 'removeDiagramCatalog'
   | 'removeFeedSource'
+  | 'removeFeedList'
+  | 'hideFeedSource'
   | 'startFollowUp'
   | 'restoreDocumentVersion'
   | 'restoreDiagramVersion'
@@ -85,6 +88,7 @@ const DESTRUCTIVE = new Set<ConfirmKind>([
   'removeDiagram',
   'removeDiagramCatalog',
   'removeFeedSource',
+  'removeFeedList',
   'removeMember',
   'purgeRecycleEntry',
   'emptyRecycleBin',
@@ -389,6 +393,18 @@ export function ConfirmDialog({ subject, kind, detail, onClose, onConfirm }: Con
       message: <>{t('The source is removed, with its items and what anybody bookmarked or had summarized of them:')} {name}</>,
       button: submitting ? t('Removing…') : t('Remove'),
     },
+    /* Only the folder goes: its sources are kept, back in the default list. */
+    /* Not destructive: the source stays the person's, seen by them alone from now on. */
+    hideFeedSource: {
+      title: t('Make the source private'),
+      message: <>{t('Moved into a private list, the source is seen by you alone: everybody else stops seeing it, wherever they had filed it:')} {name}</>,
+      button: submitting ? t('Moving…') : t('Move'),
+    },
+    removeFeedList: {
+      title: t('Remove the list'),
+      message: <>{t('The list is removed; its sources stay, back in your default list:')} {name}</>,
+      button: submitting ? t('Removing…') : t('Remove'),
+    },
     /* Not destructive: a research of its own, the one it follows up left as it is. */
     /* Not destructive to what is saved; what is on screen and not saved is what New leaves behind. */
     newDocument: {
@@ -467,6 +483,11 @@ export function ConfirmDialog({ subject, kind, detail, onClose, onConfirm }: Con
       title: t('Delete channel'),
       message: <>{tf('Delete {name}? Everything said in it goes, for everybody in it, and there is no way back from this one.', { name: `"${subject ?? ''}"` })}</>,
       button: submitting ? t('Deleting…') : t('Delete'),
+    },
+    inviteToGroupChat: {
+      title: t('Add to channel'),
+      message: <>{tf('Add {name} to this channel? They can read everything said in it, from the start.', { name: `"${subject ?? ''}"` })}</>,
+      button: submitting ? t('Adding…') : t('Add'),
     },
     leaveGroupChat: {
       title: t('Leave channel'),

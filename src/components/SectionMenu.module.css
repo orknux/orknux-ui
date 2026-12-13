@@ -68,8 +68,10 @@
 
 /* Narrow: the menu above the cards rather than beside them, and the entries in a row that wraps. */
 @media (max-width: 900px) {
+  /* Stretched: a column of `flex-start` items is as wide as its widest line, which is wider than a phone. */
   .withMenu {
     flex-direction: column;
+    align-items: stretch;
   }
 
   .menuColumn {

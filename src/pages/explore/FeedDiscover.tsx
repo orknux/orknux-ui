@@ -19,6 +19,8 @@ export interface FeedDiscoverProps {
   onAdded: (source: FeedSource) => Promise<void> | void;
   /** Opens on the feeds recommended from the workspace's own, where there are any. */
   recommendedFirst?: boolean;
+  /** The person's list it goes in; left out, their default list. */
+  listId?: string | null;
 }
 
 interface Row extends FeedCatalogEntry {
@@ -52,7 +54,7 @@ function groupName(key: string, name: string): string {
  * on its row, in words, rather than kept as a source that never fills. A feed the
  * workspace already reads says so instead of offering Add.
  */
-export function FeedDiscover({ workspaceId, sources, onAdded, recommendedFirst = false }: FeedDiscoverProps) {
+export function FeedDiscover({ workspaceId, sources, onAdded, recommendedFirst = false, listId = null }: FeedDiscoverProps) {
   const [catalog, setCatalog] = useState<FeedCatalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [where, setWhere] = useState('');
@@ -134,7 +136,7 @@ export function FeedDiscover({ workspaceId, sources, onAdded, recommendedFirst =
     setAdding(row.url);
     setRefused(({ [row.url]: _, ...rest }) => rest);
     try {
-      const made = await addFeedSource({ workspaceId, kind: 'RSS', url: row.url, name: null });
+      const made = await addFeedSource({ workspaceId, kind: 'RSS', url: row.url, name: null, listId });
       setAdded((was) => new Set([...was, sameFeedAddress(row.url), ...(made.url === null ? [] : [sameFeedAddress(made.url)])]));
       await onAdded(made);
     } catch (cause) {

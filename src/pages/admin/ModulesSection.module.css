@@ -1,0 +1,91 @@
+/* Admin -> Settings -> Modules: each perspective a panel, its pages a column of switches inside it. */
+.summary {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.summaryOff {
+  color: var(--color-amber);
+}
+
+.tree {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-12);
+  width: 100%;
+}
+
+.perspective {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-12);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-height: 32px;
+}
+
+.perspectiveRow {
+  composes: row;
+  padding-bottom: var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: var(--space-4);
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  font-size: var(--text-base);
+  color: var(--color-text-primary);
+}
+
+.perspectiveLabel {
+  composes: label;
+  font-weight: 600;
+}
+
+/* A page whose perspective is off: its own switch is kept, but it is off for users all the same. */
+.under {
+  opacity: 0.5;
+}
+
+.offTag {
+  padding: 0 var(--space-6);
+  border: 1px solid var(--color-field-border);
+  border-radius: var(--radius-4);
+  font-size: var(--text-sm);
+  color: var(--color-amber);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.reset {
+  padding: var(--space-8) var(--space-16);
+  background: transparent;
+  border: 1px solid var(--color-field-border);
+  border-radius: var(--radius-8);
+  font-family: inherit;
+  font-size: var(--text-base);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.reset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

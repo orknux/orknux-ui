@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { usePageSubject } from '../../session/pageSubject';
 
 import { importDesignImage } from '../../api/artifacts';
 import type { Artifact } from '../../api/artifacts';
@@ -33,6 +34,7 @@ import italicIcon from '../../assets/italic.svg';
 import linkIcon from '../../assets/link.svg';
 import listOrderedIcon from '../../assets/list-ordered.svg';
 import listIcon from '../../assets/list.svg';
+import listTodoIcon from '../../assets/list-todo.svg';
 import minusIcon from '../../assets/minus.svg';
 import pageBreakIcon from '../../assets/page-break.svg';
 import pencilIcon from '../../assets/pencil.svg';
@@ -79,7 +81,7 @@ import { DocumentSelectionTools } from './DocumentSelectionTools';
 import { DocumentLinkPickerDialog } from './DocumentLinkPickerDialog';
 import { DocumentSide } from './DocumentSide';
 import type { ChangedRange } from './DocumentPaper';
-import { aroundCaret, documentImageSource, markGrammar, suggest, textblocks } from './documentExtensions';
+import { aroundCaret, documentImageSource, markGrammar, suggest, textblocks, toggleListKind } from './documentExtensions';
 import type { GrammarMark } from './documentExtensions';
 import { MARGIN_SETTINGS, ORIENTATIONS, pageOf, settingsOf } from './documentSettings';
 import styles from './DocumentEditorPage.module.css';
@@ -305,6 +307,9 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
     editorNow === null ? '' : JSON.stringify({ content: settled(editorNow.getJSON()), settings: now });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const unsaved = useMemo(() => held !== null && editor !== null && fingerprint(editor, settings) !== saved, [held, editor, settings, saved, tick]);
+
+  // The document on screen is what "this" means to Ask AI; the server can read it through its own tools.
+  usePageSubject(held === null ? null : { kind: 'document', id: held.id, title: held.name, detail: `In the catalog "${held.catalogName}".` });
 
   // -- Loading ------------------------------------------------------------
 
@@ -1142,8 +1147,9 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
             {tool(t('Link'), linkIcon, active('link'), link, 'document-link')}
             <DocumentColour editor={editor} disabled={!can} />
             <span className={shell.toolbarGap} aria-hidden="true" />
-            {tool(t('Bulleted list'), listIcon, active('bulletList'), () => run((chain) => chain.toggleBulletList()), 'document-bullets')}
-            {tool(t('Numbered list'), listOrderedIcon, active('orderedList'), () => run((chain) => chain.toggleOrderedList()), 'document-numbers')}
+            {tool(t('Bulleted list'), listIcon, active('bulletList'), () => editor !== null && toggleListKind(editor, 'bulletList'), 'document-bullets')}
+            {tool(t('Numbered list'), listOrderedIcon, active('orderedList'), () => editor !== null && toggleListKind(editor, 'orderedList'), 'document-numbers')}
+            {tool(t('To-do list'), listTodoIcon, active('taskList'), () => editor !== null && toggleListKind(editor, 'taskList'), 'document-todo')}
             {tool(t('Quote'), quoteIcon, active('blockquote'), () => run((chain) => chain.toggleBlockquote()), 'document-quote')}
             <button
               type="button"

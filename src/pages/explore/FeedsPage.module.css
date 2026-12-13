@@ -28,9 +28,10 @@
 
 .listHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-12);
+  gap: var(--space-8) var(--space-12);
   min-height: 28px;
 }
 
@@ -41,9 +42,29 @@
 
 .titleGroup {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: var(--space-8);
+  /*
+   * Never narrower than a readable title and its own icons: with an article open the list is narrow, the
+   * group used to shrink to nothing and its pencil and bin were drawn over the tools. Now the tools wrap
+   * onto a line of their own instead.
+   */
+  min-width: min(100%, 260px);
+}
+
+.titleGroup > * {
+  flex-shrink: 0;
+}
+
+.titleGroup > .heading {
+  flex-shrink: 1;
+  /* As wide as its words: the group's own minimum is what keeps it readable, and a floor here left a gap after a short name. */
   min-width: 0;
+}
+
+.listHeader > .tools {
+  margin-left: auto;
 }
 
 .heading {
@@ -315,6 +336,223 @@
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
+}
+
+/*
+ * A podcast episode's row: its artwork square at the start, how long it is
+ * (or how long is left) before its age, and a play button of its own at the
+ * end - outside the row's open button, since a button cannot hold another.
+ */
+.rowArt {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: var(--radius-4);
+  background: var(--color-surface-raised);
+}
+
+/* An episode's row carries more at its end, so the show's name gives way first rather than the age running out of the row. */
+.rowEpisode .rowSource {
+  flex-shrink: 1;
+  min-width: 40px;
+}
+
+.rowEpisode .rowTitle {
+  min-width: 60px;
+}
+
+.rowLength {
+  flex-shrink: 0;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.rowPlay {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: var(--space-4);
+  padding: 0;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+
+.rowPlay:hover,
+.rowPlay[data-state='playing'] {
+  border-color: var(--color-accent-brand);
+}
+
+/* An episode in the reading pane: artwork beside what the show says of it, and a Play button big enough to find. */
+.episode {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.episodeArt {
+  flex: none;
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+  border-radius: var(--radius-8);
+  background: var(--color-surface-raised);
+}
+
+.episodeAbout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.episodeFacts {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.episodePlay {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: var(--control-height, 32px);
+  padding: 0 var(--space-20);
+  background: var(--color-accent-brand);
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--color-on-accent-brand);
+  font: inherit;
+  font-size: var(--text-base);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.episodePlay:hover {
+  filter: brightness(1.1);
+}
+
+/* A video played in the pane: as wide as the pane, its own shape, the start button over its poster. */
+.video {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-6);
+}
+
+.videoFrame {
+  position: relative;
+  width: 100%;
+}
+
+.videoElement {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  background: var(--color-bg);
+  border-radius: var(--radius-8);
+}
+
+.videoStart {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.videoStart img {
+  box-sizing: content-box;
+  padding: var(--space-16);
+  background: var(--color-accent-brand);
+  border-radius: var(--radius-full);
+}
+
+.videoQuality {
+  height: 28px;
+}
+
+/* Quality and full screen over the picture's top right, shown while the pointer is over it, and always in full screen. */
+.videoCorner {
+  position: absolute;
+  top: var(--space-8);
+  right: var(--space-8);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.videoFrame:hover .videoCorner,
+.videoFrame:focus-within .videoCorner,
+.videoFrame[data-full='true'] .videoCorner {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .videoCorner {
+    opacity: 1;
+  }
+}
+
+.videoCorner .videoQuality {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.videoFull {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: rgb(0 0 0 / 0.6);
+  border: 0;
+  border-radius: var(--radius-6);
+  cursor: pointer;
+}
+
+.videoFrame:fullscreen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+
+.videoFrame:fullscreen .videoElement {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+}
+
+/* The thumbnail the player now stands in for; the Watch link under it stays. */
+.articleWithVideo > p:first-child:has(> a > img) {
+  display: none;
+}
+
+/* Every picture in the pane opens full size. */
+.article img,
+.episodeArt {
+  cursor: zoom-in;
 }
 
 /* Read: the title steps back to the summary's weight, so what is new stands out. */
@@ -594,6 +832,27 @@
   border-radius: var(--radius-6);
 }
 
+/*
+ * An article's pictures are photographs, not icons: the light theme's rule that
+ * darkens every <img> (tokens.css) would show a Pixelfed photo at under half
+ * its brightness. Out-specified here rather than marked one by one, since the
+ * pictures arrive in sanitized HTML that carries no attribute of ours.
+ */
+:global(:root[data-theme='light']) .article img:not([data-keeps-colour]) {
+  filter: none;
+}
+
+/* An entry's own picture before its title - a photo post's photo, a video's thumbnail. */
+.rowThumb {
+  flex-shrink: 0;
+  align-self: center;
+  width: 40px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: var(--radius-4);
+  background: var(--color-surface-raised);
+}
+
 .article blockquote {
   margin: var(--space-12) 0;
   padding-left: var(--space-12);
@@ -626,11 +885,22 @@
 
 /* ---- Adding a source ---- */
 
+/* Wider than the other dialogs, so the eight kinds sit four to a row with room for their lines; the element raises it over `.dialog`'s width. */
+dialog.addDialog {
+  width: 760px;
+}
+
 .kinds {
   display: grid;
-  /* Five kinds: three to a row, so each keeps room for its line. */
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Eight kinds: four to a row, two rows; two to a row where the dialog is narrow. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-8);
+}
+
+@media (max-width: 800px) {
+  .kinds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .kind,
@@ -1130,4 +1400,222 @@
 .previewLink:hover {
   color: var(--color-text-primary);
   text-decoration: underline;
+}
+
+/* Drawn only on a narrow window, where the article covers the list. */
+.readerBack {
+  display: none;
+}
+
+/*
+ * A narrow window: no room for three panes side by side. The sources are the
+ * row of chips the rail becomes everywhere (WorkspaceMemoryPage.module.css),
+ * the list has the width, and an article opens over the whole window with a
+ * way back to the list at its top. The drag handles have nothing to divide.
+ */
+@media (max-width: 900px) {
+  .paneHandle.paneHandle {
+    display: none;
+  }
+
+  .list {
+    padding: var(--space-12);
+  }
+
+  .listHeader {
+    flex-wrap: wrap;
+  }
+
+  /* `!important` over the width a desktop drag left inline on the pane. */
+  .reader {
+    position: fixed;
+    /* Short of the podcast player where one is docked, so it can still be paused from an article. */
+    inset: 0 0 var(--podcast-dock-reach, 0px);
+    z-index: 75;
+    flex: none !important;
+    width: auto;
+    min-width: 0;
+    max-width: none !important;
+    padding: var(--space-12) var(--space-16) var(--space-32);
+    border-left: 0;
+  }
+
+  .readerHeader {
+    position: sticky;
+    top: calc(var(--space-12) * -1);
+    z-index: 1;
+    flex-wrap: wrap;
+    margin: calc(var(--space-12) * -1) calc(var(--space-16) * -1) 0;
+    padding: var(--space-8) var(--space-16);
+    background: var(--color-bg);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .readerMeta {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .readerBack {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    padding: var(--space-6) var(--space-10);
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-6);
+    font: inherit;
+    font-size: var(--text-md);
+    font-weight: 500;
+    color: var(--color-text-primary);
+    cursor: pointer;
+  }
+
+  .listHeader,
+  .listSearch {
+    flex-shrink: 0;
+  }
+
+  .readerTitle {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* ---- A person's lists of sources (FeedSourceLists) ---- */
+
+.listGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* The chevron that folds a list, beside the row that reads it. */
+.listRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  border-radius: var(--radius-6);
+}
+
+/* A source dragged over a list it can be dropped on. */
+.listRowOver {
+  outline: 1px dashed var(--color-accent-brand);
+  outline-offset: -1px;
+}
+
+.listToggle {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-4);
+  cursor: pointer;
+}
+
+.listToggle:hover {
+  background: var(--color-surface-raised);
+}
+
+.listChevron {
+  transition: transform 0.15s;
+}
+
+.listChevronFolded {
+  composes: listChevron;
+  transform: rotate(-90deg);
+}
+
+/* A list's sources, under it and in from its edge. */
+.listSources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-left: var(--space-20);
+}
+
+.listEmpty {
+  padding: var(--space-4) var(--space-12);
+  font-size: var(--text-sm);
+}
+
+.newList {
+  color: var(--color-text-muted);
+}
+
+.listName {
+  width: 100%;
+  padding: var(--space-8) var(--space-12);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+}
+
+/* Move to list, over the entries: the way to file a source where nothing can be dragged. */
+.moveTo {
+  height: 28px;
+  max-width: 180px;
+}
+
+/*
+ * A narrow window: the rail is one row of chips (WorkspaceMemoryPage.module.css),
+ * so a list is its chevron and its chip, and its sources the chips after it -
+ * the groups give way to the row rather than stacking inside it.
+ */
+@media (max-width: 900px) {
+  .listGroup,
+  .listSources {
+    display: contents;
+  }
+
+  .listRow {
+    flex: none;
+  }
+
+  .listEmpty {
+    display: none;
+  }
+
+  .listName {
+    flex: none;
+    width: 160px;
+    padding: var(--space-6) var(--space-10);
+  }
+}
+
+/* Whose a shared list is, after its name: quieter than the name. */
+.listOwner {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+/*
+ * A post its server marks NSFW, read because its source asked for such posts:
+ * its pictures and video are blurred past recognising until somebody asks to
+ * see them, in the pane, and in a row's thumbnail always.
+ */
+.veiled img,
+.veiled video {
+  filter: blur(28px);
+  cursor: pointer;
+}
+
+.veiledThumb {
+  filter: blur(8px);
+}
+
+/* The Include posts marked sensitive switch, beside the order it shares a row with. */
+.sensitiveToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--text-sm);
+  color: var(--color-text-body);
 }

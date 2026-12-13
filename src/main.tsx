@@ -12,6 +12,7 @@ import '@fontsource/jetbrains-mono/700.css';
 import './styles/tokens.css';
 import './styles/global.css';
 import { App } from './App';
+import { preloadPage } from './routes';
 import { applyLanguage, currentLanguage } from './session/language';
 import { applyTheme, currentTheme } from './session/theme';
 import { applyAccent, currentAccent } from './session/accent';
@@ -26,6 +27,8 @@ applyAccent(currentAccent());
 applyLanguage(currentLanguage());
 // In the desktop app, which keys move between its tabs; nothing in a browser.
 shareTabShortcuts();
+// The code of the page asked for, fetched while the session is being read rather than after.
+preloadPage(window.location.pathname);
 
 const container = document.getElementById('root');
 if (!container) throw new Error(t('Root container #root not found'));

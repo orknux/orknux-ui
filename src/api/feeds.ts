@@ -3,10 +3,11 @@ import { graphql } from './client';
 /**
  * Where a source's items come from (`FeedSourceKind`): an RSS or Atom address,
  * a workflow returning a list, a web search run on a schedule, a Mastodon
- * server's posts or a Lemmy community's. REDDIT is no longer read: a source of
+ * server's posts, a Lemmy community's, a Pixelfed hashtag's or account's photo
+ * posts, a PeerTube server's videos, or a PieFed community's posts. REDDIT is no longer read: a source of
  * it an older server left keeps its items and says why as its `lastError`.
  */
-export type FeedSourceKind = 'RSS' | 'WORKFLOW' | 'SEARCH' | 'MASTODON' | 'LEMMY' | 'REDDIT';
+export type FeedSourceKind = 'RSS' | 'WORKFLOW' | 'SEARCH' | 'MASTODON' | 'LEMMY' | 'PIXELFED' | 'PEERTUBE' | 'PIEFED' | 'REDDIT';
 
 /** What a Mastodon source lists: a hashtag, an account's posts, or the server's local or federated timeline. */
 export type FeedMastodonTimeline = 'TAG' | 'ACCOUNT' | 'LOCAL' | 'PUBLIC';
@@ -19,14 +20,53 @@ export interface FeedMastodonListing {
   target: string | null;
 }
 
-/** How a Lemmy source orders a community's posts. */
-export type FeedLemmySort = 'HOT' | 'NEW' | 'TOP_DAY';
+/**
+ * What a Pixelfed source reads: a Mastodon listing of TAG or ACCOUNT only - a
+ * Pixelfed server shows its timelines to signed-in accounts alone.
+ */
+export type FeedPixelfedListing = FeedMastodonListing;
 
-/** What a Lemmy source reads: a server (`lemmy.world`), a community on it or federated to it (`technology@lemmy.ml`), the order. */
+/** What a PeerTube source lists: a channel's videos, an account's, a tag's, or the server's own or trending ones. */
+export type FeedPeertubeListingKind = 'CHANNEL' | 'ACCOUNT' | 'TAG' | 'LOCAL' | 'TRENDING';
+
+/** What a PeerTube source reads: a server (`framatube.org`), what on it, and the channel, account or tag that needs one. */
+export interface FeedPeertubeListing {
+  instance: string;
+  listing: FeedPeertubeListingKind;
+  /** `name@server`, `@name@server` or `#linux` as typed; null on LOCAL and TRENDING. */
+  target: string | null;
+}
+
+/** How a Lemmy or PieFed source orders its posts. */
+export type FeedLemmySort =
+  | 'HOT'
+  | 'NEW'
+  | 'TOP_DAY'
+  | 'ACTIVE'
+  | 'SCALED'
+  | 'TOP_HOUR'
+  | 'TOP_SIX_HOUR'
+  | 'TOP_TWELVE_HOUR'
+  | 'TOP_WEEK'
+  | 'TOP_MONTH'
+  | 'TOP_YEAR'
+  | 'TOP_ALL';
+
+/** What on its server a Lemmy or PieFed source reads; POPULAR, FEED and TOPIC are PieFed's alone. */
+export type FeedLemmyReads = 'COMMUNITY' | 'LOCAL' | 'ALL' | 'POPULAR' | 'FEED' | 'TOPIC';
+
+/**
+ * What a Lemmy source reads: a server (`lemmy.world`), what on it - a
+ * community on it or federated to it (`technology@lemmy.ml`), a PieFed feed or
+ * topic by name, or a whole listing of the server, which takes no community -
+ * the order, and whether posts the server marks NSFW are read too.
+ */
 export interface FeedLemmyListing {
   instance: string;
   community: string;
   sort: FeedLemmySort;
+  reads: FeedLemmyReads;
+  sensitive: boolean;
 }
 
 /** How often the server reads an RSS source again (`FeedUpdateEvery`); DEFAULT is the installation's `feed.fetch.minutes`. */
@@ -49,11 +89,56 @@ export interface FeedSource {
   /** A SEARCH source's query, and whether it asks for recent news only. */
   query: string | null;
   news: boolean;
-  /** What a MASTODON or a LEMMY source reads; null on any other kind. */
+  /** What a MASTODON, LEMMY, PIXELFED, PEERTUBE or PIEFED source reads; null on any other kind. */
   mastodon: FeedMastodonListing | null;
   lemmy: FeedLemmyListing | null;
+  pixelfed: FeedPixelfedListing | null;
+  peertube: FeedPeertubeListing | null;
+  /** A PieFed source reads a community, as a Lemmy one does. */
+  piefed: FeedLemmyListing | null;
   /** What DEFAULT means on this installation, in minutes. */
   defaultUpdateMinutes: number;
+  /** Whether everybody in the workspace sees it; false, only the person who added it. */
+  shared: boolean;
+  /** Who added it, as they sign in. */
+  owner: string;
+  /** Whether the person looking may change or remove it. */
+  canEdit: boolean;
+  /** Which of the person's lists it sits in; null for somebody else's shared source they have not placed. */
+  listId: string | null;
+  /** Whether it reads as a podcast: half or more of its items carry audio. */
+  podcast: boolean;
+  /** Set where the installation's feed policy stops it being read (Admin Settings → Feed sources); its entries stay readable. */
+  blocked: FeedSourceBlock | null;
+}
+
+/** Why the installation's feed policy stops a source: the rule's note where it gives one, else what the rule names. */
+export interface FeedSourceBlock {
+  outcome: 'BLOCKED' | 'NOT_LISTED';
+  what: string;
+  note: string | null;
+  /** The sentence, in English. */
+  message: string;
+}
+
+/** One of a person's own lists of sources: a folder in the sidebar. */
+export interface FeedList {
+  id: string;
+  name: string;
+  /** The one named after them, holding every source of theirs not placed in another. */
+  isDefault: boolean;
+  collapsed: boolean;
+  /** Whether everybody in the workspace sees it; its owner's sources in it are as visible as it is. */
+  shared: boolean;
+  /** Whose it is, as they sign in and as they are called. */
+  owner: string;
+  ownerName: string;
+  /** Whether it is the person's own. */
+  mine: boolean;
+  /** Whether the person may rename, share or remove it. */
+  canEdit: boolean;
+  /** The sources in it the person may read. */
+  sourceIds: string[];
 }
 
 export interface FeedItem {
@@ -73,6 +158,23 @@ export interface FeedItem {
   /** A post's score - a Lemmy post's votes, a Mastodon post's boosts and favourites - and how many replies it has, as last read. */
   points: number | null;
   commentCount: number | null;
+  /** A podcast episode's audio; null on every entry that carries none. */
+  media: FeedMedia | null;
+  /** Where the person stopped in the episode, in seconds; null where they never played it or finished it. */
+  position: number | null;
+  /** Whether its server marks it NSFW: its pictures are hidden until asked. */
+  sensitive: boolean;
+}
+
+/** A podcast episode's audio, played by the browser straight from the show's address. */
+export interface FeedMedia {
+  url: string;
+  type: string | null;
+  bytes: number | null;
+  durationSeconds: number | null;
+  episode: number | null;
+  season: number | null;
+  explicit: boolean | null;
 }
 
 export interface FeedItemPage {
@@ -103,25 +205,48 @@ export interface FeedWorkflow {
   returnsOutput: boolean;
 }
 
-const SOURCE_FIELDS = 'id workspaceId kind name url siteUrl workflowId workflowName lastFetchedAt lastError itemCount unreadCount updateEvery defaultUpdateMinutes query news mastodon { instance timeline target } lemmy { instance community sort }';
-const ITEM_FIELDS = 'id sourceId sourceName title link summary author imageUrl publishedAt read bookmarked discussionUrl points commentCount';
+const SOURCE_FIELDS = 'id workspaceId kind name url siteUrl workflowId workflowName lastFetchedAt lastError itemCount unreadCount updateEvery defaultUpdateMinutes query news mastodon { instance timeline target } lemmy { instance community sort reads sensitive } pixelfed { instance timeline target } peertube { instance listing target } piefed { instance community sort reads sensitive } shared owner canEdit listId podcast blocked { outcome what note message }';
+/**
+ * An entry as the page holds it: the podcast fields said as null where an
+ * answer left them out - a check's canned entries, written before there were
+ * podcasts - so `media !== null` means an episode and nothing else.
+ */
+/** A source as the page holds it: `blocked` said as null where an answer carries none (a canned answer, an older server). */
+function sourceOf(source: FeedSource): FeedSource {
+  return { ...source, blocked: source.blocked ?? null };
+}
+
+function itemOf(item: FeedItem): FeedItem {
+  return { ...item, media: item.media ?? null, position: item.position ?? null };
+}
+
+const ITEM_FIELDS =
+  'id sourceId sourceName title link summary author imageUrl publishedAt read bookmarked discussionUrl points commentCount media { url type bytes durationSeconds episode season explicit } position sensitive';
 
 export async function fetchFeedSources(workspaceId: string): Promise<FeedSource[]> {
   const data = await graphql<{ feedSources: FeedSource[] }>(
     `query FeedSources($workspaceId: ID!) { feedSources(workspaceId: $workspaceId) { ${SOURCE_FIELDS} } }`,
     { workspaceId },
   );
-  return data.feedSources;
+  return data.feedSources.map(sourceOf);
 }
 
 /** A page of the list, newest first; `query` keeps the items holding every one of its words. */
-export async function fetchFeedItems(workspaceId: string, sourceId: string | null, page: number, size: number, query = ''): Promise<FeedItemPage> {
+export async function fetchFeedItems(
+  workspaceId: string,
+  sourceId: string | null,
+  page: number,
+  size: number,
+  query = '',
+  /** The sources of one list, read together; left out, every source the person sees. */
+  sourceIds: string[] | null = null,
+): Promise<FeedItemPage> {
   const data = await graphql<{ feedItems: FeedItemPage }>(
-    `query FeedItems($workspaceId: ID!, $sourceId: ID, $page: Int, $size: Int, $query: String) {
-       feedItems(workspaceId: $workspaceId, sourceId: $sourceId, page: $page, size: $size, query: $query) { items { ${ITEM_FIELDS} } page size hasMore } }`,
-    { workspaceId, sourceId, page, size, query: query === '' ? null : query },
+    `query FeedItems($workspaceId: ID!, $sourceId: ID, $page: Int, $size: Int, $query: String, $sourceIds: [ID!]) {
+       feedItems(workspaceId: $workspaceId, sourceId: $sourceId, page: $page, size: $size, query: $query, sourceIds: $sourceIds) { items { ${ITEM_FIELDS} } page size hasMore } }`,
+    { workspaceId, sourceId, page, size, query: query === '' ? null : query, sourceIds },
   );
-  return data.feedItems;
+  return { ...data.feedItems, items: data.feedItems.items.map(itemOf) };
 }
 
 export async function fetchFeedArticle(itemId: string): Promise<FeedArticle> {
@@ -158,12 +283,17 @@ export async function addFeedSource(input: {
   news?: boolean | null;
   mastodon?: FeedMastodonListing | null;
   lemmy?: FeedLemmyListing | null;
+  pixelfed?: FeedPixelfedListing | null;
+  peertube?: FeedPeertubeListing | null;
+  piefed?: FeedLemmyListing | null;
+  /** The person's list it goes in, whose visibility it takes; left out, their default list. */
+  listId?: string | null;
 }): Promise<FeedSource> {
   const data = await graphql<{ addFeedSource: FeedSource }>(
     `mutation AddFeedSource($input: AddFeedSourceInput!) { addFeedSource(input: $input) { ${SOURCE_FIELDS} } }`,
     { input },
   );
-  return data.addFeedSource;
+  return sourceOf(data.addFeedSource);
 }
 
 export async function renameFeedSource(id: string, name: string): Promise<FeedSource> {
@@ -171,7 +301,7 @@ export async function renameFeedSource(id: string, name: string): Promise<FeedSo
     `mutation RenameFeedSource($id: ID!, $name: String!) { renameFeedSource(id: $id, name: $name) { ${SOURCE_FIELDS} } }`,
     { id, name },
   );
-  return data.renameFeedSource;
+  return sourceOf(data.renameFeedSource);
 }
 
 export async function deleteFeedSource(id: string): Promise<void> {
@@ -183,7 +313,7 @@ export async function refreshFeedSource(id: string): Promise<FeedSource> {
     `mutation RefreshFeedSource($id: ID!) { refreshFeedSource(id: $id) { ${SOURCE_FIELDS} } }`,
     { id },
   );
-  return data.refreshFeedSource;
+  return sourceOf(data.refreshFeedSource);
 }
 
 export async function refreshFeeds(workspaceId: string): Promise<FeedSource[]> {
@@ -191,7 +321,7 @@ export async function refreshFeeds(workspaceId: string): Promise<FeedSource[]> {
     `mutation RefreshFeeds($workspaceId: ID!) { refreshFeeds(workspaceId: $workspaceId) { ${SOURCE_FIELDS} } }`,
     { workspaceId },
   );
-  return data.refreshFeeds;
+  return data.refreshFeeds.map(sourceOf);
 }
 
 export async function markFeedItemRead(id: string, read: boolean): Promise<FeedItem> {
@@ -199,15 +329,83 @@ export async function markFeedItemRead(id: string, read: boolean): Promise<FeedI
     `mutation MarkFeedItemRead($id: ID!, $read: Boolean!) { markFeedItemRead(id: $id, read: $read) { ${ITEM_FIELDS} } }`,
     { id, read },
   );
-  return data.markFeedItemRead;
+  return itemOf(data.markFeedItemRead);
 }
 
-export async function markFeedRead(workspaceId: string, sourceId: string | null): Promise<number> {
+export async function markFeedRead(workspaceId: string, sourceId: string | null, sourceIds: string[] | null = null): Promise<number> {
   const data = await graphql<{ markFeedRead: number }>(
-    `mutation MarkFeedRead($workspaceId: ID!, $sourceId: ID) { markFeedRead(workspaceId: $workspaceId, sourceId: $sourceId) }`,
-    { workspaceId, sourceId },
+    `mutation MarkFeedRead($workspaceId: ID!, $sourceId: ID, $sourceIds: [ID!]) { markFeedRead(workspaceId: $workspaceId, sourceId: $sourceId, sourceIds: $sourceIds) }`,
+    { workspaceId, sourceId, sourceIds },
   );
   return data.markFeedRead;
+}
+
+const LIST_FIELDS = 'id name isDefault collapsed shared owner ownerName mine canEdit sourceIds';
+
+/** The person's own lists, the default one - named after them, made the first time - first. */
+export async function fetchFeedLists(workspaceId: string): Promise<FeedList[]> {
+  const data = await graphql<{ feedLists: FeedList[] }>(
+    `query FeedLists($workspaceId: ID!) { feedLists(workspaceId: $workspaceId) { ${LIST_FIELDS} } }`,
+    { workspaceId },
+  );
+  return data.feedLists;
+}
+
+export async function createFeedList(workspaceId: string, name: string): Promise<FeedList> {
+  const data = await graphql<{ createFeedList: FeedList }>(
+    `mutation CreateFeedList($workspaceId: ID!, $name: String!) { createFeedList(workspaceId: $workspaceId, name: $name) { ${LIST_FIELDS} } }`,
+    { workspaceId, name },
+  );
+  return data.createFeedList;
+}
+
+/** Renames a list, folds or unfolds it; what is left out stays. */
+/** Renames a list, folds or unfolds it, shares it or makes it private - its owner's sources in it with it; what is left out stays. */
+export async function updateFeedList(id: string, changes: { name?: string | null; collapsed?: boolean | null; shared?: boolean | null }): Promise<FeedList> {
+  const data = await graphql<{ updateFeedList: FeedList }>(
+    `mutation UpdateFeedList($id: ID!, $name: String, $collapsed: Boolean, $shared: Boolean) { updateFeedList(id: $id, name: $name, collapsed: $collapsed, shared: $shared) { ${LIST_FIELDS} } }`,
+    { id, name: changes.name ?? null, collapsed: changes.collapsed ?? null, shared: changes.shared ?? null },
+  );
+  return data.updateFeedList;
+}
+
+export async function deleteFeedList(id: string): Promise<void> {
+  await graphql(`mutation DeleteFeedList($id: ID!) { deleteFeedList(id: $id) }`, { id });
+}
+
+/** Puts a source in one of the person's lists, or - null - back where it sits unplaced. */
+export async function moveFeedSource(sourceId: string, listId: string | null): Promise<FeedSource> {
+  const data = await graphql<{ moveFeedSource: FeedSource }>(
+    `mutation MoveFeedSource($sourceId: ID!, $listId: ID) { moveFeedSource(sourceId: $sourceId, listId: $listId) { ${SOURCE_FIELDS} } }`,
+    { sourceId, listId },
+  );
+  return sourceOf(data.moveFeedSource);
+}
+
+/** One file a video plays from in the reading pane; height 0 where unknown (an RSS enclosure). */
+export interface FeedVideoFile {
+  url: string;
+  height: number;
+  label: string;
+  type: string;
+}
+
+/** The files an entry's video can be played from here, largest first; empty where there is nothing to play. */
+export async function fetchFeedVideo(itemId: string): Promise<FeedVideoFile[]> {
+  const data = await graphql<{ feedVideo: FeedVideoFile[] }>(
+    `query FeedVideo($itemId: ID!) { feedVideo(itemId: $itemId) { url height label type } }`,
+    { itemId },
+  );
+  return data.feedVideo;
+}
+
+/** Where the person stopped in an episode; finished, it is marked read and the place forgotten. */
+export async function saveFeedEpisodePosition(id: string, seconds: number, finished = false): Promise<FeedItem> {
+  const data = await graphql<{ saveFeedEpisodePosition: FeedItem }>(
+    `mutation SaveFeedEpisodePosition($id: ID!, $seconds: Int!, $finished: Boolean) { saveFeedEpisodePosition(id: $id, seconds: $seconds, finished: $finished) { ${ITEM_FIELDS} } }`,
+    { id, seconds: Math.max(0, Math.round(seconds)), finished },
+  );
+  return itemOf(data.saveFeedEpisodePosition);
 }
 
 export async function bookmarkFeedItem(id: string, bookmarked: boolean): Promise<FeedItem> {
@@ -215,7 +413,7 @@ export async function bookmarkFeedItem(id: string, bookmarked: boolean): Promise
     `mutation BookmarkFeedItem($id: ID!, $bookmarked: Boolean!) { bookmarkFeedItem(id: $id, bookmarked: $bookmarked) { ${ITEM_FIELDS} } }`,
     { id, bookmarked },
   );
-  return data.bookmarkFeedItem;
+  return itemOf(data.bookmarkFeedItem);
 }
 
 export async function createFeedWorkflow(workspaceId: string, name: string, topic: string | null): Promise<FeedSource> {
@@ -224,7 +422,7 @@ export async function createFeedWorkflow(workspaceId: string, name: string, topi
        createFeedWorkflow(workspaceId: $workspaceId, name: $name, topic: $topic) { ${SOURCE_FIELDS} } }`,
     { workspaceId, name, topic },
   );
-  return data.createFeedWorkflow;
+  return sourceOf(data.createFeedWorkflow);
 }
 /** How long a summary is; BULLETIN is the article retold to be heard, which Listen as a bulletin reads aloud. */
 export type FeedSummaryDepth = 'GIST' | 'BRIEF' | 'DETAILED' | 'BULLETIN';
@@ -308,7 +506,7 @@ export interface FeedCatalogEntry {
 }
 
 /** Why an OPML feed would not be added (`FeedOpmlSkipReason`). */
-export type FeedOpmlSkipReason = 'ALREADY_A_SOURCE' | 'DUPLICATE' | 'INVALID_ADDRESS';
+export type FeedOpmlSkipReason = 'ALREADY_A_SOURCE' | 'DUPLICATE' | 'INVALID_ADDRESS' | 'BLOCKED';
 
 export interface FeedOpmlEntry {
   title: string;
@@ -371,7 +569,7 @@ export async function importFeedOpml(workspaceId: string, opml: string, urls: st
        importFeedOpml(workspaceId: $workspaceId, opml: $opml, urls: $urls) { added { ${SOURCE_FIELDS} } skipped { title url reason } } }`,
     { workspaceId, opml, urls },
   );
-  return data.importFeedOpml;
+  return { ...data.importFeedOpml, added: data.importFeedOpml.added.map(sourceOf) };
 }
 
 /** The workspace's RSS sources as an OPML file's text. */
@@ -402,11 +600,14 @@ export async function updateFeedSource(
     news?: boolean | null;
     mastodon?: FeedMastodonListing | null;
     lemmy?: FeedLemmyListing | null;
+    pixelfed?: FeedPixelfedListing | null;
+    peertube?: FeedPeertubeListing | null;
+    piefed?: FeedLemmyListing | null;
   },
 ): Promise<FeedSource> {
   const data = await graphql<{ updateFeedSource: FeedSource }>(
-    `mutation UpdateFeedSource($id: ID!, $name: String, $url: String, $updateEvery: FeedUpdateEvery, $query: String, $news: Boolean, $mastodon: MastodonSourceInput, $lemmy: LemmySourceInput) {
-       updateFeedSource(id: $id, name: $name, url: $url, updateEvery: $updateEvery, query: $query, news: $news, mastodon: $mastodon, lemmy: $lemmy) { ${SOURCE_FIELDS} } }`,
+    `mutation UpdateFeedSource($id: ID!, $name: String, $url: String, $updateEvery: FeedUpdateEvery, $query: String, $news: Boolean, $mastodon: MastodonSourceInput, $lemmy: LemmySourceInput, $pixelfed: PixelfedSourceInput, $peertube: PeertubeSourceInput, $piefed: LemmySourceInput) {
+       updateFeedSource(id: $id, name: $name, url: $url, updateEvery: $updateEvery, query: $query, news: $news, mastodon: $mastodon, lemmy: $lemmy, pixelfed: $pixelfed, peertube: $peertube, piefed: $piefed) { ${SOURCE_FIELDS} } }`,
     {
       id,
       name: changes.name ?? null,
@@ -416,9 +617,12 @@ export async function updateFeedSource(
       news: changes.news ?? null,
       mastodon: changes.mastodon ?? null,
       lemmy: changes.lemmy ?? null,
+      pixelfed: changes.pixelfed ?? null,
+      peertube: changes.peertube ?? null,
+      piefed: changes.piefed ?? null,
     },
   );
-  return data.updateFeedSource;
+  return sourceOf(data.updateFeedSource);
 }
 
 /** A span of minutes as the interface says it: "15 min", "6 h", "1 d". */
@@ -462,6 +666,16 @@ export async function previewFeedMastodon(workspaceId: string, mastodon: FeedMas
   return data.feedMastodonPreview;
 }
 
+/** What a PieFed community lists now, as a PieFed source would start; nothing is kept. */
+export async function previewFeedPiefed(workspaceId: string, piefed: FeedLemmyListing): Promise<FeedSearchResult[]> {
+  const data = await graphql<{ feedPiefedPreview: FeedSearchResult[] }>(
+    `query FeedPiefedPreview($workspaceId: ID!, $piefed: LemmySourceInput!) {
+       feedPiefedPreview(workspaceId: $workspaceId, piefed: $piefed) { title url snippet publishedAt } }`,
+    { workspaceId, piefed },
+  );
+  return data.feedPiefedPreview;
+}
+
 /** What a Lemmy community lists now, as a Lemmy source would start; nothing is kept. */
 export async function previewFeedLemmy(workspaceId: string, lemmy: FeedLemmyListing): Promise<FeedSearchResult[]> {
   const data = await graphql<{ feedLemmyPreview: FeedSearchResult[] }>(
@@ -472,8 +686,31 @@ export async function previewFeedLemmy(workspaceId: string, lemmy: FeedLemmyList
   return data.feedLemmyPreview;
 }
 
+/** What a Pixelfed hashtag or account finds now, as a Pixelfed source would start; nothing is kept. */
+export async function previewFeedPixelfed(workspaceId: string, pixelfed: FeedPixelfedListing): Promise<FeedSearchResult[]> {
+  const data = await graphql<{ feedPixelfedPreview: FeedSearchResult[] }>(
+    `query FeedPixelfedPreview($workspaceId: ID!, $pixelfed: PixelfedSourceInput!) {
+       feedPixelfedPreview(workspaceId: $workspaceId, pixelfed: $pixelfed) { title url snippet publishedAt } }`,
+    { workspaceId, pixelfed },
+  );
+  return data.feedPixelfedPreview;
+}
+
+/** What a PeerTube listing finds now, as a PeerTube source would start; nothing is kept. */
+export async function previewFeedPeertube(workspaceId: string, peertube: FeedPeertubeListing): Promise<FeedSearchResult[]> {
+  const data = await graphql<{ feedPeertubePreview: FeedSearchResult[] }>(
+    `query FeedPeertubePreview($workspaceId: ID!, $peertube: PeertubeSourceInput!) {
+       feedPeertubePreview(workspaceId: $workspaceId, peertube: $peertube) { title url snippet publishedAt } }`,
+    { workspaceId, peertube },
+  );
+  return data.feedPeertubePreview;
+}
+
 /** What a field of the Add a source dialog asks a server to suggest. */
-export type FeedFediverseSuggestionWhat = 'COMMUNITY' | 'HASHTAG' | 'ACCOUNT';
+export type FeedFediverseSuggestionWhat = 'COMMUNITY' | 'HASHTAG' | 'ACCOUNT' | 'CHANNEL' | 'FEED' | 'TOPIC';
+
+/** Which kind of server a field asks, where the same field is asked differently; left out, Lemmy's or Mastodon's. */
+export type FeedFediverseSuggestionKind = 'PIXELFED' | 'PEERTUBE' | 'PIEFED';
 
 /** One row a Lemmy community, hashtag or account field offers. */
 export interface FeedFediverseSuggestion {
@@ -485,10 +722,14 @@ export interface FeedFediverseSuggestion {
   followers: number | null;
   /** How many posts carried a hashtag over the past week. */
   uses: number | null;
+  /** How many videos carry a PeerTube tag. */
+  videos: number | null;
+  /** The server the row was found on where it is not the one asked: a hashtag only the hashtag server knows. */
+  elsewhere: string | null;
 }
 
 /**
- * What a Lemmy or Mastodon server suggests for what has been typed so far. A
+ * What a Lemmy, Mastodon, Pixelfed or PeerTube server suggests for what has been typed so far. A
  * server that cannot be reached or says no answers an empty list, never an
  * error, since this is asked as somebody types.
  */
@@ -497,11 +738,14 @@ export async function suggestFeedFediverse(
   what: FeedFediverseSuggestionWhat,
   instance: string,
   prefix: string,
+  kind: FeedFediverseSuggestionKind | null = null,
+  /** Whether communities and feeds the server marks NSFW are offered too, as a source reading such posts asks. */
+  sensitive = false,
 ): Promise<FeedFediverseSuggestion[]> {
   const data = await graphql<{ feedFediverseSuggestions: FeedFediverseSuggestion[] }>(
-    `query FeedFediverseSuggestions($workspaceId: ID!, $what: FeedFediverseSuggestionWhat!, $instance: String!, $prefix: String) {
-       feedFediverseSuggestions(workspaceId: $workspaceId, what: $what, instance: $instance, prefix: $prefix) { value title followers uses } }`,
-    { workspaceId, what, instance, prefix },
+    `query FeedFediverseSuggestions($workspaceId: ID!, $what: FeedFediverseSuggestionWhat!, $instance: String!, $prefix: String, $kind: FeedSourceKind, $sensitive: Boolean) {
+       feedFediverseSuggestions(workspaceId: $workspaceId, what: $what, instance: $instance, prefix: $prefix, kind: $kind, sensitive: $sensitive) { value title followers uses videos elsewhere } }`,
+    { workspaceId, what, instance, prefix, kind, sensitive },
   );
   return data.feedFediverseSuggestions;
 }

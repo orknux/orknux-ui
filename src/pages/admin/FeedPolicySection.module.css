@@ -1,0 +1,276 @@
+/*
+ * Admin -> Settings -> Feed sources. The mode borrows the page's own `.setting`
+ * card; what is here is the rule rows, what they stop, and the tester, drawn
+ * as the HTTP tools section draws its own.
+ */
+
+.policy {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: 100%;
+}
+
+.rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+  padding: var(--space-12) var(--space-16);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+}
+
+
+.ruleAllowing {
+  border-color: var(--color-success-solid);
+}
+
+.position {
+  flex-shrink: 0;
+  width: 1.5rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+
+
+
+
+
+.remove {
+  composes: iconButton from '../../styles/iconButton.module.css';
+}
+
+.secondaryButton {
+  padding: var(--space-8) var(--space-16);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-danger-solid);
+}
+
+/* ---- The tester ---- */
+
+.testCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: 100%;
+  padding: var(--space-16);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+}
+
+.testTitle {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--text-base);
+  color: var(--color-text-primary);
+}
+
+.testRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+}
+
+
+.testInput {
+  flex: 1 0 0;
+  min-width: 0;
+  padding: var(--space-10) var(--space-12);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+}
+
+.testButton {
+  flex-shrink: 0;
+  padding: var(--space-10) var(--space-14);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.testButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.testAnswer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font-size: var(--text-md);
+}
+
+.testAnswer code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text-primary);
+}
+
+.allowed {
+  margin: 0;
+  color: var(--color-success-solid);
+}
+
+.refused {
+  margin: 0;
+  color: var(--color-danger-solid);
+}
+
+/* The rule the tester's answer names: green where it let the source through, red where it stopped it. */
+.ruleBlocking {
+  border-color: var(--color-danger-solid);
+}
+
+.match {
+  flex: 0 0 11rem;
+}
+
+.kind {
+  flex: 0 0 9.5rem;
+}
+
+.value,
+.note {
+  min-width: 0;
+  padding: var(--space-8) var(--space-12);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+}
+
+.value {
+  flex: 1 1 12rem;
+  font-family: var(--font-mono);
+}
+
+.note {
+  flex: 1.2 1 12rem;
+  font-family: inherit;
+}
+
+.value:focus,
+.note:focus {
+  border-color: var(--color-accent-brand);
+  outline: none;
+}
+
+.testKind {
+  flex: 0 0 9.5rem;
+}
+
+.impact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+}
+
+.stops {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-amber);
+}
+
+.affected {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.affected summary {
+  cursor: pointer;
+}
+
+.affected ul {
+  margin: var(--space-6) 0 0;
+  padding-left: var(--space-16);
+}
+
+.affected code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.affectedWhere {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.affectedAddress {
+  color: var(--color-text-primary);
+}
+
+/* A narrow screen stacks a rule's fields rather than squeezing five into one line. */
+@media (max-width: 720px) {
+  .rule {
+    flex-wrap: wrap;
+  }
+
+  .match,
+  .kind,
+  .value,
+  .note {
+    flex: 1 1 100%;
+  }
+
+  .testRow {
+    flex-wrap: wrap;
+  }
+
+  .testKind,
+  .testInput {
+    flex: 1 1 100%;
+  }
+}

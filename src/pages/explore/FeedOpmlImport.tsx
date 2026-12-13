@@ -24,6 +24,8 @@ function said(problem: FeedOpmlSkipReason): string {
       return t('Listed twice');
     case 'INVALID_ADDRESS':
       return t('Not a web address');
+    case 'BLOCKED':
+      return t("Blocked by the installation's feed policy");
   }
 }
 

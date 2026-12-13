@@ -768,6 +768,24 @@ const IN_THE_OPEN = [
   },
   {
     file: 'src/pages/explore/AddFeedSourceDialog.tsx',
+    says: 'A hashtag’s or an account’s photos, with their likes, read without an account.',
+    because: 'status',
+    why: 'the line on the Pixelfed kind of source, for the same reason as the other kinds',
+  },
+  {
+    file: 'src/pages/explore/AddFeedSourceDialog.tsx',
+    says: 'A channel’s, an account’s or a tag’s videos, or a server’s own, read without an account.',
+    because: 'status',
+    why: 'the line on the PeerTube kind of source, for the same reason as the other kinds',
+  },
+  {
+    file: 'src/pages/explore/AddFeedSourceDialog.tsx',
+    says: 'A PieFed community’s posts, with their score and comments, read without an account.',
+    because: 'status',
+    why: 'the line on the PieFed kind of source, for the same reason as the other kinds',
+  },
+  {
+    file: 'src/pages/explore/AddFeedSourceDialog.tsx',
     says: 'A search run on a schedule; what it finds becomes items.',
     because: 'status',
     why: 'the line on the third kind of source, for the same reason as the other two',
@@ -789,6 +807,12 @@ const IN_THE_OPEN = [
     says: 'The page could not be read, so this is what the feed itself says.',
     because: 'status',
     why: 'the state of the reading pane: what is shown in place of the article, and why',
+  },
+  {
+    file: 'src/pages/explore/FeedsPage.tsx',
+    says: 'Marked sensitive by its server, so its pictures are hidden.',
+    because: 'status',
+    why: 'the state of the reading pane: why the pictures of this entry are blurred, beside the one way to show them',
   },
   {
     file: 'src/pages/admin/AdminClientsPage.tsx',

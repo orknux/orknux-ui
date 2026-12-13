@@ -2,18 +2,39 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { addFeedSource, createFeedWorkflow, fetchFeedWorkflows, importFeedOpml } from '../../api/feeds';
-import type { FeedLemmyListing, FeedMastodonListing, FeedSource, FeedWorkflow } from '../../api/feeds';
+import type { FeedLemmyListing, FeedMastodonListing, FeedPeertubeListing, FeedPixelfedListing, FeedSource, FeedWorkflow } from '../../api/feeds';
 import rssIcon from '../../assets/rss.svg';
 import globeIcon from '../../assets/globe.svg';
 import atIcon from '../../assets/at-sign.svg';
 import usersIcon from '../../assets/users.svg';
+import cameraIcon from '../../assets/camera.svg';
+import videoIcon from '../../assets/video.svg';
+import pieIcon from '../../assets/chart-pie.svg';
 import workflowIcon from '../../assets/workflow.svg';
 import dialog from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
 import { FeedDiscover } from './FeedDiscover';
 import { FeedOpmlImport } from './FeedOpmlImport';
-import { FeedLemmyFields, FeedMastodonFields, lemmyReady, lemmySent, mastodonReady, mastodonSent, NO_LEMMY, NO_MASTODON } from './FeedFediverseSource';
+import {
+  FeedLemmyFields,
+  FeedMastodonFields,
+  FeedPeertubeFields,
+  FeedPixelfedFields,
+  lemmyReady,
+  lemmySent,
+  mastodonReady,
+  mastodonSent,
+  NO_LEMMY,
+  NO_MASTODON,
+  NO_PEERTUBE,
+  NO_PIEFED,
+  NO_PIXELFED,
+  peertubeReady,
+  peertubeSent,
+  pixelfedReady,
+  pixelfedSent,
+} from './FeedFediverseSource';
 import { FeedSearchFields } from './FeedSearchSource';
 import { FeedLookBox, useFeedLook } from './FeedPreview';
 import { FeedRecommended } from './FeedRecommended';
@@ -33,9 +54,13 @@ export interface AddFeedSourceDialogProps {
   onImported: (added: FeedSource[]) => Promise<void> | void;
   /** After a source is added; [edit] when the workflow it reads was just drawn and is to be opened in the editor. */
   onAdded: (source: FeedSource, edit: boolean) => Promise<void> | void;
+  /** The person's list being read, which a source added now goes in; null, their default list. */
+  listId?: string | null;
+  /** The list it lands in - [listId]'s, or the default - named, and whether it is shared, which decides who sees the source. */
+  into?: { name: string; shared: boolean } | null;
 }
 
-type Kind = 'RSS' | 'WORKFLOW' | 'SEARCH' | 'MASTODON' | 'LEMMY';
+type Kind = 'RSS' | 'WORKFLOW' | 'SEARCH' | 'MASTODON' | 'LEMMY' | 'PIXELFED' | 'PEERTUBE' | 'PIEFED';
 
 /** How an RSS source is found: its address typed, picked from the directory, or read from another reader's OPML file. */
 type Way = 'ADDRESS' | 'DISCOVER' | 'OPML';
@@ -55,14 +80,17 @@ type Way = 'ADDRESS' | 'DISCOVER' | 'OPML';
  * workspace has no search set up - says so, with the way to its settings.
  *
  * A Mastodon source is a hashtag, an account or a timeline on a server, and a
- * Lemmy source a community; both are read without an account, and the dialog
- * shows what they list now.
+ * Lemmy source a community, a Pixelfed source a hashtag's or an account's
+ * photos, and a PeerTube source a server's videos - a channel's, an account's,
+ * a tag's, or its own or trending ones; all are read without an account, and
+ * the dialog shows what they list now. Pixelfed and PeerTube start on a server
+ * that answers, so a hashtag typed is all a first source needs.
  *
  * Beside the address, Discover offers a directory of known feeds and Import
  * reads another reader's OPML file; both are wider than an address needs, so
  * the dialog widens while one of them is chosen.
  */
-export function AddFeedSourceDialog({ open, recommended = false, workspaceId, sources, onClose, onAdded, onDiscovered, onImported }: AddFeedSourceDialogProps) {
+export function AddFeedSourceDialog({ open, recommended = false, workspaceId, sources, onClose, onAdded, onDiscovered, onImported, listId = null, into = null }: AddFeedSourceDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState<Kind>('RSS');
   const [way, setWay] = useState<Way>('ADDRESS');
@@ -78,6 +106,9 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
   const [searchReady, setSearchReady] = useState(true);
   const [mastodon, setMastodon] = useState<FeedMastodonListing>(NO_MASTODON);
   const [lemmy, setLemmy] = useState<FeedLemmyListing>(NO_LEMMY);
+  const [piefed, setPiefed] = useState<FeedLemmyListing>(NO_PIEFED);
+  const [pixelfed, setPixelfed] = useState<FeedPixelfedListing>(NO_PIXELFED);
+  const [peertube, setPeertube] = useState<FeedPeertubeListing>(NO_PEERTUBE);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /**
@@ -107,6 +138,9 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
       setNews(false);
       setMastodon(NO_MASTODON);
       setLemmy(NO_LEMMY);
+      setPiefed(NO_PIEFED);
+      setPixelfed(NO_PIXELFED);
+      setPeertube(NO_PEERTUBE);
       setError(null);
       setPreviewProblem(null);
       setBusy(false);
@@ -143,22 +177,31 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
         const result = await importFeedOpml(workspaceId, opml.text, opml.urls);
         await onImported(result.added);
       } else if (kind === 'MASTODON') {
-        const made = await addFeedSource({ workspaceId, kind, name: name.trim() || null, mastodon: mastodonSent(mastodon) });
+        const made = await addFeedSource({ workspaceId, kind, listId, name: name.trim() || null, mastodon: mastodonSent(mastodon) });
         await onAdded(made, false);
       } else if (kind === 'LEMMY') {
-        const made = await addFeedSource({ workspaceId, kind, name: name.trim() || null, lemmy: lemmySent(lemmy) });
+        const made = await addFeedSource({ workspaceId, kind, listId, name: name.trim() || null, lemmy: lemmySent(lemmy) });
+        await onAdded(made, false);
+      } else if (kind === 'PIEFED') {
+        const made = await addFeedSource({ workspaceId, kind, listId, name: name.trim() || null, piefed: lemmySent(piefed) });
+        await onAdded(made, false);
+      } else if (kind === 'PIXELFED') {
+        const made = await addFeedSource({ workspaceId, kind, listId, name: name.trim() || null, pixelfed: pixelfedSent(pixelfed) });
+        await onAdded(made, false);
+      } else if (kind === 'PEERTUBE') {
+        const made = await addFeedSource({ workspaceId, kind, listId, name: name.trim() || null, peertube: peertubeSent(peertube) });
         await onAdded(made, false);
       } else if (kind === 'SEARCH') {
-        const made = await addFeedSource({ workspaceId, kind, query: query.trim(), news, name: name.trim() || null });
+        const made = await addFeedSource({ workspaceId, kind, listId, query: query.trim(), news, name: name.trim() || null });
         await onAdded(made, false);
       } else if (kind === 'RSS') {
-        const made = await addFeedSource({ workspaceId, kind, url: preview?.url ?? url.trim(), name: name.trim() || null });
+        const made = await addFeedSource({ workspaceId, kind, listId, url: preview?.url ?? url.trim(), name: name.trim() || null });
         await onAdded(made, false);
       } else if (fromTemplate) {
         const made = await createFeedWorkflow(workspaceId, name.trim() || t('News'), topic.trim() || null);
         await onAdded(made, true);
       } else {
-        const made = await addFeedSource({ workspaceId, kind, workflowId, name: name.trim() || null });
+        const made = await addFeedSource({ workspaceId, kind, listId, workflowId, name: name.trim() || null });
         await onAdded(made, false);
       }
     } catch (cause) {
@@ -172,6 +215,12 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
       ? mastodonReady(mastodon)
       : kind === 'LEMMY'
       ? lemmyReady(lemmy)
+      : kind === 'PIEFED'
+      ? lemmyReady(piefed)
+      : kind === 'PIXELFED'
+      ? pixelfedReady(pixelfed)
+      : kind === 'PEERTUBE'
+      ? peertubeReady(peertube)
       : kind === 'SEARCH'
       ? searchReady && query.trim() !== ''
       : kind === 'WORKFLOW'
@@ -181,11 +230,11 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
           : way === 'OPML'
             ? opml.text !== null && opml.urls.length > 0
             : false;
-  // Five kinds side by side need the room, and so do Discover's list and an OPML file's.
+  // Eight kinds side by side need the room, and so do Discover's list and an OPML file's.
   const wide = true;
 
   return (
-    <dialog ref={ref} className={wide ? `${dialog.dialog} ${dialog.dialogWider}` : dialog.dialog} onCancel={onClose} onClose={onClose} data-testid="feed-add-dialog">
+    <dialog ref={ref} className={wide ? `${dialog.dialog} ${dialog.dialogWider} ${styles.addDialog}` : dialog.dialog} onCancel={onClose} onClose={onClose} data-testid="feed-add-dialog">
       <form className={dialog.body} onSubmit={submit}>
         <header className={dialog.header}>
           <h2 className={dialog.title}>{t('Add a source')}</h2>
@@ -252,11 +301,53 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
             <span className={styles.kindName}>Lemmy</span>
             <span className={styles.kindHint}>{t('A community’s posts, with their score and comments, read without an account.')}</span>
           </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={kind === 'PIXELFED'}
+            className={kind === 'PIXELFED' ? styles.kindChosen : styles.kind}
+            onClick={() => setKind('PIXELFED')}
+            data-testid="feed-kind-pixelfed"
+          >
+            <img src={cameraIcon} alt="" width={16} height={16} />
+            <span className={styles.kindName}>Pixelfed</span>
+            <span className={styles.kindHint}>{t('A hashtag’s or an account’s photos, with their likes, read without an account.')}</span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={kind === 'PEERTUBE'}
+            className={kind === 'PEERTUBE' ? styles.kindChosen : styles.kind}
+            onClick={() => setKind('PEERTUBE')}
+            data-testid="feed-kind-peertube"
+          >
+            <img src={videoIcon} alt="" width={16} height={16} />
+            <span className={styles.kindName}>PeerTube</span>
+            <span className={styles.kindHint}>{t('A channel’s, an account’s or a tag’s videos, or a server’s own, read without an account.')}</span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={kind === 'PIEFED'}
+            className={kind === 'PIEFED' ? styles.kindChosen : styles.kind}
+            onClick={() => setKind('PIEFED')}
+            data-testid="feed-kind-piefed"
+          >
+            <img src={pieIcon} alt="" width={16} height={16} />
+            <span className={styles.kindName}>PieFed</span>
+            <span className={styles.kindHint}>{t('A PieFed community’s posts, with their score and comments, read without an account.')}</span>
+          </button>
         </div>
 
         {kind === 'MASTODON' && <FeedMastodonFields workspaceId={workspaceId} listing={mastodon} onListing={setMastodon} onProblem={setPreviewProblem} />}
 
         {kind === 'LEMMY' && <FeedLemmyFields workspaceId={workspaceId} listing={lemmy} onListing={setLemmy} onProblem={setPreviewProblem} />}
+
+        {kind === 'PIEFED' && <FeedLemmyFields kind="PIEFED" workspaceId={workspaceId} listing={piefed} onListing={setPiefed} onProblem={setPreviewProblem} />}
+
+        {kind === 'PIXELFED' && <FeedPixelfedFields workspaceId={workspaceId} listing={pixelfed} onListing={setPixelfed} onProblem={setPreviewProblem} />}
+
+        {kind === 'PEERTUBE' && <FeedPeertubeFields workspaceId={workspaceId} listing={peertube} onListing={setPeertube} onProblem={setPreviewProblem} />}
 
         {kind === 'SEARCH' && (
           <FeedSearchFields workspaceId={workspaceId} query={query} news={news} onQuery={setQuery} onNews={setNews} onConfigured={setSearchReady} />
@@ -316,7 +407,7 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
           </div>
         )}
 
-        {kind === 'RSS' && way === 'DISCOVER' && <FeedDiscover workspaceId={workspaceId} sources={sources} onAdded={onDiscovered} recommendedFirst={onRecommended} />}
+        {kind === 'RSS' && way === 'DISCOVER' && <FeedDiscover workspaceId={workspaceId} sources={sources} onAdded={onDiscovered} recommendedFirst={onRecommended} listId={listId} />}
 
         {kind === 'RSS' && way === 'OPML' && <FeedOpmlImport workspaceId={workspaceId} onChange={onOpml} />}
 
@@ -364,7 +455,7 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
           <div className={dialog.field}>
             <label className={dialog.label} htmlFor="feed-name">
               {t('Name')}
-              <span className={dialog.optional}> {kind === 'RSS' ? t('(the feed\'s own title when empty)') : kind === 'SEARCH' ? t('(the query when empty)') : kind === 'MASTODON' ? t('(the hashtag, account or timeline when empty)') : kind === 'LEMMY' ? t('(the community when empty)') : t('(the workflow\'s name when empty)')}</span>
+              <span className={dialog.optional}> {kind === 'RSS' ? t('(the feed\'s own title when empty)') : kind === 'SEARCH' ? t('(the query when empty)') : kind === 'MASTODON' ? t('(the hashtag, account or timeline when empty)') : kind === 'LEMMY' || kind === 'PIEFED' ? t('(the community when empty)') : kind === 'PIXELFED' ? t('(the hashtag or account when empty)') : kind === 'PEERTUBE' ? t('(the channel, account, tag or server when empty)') : t('(the workflow\'s name when empty)')}</span>
             </label>
             <div className={dialog.inputWrapper}>
               <input id="feed-name" className={dialog.input} type="text" value={name} onChange={(event) => setName(event.target.value)} data-testid="feed-name" />
@@ -381,12 +472,20 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
           <FeedRecommended
             workspaceId={workspaceId}
             sources={sources}
+            listId={listId}
             onAdded={(source) => onDiscovered(source)}
             onMore={() => {
               setOnRecommended(true);
               setWay('DISCOVER');
             }}
           />
+        )}
+
+        {/* Who sees it is the list's to say: the line names the list it lands in and whether that is shared. */}
+        {into !== null && (
+          <p className={dialog.fieldHint} data-testid="feed-add-into">
+            {t('Goes into')} <strong>{into.name}</strong> · {into.shared ? t('Shared with the workspace') : t('Private')}
+          </p>
         )}
 
         {error !== null && error !== previewProblem && (

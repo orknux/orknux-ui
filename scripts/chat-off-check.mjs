@@ -142,7 +142,8 @@ try {
   await page.goto(`${BASE}/chat`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1800);
   const said = await page.evaluate(() => document.querySelector('main')?.innerText ?? `NO MAIN: ${document.body.innerText}`);
-  record(/turned off/i.test(said), `and the address itself says who turned it off (${said.slice(0, 160).replace(/\s+/g, ' ')})`);
+  // Since Orknux Modular the switched-off screen every module shares says it, rather than the chat page's own line.
+  record(/turned off|switched off by your administrator/i.test(said), `and the address itself says who turned it off (${said.slice(0, 160).replace(/\s+/g, ' ')})`);
 
   /* ---- put back, and the settings come back with it ---- */
 

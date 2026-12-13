@@ -144,3 +144,15 @@
   border-left: 2px solid var(--color-accent-brand);
   background: var(--color-surface-raised);
 }
+
+/* A narrow window: hung from the top bar across the window's width, rather than from the bell off its left edge. */
+@media (max-width: 900px) {
+  .panel {
+    position: fixed;
+    top: 52px;
+    right: var(--space-8);
+    left: var(--space-8);
+    width: auto;
+    max-height: 70vh;
+  }
+}

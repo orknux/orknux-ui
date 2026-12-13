@@ -331,3 +331,14 @@
   color: var(--status-color, var(--color-text-secondary));
   text-transform: uppercase;
 }
+
+/* A narrow window: the filters wrap onto further lines rather than running off the window. */
+@media (max-width: 900px) {
+  .filters {
+    flex-wrap: wrap;
+  }
+
+  .searchRow {
+    flex-basis: 100%;
+  }
+}

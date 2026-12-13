@@ -596,3 +596,13 @@
   align-items: center;
   min-width: 0;
 }
+
+/* A narrow window: the buttons wrap onto further lines rather than running off the window. */
+@media (max-width: 900px) {
+  .headerActions {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 100%;
+  }
+}

@@ -157,3 +157,13 @@
 .inlineLink:hover {
   color: var(--color-text-primary);
 }
+
+/* A narrow window: the mark and the light, as the device pills beside it are. */
+@media (max-width: 900px) {
+  .launcher[class] {
+    gap: var(--space-4);
+    padding: var(--space-6) var(--space-8);
+    font-size: 0;
+    letter-spacing: 0;
+  }
+}

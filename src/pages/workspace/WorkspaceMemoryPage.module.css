@@ -681,3 +681,60 @@
   overflow-wrap: anywhere;
   user-select: all;
 }
+
+/*
+ * A narrow window: the catalogs go above the list rather than beside it, as one
+ * row of chips that scrolls sideways - the list keeps the window's width, and
+ * which catalog is being looked at is still on screen. The column's own margins
+ * follow the content's narrower padding (AppShell's 16px and 12px).
+ */
+@media (max-width: 900px) {
+  .split {
+    flex-direction: column;
+    width: calc(100% + 2 * var(--space-12));
+    margin: calc(var(--space-16) * -1) calc(var(--space-12) * -1) calc(var(--space-16) * -1);
+  }
+
+  /* `!important` over the width a desktop drag left inline on the column. */
+  .catalogs,
+  .catalogsCollapsed {
+    flex: none;
+    gap: var(--space-8);
+    width: auto !important;
+    padding: var(--space-10) var(--space-12);
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+    overflow: visible;
+  }
+
+  .catalogsList {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .catalog,
+  .catalogCurrent {
+    flex: none;
+    width: auto;
+    gap: var(--space-8);
+    padding: var(--space-6) var(--space-10);
+  }
+
+  .catalogName {
+    flex: none;
+    max-width: 160px;
+  }
+
+  .collapseCatalogs {
+    display: none;
+  }
+
+  .panel {
+    padding: var(--space-16) var(--space-12);
+  }
+
+  .toolbar {
+    flex-wrap: wrap;
+  }
+}

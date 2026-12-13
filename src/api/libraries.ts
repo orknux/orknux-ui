@@ -1,4 +1,3 @@
-import { compile } from '../components/monaco';
 import { ApiError, graphql } from './client';
 import { DEPENDANT_FIELDS } from './dependants';
 import type { Dependant } from './dependants';
@@ -345,6 +344,9 @@ export async function uploadLibrary(name: string, written: string): Promise<Load
 
   let javascript = written;
   if (isTypeScript) {
+    // Monaco, fetched only when something is compiled: this module is imported
+    // by the shell of every page, and Monaco is megabytes.
+    const { compile } = await import('../components/monaco');
     const compiled = await compile(written);
     if (!compiled.ok) {
       const where = compiled.line === null ? '' : ` on line ${compiled.line}`;

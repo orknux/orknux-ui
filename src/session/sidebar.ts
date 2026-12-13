@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { useNarrow } from './narrow';
+
 const KEY = 'orknux.sidebarCollapsed';
 
 /**
@@ -48,5 +50,8 @@ export function setSidebarCollapsed(next: boolean): void {
 
 /** Re-renders whatever reads it whenever the column opens or closes. */
 export function useSidebarCollapsed(): boolean {
-  return useSyncExternalStore(subscribe, sidebarCollapsed, sidebarCollapsed);
+  const narrow = useNarrow();
+  const held = useSyncExternalStore(subscribe, sidebarCollapsed, sidebarCollapsed);
+  // On a phone the column is a drawer, open or shut, and a drawer of icons alone helps nobody; the choice is kept for the desktop.
+  return held && !narrow;
 }

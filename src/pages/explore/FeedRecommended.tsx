@@ -19,6 +19,8 @@ export interface FeedRecommendedProps {
   onAdded: (source: FeedSource) => Promise<void> | void;
   /** Opens Discover on the whole list. */
   onMore: () => void;
+  /** The person's list it goes in; left out, their default list. */
+  listId?: string | null;
 }
 
 /** "Because you read A and B", or "A, B and 2 more". */
@@ -53,7 +55,7 @@ export function siteOf(feedUrl: string): { href: string; host: string } | null {
  * directory to be had - because an empty heading is a question the reader
  * cannot do anything about.
  */
-export function FeedRecommended({ workspaceId, sources, onAdded, onMore }: FeedRecommendedProps) {
+export function FeedRecommended({ workspaceId, sources, onAdded, onMore, listId = null }: FeedRecommendedProps) {
   const [found, setFound] = useState<FeedRecommendation[]>([]);
   const [adding, setAdding] = useState<string | null>(null);
   const [refused, setRefused] = useState<Record<string, string>>({});
@@ -85,7 +87,7 @@ export function FeedRecommended({ workspaceId, sources, onAdded, onMore }: FeedR
     setAdding(one.url);
     setRefused(({ [one.url]: _, ...rest }) => rest);
     try {
-      await onAdded(await addFeedSource({ workspaceId, kind: 'RSS', url: one.url, name: null }));
+      await onAdded(await addFeedSource({ workspaceId, kind: 'RSS', url: one.url, name: null, listId }));
     } catch (cause) {
       setRefused((was) => ({ ...was, [one.url]: cause instanceof Error ? cause.message : t('That did not work.') }));
     } finally {

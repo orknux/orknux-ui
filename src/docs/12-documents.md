@@ -43,7 +43,8 @@ in the line under the table, with no empty document left behind for it.
 
 What an import keeps:
 
-- **Headings, paragraphs, bold and italic, links and lists** from every format.
+- **Headings, paragraphs, bold and italic, links and lists** from every format,
+  and **to-do lists** from Markdown (`- [ ]` and `- [x]`) and HTML.
 - **Tables** from a PDF, where the PDF draws them with ruling lines, or where
   words stand plainly in columns - enough rows and columns, nearly every row
   full, short cells. Prose with a gap in it stays prose. A bold or ruled-off
@@ -74,7 +75,15 @@ The bar above the pages holds what can be done to the words:
   **Another colour** for any other from a picker.
 - **Link** to a web address, and **Link a document** for one of the workspace's
   own (below).
-- **Bulleted list**, **Numbered list** and **Quote**.
+- **Bulleted list**, **Numbered list**, **To-do list** and **Quote**. Pressed
+  inside a list of another kind, a list button turns the whole list into its own
+  kind, nested items and all.
+- **To-do list** - a box before each item, for a plan or a checklist. Typing
+  `[ ] ` or `- [ ] ` at the start of a line starts one too, and `[x] ` an item
+  already done. Enter makes the next item, Tab puts an item under the one above
+  and Shift+Tab takes it back out. Press a box to tick it: the item is drawn
+  struck through and paler. Ticking is an edit, so it is done in the editor -
+  the view shows the boxes as they were left and does not tick them.
 - **Table** - three rows of three cells to begin with, the first row a head;
   Tab moves to the next cell and makes a new row at the end.
 - **Code block** - for commands, configuration and code. Its language is picked
@@ -274,7 +283,7 @@ Each says on hover what it holds:
 - **PDF** - its pages, as they print, on the document's page size, orientation
   and margins.
 - **Markdown** - its text, with its pictures beside it in a zip. Import reads
-  this zip back.
+  this zip back. A to-do item is `- [ ]`, or `- [x]` when it is ticked.
 - **ODT** - a text document for LibreOffice, Word or Google Docs, on the same
   page.
 - **ODS** - each table in the document on a sheet of a spreadsheet, for when
@@ -308,7 +317,9 @@ Agents elsewhere write documents too. Any agent with Orknux access holds the
 document tools: list them, read one as Markdown with its outline, search them,
 find words in one, export one, create one, write all or part of it, insert into
 it, add a section, and add a picture. In Markdown a page break is
-`<!-- pagebreak -->` and a picture `![alt](artifact:DESIGN-12 "caption")`.
+`<!-- pagebreak -->` and a picture `![alt](artifact:DESIGN-12 "caption")`; a
+to-do item is `- [ ]` or `- [x]`, so an agent reads which items are done and
+ticks one by writing it back with `[x]`.
 
 **Quick actions** (Ctrl+Q) finds a document by its name and by any word in it,
 with its catalog and the words around the match.

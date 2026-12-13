@@ -59,7 +59,6 @@ import {
   setConcealedCallsHiddenInChats,
   setSessionFlaggingEnabled,
   setSessionFlagToolsAdjustable,
-  setChatEnabled,
   setExecutionRetentionDays,
   setMetricsAnonymous,
   setChatMaxRounds,
@@ -125,6 +124,8 @@ import { forgetInstallation } from '../../session/installation';
 import { shellUser } from '../../session/user';
 import styles from './AdminSettingsPage.module.css';
 import { HttpToolsSection } from './HttpToolsSection';
+import { FeedPolicySection } from './FeedPolicySection';
+import { ModulesSection } from './ModulesSection';
 import { BulkheadsSection } from './BulkheadsSection';
 import { WatchersSection } from './WatchersSection';
 import { SchedulesSection } from './SchedulesSection';
@@ -284,6 +285,11 @@ function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageP
   /** The HTTP tools policy as edited, which goes out with the same Save. Issue #602. */
   const [httpPending, setHttpPending] = useState<PendingWrite[]>([]);
   const takeHttpPending = useCallback((writes: PendingWrite[]) => setHttpPending(writes), []);
+  const [feedPolicyPending, setFeedPolicyPending] = useState<PendingWrite[]>([]);
+  const takeFeedPolicyPending = useCallback((writes: PendingWrite[]) => setFeedPolicyPending(writes), []);
+  // Admin -> Settings -> Modules (Orknux Modular): the switches flipped, sent with the page's Save.
+  const [modulesPending, setModulesPending] = useState<PendingWrite[]>([]);
+  const takeModulesPending = useCallback((writes: PendingWrite[]) => setModulesPending(writes), []);
   // Admin -> Settings -> Watchers, its three numbers sent with the page's Save. Issue #606.
   const [watcherPending, setWatcherPending] = useState<PendingWrite[]>([]);
   const takeWatcherPending = useCallback((writes: PendingWrite[]) => setWatcherPending(writes), []);
@@ -618,6 +624,8 @@ function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageP
     boxRuntimeChanged ||
     logPending.length > 0 ||
     httpPending.length > 0 ||
+    feedPolicyPending.length > 0 ||
+    modulesPending.length > 0 ||
     watcherPending.length > 0 ||
     schedulePending.length > 0 ||
     addressPending.length > 0 ||
@@ -651,6 +659,8 @@ function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageP
       if (boxRuntimeChanged) held = await setLocalBoxRuntime(boxRuntime);
       for (const write of logPending) await write();
       for (const write of httpPending) await write();
+      for (const write of feedPolicyPending) await write();
+      for (const write of modulesPending) await write();
       for (const write of watcherPending) await write();
       for (const write of schedulePending) await write();
       for (const write of addressPending) await write();
@@ -753,6 +763,8 @@ function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageP
 
             <GrammarSection onPending={takeGrammarPending} busy={busy} />
 
+            <ModulesSection onPending={takeModulesPending} busy={busy} />
+
             <h2 id="chat" className={styles.sectionHeading}>
               <span className={styles.headingWithHint}>
                 {t('Chat')}
@@ -762,33 +774,12 @@ function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageP
               </span>
             </h2>
 
-            <div className={styles.setting}>
-              <div className={styles.settingText}>
-                <p className={styles.settingLabel}>{t('Chat')}</p>
-                <p className={styles.settingNote}>
-                  {settings.chatConfigurable
-                    ? t('Whether this installation has a chat. Off takes the tab away and refuses new messages; the conversations already had are kept.')
-                    : t('Turned off in the configuration file, which is the operator’s decision: this cannot switch it back on.')}
-                </p>
-              </div>
-              <button
-                type="button"
-                className={styles.toggle}
-                onClick={() => void save(() => setChatEnabled(!settings.chatEnabled))}
-                disabled={busy || !settings.chatConfigurable}
-                role="switch"
-                aria-checked={settings.chatEnabled}
-                aria-label={settings.chatEnabled ? t('Turn chat off') : t('Turn chat on')}
-              >
-                <img
-                  src={settings.chatEnabled ? toggleOnIcon : toggleOffIcon}
-                  alt=""
-                  width={36}
-                  height={20}
-                  data-keeps-colour
-                />
-              </button>
-            </div>
+            {/* Whether there is a chat at all is the Chat perspective's switch, under Modules above: one switch, not two. */}
+            <p className={styles.settingNote}>
+              {settings.chatConfigurable
+                ? t('Chat is switched on and off under Modules, as the Chat perspective.')
+                : t('Turned off in the configuration file, which is the operator’s decision: this cannot switch it back on.')}
+            </p>
 
             {/* Run on a chat answer's shell blocks; flipped, not saved, like every switch here. */}
             <ReportSwitch
@@ -1822,6 +1813,8 @@ function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageP
 
             {/* Whether the agents' HTTP tools are offered, and where they may go. Issue #602. */}
             <HttpToolsSection onPending={takeHttpPending} />
+
+            <FeedPolicySection onPending={takeFeedPolicyPending} />
 
             <WatchersSection onPending={takeWatcherPending} busy={busy} />
             <SchedulesSection onPending={takeSchedulePending} busy={busy} />

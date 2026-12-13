@@ -1,0 +1,63 @@
+.page {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-40) var(--space-16);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: 480px;
+  max-width: 100%;
+  padding: var(--space-24);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-12);
+}
+
+.title {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--text-lg);
+  color: var(--color-text-primary);
+}
+
+.message {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.open {
+  align-self: flex-start;
+  padding: var(--space-8) var(--space-16);
+  background: transparent;
+  border: 1px solid var(--color-field-border);
+  border-radius: var(--radius-8);
+  font-family: inherit;
+  font-size: var(--text-base);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.open:hover {
+  background: var(--color-surface-hover);
+}
+
+/* Over every page an administrator opened anyway, so a screenshot of it cannot be mistaken for what users see. */
+.badge {
+  position: fixed;
+  left: var(--space-16);
+  bottom: var(--space-16);
+  z-index: 40;
+  padding: var(--space-6) var(--space-12);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-field-border);
+  border-radius: var(--radius-8);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  pointer-events: none;
+}

@@ -3,7 +3,8 @@ import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 
 import { searchDocuments } from '../api/documents';
 import { fetchWorkspaceEntities } from '../api/palette';
-import { goToPages, goToSections, namesOneThing, quickActions, sectionAt } from '../navigation';
+import { goToPages, goToSections, isModuleOff, namesOneThing, quickActions, sectionAt, switchedOffAt } from '../navigation';
+import type { ModulesOff } from '../navigation';
 import type { EntityKind, NamedEntity } from '../api/palette';
 import activityIcon from '../assets/activity.svg';
 import bellIcon from '../assets/bell.svg';
@@ -34,6 +35,8 @@ export interface CommandPaletteProps {
   showAdmin?: boolean;
   /** False where the installation has no chat, so the palette does not offer it. */
   showChat?: boolean;
+  /** Modules switched off in Admin -> Settings -> Modules: their pages are not offered, nor searched. */
+  modulesOff?: ModulesOff;
 }
 
 interface Command {
@@ -174,7 +177,7 @@ function rank(one: Command, needle: string): number {
  * afterwards. Nothing is fetched while somebody types — a palette that waits for
  * a request is a palette that cannot keep up with typing.
  */
-export function CommandPalette({ workspacePath, showAdmin = true, showChat = true }: CommandPaletteProps) {
+export function CommandPalette({ workspacePath, showAdmin = true, showChat = true, modulesOff }: CommandPaletteProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const shortcut = usePaletteShortcut();
@@ -269,8 +272,8 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
    * "how is this found", and this only decides which of them apply right now.
    */
   const commands = useMemo<Command[]>(
-    () => goToPages({ workspacePath: workspace, showAdmin, showChat }),
-    [workspace, showAdmin, showChat],
+    () => goToPages({ workspacePath: workspace, showAdmin, showChat, off: modulesOff }),
+    [workspace, showAdmin, showChat, modulesOff],
   );
 
   /**
@@ -283,8 +286,8 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
    * said what they are looking for.
    */
   const sections = useMemo<Command[]>(
-    () => goToSections({ workspacePath: workspace, showAdmin, showChat }),
-    [workspace, showAdmin, showChat],
+    () => goToSections({ workspacePath: workspace, showAdmin, showChat, off: modulesOff }),
+    [workspace, showAdmin, showChat, modulesOff],
   );
 
   /**
@@ -297,18 +300,19 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
    */
   const actions = useMemo<Command[]>(
     () =>
-      quickActions({ workspacePath: workspace, showAdmin }).map((action) => ({
+      quickActions({ workspacePath: workspace, showAdmin, off: modulesOff }).map((action) => ({
         ...action,
         icon: plusIcon,
       })),
-    [workspace, showAdmin],
+    [workspace, showAdmin, modulesOff],
   );
 
   /** The workspace's own things, as somewhere to go. */
   const named = useMemo<Command[]>(() => {
     if (workspace === null) return [];
 
-    return entities.map((entity) => ({
+    // A thing whose page is switched off is not somewhere to go.
+    return entities.filter((entity) => !switchedOffAt(EDIT_PATH[entity.kind](workspace, entity.id), modulesOff ?? new Set())).map((entity) => ({
       label: entity.name,
       // "Variable in Defaults" — the kind, and which catalogue when two catalogues
       // may hold the same name.
@@ -318,11 +322,11 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
       // Matched, not shown: a model found by the id its provider knows it by.
       also: entity.also,
     }));
-  }, [entities, workspace]);
+  }, [entities, workspace, modulesOff]);
 
   useEffect(() => {
     const needle = text.trim();
-    if (!open || workspace === null || needle.length < DOCUMENT_SEARCH_LEAST) {
+    if (!open || workspace === null || needle.length < DOCUMENT_SEARCH_LEAST || modulesOff === undefined || isModuleOff('design.documents', modulesOff)) {
       setDocumentHits([]);
       return;
     }
@@ -350,7 +354,7 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [text, open, workspace]);
+  }, [text, open, workspace, modulesOff]);
 
   /** Whether the names this workspace's recent list has to be read against are here. */
   const ready = workspace === null || readyFor === workspace;
@@ -534,7 +538,7 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
   }
 
   return (
-    <div className={styles.palette} ref={boxRef}>
+    <div className={open ? `${styles.palette} ${styles.paletteOpen}` : styles.palette} ref={boxRef}>
       <div className={open ? `${styles.box} ${styles.boxOpen}` : styles.box}>
         <img src={searchIcon} alt="" width={12} height={12} />
         <input

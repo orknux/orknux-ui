@@ -276,6 +276,8 @@
   /* A highlight with a note: the yellow the PDF and ODT exports draw it in too (DocumentHtml.NOTE_COLOUR). */
   --document-note: #fde68a;
   --document-note-edge: #f59e0b;
+  /* What the browser draws a to-do list's boxes in: the paper's own, white whatever the screen around it is. */
+  --document-color-scheme: light;
 
   /*
    * A PDF's page, drawn by `PdfReader`. White in both themes for the same
@@ -352,6 +354,7 @@
   --document-find-active: rgba(249, 115, 22, 0.55);
   --document-note: rgba(245, 158, 11, 0.32);
   --document-note-edge: #f59e0b;
+  --document-color-scheme: dark;
 }
 
 /*

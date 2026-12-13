@@ -164,8 +164,61 @@
   padding-left: 1.5em;
 }
 
-.prose :global(li > p) {
+.prose :global(li > p),
+.prose :global(li[data-type='taskItem'] > div > p) {
   margin-bottom: 0.25em;
+}
+
+/*
+ * A to-do list: a box where the bullet would be, in the brand's colour, and
+ * an item that is done drawn in the muted ink and struck through - its own
+ * words only, not the items nested under it, which are done or not by
+ * themselves. The box sits on the first line, however many the item runs to.
+ */
+.prose :global(ul[data-type='taskList']) {
+  padding-left: 0.2em;
+  list-style: none;
+}
+
+.prose :global(ul[data-type='taskList'] ul[data-type='taskList']) {
+  padding-left: 1.5em;
+}
+
+.prose :global(li[data-type='taskItem']) {
+  display: flex;
+  gap: 0.5em;
+  align-items: flex-start;
+}
+
+.prose :global(li[data-type='taskItem'] > label) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 1.55em;
+  user-select: none;
+}
+
+.prose :global(li[data-type='taskItem'] > label > input) {
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  accent-color: var(--color-accent-brand);
+  color-scheme: var(--document-color-scheme);
+  cursor: pointer;
+}
+
+.prose:not([contenteditable='true']) :global(li[data-type='taskItem'] > label > input) {
+  cursor: default;
+}
+
+.prose :global(li[data-type='taskItem'] > div) {
+  flex: 1;
+  min-width: 0;
+}
+
+.prose :global(li[data-type='taskItem'][data-checked='true'] > div > p) {
+  color: var(--document-muted);
+  text-decoration: line-through;
 }
 
 .prose :global(blockquote) {

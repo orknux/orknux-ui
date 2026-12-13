@@ -77,6 +77,12 @@ export const TESTS = [
     /* Signs nobody in and changes nothing. */
   },
   {
+    name: 'mobile-layout-check',
+    what: 'on a 390px phone every key page fits the window: nothing overlaps in the top bar, the content has the width, the menu is a drawer, the footer fits',
+    needs: ['workspace'],
+    /* Reads pages and changes nothing; a channel is measured where the workspace has one, and skipped where it has none. */
+  },
+  {
     name: 'chat-speed-check',
     what: "the model's writing speed right of the tokens under a chat: live and marked ~ while it arrives, the provider's figure when done, and absent for somebody who turned it off",
     needs: ['workspace'],
@@ -1232,6 +1238,12 @@ export const TESTS = [
     name: 'completion-default-check',
     what: 'a Completion Model set to Default takes the administrator\'s, and one set to None does not',
     needs: ['workspace'],
+  },
+  {
+    name: 'admin-modules-check',
+    what: 'Admin -> Settings -> Modules: a tree of perspectives and their pages; a page or a perspective switched off leaves a non-administrator's bar, menu, drawer and Quick actions, shows a switched-off screen at its address, is refused by the server, and its code is never fetched; Reset to all on brings it all back',
+    needs: ['workspace'],
+    /* Makes its own role and user, and puts the switches, the workspace's roles and the user back in a finally. */
   },
   {
     name: 'admin-settings-sections-check',
@@ -2881,6 +2893,12 @@ export const TESTS = [
     /* Makes its own document and removes it. */
   },
   {
+    name: 'document-checklist-check',
+    what: "a to-do list in a document: made from the toolbar and by typing \"[ ] \" and \"- [x] \", nested with Tab, turned into bullets and back, ticked by a press on its box and drawn struck through, kept by a reload, exported to Markdown as \"- [x]\", and inside the screen at phone width",
+    needs: ['workspace'],
+    /* Makes its own document and removes it. */
+  },
+  {
     name: 'document-caret-check',
     what: "a press anywhere on a document's sheet - the middle of an empty one, below the text, beside a line - puts the caret there and what is typed lands in the document; the Page menu closes on a press elsewhere and on Escape; the chat is at the body size",
     needs: ['workspace'],
@@ -4171,6 +4189,12 @@ export const TESTS = [
     /* Speech model, summary, bulletin and the clips canned; nothing is written. Needs entries in the workspace. */
   },
   {
+    name: 'feeds-podcast-check',
+    what: 'Feeds: a podcast wears its own icon and has a Podcasts entry, an episode its artwork, length and play button, and a player docked at the bottom plays, pauses, seeks, skips, changes speed, resumes after a reload and fits a phone',
+    needs: ['workspace'],
+    /* Sources, entries, saves and the audio canned; nothing is written. */
+  },
+  {
     name: 'feeds-auto-summarize-check',
     what: 'Feeds: a switch above Latest, off by default, that summarizes each article as it opens unless a summary is kept',
     needs: ['workspace'],
@@ -4280,8 +4304,42 @@ export const TESTS = [
      */
   },
   {
+    name: 'feeds-policy-check',
+    what: 'Admin -> Settings -> Feed sources: a block rule saved with a note and the existing sources it stops counted, the tester naming the rule, a kept source marked and saying why, an RSS address and a Mastodon server refused in the Add dialog, the allow list refusing what it does not name, and nobody but an administrator seeing it',
+    needs: ['workspace'],
+    /*
+     * `alone`: the policy is installation-wide and would refuse every other
+     * check's feeds while it is set; put back however it ends. Every host is
+     * under .invalid, so nothing has to be reachable, and the person it makes
+     * is left with no role and a password nobody knows.
+     */
+    alone: true,
+  },
+  {
     name: 'feeds-mastodon-lemmy-check',
     what: 'Explore -> Feeds: Add a source offers Mastodon and Lemmy and no longer Reddit - a hashtag and a community previewed and added, a Lemmy source\'s posts listed with their score and comments, and a Reddit source an older server left saying it is no longer read',
+    needs: ['workspace'],
+    /* The server's answers canned; nothing is written. */
+  },
+  {
+    name: 'feeds-lists-check',
+    what: 'Explore -> Feeds: a default list named after the person, renamed, a new list a source is dragged into and read on its own, a source private until its list is shared through Edit the list - then read-only for a second person under the list with its owner\'s name - and private again when moved out, and the lists as chips on a phone',
+    needs: ['workspace'],
+    /*
+     * Writes and removes its own sources and list, a role on the workspace and
+     * an internal user it leaves with no role; entries are canned, so no feed
+     * has to be reachable.
+     */
+  },
+  {
+    name: 'feeds-pixelfed-peertube-check',
+    what: 'Explore -> Feeds: Add a source offers Pixelfed and PeerTube - a hashtag and a channel suggested, previewed and added, a server keeping its hashtags to members said once, a photo post listed with its photo and opened on every photo with its alt text at full brightness in the light theme, and a video opened on its thumbnail and a Watch link with no frame',
+    needs: ['workspace'],
+    /* The server's answers canned; nothing is written. */
+  },
+  {
+    name: 'feeds-piefed-check',
+    what: 'Explore -> Feeds: Add a source offers PieFed, the eight kinds four to a row (two on a narrow window) - a community suggested, previewed and added as PIEFED, its posts listed with score and comments; a bare # typed in the Pixelfed hashtag field is no error, hashtags are suggested as typed with one from another server saying where, and a PeerTube tag field suggests tags with their videos and says nothing found only once it is left; Lemmy and PieFed read a whole listing of the server, PieFed a feed or a topic, with more orders and Include posts marked sensitive, whose entries open with their pictures blurred until asked',
     needs: ['workspace'],
     /* The server's answers canned; nothing is written. */
   },

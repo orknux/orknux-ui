@@ -84,7 +84,7 @@ function units(view: EditorView): Unit[] {
       });
       return;
     }
-    const splits = (node.type.name === 'bulletList' || node.type.name === 'orderedList' || node.type.name === 'blockquote') && node.childCount > 1;
+    const splits = (node.type.name === 'bulletList' || node.type.name === 'orderedList' || node.type.name === 'taskList' || node.type.name === 'blockquote') && node.childCount > 1;
     if (!splits) {
       found.push({ pos: offset, dom, breaks: node.type.name === 'pageBreak', columns: 0 });
       return;

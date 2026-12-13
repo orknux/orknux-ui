@@ -2,11 +2,29 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { minutesSaid, updateFeedSource } from '../../api/feeds';
-import type { FeedLemmyListing, FeedMastodonListing, FeedSource, FeedUpdateEvery } from '../../api/feeds';
+import type { FeedLemmyListing, FeedMastodonListing, FeedPeertubeListing, FeedPixelfedListing, FeedSource, FeedUpdateEvery } from '../../api/feeds';
 import dialog from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
-import { FeedLemmyFields, FeedMastodonFields, lemmyReady, lemmySent, mastodonReady, mastodonSent, NO_LEMMY, NO_MASTODON } from './FeedFediverseSource';
+import {
+  FeedLemmyFields,
+  FeedMastodonFields,
+  FeedPeertubeFields,
+  FeedPixelfedFields,
+  lemmyReady,
+  lemmySent,
+  mastodonReady,
+  mastodonSent,
+  NO_LEMMY,
+  NO_MASTODON,
+  NO_PEERTUBE,
+  NO_PIEFED,
+  NO_PIXELFED,
+  peertubeReady,
+  peertubeSent,
+  pixelfedReady,
+  pixelfedSent,
+} from './FeedFediverseSource';
 import { FeedSearchFields } from './FeedSearchSource';
 import { FeedLookBox, useFeedLook } from './FeedPreview';
 
@@ -27,7 +45,7 @@ export interface EditFeedSourceDialogProps {
  * read of them; the new feed's entries join them. A workflow source has no
  * address, so its dialog asks only for the name.
  *
- * A Mastodon or Lemmy source changes what it reads here, whole, and keeps what
+ * A Mastodon, Lemmy, Pixelfed or PeerTube source changes what it reads here, whole, and keeps what
  * it read before. A Reddit source an older server left is no longer read: its
  * dialog says so, and offers only its name.
  *
@@ -53,11 +71,17 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
   const searching = source?.kind === 'SEARCH';
   const onMastodon = source?.kind === 'MASTODON';
   const onLemmy = source?.kind === 'LEMMY';
+  const onPixelfed = source?.kind === 'PIXELFED';
+  const onPeertube = source?.kind === 'PEERTUBE';
+  const onPiefed = source?.kind === 'PIEFED';
   const retired = source?.kind === 'REDDIT';
   const [mastodon, setMastodon] = useState<FeedMastodonListing>(NO_MASTODON);
   const [lemmy, setLemmy] = useState<FeedLemmyListing>(NO_LEMMY);
+  const [pixelfed, setPixelfed] = useState<FeedPixelfedListing>(NO_PIXELFED);
+  const [peertube, setPeertube] = useState<FeedPeertubeListing>(NO_PEERTUBE);
+  const [piefed, setPiefed] = useState<FeedLemmyListing>(NO_PIEFED);
   /** What the clock reads, and so what has an interval: an address, a query, a server. */
-  const clocked = rss || searching || onMastodon || onLemmy;
+  const clocked = rss || searching || onMastodon || onLemmy || onPixelfed || onPeertube || onPiefed;
   const [query, setQuery] = useState('');
   const [news, setNews] = useState(false);
   const moved = rss && url.trim() !== '' && url.trim() !== (source?.url ?? '');
@@ -74,6 +98,9 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
       setNews(source.news);
       setMastodon(source.mastodon ?? NO_MASTODON);
       setLemmy(source.lemmy ?? NO_LEMMY);
+      setPixelfed(source.pixelfed ?? NO_PIXELFED);
+      setPeertube(source.peertube ?? NO_PEERTUBE);
+      setPiefed(source.piefed ?? NO_PIEFED);
       setError(null);
       setPreviewProblem(null);
       setBusy(false);
@@ -97,6 +124,9 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
         news: searching && news !== source.news ? news : null,
         mastodon: onMastodon ? mastodonSent(mastodon) : null,
         lemmy: onLemmy ? lemmySent(lemmy) : null,
+        pixelfed: onPixelfed ? pixelfedSent(pixelfed) : null,
+        peertube: onPeertube ? peertubeSent(peertube) : null,
+        piefed: onPiefed ? lemmySent(piefed) : null,
       });
       await onSaved(saved);
     } catch (cause) {
@@ -156,6 +186,12 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
 
         {onLemmy && source !== null && <FeedLemmyFields workspaceId={source.workspaceId} listing={lemmy} onListing={setLemmy} onProblem={setPreviewProblem} />}
 
+        {onPiefed && source !== null && <FeedLemmyFields kind="PIEFED" workspaceId={source.workspaceId} listing={piefed} onListing={setPiefed} onProblem={setPreviewProblem} />}
+
+        {onPixelfed && source !== null && <FeedPixelfedFields workspaceId={source.workspaceId} listing={pixelfed} onListing={setPixelfed} onProblem={setPreviewProblem} />}
+
+        {onPeertube && source !== null && <FeedPeertubeFields workspaceId={source.workspaceId} listing={peertube} onListing={setPeertube} onProblem={setPreviewProblem} />}
+
         {retired && (
           <p className={dialog.fieldHint} data-testid="feed-edit-retired">
             {t('Reddit is no longer read: it closed its pages and feeds to readers who do not sign in. The items this source read stay; remove it when they are no longer wanted.')}
@@ -192,7 +228,7 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
           <button type="button" className={dialog.ghost} onClick={onClose} disabled={busy}>
             {t('Cancel')}
           </button>
-          <button type="submit" className={dialog.filled} disabled={busy || name.trim() === '' || (rss && url.trim() === '') || (searching && query.trim() === '') || (onMastodon && !mastodonReady(mastodon)) || (onLemmy && !lemmyReady(lemmy))} data-testid="feed-edit-save">
+          <button type="submit" className={dialog.filled} disabled={busy || name.trim() === '' || (rss && url.trim() === '') || (searching && query.trim() === '') || (onMastodon && !mastodonReady(mastodon)) || (onLemmy && !lemmyReady(lemmy)) || (onPixelfed && !pixelfedReady(pixelfed)) || (onPeertube && !peertubeReady(peertube)) || (onPiefed && !lemmyReady(piefed))} data-testid="feed-edit-save">
             {busy ? t('Saving…') : t('Save')}
           </button>
         </div>

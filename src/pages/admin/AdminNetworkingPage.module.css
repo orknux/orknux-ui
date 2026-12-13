@@ -316,3 +316,15 @@
 .expired {
   color: var(--color-amber);
 }
+
+/* A narrow window: the table keeps the width its columns need and scrolls sideways inside its own box, not the page. */
+@media (max-width: 900px) {
+  :has(> .tableHeader) {
+    overflow-x: auto;
+  }
+
+  :has(> .tableHeader) > .tableHeader,
+  :has(> .tableHeader) .row:not(.row .row) {
+    min-width: 760px;
+  }
+}

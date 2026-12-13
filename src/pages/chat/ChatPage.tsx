@@ -133,6 +133,8 @@ import { commandAnswer } from './commandAnswer';
 import { SaidWithLinks } from '../../components/SaidWithLinks';
 import { ChatEffort } from './ChatEffort';
 import { GroupChatView } from './GroupChatView';
+import { useModulesOff } from '../../session/modules';
+import { isModuleOff } from '../../navigation';
 import { NewGroupChatDialog } from './NewGroupChatDialog';
 import { fetchGroupChat, fetchGroupChats } from '../../api/groupChats';
 import type { GroupChat } from '../../api/groupChats';
@@ -932,10 +934,19 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     };
   }, [workspaceId]);
 
+  /*
+   * Channels switched off in Admin -> Settings -> Modules (chat.groups) are
+   * neither listed nor asked for. A ref, so the clock below reads it as it is now.
+   */
+  const modulesOff = useModulesOff();
+  const channelsHidden = modulesOff === null || isModuleOff('chat.groups', modulesOff);
+  const channelsOff = useRef(channelsHidden);
+  channelsOff.current = channelsHidden;
+
   /** The group chats again: on opening, on a change one of them reports, and on the same clock as the chats. */
   const loadGroupChats = useCallback(() => {
     const asked = wanted.current;
-    if (asked === null) return;
+    if (asked === null || channelsOff.current) return;
     fetchGroupChats(asked)
       .then((loaded) => {
         if (wanted.current === asked) setGroupChats(loaded);
@@ -956,7 +967,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [workspaceId, loadGroupChats]);
+  }, [workspaceId, loadGroupChats, channelsHidden]);
 
   const loadSessions = useCallback(
     async (select?: string) => {
@@ -3942,6 +3953,11 @@ ${named}`;
                 data-testid="group-chat-row"
                 data-group-id={one.id}
               >
+                <Faces
+                  faces={one.members
+                    .filter((member) => member.username !== session.username)
+                    .map((member) => (member.kind === 'AGENT' ? { agent: true, name: member.name } : { agent: false, name: member.name }))}
+                />
                 <span className={one.unreadCount > 0 && one.id !== groupId ? `${styles.sessionTitle} ${styles.sessionTitleUnread}` : styles.sessionTitle}>
                   {one.title}
                 </span>
@@ -4054,7 +4070,7 @@ ${named}`;
         </>
       )}
 
-      {groupSection}
+      {!channelsHidden && groupSection}
 
       {/* Listed even while empty, for the + that starts one: it is where a new chat is started now. */}
       <>
@@ -6059,6 +6075,13 @@ function SessionRow({
       <button type="button" className={styles.sessionButton} onClick={onSelect}>
         {/* No icon: the same speech bubble on every row said nothing. A pinned one keeps its dot, which does. */}
         {pinnedRow && <span className={styles.pinDot} aria-hidden="true" />}
+        <Faces
+          faces={[
+            entry.answeredBy === 'CLAUDE_CODE'
+              ? { agent: true, name: t('My Claude Code'), icon: claudeLogo }
+              : { agent: true, name: entry.agentName ?? entry.modelName ?? t('Model') },
+          ]}
+        />
         <span className={unread > 0 ? `${styles.sessionTitle} ${styles.sessionTitleUnread}` : styles.sessionTitle}>
           {entry.title}
         </span>
@@ -6100,6 +6123,32 @@ function SessionRow({
       )}
     </div>
   );
+}
+
+/**
+ * Small faces of who a chat is with, on the left of its row: an agent or a model as its chip, a person as
+ * their initials, up to three overlapping and the rest counted. Yourself is left out - you are in every one.
+ */
+function Faces({ faces }: { faces: { agent: boolean; name: string; icon?: string }[] }) {
+  if (faces.length === 0) return null;
+  const shown = faces.slice(0, 3);
+  const more = faces.length - shown.length;
+  return (
+    <span className={styles.faces} title={faces.map((one) => one.name).join(', ')} data-testid="chat-row-faces">
+      {shown.map((one, at) => (
+        <span key={at} className={one.agent ? `${styles.face} ${styles.faceAgent}` : styles.face} data-face={one.agent ? 'agent' : 'person'}>
+          {one.agent ? <img src={one.icon ?? cpuIcon} alt="" width={10} height={10} /> : faceInitials(one.name)}
+        </span>
+      ))}
+      {more > 0 && <span className={`${styles.face} ${styles.faceMore}`}>+{more}</span>}
+    </span>
+  );
+}
+
+function faceInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter((word) => word !== '');
+  if (words.length === 0) return '?';
+  return (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
 }
 
 /** A review of this chat, where it was sent: a card with its stars, who sent it, and what they wrote. */

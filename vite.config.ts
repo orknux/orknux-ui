@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { Agent } from 'node:http';
-import { defineConfig } from 'vite';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { brotliCompress, constants as zlib, gzip } from 'node:zlib';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const API_TARGET = process.env.ORKNUX_SERVER_URL ?? 'http://localhost:8080';
@@ -46,9 +50,77 @@ const PROXY = {
   agent: new Agent({ keepAlive: true, keepAliveMsecs: 1_000, timeout: 30_000 }),
 };
 
+/*
+ * A `.br` and a `.gz` beside every script and stylesheet the build writes,
+ * which the server sends to a browser that accepts one (InterfaceResources).
+ *
+ * Compressed here, once, rather than by the server on every request: brotli at
+ * its best setting takes seconds over the bundle, which is nothing in a build
+ * and far too long for a response, and a compressor on the server would have
+ * to be told to stay away from server-sent events. Served uncompressed, the
+ * bundle was eleven megabytes, and on a phone that download was most of the
+ * wait for the first screen.
+ */
+function precompress(): Plugin {
+  const COMPRESSIBLE = /\.(js|mjs|css|svg|json|html|txt|wasm|ttf)$/;
+  const brotli = promisify(brotliCompress);
+  const deflate = promisify(gzip);
+  let outDir = 'dist';
+  return {
+    name: 'orknux-precompress',
+    apply: 'build',
+    configResolved(config) {
+      outDir = config.build.outDir;
+    },
+    async closeBundle() {
+      const assets = join(outDir, 'assets');
+      const names = await readdir(assets).catch(() => [] as string[]);
+      await Promise.all(
+        names
+          .filter((name) => COMPRESSIBLE.test(name))
+          .map(async (name) => {
+            const file = join(assets, name);
+            const bytes = await readFile(file);
+            // Below a kilobyte a header costs more than it saves.
+            if (bytes.length < 1024) return;
+            const [br, gz] = await Promise.all([
+              brotli(bytes, {
+                params: {
+                  [zlib.BROTLI_PARAM_QUALITY]: zlib.BROTLI_MAX_QUALITY,
+                  [zlib.BROTLI_PARAM_SIZE_HINT]: bytes.length,
+                },
+              }),
+              deflate(bytes, { level: 9 }),
+            ]);
+            // Only where it is smaller: the server sends one whenever it exists.
+            if (br.length < bytes.length) await writeFile(`${file}.br`, br);
+            if (gz.length < bytes.length) await writeFile(`${file}.gz`, gz);
+          }),
+      );
+    },
+  };
+}
+
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
-  plugins: [react()],
+  plugins: [react(), precompress()],
+  build: {
+    rolldownOptions: {
+      output: {
+        /*
+         * The small icons, which the build writes into the script as text, in
+         * one chunk rather than a chunk each. Split by page, every icon two
+         * pages shared became a file of a kilobyte, and the chat page asked for
+         * sixty of them: over HTTP/1.1, six at a time, on a phone's round trip,
+         * that queue was longer than the download. Together they are a few
+         * dozen kilobytes compressed, fetched once and cached for a year.
+         */
+        codeSplitting: {
+          groups: [{ name: 'icons', test: /[\\/]src[\\/]assets[\\/][^\\/]+\.svg$/ }],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     /*

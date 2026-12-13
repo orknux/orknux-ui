@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
-import pauseIcon from '../assets/pause.svg';
-import playIcon from '../assets/play.svg';
-import backIcon from '../assets/rotate-left.svg';
-import forwardIcon from '../assets/rotate-right.svg';
-import closeIcon from '../assets/x.svg';
-import { t, tf } from '../i18n';
+import { AudioControls, clock } from './AudioControls';
+import { t } from '../i18n';
 import type { SpeechChunking } from './readAloud';
 import styles from './SpeechPlayer.module.css';
 import { playlist, type Playlist, type PlaylistState } from './speechPlaylist';
@@ -27,11 +23,6 @@ export interface SpeechPlayerProps {
   onFailure: (reason: string) => void;
   onClose: () => void;
   testId: string;
-}
-
-function clock(seconds: number): string {
-  const whole = Math.max(0, Math.round(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 /**
@@ -98,58 +89,24 @@ export function SpeechPlayer({ workspaceId, chunking, words, label, writing, onS
 
   return (
     <div className={styles.player} data-testid={testId} data-state={seen === null ? 'preparing' : playing ? 'playing' : 'paused'}>
-      <button
-        type="button"
-        className={styles.button}
-        onClick={() => (playing ? list.current?.pause() : list.current?.play())}
-        disabled={list.current === null}
-        aria-label={playing ? t('Pause') : t('Play')}
-        title={playing ? t('Pause') : t('Play')}
-        data-testid={`${testId}-play`}
-      >
-        <img src={playing ? pauseIcon : playIcon} alt="" width={14} height={14} />
-      </button>
-      <button
-        type="button"
-        className={styles.button}
-        onClick={() => list.current?.skip(-SKIP_SECONDS)}
-        disabled={!ready}
-        aria-label={tf('Back {seconds} seconds', { seconds: SKIP_SECONDS })}
-        title={tf('Back {seconds} seconds', { seconds: SKIP_SECONDS })}
-        data-testid={`${testId}-back`}
-      >
-        <img src={backIcon} alt="" width={14} height={14} />
-      </button>
-      <button
-        type="button"
-        className={styles.button}
-        onClick={() => list.current?.skip(SKIP_SECONDS)}
-        disabled={!ready}
-        aria-label={tf('Forward {seconds} seconds', { seconds: SKIP_SECONDS })}
-        title={tf('Forward {seconds} seconds', { seconds: SKIP_SECONDS })}
-        data-testid={`${testId}-forward`}
-      >
-        <img src={forwardIcon} alt="" width={14} height={14} />
-      </button>
-      <span className={styles.label}>{label}</span>
-      <input
-        type="range"
-        className={styles.timeline}
-        min={0}
-        max={Math.max(total, 0.1)}
-        step={0.1}
-        value={Math.min(position, total)}
-        onChange={(event) => list.current?.seek(Number(event.target.value))}
-        disabled={!ready}
-        aria-label={t('Where it is in the reading')}
-        data-testid={`${testId}-timeline`}
+      <AudioControls
+        testId={testId}
+        playing={playing}
+        canPlay={list.current !== null}
+        ready={ready}
+        position={position}
+        total={total}
+        time={status ?? `${clock(position)} / ${seen?.exact ? '' : '~'}${clock(total)}`}
+        backSeconds={SKIP_SECONDS}
+        forwardSeconds={SKIP_SECONDS}
+        onToggle={() => (playing ? list.current?.pause() : list.current?.play())}
+        onSkip={(seconds) => list.current?.skip(seconds)}
+        onSeek={(seconds) => list.current?.seek(seconds)}
+        label={label}
+        timelineLabel={t('Where it is in the reading')}
+        onClose={onClose}
+        closeLabel={t('Stop reading')}
       />
-      <span className={styles.time} data-testid={`${testId}-time`}>
-        {status ?? `${clock(position)} / ${seen?.exact ? '' : '~'}${clock(total)}`}
-      </span>
-      <button type="button" className={styles.button} onClick={onClose} aria-label={t('Stop reading')} title={t('Stop reading')} data-testid={`${testId}-close`}>
-        <img src={closeIcon} alt="" width={14} height={14} />
-      </button>
     </div>
   );
 }

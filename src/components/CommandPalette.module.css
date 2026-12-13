@@ -229,3 +229,67 @@
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
+
+/*
+ * A narrow window: the box is its magnifier until it is used, and then the
+ * width of the bar, over the bar. The input still covers the icon while it is
+ * shut, so a tap anywhere on it focuses it and opens the list as a click on the
+ * box does on a desktop.
+ */
+@media (max-width: 900px) {
+  .palette {
+    flex: none;
+    width: 36px;
+    min-width: 0;
+    height: 36px;
+    margin-left: auto;
+  }
+
+  .palette .box {
+    position: relative;
+    justify-content: center;
+    height: 100%;
+    padding: 0;
+  }
+
+  .palette .input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    /* 16px, or a phone zooms the page in on focus and leaves it zoomed. */
+    font-size: 16px;
+  }
+
+  .paletteOpen {
+    position: fixed;
+    top: var(--space-8);
+    right: var(--space-8);
+    left: var(--space-8);
+    z-index: 85;
+    width: auto;
+    height: 40px;
+    /*
+     * Stretched between the two insets. The shut box's auto margin and the bar's
+     * `justify-self: center` both apply to a fixed box too, and with the size
+     * containment below its own width is nothing - it drew as a 0px box.
+     */
+    justify-self: stretch;
+    margin-left: 0;
+  }
+
+  .paletteOpen .box {
+    justify-content: flex-start;
+    padding: 0 var(--space-12);
+    background: var(--color-surface-raised);
+  }
+
+  .paletteOpen .input {
+    position: static;
+    opacity: 1;
+  }
+
+  .paletteOpen .results {
+    width: 100%;
+    max-height: 70vh;
+  }
+}

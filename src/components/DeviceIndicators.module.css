@@ -66,3 +66,17 @@
   width: 14px;
   height: 14px;
 }
+
+/*
+ * A narrow window: each pill is its logo and its light, and the name goes - by
+ * the font size, because the name is a bare text node with nothing to hide by.
+ * What each one is stays in its hint and in the guide it opens.
+ */
+@media (max-width: 900px) {
+  .indicator[class] {
+    gap: var(--space-4);
+    padding: var(--space-6) var(--space-8);
+    font-size: 0;
+    letter-spacing: 0;
+  }
+}

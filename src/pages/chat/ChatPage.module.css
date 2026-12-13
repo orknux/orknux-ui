@@ -2440,3 +2440,100 @@ button.attachmentName {
 .groupShowAll:hover {
   color: var(--color-text-primary);
 }
+
+/*
+ * A narrow window. The chat list is in the shell's drawer, so the conversation
+ * has the window; what is left is the space this screen keeps around itself,
+ * which a phone cannot spare, and the composer's one row - the field, the
+ * pickers and four buttons - which does not fit in 390px. There the field takes
+ * the first line of the box and the controls wrap onto the next.
+ */
+@media (max-width: 900px) {
+  .chatRow {
+    margin: calc(var(--space-16) * -1) calc(var(--space-12) * -1) calc(var(--space-12) * -1);
+  }
+
+  .titleBar {
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12);
+  }
+
+  .log {
+    gap: var(--space-16);
+    padding: var(--space-16) var(--space-12);
+  }
+
+  .composer {
+    padding: var(--space-8) var(--space-8) var(--space-8);
+  }
+
+  .composerBox {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-10);
+  }
+
+  .composerInput {
+    flex-basis: 100%;
+    order: -1;
+    /* 16px, or a phone zooms the page in when the field takes the caret, and leaves it there. */
+    font-size: 16px;
+  }
+
+  .composerGhost {
+    font-size: 16px;
+  }
+
+  .error {
+    padding: 0 var(--space-12);
+  }
+
+  .titleRight,
+  .titleActions {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    min-width: 0;
+  }
+}
+
+/* ---- Who a chat is with: small overlapping faces on the left of its row ---- */
+
+.faces {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--color-surface);
+  background: var(--color-surface-raised);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-text-secondary);
+}
+
+.face + .face {
+  margin-left: -6px;
+}
+
+.faceAgent {
+  background: color-mix(in srgb, var(--color-accent-brand) 22%, var(--color-surface-raised));
+}
+
+.faceAgent img {
+  opacity: 0.85;
+}
+
+.faceMore {
+  font-size: 7px;
+}

@@ -286,3 +286,27 @@
 .rowOpens:hover .openName {
   color: var(--color-accent-brand);
 }
+
+/* A narrow window: the table keeps the width its columns need and scrolls sideways inside its own box, not the page. */
+@media (max-width: 900px) {
+  :has(> .tableHeader) {
+    overflow-x: auto;
+  }
+
+  :has(> .tableHeader) > .tableHeader,
+  :has(> .tableHeader) .row:not(.row .row) {
+    min-width: 980px;
+  }
+}
+
+/* A narrow window: a card's heading and its buttons wrap rather than run past the card. */
+@media (max-width: 900px) {
+  .cardHeader,
+  .headerButtons {
+    flex-wrap: wrap;
+  }
+
+  .cardHeader {
+    padding: var(--space-12) var(--space-16);
+  }
+}

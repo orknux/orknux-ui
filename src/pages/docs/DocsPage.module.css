@@ -209,3 +209,10 @@
   color: var(--color-text-tertiary);
   font-size: var(--text-xs);
 }
+
+/* A narrow window: the manual's card keeps the padding a phone can spare. */
+@media (max-width: 900px) {
+  .card {
+    padding: var(--space-16);
+  }
+}

@@ -11,6 +11,9 @@ import { t } from '../i18n';
 const MOST_ZOOM = 8;
 const ZOOM_STEP = 1.25;
 
+/** How far a finger has to travel sideways for a swipe to the next picture. */
+const SWIPE_PX = 50;
+
 /**
  * What a saved picture is called: the last part of its address where that is a
  * file name, and "picture" where it is not - a blob or a data URL - which the
@@ -39,6 +42,14 @@ export interface ImageZoomProps {
   editHref?: string;
   /** Puts another file at this picture's address, for one somebody saved; no button without it. */
   onReplace?: () => void;
+  /**
+   * To the previous or the next of several pictures - an article's, a
+   * gallery's - by the arrow keys, the buttons either side and a swipe on a
+   * phone; no stepping without it.
+   */
+  onStep?: (by: -1 | 1) => void;
+  /** Where this one is among them: `2 / 5`. */
+  counter?: string;
 }
 
 /**
@@ -59,7 +70,7 @@ export interface ImageZoomProps {
  * focus stays inside and returns where it was, and it draws in the top layer,
  * so nothing here has to have an opinion about z-index.
  */
-export function ImageZoom({ picture, onClose, editHref, onReplace }: ImageZoomProps) {
+export function ImageZoom({ picture, onClose, editHref, onReplace, onStep, counter }: ImageZoomProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const plateRef = useRef<HTMLDivElement>(null);
 
@@ -103,7 +114,15 @@ export function ImageZoom({ picture, onClose, editHref, onReplace }: ImageZoomPr
     zoomTo(event.deltaY < 0 ? scale * ZOOM_STEP : scale / ZOOM_STEP, pointAt(event));
   }
 
+  /** Where a finger went down, to tell a swipe from a tap; only while the picture is at its fitted size. */
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+
   function handleKey(event: React.KeyboardEvent) {
+    if (onStep !== undefined && scale <= 1 && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault();
+      onStep(event.key === 'ArrowLeft' ? -1 : 1);
+      return;
+    }
     if (event.key === '+' || event.key === '=') zoomTo(scale * ZOOM_STEP);
     else if (event.key === '-') zoomTo(scale / ZOOM_STEP);
     else if (event.key === '0') zoomTo(1);
@@ -136,6 +155,16 @@ export function ImageZoom({ picture, onClose, editHref, onReplace }: ImageZoomPr
       onClick={handleClick}
       onWheel={picture === null ? undefined : handleWheel}
       onKeyDown={handleKey}
+      onPointerDown={(event) => {
+        swipe.current = onStep !== undefined && scale <= 1 && event.pointerType !== 'mouse' ? { x: event.clientX, y: event.clientY } : null;
+      }}
+      onPointerUp={(event) => {
+        const from = swipe.current;
+        swipe.current = null;
+        if (from === null || onStep === undefined) return;
+        const across = event.clientX - from.x;
+        if (Math.abs(across) > SWIPE_PX && Math.abs(across) > Math.abs(event.clientY - from.y)) onStep(across < 0 ? 1 : -1);
+      }}
       aria-label={picture?.alt === '' || picture === null ? 'Picture' : picture.alt}
     >
       {picture !== null && (
@@ -266,6 +295,21 @@ export function ImageZoom({ picture, onClose, editHref, onReplace }: ImageZoomPr
             standing between the opening and the picture.
           */}
           {picture.alt !== '' && <p className={styles.caption}>{picture.alt}</p>}
+          {onStep !== undefined && (
+            <>
+              <button type="button" className={`${styles.step} ${styles.stepBack}`} onClick={() => onStep(-1)} aria-label={t('Previous picture')} title={t('Previous picture')} data-picture-previous="">
+                ‹
+              </button>
+              <button type="button" className={`${styles.step} ${styles.stepOn}`} onClick={() => onStep(1)} aria-label={t('Next picture')} title={t('Next picture')} data-picture-next="">
+                ›
+              </button>
+              {counter !== undefined && (
+                <p className={styles.counter} data-picture-counter="">
+                  {counter}
+                </p>
+              )}
+            </>
+          )}
         </div>
       )}
     </dialog>

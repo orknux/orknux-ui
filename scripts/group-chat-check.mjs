@@ -236,6 +236,12 @@ const invite = page.locator(`[data-testid="group-chat-mention"][data-invite="tru
 const inviteText = (await invite.innerText().catch(() => '')).replace(/\s+/g, ' ');
 record(/invite/i.test(inviteText) && /Person/.test(inviteText), `@ offers somebody not in it yet, marked as an invitation and a Person ("${inviteText}")`);
 await page.keyboard.press('Enter');
+// Adding somebody lets them read the whole channel, so it is asked first.
+const asking = page.locator('dialog[open]').filter({ hasText: /Add to channel|Dodaj do kanału/ });
+const asked = await asking.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false);
+const beforeYes = (await graphql('query ($id: ID!) { groupChat(id: $id) { members { username } } }', { id: groupId })).groupChat?.members ?? [];
+record(asked && !beforeYes.some((one) => one.username === GUEST), `choosing them asks first, and adds nobody until answered (asked ${asked})`);
+await asking.getByRole('button', { name: /^(Add|Dodaj)$/ }).click().catch(() => undefined);
 const invited = await page
   .waitForFunction((guest) => document.querySelector('[data-testid="group-chat-input"]')?.value.endsWith(`@${guest} `), GUEST, { timeout: 10_000 })
   .then(() => true)

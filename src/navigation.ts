@@ -232,6 +232,16 @@ export interface Page {
    * it as a thing of its own would say it is somewhere else.
    */
   sections?: readonly PageSection[];
+  /**
+   * The module this page is, by the id the server's module registry knows it
+   * by (Orknux Modular; Admin -> Settings -> Modules): `explore.feeds`, the
+   * perspective's id first. Only on the page a menu lists - a page about one
+   * thing is the module of the list it walks up to (see [moduleAt]) - and on
+   * a page that is a module of its own without being listed, as a group chat
+   * is. A page with none - the manual, the admin pages, Preferences - cannot be
+   * switched off.
+   */
+  module?: string;
 }
 
 /**
@@ -249,11 +259,13 @@ export const PAGES = [
   // in, and the first one is where the link at the top of the page lands.
   {
     path: '/workspace/:workspaceId/agents',
+    module: 'ai.agents',
     access: 'signed-in',
     goTo: { label: t('Agents'), where: 'AI', icon: botIcon, also: 'llm' },
   },
   {
     path: '/workspace/:workspaceId/models',
+    module: 'ai.models',
     access: 'signed-in',
     goTo: { label: t('Models'), where: 'AI', icon: databaseIcon, also: 'providers usage' },
     sections: [
@@ -263,21 +275,25 @@ export const PAGES = [
   },
   {
     path: '/workspace/:workspaceId/tools',
+    module: 'ai.tools',
     access: 'signed-in',
     goTo: { label: t('Tools'), where: 'AI', icon: toolIcon },
   },
   {
     path: '/workspace/:workspaceId/skills',
+    module: 'ai.skills',
     access: 'signed-in',
     goTo: { label: t('Skills'), where: 'AI', icon: bookIcon },
   },
   {
     path: '/workspace/:workspaceId/memory',
+    module: 'ai.memory',
     access: 'signed-in',
     goTo: { label: t('Memory'), where: 'AI', icon: memoryIcon },
   },
   {
     path: '/workspace/:workspaceId/tasks',
+    module: 'ai.tasks',
     access: 'signed-in',
     goTo: {
       label: t('Tasks'),
@@ -291,6 +307,7 @@ export const PAGES = [
   },
   {
     path: '/workspace/:workspaceId/sessions',
+    module: 'ai.sessions',
     access: 'signed-in',
     goTo: {
       label: t('Sessions'),
@@ -302,6 +319,7 @@ export const PAGES = [
   {
     // What the agents are waiting for: a tool called on an interval until it matches. Issue #606.
     path: '/workspace/:workspaceId/watchers',
+    module: 'ai.watchers',
     access: 'signed-in',
     goTo: {
       label: t('Watchers'),
@@ -313,6 +331,7 @@ export const PAGES = [
   {
     // What the agents come back to on a schedule: a reminder that repeats, by interval or cron.
     path: '/workspace/:workspaceId/schedules',
+    module: 'ai.schedules',
     access: 'signed-in',
     goTo: {
       label: t('Schedules'),
@@ -325,6 +344,7 @@ export const PAGES = [
   // ---- Workflow: the work itself, and what it is made of ----
   {
     path: '/workspace/:workspaceId/executions',
+    module: 'flow.executions',
     access: 'signed-in',
     goTo: { label: t('Executions'), where: 'Flow', icon: gitBranchIcon, also: 'runs history' },
   },
@@ -334,31 +354,37 @@ export const PAGES = [
     // it was written. It stays as it is — every link in the manual and every
     // bookmark points at it.
     path: '/workspace/:workspaceId',
+    module: 'flow.workflows',
     access: 'signed-in',
     goTo: { label: t('Workflows'), where: 'Flow', icon: chartNetworkIcon, also: 'graph editor' },
   },
   {
     path: '/workspace/:workspaceId/actions',
+    module: 'flow.actions',
     access: 'signed-in',
     goTo: { label: t('Actions'), where: 'Flow', icon: activityIcon },
   },
   {
     path: '/workspace/:workspaceId/functions',
+    module: 'flow.functions',
     access: 'signed-in',
     goTo: { label: t('Functions'), where: 'Flow', icon: codeIcon, also: 'javascript typescript' },
   },
   {
     path: '/workspace/:workspaceId/triggers',
+    module: 'flow.triggers',
     access: 'signed-in',
     goTo: { label: t('Triggers'), where: 'Flow', icon: bellIcon, also: 'events schedule webhook' },
   },
   {
     path: '/workspace/:workspaceId/conditions',
+    module: 'flow.conditions',
     access: 'signed-in',
     goTo: { label: t('Conditions'), where: 'Flow', icon: filterIcon },
   },
   {
     path: '/workspace/:workspaceId/objects',
+    module: 'flow.objects',
     access: 'signed-in',
     goTo: { label: t('Objects'), where: 'Flow', icon: boxIcon, also: 'shapes data' },
   },
@@ -367,6 +393,7 @@ export const PAGES = [
   /* Called Analysis while 1.2.0 was being built; App.tsx sends an /analysis/ address here. */
   {
     path: '/workspace/:workspaceId/explore/research',
+    module: 'explore.research',
     access: 'signed-in',
     goTo: { label: t('Research'), where: 'Explore', icon: fileSearchIcon, also: 'deep research report question sources analysis' },
   },
@@ -375,6 +402,7 @@ export const PAGES = [
   /* Diagrams of how the workspace's systems and processes fit together, in catalogs, drawn by hand or by a model. */
   {
     path: '/workspace/:workspaceId/explore/diagrams',
+    module: 'explore.diagrams',
     access: 'signed-in',
     goTo: { label: t('Diagrams'), where: 'Explore', icon: networkIcon, also: 'architecture systems flowchart boxes map' },
   },
@@ -386,6 +414,7 @@ export const PAGES = [
   /* News from RSS feeds and from the workspace's own workflows, read one entry at a time beside the list. */
   {
     path: '/workspace/:workspaceId/explore/feeds',
+    module: 'explore.feeds',
     access: 'signed-in',
     goTo: { label: t('Feeds'), where: 'Explore', icon: rssIcon, also: 'rss atom news reader articles posts subscriptions' },
   },
@@ -394,6 +423,7 @@ export const PAGES = [
   /* Screens sketched by hand or drawn by a model, first in Design, before the pictures drawn from them. Issue #655. */
   {
     path: '/workspace/:workspaceId/design/wireframes',
+    module: 'design.wireframes',
     access: 'signed-in',
     goTo: { label: t('Wireframes'), where: 'Design', icon: wireframeIcon, also: 'mockups screens sketches layout ui' },
   },
@@ -402,6 +432,7 @@ export const PAGES = [
   /* Documents written in pages, filed in catalogs; after the wireframes they are often written about. */
   {
     path: '/workspace/:workspaceId/design/documents',
+    module: 'design.documents',
     access: 'signed-in',
     goTo: { label: t('Documents'), where: 'Design', icon: documentIcon, also: 'document text writing pages report word processor' },
   },
@@ -411,6 +442,7 @@ export const PAGES = [
   /* Spreadsheets: tabs of cells and formulas, worked out on the server, filled in by hand or by a model. */
   {
     path: '/workspace/:workspaceId/design/sheets',
+    module: 'design.sheets',
     access: 'signed-in',
     goTo: { label: t('Sheets'), where: 'Design', icon: sheetIcon, also: 'spreadsheet table cells formulas excel calc' },
   },
@@ -418,6 +450,7 @@ export const PAGES = [
   { path: '/workspace/:workspaceId/design/sheets/:sheetId', access: 'signed-in', goTo: false },
   {
     path: '/workspace/:workspaceId/design/images',
+    module: 'design.images',
     access: 'signed-in',
     goTo: { label: t('Images'), where: 'Design', icon: imageIcon, also: 'pictures generated drawn design' },
   },
@@ -432,6 +465,7 @@ export const PAGES = [
   { path: '/workspace/:workspaceId/design/images/:artifactId/edit', access: 'signed-in', goTo: false },
   {
     path: '/workspace/:workspaceId/design/videos',
+    module: 'design.videos',
     access: 'signed-in',
     goTo: { label: t('Videos'), where: 'Design', icon: filmIcon, also: 'video movie generated design' },
   },
@@ -442,6 +476,7 @@ export const PAGES = [
   // ---- Workspace: what the whole of it is set up with ----
   {
     path: '/workspace/:workspaceId/artifacts',
+    module: 'workspace.artifacts',
     access: 'signed-in',
     goTo: {
       label: t('Artifacts'),
@@ -461,6 +496,7 @@ export const PAGES = [
   { path: '/workspace/:workspaceId/artifacts/:artifactId/content', access: 'signed-in', goTo: false },
   {
     path: '/workspace/:workspaceId/variables',
+    module: 'workspace.variables',
     access: 'signed-in',
     goTo: { label: t('Variables'), where: 'Workspace', icon: lockKeyholeIcon, also: 'secrets catalogs values' },
     sections: [
@@ -470,6 +506,7 @@ export const PAGES = [
   },
   {
     path: '/workspace/:workspaceId/plugins',
+    module: 'workspace.plugins',
     access: 'signed-in',
     goTo: {
       label: t('Plugins'),
@@ -480,6 +517,7 @@ export const PAGES = [
   },
   {
     path: '/workspace/:workspaceId/issues',
+    module: 'workspace.issues',
     access: 'signed-in',
     goTo: { label: t('Issues'), where: 'Workspace', icon: alertTriangleIcon },
   },
@@ -495,17 +533,20 @@ export const PAGES = [
   // Before `.../issues/:number`, which would otherwise take "boards" for a number.
   {
     path: '/workspace/:workspaceId/issues/boards',
+    module: 'workspace.boards',
     access: 'signed-in',
     goTo: { label: t('Boards'), where: 'Workspace', icon: alertTriangleIcon, also: 'kanban board jql columns' },
   },
   { path: '/workspace/:workspaceId/issues/:number', access: 'signed-in', goTo: false },
   {
     path: '/workspace/:workspaceId/audit',
+    module: 'workspace.audit',
     access: 'signed-in',
     goTo: { label: t('Audit Log'), where: 'Workspace', icon: clipboardListIcon, also: 'activity history' },
   },
   {
     path: '/workspace/:workspaceId/recycle-bin',
+    module: 'workspace.recycle-bin',
     access: 'signed-in',
     goTo: {
       label: t('Recycle Bin'),
@@ -516,11 +557,13 @@ export const PAGES = [
   },
   {
     path: '/workspace/:workspaceId/mcp',
+    module: 'workspace.mcp',
     access: 'workspace-admin',
     goTo: { label: t('MCP'), where: 'Workspace', icon: radarIcon, also: 'clients sessions connected claude code addresses hosts calls history' },
   },
   {
     path: '/workspace/:workspaceId/integrations',
+    module: 'workspace.integrations',
     access: 'signed-in',
     goTo: { label: t('Integrations'), where: 'Workspace', icon: plugIcon, also: 'connections slack mcp' },
     sections: [
@@ -585,6 +628,7 @@ export const PAGES = [
   // ---- Chat and the manual ----
   {
     path: '/chat',
+    module: 'chat.chats',
     access: 'signed-in',
     goTo: { label: t('Chat'), where: 'Chat', icon: messageSquareIcon, also: 'ask agent' },
     // A chat is about a workspace without naming one, so switching workspace is
@@ -593,7 +637,7 @@ export const PAGES = [
   },
   { path: '/chat/:chatId', access: 'signed-in', goTo: false },
   // A group chat opens in the same page, beside the person's own chats.
-  { path: '/chat/group/:groupId', access: 'signed-in', goTo: false },
+  { path: '/chat/group/:groupId', access: 'signed-in', goTo: false, module: 'chat.groups' },
   {
     path: '/docs',
     access: 'signed-in',
@@ -750,6 +794,7 @@ export const PAGES = [
     goTo: { label: t('Settings'), where: 'Admin', icon: settingsIcon, also: 'attachments chat installation' },
     sections: [
       { label: t('Grammar'), at: '#grammar', also: 'languagetool spelling spell check documents' },
+      { label: t('Modules'), at: '#modules', also: 'orknux modular pages perspectives switch off hide disable enable chat feeds' },
       { label: t('Chat'), at: '#chat', also: 'rounds' },
       { label: t('Agents'), at: '#agents', also: 'sleep subagents asks at once rate limit backoff' },
       { label: t('Tool calls'), at: '#tool-calls', also: 'per reply repeated loop warnings' },
@@ -792,6 +837,48 @@ export const PAGES = [
   },
 ] as const satisfies readonly Page[];
 
+/** The module ids switched off - perspectives (`design`) and pages (`explore.feeds`) - as the server says. */
+export type ModulesOff = ReadonlySet<string>;
+
+/** The perspective a module id is under: `explore` for `explore.feeds`, and a perspective's own id for itself. */
+export function perspectiveOf(module: string): string {
+  return module.split('.')[0];
+}
+
+/** The module id of a top-bar section: its name, in lower case. */
+export function perspectiveId(section: TopSection): string {
+  return section.toLowerCase();
+}
+
+/** Whether a module is off, by its own switch or its perspective's. */
+export function isModuleOff(module: string, off: ModulesOff): boolean {
+  return off.has(module) || off.has(perspectiveOf(module));
+}
+
+/**
+ * The module an address belongs to: its own page's, or that of the list it
+ * walks up to. Works on a real address and on a registry pattern alike.
+ */
+export function moduleAt(pathname: string): string | undefined {
+  const page: Page | undefined = pageAt(pathname);
+  if (page?.module !== undefined) return page.module;
+  return sectionAt(pathname)?.module;
+}
+
+/** Whether the page at this address is switched off. */
+export function switchedOffAt(pathname: string, off: ModulesOff): boolean {
+  const module = moduleAt(pathname);
+  return module !== undefined && isModuleOff(module, off);
+}
+
+/** Whether a perspective across the top has anything left on to show. */
+export function perspectiveShown(section: TopSection, off: ModulesOff): boolean {
+  if (off.has(perspectiveId(section))) return false;
+  return PAGES.some((page: Page) => page.goTo !== false && page.goTo.where === section && !switchedOffAt(page.path, off));
+}
+
+const NOTHING_OFF: ModulesOff = new Set();
+
 /**
  * Every path this application has, as a type.
  *
@@ -808,9 +895,10 @@ export type PagePath = (typeof PAGES)[number]['path'];
  * Workspace pages are only offered once a workspace is known, since a link to
  * `/workspace/:workspaceId/actions` with nothing to put in it goes nowhere.
  */
-export function goToPages(options: { workspacePath: string | null; showAdmin: boolean; showChat: boolean }) {
+export function goToPages(options: { workspacePath: string | null; showAdmin: boolean; showChat: boolean; off?: ModulesOff }) {
   return PAGES.flatMap((page) => {
     if (page.goTo === false) return [];
+    if (switchedOffAt(page.path, options.off ?? NOTHING_OFF)) return [];
     if (page.access === 'admin' && !options.showAdmin) return [];
     if (page.path.startsWith('/chat') && !options.showChat) return [];
 
@@ -838,9 +926,10 @@ export function goToPages(options: { workspacePath: string | null; showAdmin: bo
  * The label is `Page - Section`, because "Secrets" on its own says nothing about
  * where it is and two pages may reasonably both have a "Settings".
  */
-export function goToSections(options: { workspacePath: string | null; showAdmin: boolean; showChat: boolean }) {
+export function goToSections(options: { workspacePath: string | null; showAdmin: boolean; showChat: boolean; off?: ModulesOff }) {
   return PAGES.flatMap((page: Page) => {
     if (page.sections === undefined || page.goTo === false) return [];
+    if (switchedOffAt(page.path, options.off ?? NOTHING_OFF)) return [];
     if (page.access === 'admin' && !options.showAdmin) return [];
     if (page.path.startsWith('/chat') && !options.showChat) return [];
 
@@ -880,11 +969,12 @@ export function goToSections(options: { workspacePath: string | null; showAdmin:
  * up from the address rather than written down a second time: creating an issue
  * belongs under Workspace because that is where issues are.
  */
-export function quickActions(options: { workspacePath: string | null; showAdmin: boolean }) {
+export function quickActions(options: { workspacePath: string | null; showAdmin: boolean; off?: ModulesOff }) {
   // Annotated, because `PAGES` is a const list of exact shapes and only some of
   // them have this field at all; as `Page` it is the optional it was declared.
   return PAGES.flatMap((page: Page) => {
     if (page.action === undefined) return [];
+    if (switchedOffAt(page.path, options.off ?? NOTHING_OFF)) return [];
     if (page.access === 'admin' && !options.showAdmin) return [];
 
     const workspaceScoped = page.path.startsWith('/workspace/');
@@ -986,9 +1076,9 @@ export interface SectionLink {
  * what `/workspace/:workspaceId` becomes; a section holding no workspace pages
  * ignores it.
  */
-export function sectionLinks(where: Where, workspacePath: string): SectionLink[] {
+export function sectionLinks(where: Where, workspacePath: string, off: ModulesOff = NOTHING_OFF): SectionLink[] {
   return PAGES.flatMap((page) =>
-    page.goTo === false || page.goTo.where !== where
+    page.goTo === false || page.goTo.where !== where || switchedOffAt(page.path, off)
       ? []
       : [
           {
@@ -1008,8 +1098,8 @@ export function sectionLinks(where: Where, workspacePath: string): SectionLink[]
  * Undefined only for a section with no pages at all; every section in
  * [TOP_SECTIONS] has some, so in practice this answers.
  */
-export function sectionHome(where: Where, workspacePath: string): string | undefined {
-  return sectionLinks(where, workspacePath)[0]?.to;
+export function sectionHome(where: Where, workspacePath: string, off: ModulesOff = NOTHING_OFF): string | undefined {
+  return sectionLinks(where, workspacePath, off)[0]?.to;
 }
 
 /**

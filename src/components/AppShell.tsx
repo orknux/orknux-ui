@@ -12,8 +12,10 @@ import doorOpenIcon from '../assets/door-open.svg';
 import { OrknuxMark } from './OrknuxMark';
 import settingsIcon from '../assets/settings.svg';
 import shieldIcon from '../assets/shield.svg';
+import xIcon from '../assets/x.svg';
 import { rememberWorkspace, useLastWorkspaceId } from '../session/lastWorkspace';
-import { TOP_SECTIONS, sectionAt, sectionHome, sectionLabel, whereAt, workspaceSwitchPath } from '../navigation';
+import { TOP_SECTIONS, perspectiveShown, sectionAt, sectionHome, sectionLabel, whereAt, workspaceSwitchPath } from '../navigation';
+import { useModulesOff } from '../session/modules';
 import { useAuthentication } from '../session/authentication';
 import { useInstallation } from '../session/installation';
 import { setSidebarCollapsed, useSidebarCollapsed } from '../session/sidebar';
@@ -22,6 +24,7 @@ import { CommandPalette } from './CommandPalette';
 import { askBeforeLeaving } from './leaveGuard';
 import { NotificationBell } from './NotificationBell';
 import { QuickChat } from './QuickChat';
+import { PodcastDock } from './PodcastDock';
 import { CornerButtons } from './CornerButtons';
 import { McpConnect } from './McpConnect';
 import { DeviceIndicators } from './DeviceIndicators';
@@ -361,6 +364,53 @@ export function AppShell({
    */
   const pinned = scrollContent || fills;
 
+  /*
+   * The drawer a phone opens from the top bar: the sections the bar has no room
+   * for, and the page's own menu under them. Shut whenever the address changes,
+   * because choosing somewhere in it is the usual way out of it, and by Escape.
+   * On a wide window the drawer is not drawn as one and this is never set.
+   */
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  useEffect(() => setDrawerOpen(false), [pathname]);
+  useEffect(() => {
+    if (!drawerOpen) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerOpen]);
+
+  /* Where each section goes from here, for the bar and for the drawer alike. */
+  const modulesOff = useModulesOff();
+  const sections = TOP_SECTIONS.flatMap((name) => {
+    /*
+      Chat is dropped rather than disabled where the installation has
+      none: a link that leads to "this is turned off" is a worse answer
+      than no link. Absent while the settings are unknown, so it does
+      not appear and vanish a moment later.
+    */
+    if (name === 'Chat' && installation?.chatEnabled !== true) return [];
+    /*
+      A perspective switched off in Admin -> Settings -> Modules, or every
+      page of one, is in nobody's bar - administrators' included, who see
+      what the people they switched it off for see. Absent while the answer is
+      unknown, for the reason Chat is.
+    */
+    if (modulesOff === null || !perspectiveShown(name, modulesOff)) return [];
+
+    /*
+      The three workspace sections have nowhere to go until a workspace
+      is known, and a link with no destination is drawn inert. Chat
+      belongs to no workspace, so it always has one.
+    */
+    const to =
+      workspaceHere === undefined && name !== 'Chat'
+        ? undefined
+        : sectionHome(name, workspaceHere ?? '', modulesOff);
+    return [{ name, to }];
+  });
+
   return (
     <div className={pinned ? `${styles.shell} ${styles.shellFixed}` : styles.shell}>
       {/*
@@ -381,6 +431,22 @@ export function AppShell({
       <header className={styles.topNav}>
         {/* Brand and sections travel together; the box between them is centred. */}
         <div className={styles.topLeft}>
+        {/*
+          The way into the drawer, drawn only on a narrow window, where the
+          section links and the page's menu have no room beside the page.
+        */}
+        <button
+          type="button"
+          className={styles.menuButton}
+          data-testid="shell-menu-button"
+          aria-label={drawerOpen ? t('Close the menu') : t('Open the menu')}
+          aria-expanded={drawerOpen}
+          onClick={() => setDrawerOpen((was) => !was)}
+        >
+          <span aria-hidden="true" />
+          <span aria-hidden="true" />
+          <span aria-hidden="true" />
+        </button>
         {/*
           Out to the product's own site, and in a tab of its own.
 
@@ -414,31 +480,11 @@ export function AppShell({
         */}
         <nav className={styles.navLinks} aria-label={t('Sections')}>
           <span className={styles.navDivider} aria-hidden="true" />
-          {TOP_SECTIONS.map((name) => {
-            /*
-              Chat is dropped rather than disabled where the installation has
-              none: a link that leads to "this is turned off" is a worse answer
-              than no link. Absent while the settings are unknown, so it does
-              not appear and vanish a moment later.
-            */
-            if (name === 'Chat' && installation?.chatEnabled !== true) return null;
-
-            /*
-              The three workspace sections have nowhere to go until a workspace
-              is known, and a link with no destination is drawn inert. Chat
-              belongs to no workspace, so it always has one.
-            */
-            const to =
-              workspaceHere === undefined && name !== 'Chat'
-                ? undefined
-                : sectionHome(name, workspaceHere ?? '');
-
-            return (
-              <TopNavLink key={name} to={to} current={where === name}>
-                {sectionLabel(name)}
-              </TopNavLink>
-            );
-          })}
+          {sections.map(({ name, to }) => (
+            <TopNavLink key={name} to={to} current={where === name}>
+              {sectionLabel(name)}
+            </TopNavLink>
+          ))}
         </nav>
         </div>
 
@@ -447,6 +493,7 @@ export function AppShell({
           workspacePath={workspaceHere}
           showAdmin={canAdmin}
           showChat={installation?.chatEnabled === true}
+          modulesOff={modulesOff ?? undefined}
         />
 
         {/*
@@ -509,17 +556,56 @@ export function AppShell({
             handlers={sidebarDrag.handlers}
           />
         )}
-        {!hideSidebar && (
-          <nav
-            className={collapsed ? `${styles.sidebar} ${styles.sidebarCollapsed}` : styles.sidebar}
-            aria-label={t('Primary')}
-            data-shell-sidebar=""
-            // Following the pointer at once while dragged, not easing after it.
-            style={sidebarDrag?.dragging ? { transition: 'none' } : undefined}
-          >
-            {sidebar}
-          </nav>
-        )}
+        {/*
+          On a wide window this box is not drawn at all (`display: contents`) and
+          the column below sits beside the page exactly as it always has. On a
+          narrow one it is the drawer: the sections first, since the top bar
+          has no room for them, then the page's own menu.
+        */}
+        {drawerOpen && <div className={styles.drawerBackdrop} onClick={() => setDrawerOpen(false)} aria-hidden="true" />}
+        <div
+          className={drawerOpen ? `${styles.drawer} ${styles.drawerOpen}` : styles.drawer}
+          data-testid="shell-drawer"
+          // A link chosen in it is somewhere gone to, even the page already open, where the address does not change.
+          onClick={(event) => {
+            if (drawerOpen && (event.target as Element).closest('a') !== null) setDrawerOpen(false);
+          }}
+        >
+          <div className={styles.drawerSections} data-testid="drawer-sections">
+            <div className={styles.drawerHead}>
+              <span className={styles.drawerTitle}>{t('Sections')}</span>
+              <button type="button" className={styles.drawerClose} onClick={() => setDrawerOpen(false)} aria-label={t('Close the menu')}>
+                <img src={xIcon} alt="" width={14} height={14} />
+              </button>
+            </div>
+            <nav className={styles.drawerLinks} aria-label={t('Sections')}>
+              {sections.map(({ name, to }) => (
+                <TopNavLink key={name} to={to} current={where === name}>
+                  {sectionLabel(name)}
+                </TopNavLink>
+              ))}
+              <TopNavLink to="/docs" current={where === 'Docs'}>
+                {t('Docs')}
+              </TopNavLink>
+              {canAdmin && (
+                <TopNavLink to="/admin" current={where === 'Admin'}>
+                  {t('Admin')}
+                </TopNavLink>
+              )}
+            </nav>
+          </div>
+          {!hideSidebar && (
+            <nav
+              className={collapsed ? `${styles.sidebar} ${styles.sidebarCollapsed}` : styles.sidebar}
+              aria-label={t('Primary')}
+              data-shell-sidebar=""
+              // Following the pointer at once while dragged, not easing after it.
+              style={sidebarDrag?.dragging ? { transition: 'none' } : undefined}
+            >
+              {sidebar}
+            </nav>
+          )}
+        </div>
         {!hideSidebar && (
           /*
             The handle that shuts the column, on the edge it moves.
@@ -594,6 +680,13 @@ export function AppShell({
           {quickChat && <QuickChat workspacePath={workspaceHere} userName={user.name} />}
         </CornerButtons>
       )}
+
+      {/*
+        The podcast episode playing, on every page, so it keeps playing - and
+        can be paused - wherever somebody goes after pressing play in Feeds.
+        Drawn only while there is one.
+      */}
+      <PodcastDock />
 
       {/*
         The attribution the licence asks to be kept visible. In the shell rather

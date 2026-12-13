@@ -1,0 +1,116 @@
+/*
+ * The episode playing, along the bottom of the page above the attribution
+ * line: in the flow rather than floating, so nothing it covers is lost - the
+ * last entry of a list scrolls clear of it. Short of the right edge by the
+ * corner's reach, as the attribution line is, so the quick chat's launcher
+ * never sits on its close button.
+ */
+.dock {
+  /* At the window's bottom on a page that grows rather than scrolls inside itself; where the shell is pinned it is there anyway. */
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  padding: var(--space-6) var(--quick-chat-reach) var(--space-6) var(--space-16);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+}
+
+.artwork,
+.artworkNone {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-6);
+  object-fit: cover;
+}
+
+.artworkNone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface);
+}
+
+.what {
+  display: flex;
+  flex: 0 1 260px;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title,
+.show {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.show {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+/* Laid out as the reading pane's player is, without its frame: the dock is the frame. */
+.controls {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.rate {
+  flex: none;
+  min-width: 64px;
+}
+
+/*
+ * A phone: the title on a line of its own beside the artwork, the controls
+ * under it across the whole width, and the corner's reach given back - the
+ * launcher moves on a phone and the controls need the room.
+ */
+@media (max-width: 900px) {
+  .dock {
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-8);
+    padding: var(--space-6) var(--space-8);
+  }
+
+  .what {
+    flex: 1 1 0;
+  }
+
+  /* The timeline across the whole width on a line of its own, the buttons, the time and the speed under it. */
+  .controls {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  /* Doubled, to outweigh the player's own rules for the same element whichever stylesheet loads last. */
+  .timeline.timeline {
+    order: -1;
+    flex: 1 0 100%;
+  }
+
+  .time.time {
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .rate {
+    min-width: 56px;
+  }
+}

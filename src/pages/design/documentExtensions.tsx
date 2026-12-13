@@ -1,12 +1,15 @@
-import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core';
+import { Extension, InputRule, Mark, Node, mergeAttributes } from '@tiptap/core';
 import type { AnyExtension, Editor } from '@tiptap/core';
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
+import { TaskItem } from '@tiptap/extension-task-item';
+import { TaskList } from '@tiptap/extension-task-list';
 import { Color, TextStyle } from '@tiptap/extension-text-style';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
-import type { EditorState } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { canJoin } from '@tiptap/pm/transform';
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import type { ReactNodeViewProps } from '@tiptap/react';
 import { StarterKit } from '@tiptap/starter-kit';
@@ -730,6 +733,120 @@ export function aroundCaret(state: EditorState): { before: string; after: string
   return { before, after, inBlock, atEnd, blockStart };
 }
 
+/** The three lists a document has, which the list buttons turn into one another. */
+export type ListKind = 'bulletList' | 'orderedList' | 'taskList';
+
+const LIST_KINDS: string[] = ['bulletList', 'orderedList', 'taskList'];
+
+/**
+ * The list `list` drawn as a list of `kind`, its items as that kind's items
+ * and the lists of its own kind nested in it with it, everything else they
+ * hold as it was. An item is a paragraph and blocks in all three, so only the
+ * wrappers change - and every node stays the size it was, which is what lets
+ * the caret stay where it is.
+ */
+function relisted(list: PmNode, kind: ListKind): PmNode {
+  const { schema } = list.type;
+  const was = list.type.name;
+  const items: PmNode[] = [];
+  list.forEach((item) => {
+    const inner: PmNode[] = [];
+    item.forEach((child) => inner.push(child.type.name === was ? relisted(child, kind) : child));
+    items.push(kind === 'taskList' ? schema.nodes.taskItem.create({ checked: false }, inner) : schema.nodes.listItem.create(null, inner));
+  });
+  return schema.nodes[kind].create(kind === 'orderedList' ? { start: 1 } : null, items);
+}
+
+/**
+ * What a list button does: in a list of another kind, turns that whole list
+ * into this kind, nesting and all, as a word processor does; anywhere else,
+ * TipTap's own toggle - a list made, or the items taken out of one of this
+ * kind. TipTap's toggle alone would flatten a list of another kind into
+ * paragraphs first, since a to-do item and a list item are different nodes.
+ */
+export function toggleListKind(editor: Editor, kind: ListKind) {
+  const { state } = editor;
+  const { $from, from, to } = state.selection;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const node = $from.node(depth);
+    if (!LIST_KINDS.includes(node.type.name)) continue;
+    if (node.type.name === kind) break;
+    const at = $from.before(depth);
+    const tr = state.tr.replaceWith(at, at + node.nodeSize, relisted(node, kind));
+    tr.setSelection(TextSelection.between(tr.doc.resolve(from), tr.doc.resolve(to)));
+    editor.view.dispatch(tr.scrollIntoView());
+    editor.commands.focus();
+    return;
+  }
+  const chain = editor.chain().focus();
+  (kind === 'taskList' ? chain.toggleTaskList() : kind === 'bulletList' ? chain.toggleBulletList() : chain.toggleOrderedList()).run();
+}
+
+/** `[ ] ` or `[x] ` opening a line: TipTap's own pattern for a to-do item, which its package does not export. */
+const TODO_TYPED = /^\s*(\[([( |x])?\])\s$/;
+
+/**
+ * Makes the paragraph at `from` a to-do item, ticked or not, the `[ ]` typed
+ * before the caret taken out - in place, so the caret stays in its words:
+ * - at the start of a bulleted or numbered item, which is what `- [ ] ` is by
+ *   the time the box is typed, that item comes out of its list as a to-do
+ *   list of its own, the list split around it;
+ * - at the start of a to-do item, that item is ticked or not as typed;
+ * - anywhere else the paragraph becomes a to-do list.
+ * A to-do list made just below another is joined to it, so typing the next
+ * item after leaving a list goes on with that list. TipTap's own rule does
+ * only the last, without the join, and would wrap a to-do list inside the
+ * bullet in the first case.
+ */
+function boxTyped(tr: Transaction, from: number, to: number, checked: boolean) {
+  const { schema } = tr.doc.type;
+  tr.delete(from, to);
+  const $at = tr.doc.resolve(from);
+  const depth = $at.depth;
+  const paragraph = $at.parent;
+  if (paragraph.type.name !== 'paragraph' || $at.parentOffset !== 0) return;
+  const holder = depth >= 2 ? $at.node(depth - 1) : null;
+  const first = depth >= 2 && $at.index(depth - 1) === 0;
+  let made: number;
+  if (holder?.type.name === 'taskItem' && first) {
+    tr.setNodeMarkup($at.before(depth - 1), undefined, { ...holder.attrs, checked });
+    return;
+  }
+  if (holder?.type.name === 'listItem' && first) {
+    const list = $at.node(depth - 2);
+    const listAt = $at.before(depth - 2);
+    const index = $at.index(depth - 2);
+    const before: PmNode[] = [];
+    const after: PmNode[] = [];
+    list.forEach((item, _offset, at) => (at < index ? before : at > index ? after : []).push(item));
+    const start = Number(list.attrs.start ?? 1);
+    const pieces: PmNode[] = [];
+    if (before.length > 0) pieces.push(list.type.create(list.attrs, before));
+    pieces.push(schema.nodes.taskList.create(null, schema.nodes.taskItem.create({ checked }, holder.content)));
+    if (after.length > 0) pieces.push(list.type.create(list.type.name === 'orderedList' ? { ...list.attrs, start: start + index + 1 } : list.attrs, after));
+    tr.replaceWith(listAt, listAt + list.nodeSize, pieces);
+    made = listAt + (before.length > 0 ? pieces[0].nodeSize : 0);
+  } else {
+    made = $at.before(depth);
+    tr.replaceWith(made, made + paragraph.nodeSize, schema.nodes.taskList.create(null, schema.nodes.taskItem.create({ checked }, paragraph)));
+  }
+  // Into the item's words: past the list's, the item's and the paragraph's openings.
+  tr.setSelection(TextSelection.create(tr.doc, made + 3));
+  if (tr.doc.resolve(made).nodeBefore?.type.name === 'taskList' && canJoin(tr.doc, made)) tr.join(made);
+}
+
+/** A to-do item: TipTap's, nested, made by typing a box as [boxTyped] says. */
+const TodoItem = TaskItem.extend({
+  addInputRules() {
+    return [
+      new InputRule({
+        find: TODO_TYPED,
+        handler: ({ state, range, match }) => boxTyped(state.tr, range.from, range.to, match[2] === 'x'),
+      }),
+    ];
+  },
+});
+
 /** Every extension a document is edited and viewed with. */
 export function documentExtensions(options: {
   geometry: () => PageGeometry;
@@ -759,6 +876,9 @@ export function documentExtensions(options: {
     TableRow,
     TableHeader,
     TableCell,
+    // A ticked item is ticked in the editor alone: the view is for reading, and a tick is a change to the document.
+    TaskList,
+    TodoItem.configure({ nested: true, HTMLAttributes: { 'data-type': 'taskItem' }, a11y: { checkboxLabel: (node, checked) => (checked ? tf('Done: {item}', { item: node.textContent }) : tf('To do: {item}', { item: node.textContent })) } }),
     // A colour on the words, and nothing else TextStyle could carry: the server keeps the colour alone.
     TextStyle,
     Color,

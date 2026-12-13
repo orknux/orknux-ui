@@ -4,9 +4,10 @@ The feeds page is a news reader inside the workspace: what other people publish
 as RSS or Atom, and what the workspace's own workflows find or write, in one
 list of one line an entry, with the entry being read open beside it.
 
-Feeds live under **Explore → Feeds**, beside Research and Diagrams. Sources
-belong to the workspace - everybody who can see it reads the same ones - and
-what each person has read or bookmarked is their own.
+Feeds live under **Explore → Feeds**, beside Research and Diagrams. A source
+you add is yours alone until the list it is in is shared with the workspace
+(see *Private and shared lists* below); what each person has read or
+bookmarked, and how they arrange their lists, are their own.
 
 ![Explore › Feeds: the sources with their unread counts, the list of entries
 newest first, and an article open on the right with a summary above
@@ -14,9 +15,66 @@ it](/screens/feeds.png)
 
 ## The page
 
-The sources run down the left under **FEED SOURCES**: **All** first, then each
-source with how many of its entries you have not read. A source whose last read
-failed has a red dot, and hovering it says why. Choosing one lists only it.
+The sources run down the left under **FEED SOURCES**: **All** first, then your
+lists, each with its sources under it and how many of their entries you have
+not read. A source whose last read failed has a red dot, and hovering it says
+why; a shared one has a small two-person mark. Choosing a source lists only it.
+
+### Lists
+
+Lists are folders for your sources. Everybody has a default list, made the
+first time they open Feeds and named after them; every source of yours that you
+have not put anywhere else sits in it. **New list** at the foot of the column
+makes another: type its name and press Enter.
+
+- **Choosing a list** reads all of its sources together, as **All** does for
+  everything - Mark all as read and Summarize the list then work on that list.
+- **The chevron** beside a list folds it away or opens it again; it stays as you
+  left it, in every browser you use.
+- **Moving a source** into a list: drag it onto the list, or choose the source
+  and pick the list in **Move to list** beside its name - the way to do it on a
+  phone, where the column is a row of chips.
+- With a list chosen, the pencil beside its name opens **Edit the list**: its
+  name - the default list's too - and whether it is shared (below). The bin
+  **removes** it. Its sources are not removed: they go back to your default
+  list. The default list itself cannot be removed.
+
+Lists are yours: somebody else in the workspace has lists of their own, and
+filing a shared source in one of yours changes nothing for them.
+
+### Private and shared lists
+
+Who sees a source is decided by the list it is in, not by the source. A list
+is **private** until you tick **Visible to everybody in the workspace** in
+*Edit the list*; your default list starts private too. A source in a private
+list is seen - with its entries, in search, in a digest and through the
+agents' tools - by you alone; a source in a shared list by everybody who can see
+the workspace.
+
+- **Adding a source** puts it in the list you are reading, or your default
+  list, and *Add a source* says which and whether that list is shared.
+- **Sharing a list**, or making it private again, takes its sources along; the
+  dialog says how many before you save.
+- **Moving a source** into another list gives it that list's visibility. Moving
+  a shared source into a private list asks first: everybody else stops seeing
+  it, even where they had filed it in a list of their own.
+
+A list somebody else shares appears in your column with their name after it,
+its sources under it; you can read them, refresh them and file them in your own
+lists, but only its owner fills it, and only they - or an administrator of the
+workspace - can rename it, make it private or remove it, or edit or remove its
+sources. Read marks and bookmarks stay each person's own. A shared source that
+no shared list you can see holds appears under **Shared in this workspace**.
+
+An agent asked about the feeds reads what the person asking sees; one working
+with nobody signed in - in a workflow, on a schedule - reads only shared
+sources. The workspace's audit log, which everybody in it can read, names a
+private source or list only as *a private feed source* or *a private feed
+list*; once shared, they are named.
+
+Sources that existed before lists were all seen by the whole workspace, and
+still are: the upgrade put each person's in a shared list of theirs called
+**Shared feeds**, which they can rename, empty or make private.
 
 Each entry is one line: a bookmark, the source in grey, the title, the first
 line of what the feed says about it, and its age at the right - *31min*, *1h*,
@@ -25,7 +83,7 @@ page arrives as you scroll to the end.
 
 The small buttons at the top right are, in order:
 
-- **Mark all as read** - every entry listed, of all sources or of the one chosen.
+- **Mark all as read** - every entry listed, of all sources, of the list or of the one chosen.
 - **Summarize the list** - opens a digest of everything listed, with the same
   choices as an entry's summary (see below): who writes it, and how long - Gist,
   Brief or Detailed - shared with the reading pane, **Summarize again**, and a
@@ -38,8 +96,9 @@ The small buttons at the top right are, in order:
 ![The list's digest: what everything listed is about, written by the model
 chosen beside it](/screens/feeds-digest.png)
 
-With a source chosen, the pencil beside its name edits it - its name, and an RSS source's address - and the bin removes
-it, with its entries and everything anybody kept of them.
+With a source chosen, the pencil beside its name edits it - its name and an RSS
+source's address - and the bin removes it, with its entries and everything
+anybody kept of them. Both are there only on a source you may change.
 
 RSS sources are read again on their own every 30 minutes
 (`feed.fetch.minutes` in Admin Settings → Limits), unless a source says
@@ -109,11 +168,66 @@ trailing after it, and opens it again - click it, or press Enter or Space on it.
 The fold is remembered in this browser, so once folded the summary of every
 entry opens folded; one you have just asked for is always shown whole.
 
+## Podcasts
+
+A feed whose items carry audio is a podcast, and there is nothing to choose to
+make it one: add the show's RSS address like any other feed. Half or more of
+its entries carrying an episode is what makes a source a podcast, so a news
+site that attaches a recording to the odd article stays a news feed. A podcast
+wears a microphone in the sidebar instead of the RSS mark, and **Podcasts**,
+under *All*, lists the episodes of every show you can see, wherever you have
+filed them.
+
+An episode's row shows its artwork, how long it is - or how much is left, once
+you have started it - and a play button at its end. Opened, the pane shows the
+artwork, the season and episode, the length, a mark where the show says it is
+explicit, a big **Play** (or *Resume from* where you stopped), and the show's
+notes for the episode as its text - not the episode's web page.
+
+Play docks the player along the bottom of the page: the artwork and title, play
+and pause, back 15 and forward 30 seconds, a timeline to drag, the time, and the
+speed - 0.75× to 2×, remembered in this browser. It stays there and keeps
+playing while you read other entries or go elsewhere in Orknux, until its cross
+closes it. On a phone the controls sit under the title across the whole width,
+an article opened over the list stops short of them, and the lock screen and a
+headset's buttons play, pause and skip.
+
+Where you stopped is kept with your read marks on the server, so the episode
+resumes there on another computer or your phone; somebody else listening to the
+same show starts at the beginning. An episode played to the end is marked read.
+
+The audio comes straight from the show's own address to your browser - it does
+not pass through the server - so a podcast served over plain `http://` cannot
+be played from an Orknux reached over `https://`.
+
+### Videos and pictures
+
+A PeerTube video, or an RSS entry that carries a video, plays in the pane: its
+thumbnail is the player, with a play button over it, and the browser's own
+controls - volume, full screen, picture in picture - once it starts. Where the
+server keeps several sizes the largest up to 720p is played first, and the
+choice beside the player switches to another from the same moment. *Watch on*
+the video's server stays under it. A live video, or one its server offers only
+as a stream, keeps just the link. Starting a video pauses a podcast playing in
+the dock.
+
+Every picture in the pane opens full size with a click: fitted to the window,
+its description under it. Where the pane has several - a Pixelfed post's
+photos, an article's illustrations - the arrow keys, the buttons at either side
+or a swipe on a phone step through them. Escape, a click beside the picture or
+× closes it; the buttons above it zoom and save it.
+
 ## Adding a source
 
-The **+** beside FEED SOURCES opens **Add a source**, with five kinds: an RSS
+The **+** beside FEED SOURCES opens **Add a source**, with eight kinds: an RSS
 feed - by its address, from **Discover**, or from an OPML file - a workflow, a
-web search, Mastodon and Lemmy.
+web search, Mastodon, Lemmy, Pixelfed, PeerTube and PieFed.
+
+An administrator can keep some addresses and servers out, or let in only
+some, for the whole installation (Admin → Settings → *Feed sources*). Adding
+one of those is refused with *Blocked by the installation's feed policy* and
+the administrator's reason; a source you already had there stops being read
+and says so, and the entries it read stay.
 
 ![Add a source: a feed's address typed, and the feed it leads to shown below it
 before it is added](/screens/feeds-add-source.png)
@@ -201,23 +315,112 @@ reached through somebody's boost is the post itself, never a second entry.
 
 ### Lemmy
 
-**Lemmy** reads a community's posts through a Lemmy server's public API, with no
-account: the server - `lemmy.world` - and the community, `technology`, or
-`technology@lemmy.ml` (`!technology@lemmy.ml`, or its pasted address) for one
-another server holds; sorted **Hot**, **New** or **Top today**. Once the server
+**Lemmy** reads posts through a Lemmy server's public API, with no account: the
+server - `lemmy.world` - and what **Reads** says: **A community**, `technology`,
+or `technology@lemmy.ml` (`!technology@lemmy.ml`, or its pasted address) for one
+another server holds; **Everything posted on the server**; or **Everything the
+server knows of**, the last two with no community to name. Posts are sorted
+**Hot**, **Active**, **Scaled**, **New**, or the top ones of the last hour, six
+or twelve hours, day, week, month, year or all time. Once the server
 is filled in, the community field suggests its communities as you type - with
 their titles and subscribers, and as `name@server` for one another server
 holds - and its biggest ones while the field is empty. The dialog shows
 what it lists now, and the source is named after the community -
-`!technology@lemmy.world` - unless you name it.
+`!technology@lemmy.world` - unless you name it, or after the server and the
+listing for a whole one.
 
 Each post is an entry: its title, its date, and its score and comment count
 small in the row. A link post opens on the article it links to, a text post on
 its own text, and a link straight to a picture on the picture; **Open
 original** goes to the post's page on the server it was read from either way.
-Posts Lemmy marks NSFW, and removed or deleted ones, are left out.
+Removed and deleted posts are left out.
 
-Both are somebody else's servers. They say how much they will take, and the
+**Include posts marked sensitive** is off at first, and then the posts a server
+marks NSFW are left out - a server lists none of them to somebody not signed
+in. Switched on, the source asks for them too, the community field suggests
+communities marked so as well, and each such entry opens with its pictures and
+video blurred and a note saying why, until **Show them** or a click on a
+picture. A community the server marks NSFW, read with the switch off, is said
+so when the source is added rather than read as one with nothing in it.
+
+### PieFed
+
+**PieFed** is a link aggregator of its own that federates with Lemmy, and its
+communities are read the same way: the server - the form starts on
+`piefed.social`, and `piefed.world` or `feddit.online` will do as well - and
+the community, `technology`, or `technology@lemmy.world` for one another server
+holds, in the same orders and with the same **Include posts marked sensitive**,
+with no account. The community field suggests what the server knows as you
+type, with subscribers counted across the fediverse. **Reads** offers what
+Lemmy's does and three more of PieFed's own: **A feed of communities** and **A
+topic**, which each gather communities under a name - the field suggests the
+server's feeds or topics as you type, and a feed another server holds is
+`name@server` - and **What is popular on the server**.
+
+Each post is an entry as a Lemmy one is - score and comments in the row, a link
+post opening on its article, a text post on its text, **Open original** on the
+post's page. PieFed says what kind of post each is, and each is shown as that:
+a picture post as its picture, with the description it carries, whatever its
+address looks like; a gallery as all of its pictures; and a video post that
+links a video file as a player in the pane. A post that came with no title - a
+note federated from a microblog - is titled by the first line of its text. A
+community the server has never heard of is said so, rather than read as one
+with nothing in it.
+
+### Pixelfed
+
+**Pixelfed** reads photo posts from a Pixelfed server - the form starts on
+`pixelfed.social`, and any other will do - with no account. A Pixelfed server
+shows its timelines only to accounts signed in to it, so **Reads** offers what
+it does show anybody: **A hashtag** (`#photography`, or the tag's pasted
+address) or **An account's posts** (`@name`, `@name@server`, or the profile's
+address), and the form says why there is nothing else. Some servers keep their
+hashtags to their members too - the dialog then says so once, suggesting an
+account there instead. Pixelfed searches only for its members, so the
+**Account** field suggests one once its whole name is typed. The **Hashtag**
+field suggests as you type from what the server does show: the hashtag's own
+page and the ones its posts also carry that begin the same way, the hashtags on
+its trending posts - which are what it offers while the field is empty - and,
+past those, the hashtags a larger server's public search knows (mastodon.social,
+`ORKNUX_FEED_HASHTAG_SERVER`). Each of those is checked with the Pixelfed
+server first: one it has never seen is left out, and one it could not be asked
+about says where it was found.
+
+Each post is an entry, with its first photo small beside its title in the list.
+Opened, the reading pane shows every photo of the post, each with its
+description as its alt text and linked to its full size, and the caption under
+them. Its likes are its score and its replies its comments. A post with a
+content warning, or marked sensitive, is titled with the warning and shows
+nothing of itself in the list, its photo least of all, until it is opened. A
+post reached through somebody's reblog is the post itself, never a second
+entry. A hashtag is read a page of about nine posts at a time, three pages a
+read (`feed.pixelfed.tag.pages`).
+
+### PeerTube
+
+**PeerTube** reads videos from a PeerTube server - the form starts on
+`framatube.org` - with no account. **Reads** chooses what: **The server's own
+videos**, **Trending videos**, **A channel** (`name`, `name@server` for one
+another server holds, or the channel's pasted address), **An account's videos**,
+from every channel it has, or **A tag** (`#linux`). Once the server is filled
+in, the field suggests its channels as you type - with their titles and
+followers - accounts as the owners of the channels that match, and tags as you
+type. PeerTube has no search of tags and lists its videos without them, so the
+tags are gathered from the videos themselves - its trending and newest ones,
+and those its search finds for what is typed - and each is offered with how
+many of the server's videos carry it; the gathered tags are kept for half an
+hour (`feed.fediverse.tags.minutes`, `feed.peertube.tag.videos` videos read).
+Videos the server marks NSFW are left out.
+
+Each video is an entry, with its thumbnail small beside its title, its length
+and views in its line, its likes as its score and its comments as its comments.
+Opened, the reading pane plays the video in place - its large thumbnail is the
+player, see *Videos and pictures* - with **Watch on** the server under it and
+the description below. It is played from the video's own file, not through the
+server's embedded player: the interface allows a frame only from its own
+server, and an article never carries one.
+
+All five are somebody else's servers. They say how much they will take, and the
 server listens: one that answers *too many requests* is left alone until the
 time it names - a minute where it names none (`feed.fediverse.wait.seconds`) -
 and its sources show why rather than asking again. A read asks for the 40

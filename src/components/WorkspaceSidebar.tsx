@@ -6,6 +6,7 @@ import { sectionAt, sectionLinks } from '../navigation';
 import type { Where } from '../navigation';
 import { rememberWorkspace } from '../session/lastWorkspace';
 import { cachedWorkspaces, loadWorkspaces } from '../session/workspaces';
+import { useModulesOff } from '../session/modules';
 import { SidebarNavItem } from './AppShell';
 
 export interface WorkspaceSidebarProps {
@@ -68,6 +69,7 @@ export function WorkspaceSidebar({ workspaceId, onWorkspacesLoaded }: WorkspaceS
     either page saying so.
   */
   const here = sectionAt(pathname);
+  const modulesOff = useModulesOff();
   /*
    * Settings is offered only to somebody who administers this workspace. Read
    * off the cached list rather than asked for, so the menu does not flicker;
@@ -75,7 +77,8 @@ export function WorkspaceSidebar({ workspaceId, onWorkspacesLoaded }: WorkspaceS
    * refusal is worse than one that arrives a moment later.
    */
   const administered = (workspaces ?? cachedWorkspaces())?.find((one) => one.id === workspaceId)?.administered === true;
-  const links = sectionLinks(here?.goTo.where ?? FALLBACK, `/workspace/${workspaceId}`)
+  // A module switched off in Admin -> Settings -> Modules is in nobody's menu, administrators' included.
+  const links = sectionLinks(here?.goTo.where ?? FALLBACK, `/workspace/${workspaceId}`, modulesOff ?? undefined)
     .filter((link) => link.access !== 'workspace-admin' || administered);
 
   return (

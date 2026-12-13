@@ -390,12 +390,9 @@ Both can be filtered by user and by period, and searched.
 
 What this installation allows, for every workspace in it.
 
-- **Chat** — whether this installation has a chat at all. Off takes the tab
-  away and refuses new messages; conversations already had are kept. A
-  workspace's own Chat settings go with it — the companion model, the
-  speech-to-text and the text-to-speech models are a chat's and nothing else's.
-  The Quick Chat model stays: the Ask AI button is a separate thing under the same
-  word, and what turns that off is choosing None for its model.
+- **Modules** — which perspectives and pages this installation offers; see
+  *Modules*, below. Whether there is a chat at all is the Chat perspective's
+  switch there.
 - **Files in chats** — whether messages may carry attachments. Off takes the
   button away; what has already been uploaded stays where it is. It governs the
   files put on an issue as well, whatever the label says, and both use the same
@@ -414,11 +411,11 @@ handed to an upload tool.
 The rest of the page is in sections, listed in a menu down its side and each
 reachable from Quick actions: **Address** (where the installation is reached),
 **Mail** (the installation's own mail server, under *Resetting a forgotten
-password* above), **Grammar**, **Chat**, **Agents** (how long one may sleep, how many others it
+password* above), **Grammar**, **Modules**, **Chat**, **Agents** (how long one may sleep, how many others it
 may ask and at once, and how long to wait out a rate limit that names no time),
 **Tool calls** (how many per reply, and when a repeated call counts as a loop),
 **Tool list**, **HTTP tools** (whether agents may make requests at all, and
-where to), **Watchers**, **Schedules**, **Bulkheads**, **Sessions** (when a long
+where to), **Feed sources** (where Feeds may read from), **Watchers**, **Schedules**, **Bulkheads**, **Sessions** (when a long
 one is summarised, how much of each value a transcript keeps, and whether a
 conversation can be removed at all), **Scratchpads** (how much text and how much
 in files a session keeps), **Boxes**, **Drawing**, **Commands**,
@@ -435,6 +432,47 @@ browser the ability to change.
 
 The configuration file is the floor. An administrator can turn something off
 from this screen, but not back on where the file has said no.
+
+### Modules
+
+**Orknux Modular** is about an installation running only what it wants, and
+this section is its first part. Every perspective across the top - AI, Chat,
+Design, Explore, Flow and Workspace - is a module with a switch, and so is
+every page under it: Research, Diagrams and Feeds under Explore; Wireframes,
+Documents, Sheets, Images and Videos under Design; Chats and Channels under
+Chat; and so on. They are drawn as a tree, a panel per perspective with its
+pages under it, and everything is on until somebody switches it off. The line
+above the tree says at a glance what is off; **Reset to all on** switches
+everything back. The switches go out with the page's **Save**, like every
+other setting here, and each one is in the audit log - *Module Feeds switched
+off for users*, *Perspective Design switched off for users*.
+
+A page switched off - or every page of a perspective switched off - is taken
+out of everybody's top bar, menus, phone drawer and Quick actions, the
+administrators' included, so what you see is what the people using the
+installation see. At its address it shows *This page is switched off by your
+administrator*, and its code is not even downloaded. An administrator gets a
+button there, **Open it anyway**, to check the page; opened that way it is
+marked *Switched off for users*. A workspace whose front page (Workflows) is
+switched off opens on the first of its pages still on.
+
+For **Chats**, **Channels**, **Documents**, **Sheets**, **Wireframes**,
+**Images**, **Videos**, **Research**, **Diagrams** and **Feeds** the server
+enforces it too: their own API is refused to everybody but administrators, the
+`orknux_*` tools that serve them are not offered to agents or MCP clients (and
+refuse, in words, if an agent already holding one calls it), and their
+background work stops - Feeds are not fetched, and Research's modes are not
+seeded into workspaces. The other pages are hidden only: their API is shared
+with pages that stay on - the workflows a trigger chooses from, the issues a
+board draws - and refusing it would break those.
+
+Not in the tree, so that nobody can switch off the way back: the admin pages,
+Preferences, signing in, the manual and a workspace's own Settings.
+
+Chat used to have a switch of its own in the Chat section; it is the Chat
+perspective's switch now, and an installation that had chat off still has it
+off. `ORKNUX_CHAT_ENABLED=false` in the configuration file is still final: the
+Chat perspective stays off and its switch cannot be pressed.
 
 ### How long component history is kept
 
@@ -524,6 +562,51 @@ are found by search rather than sent up front.
 `orknux.http` are untouched: they are code somebody in the workspace wrote and
 saved, not a model choosing an address while it answers. The proxy rules under
 Networking still apply to everything, these tools included.
+
+### Feed sources
+
+Which feeds people may follow, in every workspace at once: an RSS or Atom
+address, and the fediverse server a Mastodon, Lemmy, Pixelfed, PeerTube or
+PieFed source reads. **Any source** is the default; **Block list** lets
+everything through except what a rule matches, and **Allow list** only what a
+rule matches. Workflow and web search sources name no server and are never
+affected.
+
+A rule is one of three things, optionally for one kind of source only:
+
+- **Domain** - `example.com` is `news.example.com` too; `*` with a kind is
+  every source of that kind.
+- **Fediverse server** - `mastodon.social` exactly: the server a source reads,
+  or the one an account or community it names lives on (`linux@lemmy.ml`).
+- **Address starting with** - `https://example.com/feeds/`, scheme and `www.`
+  aside.
+
+Its **note** says why, and is what somebody who is refused reads: *Blocked by
+the installation's feed policy: the note*. Every door asks - Add a source in
+every kind, its previews and suggestions, editing a source's address or
+server, Discover and Recommended (which leave such feeds out), an OPML import
+(which skips them), a workspace import or copy (which leaves them out and says
+so) - and so does the clock.
+
+**A source somebody already has** that a rule stops is not read any more, by
+the clock or by Refresh, and says why in the sidebar and above its entries.
+The entries it read stay readable, as they were kept - nobody loses an article
+they bookmarked because a rule arrived, and its page is not fetched again -
+and lifting the rule reads it again at once. Under the rules the section says
+how many existing sources they stop, in how many workspaces, and which,
+before you save and after; a private source is shown by its address, not its
+name.
+
+**Whether a source would be allowed** is the tester: an address, or for a
+fediverse kind a server or `name@server`, checked against the rules as they
+are on the page, naming the rule that decides and the sentence a refused
+person sees.
+
+This is narrower than the proxy rules under Networking, not a replacement for
+them: they still apply to every source this allows. Pictures and audio inside
+an entry, an agent's `feed_read` (fenced by *HTTP tools*) and a function's
+`orknux.http` are not covered. Every change is in the audit log - *Feed policy
+set to block list*, *Feed source rule example.com added (blocks)*.
 
 ### Watchers
 
@@ -920,7 +1003,7 @@ of its own here - boxes, watchers, bulkheads, HTTP tools - that chapter says mor
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| **Chat** | On |  | Whether this installation has a chat at all; see *Settings*, above. |
+| **Chat** | On |  | Whether this installation has a chat at all: the Chat perspective's switch, under *Modules*, above. |
 | **Tool Rounds** | 5000 rounds | 2-10,000 | A round is one call to the model: it answers, or it asks for tools and what it asks for is run and handed back. An agent that has not answered by the last one is stopped, because a model talking to itself is billed for every round. This is the number every agent follows; one whose work is longer can be given its own on its page. |
 | **Rename Chats Every** | 20 exchanges | 0-1,000 | A chat is named by a model after its first exchange, and named again from its latest messages after this many more. 0 names it once. A title somebody typed is never replaced. |
 | **Chat Title Time Limit** | 30 seconds | 1-600 | How long the workspace's companion model has to name a chat. Past it, or when it fails, the chat's own model names it. |

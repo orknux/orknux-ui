@@ -1,4 +1,3 @@
-import { compile } from '../components/monaco';
 import { ApiError, graphql } from './client';
 import type { PluginAction } from './actions';
 import type { PluginConnectionType } from './integrations';
@@ -417,6 +416,9 @@ export async function loadPlugin(name: string, written: string, accept?: string[
 
   let javascript = written;
   if (isTypeScript) {
+    // Monaco, fetched only when something is compiled: this module is imported
+    // by the shell of every page, and Monaco is megabytes.
+    const { compile } = await import('../components/monaco');
     const compiled = await compile(written);
     if (!compiled.ok) {
       const where = compiled.line === null ? '' : ` on line ${compiled.line}`;

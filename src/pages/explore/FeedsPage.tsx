@@ -1,3 +1,4 @@
+import { ApiError } from '../../api/client';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ResizeHandle, useDragSize, useRoom } from '../../components/DragSize';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -6,7 +7,12 @@ import { fetchWorkspaceAgents } from '../../api/agents';
 import type { Agent } from '../../api/agents';
 import {
   bookmarkFeedItem,
+  createFeedList,
+  deleteFeedList,
   deleteFeedSource,
+  fetchFeedLists,
+  moveFeedSource,
+  updateFeedList,
   fetchFeedArticle,
   fetchFeedItems,
   fetchFeedSources,
@@ -21,10 +27,13 @@ import {
   summarizeFeedItem,
   summarizeFeedItems,
 } from '../../api/feeds';
-import type { FeedArticle, FeedItem, FeedSource, FeedSummaryDepth } from '../../api/feeds';
+import type { FeedArticle, FeedItem, FeedList, FeedSource, FeedSourceBlock, FeedSummaryDepth } from '../../api/feeds';
+import { FeedSourceLists, SHARED_GROUP, membersOf, placeOf } from './FeedSourceLists';
+import { EditFeedListDialog } from './EditFeedListDialog';
 import { fetchModels } from '../../api/models';
 import type { Model } from '../../api/models';
 import type { SessionUser } from '../../api/session';
+import arrowLeftIcon from '../../assets/arrow-left.svg';
 import arrowUpIcon from '../../assets/arrow-up.svg';
 import bookmarkIcon from '../../assets/bookmark.svg';
 import bookmarkFilledIcon from '../../assets/bookmark-filled.svg';
@@ -34,6 +43,9 @@ import globeIcon from '../../assets/globe.svg';
 import messageIcon from '../../assets/message-circle.svg';
 import atIcon from '../../assets/at-sign.svg';
 import usersIcon from '../../assets/users.svg';
+import cameraIcon from '../../assets/camera.svg';
+import videoIcon from '../../assets/video.svg';
+import pieIcon from '../../assets/chart-pie.svg';
 import listChecksIcon from '../../assets/list-checks.svg';
 import newspaperIcon from '../../assets/newspaper.svg';
 import penIcon from '../../assets/pen.svg';
@@ -62,6 +74,13 @@ import { AddFeedSourceDialog } from './AddFeedSourceDialog';
 import { EditFeedSourceDialog, updatedSaid } from './EditFeedSourceDialog';
 import { SummarizeControls, SummaryBox, SummaryPending } from './FeedSummaryParts';
 import { SpeechPlayer } from '../../components/SpeechPlayer';
+import { clock } from '../../components/AudioControls';
+import { episodeOf, onEpisodeSaved, playEpisode, toggle as togglePodcast, usePodcast } from '../../components/podcastPlayer';
+import podcastIcon from '../../assets/podcast.svg';
+import { ImageZoom, type Picture } from '../../components/ImageZoom';
+import { FeedVideo } from './FeedVideo';
+import playIcon from '../../assets/play.svg';
+import pauseIcon from '../../assets/pause.svg';
 import styles from './FeedsPage.module.css';
 import { usePageSubject } from '../../session/pageSubject';
 
@@ -80,6 +99,14 @@ type Listened = 'article' | 'bulletin' | 'summary' | 'digest';
 
 /** The menu's row for every source at once; not a source id. */
 const ALL = 'all';
+
+/**
+ * Every podcast the person sees, as one entry under All: chosen like a list
+ * (`?list=podcasts`), its sources the ones that read as podcasts. A filter
+ * rather than a folder, so it works whichever lists somebody has filed their
+ * shows in, and a show stays where they put it.
+ */
+const PODCASTS = 'podcasts';
 
 /** Where the last choice of who summarizes is remembered, per browser: a convenience, not a setting. */
 const ANSWERER_KEY = 'orknux.feeds.answeredBy';
@@ -237,6 +264,26 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const language = currentLanguage();
   const current = sources?.find((one) => one.id === selected) ?? null;
   const sourceFilter = selected === ALL || (sources !== null && current === null) ? null : selected;
+  /** The person's lists, and the one - or Shared in this workspace - being read, where a list rather than a source is chosen. */
+  const [lists, setLists] = useState<FeedList[] | null>(null);
+  const chosenList = address.get('source') === null ? address.get('list') : null;
+  const currentList = chosenList === null ? null : (lists?.find((one) => one.id === chosenList) ?? null);
+  const [editingList, setEditingList] = useState<FeedList | null>(null);
+  const [removingList, setRemovingList] = useState<FeedList | null>(null);
+  /** A move of the person's own shared source into a private list, held until they say yes: everybody else stops seeing it. */
+  const [hidingMove, setHidingMove] = useState<{ source: FeedSource; listId: string | null } | null>(null);
+  /** The person's own default list, and through it who they are. */
+  const myDefault = lists?.find((one) => one.isDefault && one.mine) ?? null;
+  /** Where a source added now lands: the person's own list being read, else their default. */
+  const landing = currentList !== null && currentList.mine ? currentList : myDefault;
+  /** The sources of the chosen list, as a key so a new array each render does not read the list again. */
+  const listIdsKey =
+    chosenList === null || sources === null || lists === null
+      ? null
+      : (chosenList === PODCASTS ? sources.filter((one) => one.podcast) : membersOf(chosenList, sources, lists)).map((one) => one.id).join(',');
+  const listIds = useMemo(() => (listIdsKey === null ? null : listIdsKey === '' ? [] : listIdsKey.split(',')), [listIdsKey]);
+  /** A list chosen before the sources are known cannot be read yet. */
+  const waitingForList = chosenList !== null && listIds === null;
   const open = items?.find((one) => one.id === openId) ?? null;
   // The article in the reading pane is what "this" means to Quick Chat; the server reads its text itself.
   usePageSubject(
@@ -276,13 +323,15 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const itemsNow = useRef<FeedItem[] | null>(null);
   itemsNow.current = items;
   /** Which list is being shown: the source and the search, so an answer for another one is not merged into it. */
-  const listKey = `${sourceFilter ?? ALL}|${searched}`;
+  const listKey = `${sourceFilter ?? ALL}|${listIdsKey ?? ''}|${searched}`;
   const filterNow = useRef<string | null>(null);
   filterNow.current = listKey;
 
   const loadSources = useCallback(async () => {
     try {
-      setSources(await fetchFeedSources(workspaceId));
+      const [found, held] = await Promise.all([fetchFeedSources(workspaceId), fetchFeedLists(workspaceId)]);
+      setSources(found);
+      setLists(held);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not load the feeds.'));
     }
@@ -290,14 +339,15 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
 
   const loadItems = useCallback(async () => {
     try {
-      const first = await fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched);
+      if (waitingForList) return;
+      const first = await fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched, listIds);
       setItems(first.items);
       setPage(0);
       setHasMore(first.hasMore);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not load the feeds.'));
     }
-  }, [workspaceId, sourceFilter, searched]);
+  }, [workspaceId, sourceFilter, searched, listIds, waitingForList]);
 
   useEffect(() => {
     if (workspaceId === '') return;
@@ -333,7 +383,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
-      const next = await fetchFeedItems(workspaceId, sourceFilter, page + 1, PAGE_SIZE, searched);
+      const next = await fetchFeedItems(workspaceId, sourceFilter, page + 1, PAGE_SIZE, searched, listIds);
       setItems((held) => {
         const seen = new Set((held ?? []).map((one) => one.id));
         return [...(held ?? []), ...next.items.filter((one) => !seen.has(one.id))];
@@ -345,7 +395,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     } finally {
       setLoadingMore(false);
     }
-  }, [workspaceId, sourceFilter, searched, page, hasMore, loadingMore]);
+  }, [workspaceId, sourceFilter, searched, listIds, page, hasMore, loadingMore]);
 
   // The next page as the end of the list comes into view.
   useEffect(() => {
@@ -368,7 +418,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const catchUp = useCallback(async () => {
     if (workspaceId === '' || itemsNow.current === null) return;
     try {
-      const [found, first] = await Promise.all([fetchFeedSources(workspaceId), fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched)]);
+      const [found, first] = await Promise.all([fetchFeedSources(workspaceId), fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched, listIds)]);
       setSources(found);
       // Another source or search chosen while this was asked: its list is being read afresh, and this page of the old one is not it.
       if (filterNow.current !== listKey) return;
@@ -389,7 +439,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     } catch {
       // A missed catch-up is caught up by the next; the page keeps what it has.
     }
-  }, [workspaceId, sourceFilter, searched, listKey]);
+  }, [workspaceId, sourceFilter, searched, listIds, listKey]);
 
   // Hold the row that was at the top of the view where it was, once the new rows above it are drawn.
   useLayoutEffect(() => {
@@ -466,6 +516,8 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                 if (current()) setSummary(written);
               })
               .catch((cause) => {
+                // Asked for by nobody: an entry with nothing to summarize is left as it is, not marked with an error.
+                if (cause instanceof ApiError && cause.code === 'FeedSummaryNothing') return;
                 if (current()) setSummaryError(cause instanceof Error ? cause.message : t('The summary could not be written.'));
               })
               .finally(() => {
@@ -482,17 +534,132 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId]);
 
+  // ---- Podcasts: the episode playing is the application's (podcastPlayer); the page draws where it is ----
+  const podcast = usePodcast();
+  /** The entry whose video was found playable, so its thumbnail in the article gives way to the player. */
+  const [videoFor, setVideoFor] = useState<string | null>(null);
+  /** The entry whose video starts by itself when its pane opens: the row's play button asked. */
+  const [videoStarts, setVideoStarts] = useState<string | null>(null);
+  /** The pictures of the pane opened full size, and which of them is shown. */
+  const [zoom, setZoom] = useState<{ pictures: Picture[]; at: number } | null>(null);
+  /** The entry marked sensitive whose pictures somebody asked to see; every other such entry's stay hidden. */
+  const [unveiled, setUnveiled] = useState<string | null>(null);
+
+  /** A click on a picture in the pane: it opens full size, stepping through every picture the pane shows. */
+  function zoomFrom(event: React.MouseEvent<HTMLElement>) {
+    const clicked = (event.target as HTMLElement).closest('img');
+    if (clicked === null) return;
+    // The picture, not the page it links to: Open original is how to get there.
+    event.preventDefault();
+    const pane = event.currentTarget.closest('[data-testid="feed-reader"]') ?? event.currentTarget;
+    const shown = [...pane.querySelectorAll<HTMLImageElement>('[data-zoomable] img, img[data-zoomable]')].filter((one) => one.offsetParent !== null);
+    const at = Math.max(0, shown.indexOf(clicked));
+    setZoom({ pictures: shown.map((one) => ({ src: one.currentSrc || one.src, alt: one.alt })), at });
+  }
+
+  /** Whether [item] is the episode sounding now. */
+  function sounding(item: FeedItem): boolean {
+    return podcast.episode?.itemId === item.id && podcast.playing;
+  }
+
+  /** Plays [item] from where this person stopped in it, or pauses it where it is the one playing. */
+  function playItem(item: FeedItem) {
+    // A video is watched in the pane, where there is room for it.
+    if (item.media?.type?.startsWith('video/') === true) {
+      setVideoStarts(item.id);
+      void openItem(item);
+      return;
+    }
+    if (podcast.episode?.itemId === item.id) {
+      togglePodcast();
+      return;
+    }
+    const episode = episodeOf(item);
+    if (episode !== null) playEpisode(episode, item.position);
+  }
+
+  // Where the player last saved an episode, and whether finishing it read it: the row and the counts follow.
+  useEffect(
+    () =>
+      onEpisodeSaved((saved) => {
+        const was = itemsNow.current?.find((one) => one.id === saved.id);
+        setItems((held) => held?.map((one) => (one.id === saved.id ? { ...one, position: saved.position, read: saved.read } : one)) ?? held);
+        // Played to the end is read: the unread counts beside the sources move with it.
+        if (saved.read && was?.read === false) void loadSources();
+      }),
+    [loadSources],
+  );
+
   function select(id: string) {
     setOpenId(null);
     setAddress(
       (held) => {
         const next = new URLSearchParams(held);
+        next.delete('list');
         if (id === ALL) next.delete('source');
         else next.set('source', id);
         return next;
       },
       { replace: true },
     );
+  }
+
+  /** Reads one of the person's lists - or Shared in this workspace - all of its sources together. */
+  function chooseList(id: string) {
+    setOpenId(null);
+    setAddress(
+      (held) => {
+        const next = new URLSearchParams(held);
+        next.delete('source');
+        next.set('list', id);
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
+  /** Folds or unfolds a list, drawn at once and kept on its row for every browser the person uses. */
+  async function toggleList(list: FeedList) {
+    setLists((held) => held?.map((one) => (one.id === list.id ? { ...one, collapsed: !list.collapsed } : one)) ?? held);
+    try {
+      await updateFeedList(list.id, { collapsed: !list.collapsed });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('That could not be done.'));
+    }
+  }
+
+  /**
+   * Files a source in one of the person's lists; null puts it back where it
+   * sits unplaced. A source of theirs takes the list's visibility, so moving a
+   * shared one into a private list is asked first.
+   */
+  async function moveSource(sourceId: string, listId: string | null, asked = false) {
+    const source = sources?.find((one) => one.id === sourceId);
+    const into = listId === null ? myDefault : (lists?.find((one) => one.id === listId) ?? null);
+    if (!asked && source !== undefined && source.shared && myDefault !== null && source.owner === myDefault.owner && into !== null && !into.shared) {
+      setHidingMove({ source, listId });
+      return;
+    }
+    setError(null);
+    try {
+      const moved = await moveFeedSource(sourceId, listId);
+      setSources((held) => held?.map((one) => (one.id === moved.id ? moved : one)) ?? held);
+      // A shared list's contents, as others see them, follow; read again rather than worked out here.
+      if (moved.shared !== source?.shared) await loadSources();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('That could not be done.'));
+    }
+  }
+
+  async function newList(name: string) {
+    setError(null);
+    try {
+      const made = await createFeedList(workspaceId, name);
+      await loadSources();
+      chooseList(made.id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('That could not be done.'));
+    }
   }
 
   /** Changes one source's unread count by [by], so the menu follows a mark without asking again. */
@@ -541,7 +708,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   async function markAllRead() {
     setError(null);
     try {
-      await markFeedRead(workspaceId, sourceFilter);
+      await markFeedRead(workspaceId, sourceFilter, listIds);
       setItems((held) => held?.map((one) => ({ ...one, read: true })) ?? held);
       await loadSources();
     } catch (cause) {
@@ -791,7 +958,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     const source = sources?.find((one) => one.id === item.sourceId);
     const site = item.link === null ? null : siteOf(item.link);
     // A post is its community's or its hashtag's, as the source names it: the site it links to is not where it came from.
-    if (source === undefined || source.kind === 'RSS' || source.kind === 'MASTODON' || source.kind === 'LEMMY' || source.kind === 'REDDIT' || site === null) {
+    if (source === undefined || source.kind === 'RSS' || source.kind === 'MASTODON' || source.kind === 'LEMMY' || source.kind === 'PIXELFED' || source.kind === 'PEERTUBE' || source.kind === 'PIEFED' || source.kind === 'REDDIT' || site === null) {
       return { site: item.sourceName, via: null };
     }
     return {
@@ -801,7 +968,11 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   }
 
   const totalUnread = sources?.reduce((sum, one) => sum + one.unreadCount, 0) ?? 0;
-  const heading = current?.name ?? t('All');
+  const heading =
+    current?.name ?? (chosenList === SHARED_GROUP ? t('Shared in this workspace') : chosenList === PODCASTS ? t('Podcasts') : currentList?.name) ?? t('All');
+  const podcastSources = sources?.filter((one) => one.podcast) ?? [];
+  const podcastUnread = podcastSources.reduce((sum, one) => sum + one.unreadCount, 0);
+  const podcastChosen = current === null && chosenList === PODCASTS;
 
   const answerers = useMemo(
     () => (
@@ -872,50 +1043,101 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
           <div className={rail.catalogsList}>
             <button
               type="button"
-              className={selected === ALL || current === null ? rail.catalogCurrent : rail.catalog}
+              className={current === null && chosenList === null ? rail.catalogCurrent : rail.catalog}
               onClick={() => select(ALL)}
-              aria-current={current === null ? 'true' : undefined}
+              aria-current={current === null && chosenList === null ? 'true' : undefined}
               data-testid="feed-source-row"
               data-source={ALL}
             >
               <img src={newspaperIcon} alt="" width={14} height={14} />
               <span className={rail.catalogName}>{t('All')}</span>
-              {totalUnread > 0 && <span className={current === null ? rail.countCurrent : rail.count}>{totalUnread}</span>}
+              {totalUnread > 0 && <span className={current === null && chosenList === null ? rail.countCurrent : rail.count}>{totalUnread}</span>}
             </button>
+            {podcastSources.length > 0 && (
+              <button
+                type="button"
+                className={podcastChosen ? rail.catalogCurrent : rail.catalog}
+                onClick={() => chooseList(PODCASTS)}
+                aria-current={podcastChosen ? 'true' : undefined}
+                title={t('Every episode of the podcasts you follow')}
+                data-testid="feed-source-row"
+                data-source={PODCASTS}
+              >
+                <img src={podcastIcon} alt="" width={14} height={14} />
+                <span className={rail.catalogName}>{t('Podcasts')}</span>
+                {podcastUnread > 0 && <span className={podcastChosen ? rail.countCurrent : rail.count}>{podcastUnread}</span>}
+              </button>
+            )}
             {sources === null && error === null && (
               <p className={rail.sidebarNote}>
                 <Loader />
               </p>
             )}
             {sources?.length === 0 && <p className={rail.sidebarNote}>{t('No sources yet.')}</p>}
-            {sources?.map((source) => {
-              const chosen = source.id === current?.id;
-              return (
-                <button
-                  key={source.id}
-                  type="button"
-                  className={chosen ? rail.catalogCurrent : rail.catalog}
-                  onClick={() => select(source.id)}
-                  aria-current={chosen ? 'true' : undefined}
-                  title={`${
-                    source.kind === 'REDDIT'
-                      ? t('Reddit is no longer read: it closed its pages and feeds to readers who do not sign in. The items this source read stay; remove it when they are no longer wanted.')
-                      : (source.lastError ?? source.siteUrl ?? source.url ?? source.workflowName ?? source.name)
-                  }\n${updatedSaid(source.lastFetchedAt)}`}
-                  data-testid="feed-source-row"
-                  data-source={source.name}
-                >
-                  <img src={iconOf(source.kind)} alt="" width={14} height={14} />
-                  <span className={rail.catalogName}>{source.name}</span>
-                  {source.lastError !== null && <span className={styles.failedDot} aria-label={t('The last read failed')} data-testid="feed-source-failed" />}
-                  {source.unreadCount > 0 && (
-                    <span className={chosen ? rail.countCurrent : rail.count} data-testid="feed-source-unread">
-                      {source.unreadCount}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+            {sources !== null && lists !== null && (
+              <FeedSourceLists
+                sources={sources}
+                lists={lists}
+                chosenList={current === null ? chosenList : null}
+                onChooseList={chooseList}
+                onToggle={(list) => void toggleList(list)}
+                onMove={(sourceId, listId) => void moveSource(sourceId, listId)}
+                onCreate={newList}
+                renderSource={(source, drag) => {
+                  const chosen = source.id === current?.id;
+                  return (
+                    <button
+                      key={source.id}
+                      {...drag}
+                      type="button"
+                      className={chosen ? rail.catalogCurrent : rail.catalog}
+                      onClick={() => select(source.id)}
+                      aria-current={chosen ? 'true' : undefined}
+                      title={`${
+                        source.blocked != null
+                          ? blockedSaid(source.blocked)
+                          : source.kind === 'REDDIT'
+                          ? t('Reddit is no longer read: it closed its pages and feeds to readers who do not sign in. The items this source read stay; remove it when they are no longer wanted.')
+                          : (source.lastError ?? source.siteUrl ?? source.url ?? source.workflowName ?? source.name)
+                      }\n${updatedSaid(source.lastFetchedAt)}`}
+                      data-testid="feed-source-row"
+                      data-source={source.name}
+                      data-shared={source.shared ? 'true' : undefined}
+                    >
+                      <img
+                        src={source.podcast ? podcastIcon : iconOf(source.kind)}
+                        alt={source.podcast ? t('Podcast') : ''}
+                        title={source.podcast ? t('Podcast') : undefined}
+                        width={14}
+                        height={14}
+                        data-testid={source.podcast ? 'feed-source-podcast' : undefined}
+                      />
+                      <span className={rail.catalogName}>{source.name}</span>
+                      {source.shared && (
+                        <img
+                          src={usersIcon}
+                          alt={t('Shared with the workspace')}
+                          title={source.canEdit ? t('Shared with the workspace') : tf('Shared by {person}', { person: source.owner })}
+                          width={12}
+                          height={12}
+                          data-testid="feed-source-shared"
+                        />
+                      )}
+                      {source.blocked != null ? (
+                        <span className={styles.failedDot} aria-label={t("Blocked by the installation's feed policy")} data-testid="feed-source-blocked" />
+                      ) : (
+                        source.lastError !== null && <span className={styles.failedDot} aria-label={t('The last read failed')} data-testid="feed-source-failed" />
+                      )}
+                      {source.unreadCount > 0 && (
+                        <span className={chosen ? rail.countCurrent : rail.count} data-testid="feed-source-unread">
+                          {source.unreadCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                }}
+              />
+            )}
           </div>
         </aside>
         <ResizeHandle
@@ -946,12 +1168,45 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               </h1>
               {current !== null && (
                 <div className={rail.catalogActions}>
-                  <button type="button" className={rail.iconButton} onClick={() => setEditing(current)} title={t('Edit the source')} aria-label={tf('Edit {name}', { name: current.name })} data-testid="feed-edit-source">
+                  {current.canEdit && (
+                    <>
+                      <button type="button" className={rail.iconButton} onClick={() => setEditing(current)} title={t('Edit the source')} aria-label={tf('Edit {name}', { name: current.name })} data-testid="feed-edit-source">
+                        <img src={penIcon} alt="" width={14} height={14} />
+                      </button>
+                      <button type="button" className={rail.iconButton} onClick={() => setRemoving(current)} title={t('Remove the source')} aria-label={t('Remove the source')} data-testid="feed-remove-source">
+                        <img src={trashIcon} alt="" width={14} height={14} />
+                      </button>
+                    </>
+                  )}
+                  {lists !== null && (
+                    <Select
+                      value={placeOf(current, lists) === SHARED_GROUP ? '' : placeOf(current, lists)}
+                      onChange={(value) => void moveSource(current.id, value === '' ? null : value)}
+                      className={`${styles.pageEvery} ${styles.moveTo}`}
+                      aria-label={t('Move to list')}
+                      title={t('Move to list')}
+                      data-testid="feed-move-to-list"
+                    >
+                      {placeOf(current, lists) === SHARED_GROUP && <option value="">{t('Shared in this workspace')}</option>}
+                      {lists.filter((list) => list.mine).map((list) => (
+                        <option key={list.id} value={list.id}>
+                          {list.name}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </div>
+              )}
+              {currentList !== null && currentList.canEdit && (
+                <div className={rail.catalogActions}>
+                  <button type="button" className={rail.iconButton} onClick={() => setEditingList(currentList)} title={t('Edit the list')} aria-label={t('Edit the list')} data-testid="feed-list-edit">
                     <img src={penIcon} alt="" width={14} height={14} />
                   </button>
-                  <button type="button" className={rail.iconButton} onClick={() => setRemoving(current)} title={t('Remove the source')} aria-label={t('Remove the source')} data-testid="feed-remove-source">
-                    <img src={trashIcon} alt="" width={14} height={14} />
-                  </button>
+                  {!currentList.isDefault && (
+                    <button type="button" className={rail.iconButton} onClick={() => setRemovingList(currentList)} title={t('Remove the list')} aria-label={t('Remove the list')} data-testid="feed-list-remove">
+                      <img src={trashIcon} alt="" width={14} height={14} />
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1030,10 +1285,16 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
             />
           </div>
 
-          {current?.lastError != null && (
-            <p className={styles.sourceProblem} role="status" data-testid="feed-source-error">
-              {current.lastError}
+          {current?.blocked != null ? (
+            <p className={styles.sourceProblem} role="status" data-testid="feed-source-blocked-note">
+              {blockedSaid(current.blocked)}
             </p>
+          ) : (
+            current?.lastError != null && (
+              <p className={styles.sourceProblem} role="status" data-testid="feed-source-error">
+                {current.lastError}
+              </p>
+            )
           )}
           {current?.kind === 'WORKFLOW' && current.workflowId !== null && (
             <p className={styles.sourceNote}>
@@ -1112,7 +1373,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               <div
                 key={item.id}
                 role="listitem"
-                className={`${styles.row} ${item.read ? styles.read : ''} ${item.id === openId ? styles.rowOpen : ''}`}
+                className={`${styles.row} ${item.read ? styles.read : ''} ${item.id === openId ? styles.rowOpen : ''} ${item.media !== null ? styles.rowEpisode : ''}`}
                 data-testid="feed-row"
                 data-item-id={item.id}
                 data-read={item.read ? 'true' : 'false'}
@@ -1132,6 +1393,20 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                   <span className={styles.rowSource} title={originOf(item).via ?? undefined} data-testid="feed-row-source">
                     {originOf(item).site}
                   </span>
+                  {item.media !== null && item.media?.type?.startsWith('video/') !== true && (
+                    /* An episode wears its artwork, square, as a podcast app draws it: what tells it from a headline at a glance. */
+                    item.imageUrl !== null ? (
+                      <img className={item.sensitive ? `${styles.rowArt} ${styles.veiledThumb}` : styles.rowArt} src={item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" data-keeps-colour data-testid="feed-row-artwork" />
+                    ) : (
+                      <span className={styles.rowArt} data-testid="feed-row-artwork">
+                        <img src={podcastIcon} alt="" width={14} height={14} />
+                      </span>
+                    )
+                  )}
+                  {item.media === null && item.imageUrl !== null && PICTURED.has(sources?.find((one) => one.id === item.sourceId)?.kind ?? 'RSS') && (
+                    /* Beside its title, which says what it shows; the pane gives each photo its own description. */
+                    <img className={item.sensitive ? `${styles.rowThumb} ${styles.veiledThumb}` : styles.rowThumb} src={item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" data-keeps-colour data-testid="feed-row-picture" />
+                  )}
                   <span className={styles.rowTitle} data-testid="feed-row-title">
                     {item.title}
                   </span>
@@ -1145,10 +1420,28 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                       {`▲ ${item.points}`} <img src={messageIcon} alt="" width={10} height={10} /> {item.commentCount ?? 0}
                     </span>
                   )}
+                  {item.media !== null && lengthOf(item) !== null && (
+                    <span className={styles.rowLength} data-testid="feed-row-length">
+                      {lengthOf(item)}
+                    </span>
+                  )}
                   <span className={styles.rowAge} title={new Date(item.publishedAt).toLocaleString()} data-testid="feed-row-age">
                     {shortAge(item.publishedAt)}
                   </span>
                 </button>
+                {item.media !== null && (
+                  <button
+                    type="button"
+                    className={styles.rowPlay}
+                    onClick={() => playItem(item)}
+                    aria-label={sounding(item) ? tf('Pause {title}', { title: item.title }) : tf('Play {title}', { title: item.title })}
+                    title={sounding(item) ? t('Pause') : item.position !== null ? tf('Resume from {time}', { time: clock(item.position) }) : t('Play')}
+                    data-testid="feed-row-play"
+                    data-state={sounding(item) ? 'playing' : 'paused'}
+                  >
+                    <img src={sounding(item) ? pauseIcon : playIcon} alt="" width={12} height={12} />
+                  </button>
+                )}
               </div>
             ))}
             {hasMore && (
@@ -1188,6 +1481,11 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
             data-testid="feed-reader"
           >
             <header className={styles.readerHeader}>
+              {/* On a phone the article covers the list, and this is the way back to it; not drawn on a wide window. */}
+              <button type="button" className={styles.readerBack} onClick={() => setOpenId(null)} data-testid="feed-reader-back">
+                <img src={arrowLeftIcon} alt="" width={14} height={14} />
+                {t('Back')}
+              </button>
               <p className={styles.readerMeta}>
                 <span data-testid="feed-reader-site">{originOf(open).site}</span>
                 {originOf(open).via !== null && (
@@ -1212,6 +1510,74 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
             <h2 className={styles.readerTitle} data-testid="feed-reader-title">
               {open.title}
             </h2>
+            {open.media !== null && open.media.type?.startsWith('video/') !== true && (
+              /* An episode: its artwork, what the show says of it, and the one thing to do with it. Its notes follow as an article's text does. */
+              <div className={styles.episode} data-testid="feed-episode">
+                {open.imageUrl !== null && (
+                  <img
+                    className={styles.episodeArt}
+                    src={open.imageUrl}
+                    alt={open.title}
+                    referrerPolicy="no-referrer"
+                    onClick={zoomFrom}
+                    data-zoomable=""
+                    data-keeps-colour
+                    data-testid="feed-episode-artwork"
+                  />
+                )}
+                <div className={styles.episodeAbout}>
+                  <p className={styles.episodeFacts} data-testid="feed-episode-facts">
+                    {[
+                      open.media.season !== null ? tf('Season {number}', { number: open.media.season }) : null,
+                      open.media.episode !== null ? tf('Episode {number}', { number: open.media.episode }) : null,
+                      open.media.durationSeconds !== null ? clock(open.media.durationSeconds) : null,
+                      open.media.explicit === true ? t('Explicit') : null,
+                    ]
+                      .filter((fact) => fact !== null)
+                      .join(' · ')}
+                  </p>
+                  <button
+                    type="button"
+                    className={styles.episodePlay}
+                    onClick={() => playItem(open)}
+                    aria-pressed={sounding(open)}
+                    data-testid="feed-episode-play"
+                    data-state={sounding(open) ? 'playing' : 'paused'}
+                  >
+                    {/* White on the accent in both themes, as the label is. */}
+                    <img src={sounding(open) ? pauseIcon : playIcon} alt="" width={16} height={16} data-keeps-colour />
+                    {sounding(open)
+                      ? t('Pause')
+                      : podcast.episode?.itemId === open.id
+                        ? t('Play')
+                        : open.position !== null && open.position > 0
+                          ? tf('Resume from {time}', { time: clock(open.position) })
+                          : t('Play episode')}
+                  </button>
+                </div>
+              </div>
+            )}
+            {open.sensitive && unveiled !== open.id && (
+              /* A post its server marks NSFW, read because the source asked for such posts: its pictures wait to be asked for. */
+              <p className={styles.sourceNote} data-testid="feed-sensitive-note">
+                {t('Marked sensitive by its server, so its pictures are hidden.')}{' '}
+                <button type="button" className={styles.linkButton} onClick={() => setUnveiled(open.id)} data-testid="feed-sensitive-show">
+                  {t('Show them')}
+                </button>
+              </p>
+            )}
+            {(open.media?.type?.startsWith('video/') === true || sources?.find((one) => one.id === open.sourceId)?.kind === 'PEERTUBE') && (
+              /* Played here, from the video's own files; Watch on its server stays in the article below as the way out. */
+              <div className={open.sensitive && unveiled !== open.id ? styles.veiled : undefined} data-testid="feed-video-frame">
+                <FeedVideo
+                  key={open.id}
+                  itemId={open.id}
+                  poster={posterOf(article?.html) ?? open.imageUrl}
+                  autoPlay={videoStarts === open.id}
+                  onFound={(found) => setVideoFor(found ? open.id : null)}
+                />
+              </div>
+            )}
             <div className={styles.readerActions}>
               {(open.discussionUrl ?? open.link) !== null && (
                 /* A Lemmy post's page is where it is - the link it points at is what the pane reads. */
@@ -1322,13 +1688,33 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
             )}
             {article !== null && (
               /* Sanitized by the server: no script, style, iframe, form or event handler survives it. */
-              <article className={styles.article} data-testid="feed-article" dangerouslySetInnerHTML={{ __html: article.html }} />
+              <article
+                className={[styles.article, videoFor === open.id ? styles.articleWithVideo : '', open.sensitive && unveiled !== open.id ? styles.veiled : ''].filter(Boolean).join(' ')}
+                data-testid="feed-article"
+                data-zoomable=""
+                onClick={(event) => {
+                  // A hidden picture clicked is shown, not opened: the first click is the asking.
+                  if (open.sensitive && unveiled !== open.id && (event.target as HTMLElement).closest('img') !== null) {
+                    event.preventDefault();
+                    setUnveiled(open.id);
+                    return;
+                  }
+                  zoomFrom(event);
+                }}
+                dangerouslySetInnerHTML={{ __html: article.html }}
+              />
             )}
             <ToTop testId="feed-reader-top" />
           </aside>
         )}
       </div>
 
+      <ImageZoom
+        picture={zoom === null ? null : (zoom.pictures[zoom.at] ?? null)}
+        onClose={() => setZoom(null)}
+        onStep={zoom !== null && zoom.pictures.length > 1 ? (by) => setZoom((now) => (now === null ? now : { ...now, at: (now.at + by + now.pictures.length) % now.pictures.length })) : undefined}
+        counter={zoom !== null && zoom.pictures.length > 1 ? `${zoom.at + 1} / ${zoom.pictures.length}` : undefined}
+      />
       <AddFeedSourceDialog
         open={adding}
         recommended={addingRecommended}
@@ -1343,6 +1729,8 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
           await loadSources();
           void readImported(added);
         }}
+        listId={currentList !== null && currentList.mine ? currentList.id : null}
+        into={landing === null ? null : { name: landing.name, shared: landing.shared }}
         onAdded={async (source, edit) => {
           setAdding(false);
           await loadSources();
@@ -1351,6 +1739,26 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
             return;
           }
           select(source.id);
+        }}
+      />
+      <EditFeedListDialog
+        list={editingList}
+        sourceCount={editingList === null || sources === null || lists === null ? 0 : membersOf(editingList.id, sources, lists).filter((one) => one.owner === editingList.owner).length}
+        onClose={() => setEditingList(null)}
+        onSaved={async () => {
+          setEditingList(null);
+          await loadSources();
+        }}
+      />
+      <ConfirmDialog
+        subject={hidingMove?.source.name ?? null}
+        kind="hideFeedSource"
+        onClose={() => setHidingMove(null)}
+        onConfirm={async () => {
+          if (hidingMove === null) return;
+          const held = hidingMove;
+          setHidingMove(null);
+          await moveSource(held.source.id, held.listId, true);
         }}
       />
       <EditFeedSourceDialog
@@ -1370,6 +1778,18 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
           if (removing === null) return;
           await deleteFeedSource(removing.id);
           setRemoving(null);
+          select(ALL);
+          await loadSources();
+        }}
+      />
+      <ConfirmDialog
+        subject={removingList?.name ?? null}
+        kind="removeFeedList"
+        onClose={() => setRemovingList(null)}
+        onConfirm={async () => {
+          if (removingList === null) return;
+          await deleteFeedList(removingList.id);
+          setRemovingList(null);
           select(ALL);
           await loadSources();
         }}
@@ -1412,12 +1832,21 @@ function iconOf(kind: FeedSource['kind']): string {
       return atIcon;
     case 'LEMMY':
       return usersIcon;
+    case 'PIXELFED':
+      return cameraIcon;
+    case 'PEERTUBE':
+      return videoIcon;
+    case 'PIEFED':
+      return pieIcon;
     case 'REDDIT':
       return messageIcon;
     default:
       return workflowIcon;
   }
 }
+
+/** The kinds whose entries are their pictures - a photo post, a video - and so show one beside their title in the list. */
+const PICTURED: ReadonlySet<FeedSource['kind']> = new Set(['PIXELFED', 'PEERTUBE']);
 
 /** Whether the person folded the summary last; storage that cannot be read (a private window, a policy) reads as open. */
 function summaryFoldedBefore(): boolean {
@@ -1458,6 +1887,22 @@ function pageUpdateSecondsOverride(): number | null {
 }
 
 /** The site an address is on, as a person names it: its host without `www.`; null where it is not an address. */
+/** The first picture an article carries - a video's large thumbnail - for the player to show before it plays. */
+function posterOf(html: string | undefined): string | null {
+  if (html === undefined) return null;
+  const found = /<img[^>]*\ssrc="([^"]+)"/i.exec(html);
+  return found === null ? null : found[1].replace(/&amp;/g, '&');
+}
+
+/** An episode's length as its row says it: how long, or how long is left where the person stopped part way. */
+function lengthOf(item: FeedItem): string | null {
+  const total = item.media?.durationSeconds ?? null;
+  if (item.position !== null && item.position > 0) {
+    return total !== null && total > item.position ? tf('{time} left', { time: clock(total - item.position) }) : tf('Stopped at {time}', { time: clock(item.position) });
+  }
+  return total === null ? null : clock(total);
+}
+
 function siteOf(link: string): string | null {
   try {
     const host = new URL(link).hostname;
@@ -1503,4 +1948,17 @@ function ToTop({ testId }: { testId: string }) {
       <img src={arrowUpIcon} alt="" width={16} height={16} />
     </button>
   );
+}
+
+/**
+ * Why the installation's feed policy stops a source, in the reader's language:
+ * the administrator's note where the rule gives one - their words, as they
+ * wrote them - else what the rule names. The entries it read stay readable.
+ */
+function blockedSaid(blocked: FeedSourceBlock): string {
+  if (blocked.outcome === 'NOT_LISTED') {
+    return tf("Blocked by the installation's feed policy: only the sources on its allow list may be read, and {what} is not on it.", { what: blocked.what });
+  }
+  if (blocked.note !== null) return tf("Blocked by the installation's feed policy: {note}", { note: blocked.note });
+  return tf("Blocked by the installation's feed policy: {what} is on its block list.", { what: blocked.what });
 }

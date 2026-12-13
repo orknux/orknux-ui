@@ -23,4 +23,16 @@ record(seen !== null && group === seen.accent, `and so is + New beside Channels 
 const words = [await button.innerText().catch(() => ''), await page.getByTestId('new-group-chat-button').innerText().catch(() => '')];
 record(words.every((one) => /^\+ (New|Nowy|Nowa)$/.test(one.trim())), `both say + New (${JSON.stringify(words)})`);
 record((await page.locator('[class*="sidebarHeader"] button', { hasText: /\+ New/ }).count()) === 0, 'and there is no "+ New" over the list any more');
+// Each chat in the list shows who it is with: small faces on the left of its title.
+const rows = await page.evaluate(() =>
+  [...document.querySelectorAll('[class*="sessionButton"]')].slice(0, 8).map((row) => {
+    const faces = row.querySelector('[data-testid="chat-row-faces"]');
+    const title = row.querySelector('[class*="sessionTitle"]');
+    if (faces === null || title === null) return { faces: false };
+    const f = faces.getBoundingClientRect();
+    const tt = title.getBoundingClientRect();
+    return { faces: true, left: f.right <= tt.left + 1, small: f.height <= 20 };
+  }),
+);
+record(rows.length > 0 && rows.every((one) => one.faces && one.left && one.small), `every chat row has small faces left of its title (${JSON.stringify(rows.slice(0, 3))})`);
 await finish(browser);

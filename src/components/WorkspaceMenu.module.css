@@ -184,3 +184,29 @@
     transition: none;
   }
 }
+
+/* A narrow window keeps the workspace's badge and lets the name go; the open list is the width of the window. */
+@media (max-width: 900px) {
+  .menu {
+    flex: none;
+  }
+
+  .current {
+    gap: 0;
+    padding: 0 var(--space-6);
+    height: 36px;
+  }
+
+  .name,
+  .chevron {
+    display: none;
+  }
+
+  .panel {
+    position: fixed;
+    top: 52px;
+    right: var(--space-8);
+    left: var(--space-8);
+    width: auto;
+  }
+}

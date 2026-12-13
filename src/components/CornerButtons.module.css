@@ -17,3 +17,11 @@
   align-items: center;
   gap: var(--space-8);
 }
+
+/* A narrow window: nearer the corner, and closer together, since every button in it is an icon there. */
+@media (max-width: 900px) {
+  .row {
+    right: var(--space-8);
+    gap: var(--space-4);
+  }
+}

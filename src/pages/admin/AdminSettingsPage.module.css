@@ -320,3 +320,29 @@
   0%, 100% { outline-color: var(--color-accent-brand); }
   50% { outline-color: transparent; }
 }
+
+/*
+ * A narrow window: a setting's name and what it says above its control rather
+ * than beside it, where a 288px field left the words a column one word wide.
+ */
+@media (max-width: 900px) {
+  .setting {
+    flex-wrap: wrap;
+    padding: var(--space-12);
+  }
+
+  .settingText {
+    flex-basis: 100%;
+  }
+
+  .retention {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .retention .wideInput {
+    width: 100%;
+  }
+}

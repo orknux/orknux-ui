@@ -81,9 +81,12 @@ try {
   record((await drawn()).includes('Its token had expired.'), 'and its answer is drawn when the server has it');
   record(asksSent === 0, `without the question being asked again (${asksSent} sent)`);
 
+  // Said in words, not a bare +: a plus read as "add", and nobody found it as the way to clear.
+  const named = ((await panel.getByTestId('quick-chat-new').innerText().catch(() => '')) || '').trim();
+  record(/^(Clear|Wyczyść)$/.test(named), `the way to start afresh says Clear (${JSON.stringify(named)})`);
   await panel.getByTestId('quick-chat-new').click();
   await panel.getByTestId('quick-chat-welcome').waitFor({ timeout: 5_000 }).catch(() => undefined);
-  record(cleared === 1, `New conversation puts it away on the server (${cleared} cleared)`);
+  record(cleared === 1, `Clear puts it away on the server (${cleared} cleared)`);
   record(await panel.getByTestId('quick-chat-welcome').count() === 1 && !(await drawn()).includes('nightly sync'), 'and the panel starts afresh');
 } finally {
   await graphql(SET, { w: WORKSPACE, id: had }).catch(() => undefined);
