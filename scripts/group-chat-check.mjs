@@ -88,9 +88,9 @@ await page.waitForSelector('[data-testid="group-chat-list"]', { timeout: 25_000 
 await page.waitForTimeout(800);
 
 const layout = await page.evaluate(() => {
-  const headers = [...document.querySelectorAll('button')].filter((one) => ['Group chats', 'Recent'].includes((one.textContent ?? '').trim()));
+  const headers = [...document.querySelectorAll('button')].filter((one) => ['Group chats', 'Direct messages'].includes((one.textContent ?? '').trim()));
   const top = (name) => headers.find((one) => one.textContent.trim() === name)?.getBoundingClientRect().top ?? null;
-  return { groups: top('Group chats'), recent: top('Recent') };
+  return { groups: top('Group chats'), recent: top('Direct messages') };
 });
 record(layout.groups !== null, 'the Chat sidebar draws a Group chats section');
 record(layout.recent === null || layout.groups < layout.recent, `and it is above Recent (${layout.groups} < ${layout.recent})`);

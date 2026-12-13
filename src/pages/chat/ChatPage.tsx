@@ -3921,15 +3921,12 @@ ${named}`;
         </button>
         <button
           type="button"
-          className={styles.groupNewButton}
+          className={styles.sectionNewButton}
           onClick={() => setNewGroupOpen(true)}
           disabled={workspaceId === null}
-          aria-label={t('New group chat')}
           title={t('New group chat')}
           data-testid="new-group-chat-button"
-        >
-          <img src={plusIcon} alt="" width={12} height={12} />
-        </button>
+        >{t('+ New')}</button>
       </div>
       {groupsOpen && (
         <div className={styles.sessionList} data-testid="group-chat-list">
@@ -3996,13 +3993,6 @@ ${named}`;
     <div className={styles.sidebar}>
       <div className={styles.sidebarHeader}>
         <span className={styles.sidebarTitle}>{t('User Chats')}</span>
-        <button
-          type="button"
-          className={styles.newButton}
-          onClick={() => void handleNew()}
-          disabled={noAgents}
-          title={noAgents ? t('This workspace has no agent to chat with yet.') : undefined}
-        >{t('+ New')}</button>
       </div>
 
       <div className={styles.searchBox}>
@@ -4066,19 +4056,32 @@ ${named}`;
 
       {groupSection}
 
-      {recent.length > 0 && (
-        <>
-          <button type="button" className={styles.sectionHeader} onClick={() => setRecentOpen(!recentOpen)}>
-            <img
-              className={recentOpen ? styles.sectionChevronOpen : styles.sectionChevron}
-              src={chevronDown12Icon}
-              alt=""
-              width={8}
-              height={6}
-            />
-            {t('Recent')}
-          </button>
-          {recentOpen && (
+      {/* Listed even while empty, for the + that starts one: it is where a new chat is started now. */}
+      <>
+          <div className={styles.groupSectionHeader}>
+            <button type="button" className={styles.sectionHeader} onClick={() => setRecentOpen(!recentOpen)}>
+              <img
+                className={recentOpen ? styles.sectionChevronOpen : styles.sectionChevron}
+                src={chevronDown12Icon}
+                alt=""
+                width={8}
+                height={6}
+              />
+              {t('Direct messages')}
+            </button>
+            <button
+              type="button"
+              className={styles.sectionNewButton}
+              onClick={() => void handleNew()}
+              disabled={noAgents}
+              title={noAgents ? t('This workspace has no agent to chat with yet.') : t('New chat')}
+              data-testid="new-chat-button"
+            >{t('+ New')}</button>
+          </div>
+          {recentOpen && recent.length === 0 && pinned.length === 0 && (
+            <p className={styles.sidebarNotice}>{t('No direct messages yet.')}</p>
+          )}
+          {recentOpen && recent.length > 0 && (
             <div className={styles.sessionList}>
               {recent.map((entry) => (
                 <SessionRow
@@ -4097,8 +4100,7 @@ ${named}`;
               ))}
             </div>
           )}
-        </>
-      )}
+      </>
     </div>
   );
 
@@ -4298,7 +4300,7 @@ ${named}`;
           ) : (
             <p className={styles.emptyNote}>
               <span className={styles.labelWithHint}>
-                Start one with <strong>{t('+ New')}</strong>.
+                {t('Start one with + New beside Direct messages.')}
                 <FieldHint label={t('No chat open')}>
                   {t('Each chat is a conversation of its own, kept the same way a workflow run keeps the thread its agents share.')}
                 </FieldHint>

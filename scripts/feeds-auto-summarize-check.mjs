@@ -1,8 +1,9 @@
 /**
  * Explore -> Feeds can summarize each article as it opens - off until chosen.
  *
- *   default  - the switch above Latest is off, and opening an entry writes no summary
- *   on       - switched on, opening an entry asks for a summary by itself and shows it
+ *   default  - the switch, "Auto summarize" among the list's tools, is off, and opening an entry writes no summary
+ *   on       - switched on, opening an entry asks for a summary by itself and shows it,
+ *              with lines shimmering where the summary will be while it is written
  *   kept     - an entry with a summary kept already is not summarized again
  *   held     - the choice is remembered after a reload
  *
@@ -36,6 +37,7 @@ await page.route('**/graphql', async (route) => {
   }
   if (query.includes('summarizeFeedItem(')) {
     asked += 1;
+    await new Promise((done) => setTimeout(done, 1500));
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { summarizeFeedItem: WRITTEN } }) });
   }
   if (query.includes('feedSummary(')) {
@@ -67,9 +69,14 @@ try {
   record(count >= 3, `there are entries to open (${count})`);
 
   record(await toggle.isVisible() && !(await toggle.isChecked()), 'default: the switch is shown, and off');
-  const box = await toggle.boundingBox();
-  const latest = await page.getByText('Latest', { exact: true }).first().boundingBox();
-  record(box !== null && latest !== null && box.y < latest.y, 'the switch sits above Latest');
+  const box = await page.locator('label:has([data-testid="feed-auto-summarize"])').boundingBox();
+  const refresh = await page.locator('[data-testid="feed-refresh"]').boundingBox();
+  const named = (await page.locator('label:has([data-testid="feed-auto-summarize"])').innerText()).trim();
+  record(
+    box !== null && refresh !== null && Math.abs(box.y + box.height / 2 - (refresh.y + refresh.height / 2)) < 4 && box.x < refresh.x,
+    `the switch sits among the list's tools, in their row (${JSON.stringify({ box, refresh })})`,
+  );
+  record(/^(Auto summarize|Streszczaj automatycznie)$/.test(named), `and is called Auto summarize (${named})`);
 
   await openRow(1);
   await page.waitForTimeout(1500);
@@ -77,6 +84,8 @@ try {
 
   await toggle.check();
   await openRow(2);
+  const pending = await page.locator('[data-testid="feed-summary-pending"]').waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  record(pending && (await summary.count()) === 0, 'on: while it is written, lines shimmer where the summary will be');
   const shown = await summary.waitFor({ timeout: 10_000 }).then(() => true, () => false);
   record(shown && asked === 1 && (await summary.innerText()).includes(WRITTEN), `on: the entry is summarized as it opens (asked ${asked})`);
 

@@ -1,0 +1,63 @@
+.player {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: var(--space-8) 0;
+  padding: var(--space-6) var(--space-8);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  background: var(--color-surface-raised);
+}
+
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-6);
+  background: none;
+  cursor: pointer;
+  opacity: 0.8;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--color-surface);
+  opacity: 1;
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.label {
+  flex: none;
+  margin: 0 var(--space-4);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.timeline {
+  flex: 1 1 auto;
+  min-width: 60px;
+  accent-color: var(--color-accent-brand);
+  cursor: pointer;
+}
+
+.timeline:disabled {
+  cursor: default;
+}
+
+.time {
+  flex: none;
+  min-width: 84px;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  text-align: right;
+}

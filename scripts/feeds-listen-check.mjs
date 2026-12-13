@@ -5,6 +5,7 @@
  *   article  - Listen reads the article's own words
  *   bulletin - Bulletin asks for the article retold as a radio news item (depth BULLETIN) and reads that
  *   summary  - the speaker in the Summary's header reads the summary, and only the summary
+ *   player   - what Listen reads is in a player: pause, a timeline to drag, back and forward
  *   stop     - pressed again, it stops
  *   left     - a bulletin still being written when the page is left is never read
  *
@@ -110,9 +111,28 @@ try {
   await page.waitForTimeout(800);
   const firstSaid = (spoken[0] ?? '').replace(/\s+/g, ' ').trim();
   record(spoken.length > 0 && WORDS.startsWith(firstSaid.slice(0, 30)) && firstSaid !== '', `article: what is read is the article's own words (${JSON.stringify(firstSaid.slice(0, 60))})`);
+  const player = page.getByTestId('feed-player');
+  const parts = ['play', 'back', 'forward', 'timeline', 'close'];
+  const there = [];
+  for (const part of parts) there.push((await page.getByTestId(`feed-player-${part}`).count()) === 1);
+  record((await player.count()) === 1 && there.every(Boolean), `player: it is read in a player with play, back, forward, a timeline and close (${there})`);
+  await page.getByTestId('feed-player-play').click();
+  await page.waitForTimeout(300);
+  record((await player.getAttribute('data-state')) === 'paused', `player: pause pauses (${await player.getAttribute('data-state')})`);
+  await page.getByTestId('feed-player-timeline').fill('2');
+  await page.waitForTimeout(300);
+  const dragged = await page.getByTestId('feed-player-time').innerText();
+  record(dragged.startsWith('0:02'), `player: the timeline moves it to where it is dragged (${dragged})`);
+  await page.getByTestId('feed-player-back').click();
+  await page.waitForTimeout(300);
+  const wound = await page.getByTestId('feed-player-time').innerText();
+  record(wound.startsWith('0:00'), `player: back winds it back (${wound})`);
+  await page.getByTestId('feed-player-play').click();
+  await page.waitForTimeout(300);
+  record((await player.getAttribute('data-state')) === 'playing', `player: play goes on (${await player.getAttribute('data-state')})`);
   await listenButton.click();
   await page.waitForTimeout(300);
-  record((await listenButton.getAttribute('data-state')) === 'idle', 'stop: pressed again, it stops');
+  record((await listenButton.getAttribute('data-state')) === 'idle' && (await player.count()) === 0, 'stop: pressed again, it stops, and the player goes');
 
   spoken.length = 0;
   await bulletinButton.click();

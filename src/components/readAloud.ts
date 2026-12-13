@@ -163,7 +163,7 @@ export interface Listener {
  * from a half-written answer: `push` must not take that for "there was nothing
  * to say" and drain on it.
  */
-function pieces(
+export function pieces(
   text: string,
   whole: boolean,
   chunking: SpeechChunking,

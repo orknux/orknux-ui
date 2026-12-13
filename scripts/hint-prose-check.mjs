@@ -446,10 +446,22 @@ const IN_THE_OPEN = [
     why: 'the result of the search just typed, in the place the rows would have been',
   },
   {
-    file: 'src/pages/explore/FeedsPage.tsx',
-    says: 'Summarize articles as they open',
-    because: 'label',
-    why: "the switch's own label, beside its checkbox - what ticking it does is behind its title, and the sentence is the control's name",
+    file: 'src/pages/chat/GroupChatView.tsx',
+    says: 'Nothing has been said yet. Name an agent with @ to have it answer.',
+    because: 'status',
+    why: 'the empty state of the conversation, in the place its messages will be',
+  },
+  {
+    file: 'src/pages/chat/NewGroupChatDialog.tsx',
+    says: 'Nobody else can open this workspace.',
+    because: 'status',
+    why: 'the empty state of the people list, in the place its rows would have been',
+  },
+  {
+    file: 'src/pages/chat/NewGroupChatDialog.tsx',
+    says: 'This workspace has no agent that can answer.',
+    because: 'status',
+    why: 'the empty state of the agent list, in the place its rows would have been',
   },
   {
     file: 'src/pages/workspace/WorkspaceBoardsPage.tsx',

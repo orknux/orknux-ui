@@ -60,7 +60,8 @@ import { shellUser } from '../../session/user';
 import rail from '../workspace/WorkspaceMemoryPage.module.css';
 import { AddFeedSourceDialog } from './AddFeedSourceDialog';
 import { EditFeedSourceDialog, updatedSaid } from './EditFeedSourceDialog';
-import { SummarizeControls, SummaryBox } from './FeedSummaryParts';
+import { SummarizeControls, SummaryBox, SummaryPending } from './FeedSummaryParts';
+import { SpeechPlayer } from '../../components/SpeechPlayer';
 import styles from './FeedsPage.module.css';
 import { usePageSubject } from '../../session/pageSubject';
 
@@ -214,6 +215,9 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const reading = useRef<Reading | null>(null);
   /** Counts presses and stops, so a bulletin still being written knows it was called off. */
   const listenTurn = useRef(0);
+  /** The article or its bulletin in the player, keyed so another press is another player. */
+  const [player, setPlayer] = useState<{ what: 'article' | 'bulletin'; key: number; words: string | (() => Promise<string>) } | null>(null);
+  const playerKey = useRef(0);
   /** Bumped whenever what the summary box is for changes - another entry, answerer or depth - so a summary asked for before lands nowhere. */
   const summaryTurn = useRef(0);
   const [autoSummarize, setAutoSummarize] = useState(autoSummarizeBefore);
@@ -642,6 +646,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     reading.current?.stop();
     reading.current = null;
     setHearing(null);
+    setPlayer(null);
   }
 
   /** Stops reading when the page goes. */
@@ -671,6 +676,12 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     if (again) return;
     setSummaryError(null);
     setHearing({ what, state: 'preparing' });
+    // The article and its bulletin are whole before they are read, so they go to a player that can be wound and dragged.
+    if (what === 'article' || what === 'bulletin') {
+      playerKey.current += 1;
+      setPlayer({ what, key: playerKey.current, words });
+      return;
+    }
     const turn = listenTurn.current;
     let text: string;
     try {
@@ -945,6 +956,18 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               )}
             </div>
             <div className={styles.tools}>
+              <label className={styles.autoSummarize} title={t('Each article you open is summarized by whoever is chosen to summarize, unless a summary is kept already')}>
+                <input
+                  type="checkbox"
+                  checked={autoSummarize}
+                  onChange={(event) => {
+                    setAutoSummarize(event.target.checked);
+                    rememberAutoSummarize(event.target.checked);
+                  }}
+                  data-testid="feed-auto-summarize"
+                />
+                {t('Auto summarize')}
+              </label>
               <button type="button" className={styles.tool} onClick={() => void markAllRead()} title={t('Mark all as read')} aria-label={t('Mark all as read')} data-testid="feed-mark-all-read">
                 <img src={listChecksIcon} alt="" width={16} height={16} />
               </button>
@@ -1064,18 +1087,6 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
             </section>
           )}
 
-          <label className={styles.autoSummarize} title={t('Each article you open is summarized by whoever is chosen to summarize, unless a summary is kept already')}>
-            <input
-              type="checkbox"
-              checked={autoSummarize}
-              onChange={(event) => {
-                setAutoSummarize(event.target.checked);
-                rememberAutoSummarize(event.target.checked);
-              }}
-              data-testid="feed-auto-summarize"
-            />
-            {t('Summarize articles as they open')}
-          </label>
           <p className={styles.section}>{t('Latest')}</p>
           {freshAbove > 0 && (
             <button type="button" className={styles.freshPill} onClick={toTop} data-testid="feed-fresh-pill">
@@ -1265,12 +1276,27 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                 {open.read ? t('Mark as unread') : t('Mark as read')}
               </button>
             </div>
+            {player !== null && (
+              <SpeechPlayer
+                key={player.key}
+                testId="feed-player"
+                workspaceId={workspaceId}
+                chunking={chunking}
+                words={player.words}
+                label={player.what === 'bulletin' ? t('Bulletin') : t('Article')}
+                writing={player.what === 'bulletin' ? t('Writing the bulletin…') : undefined}
+                onState={(state) => setHearing((now) => (now?.what === player.what ? { what: player.what, state } : now))}
+                onFailure={(reason) => setSummaryError(reason)}
+                onClose={hush}
+              />
+            )}
             {summaryError !== null && (
               <p className={rail.error} role="alert" data-testid="feed-summary-error">
                 {summaryError}
               </p>
             )}
-            {summary !== null && (
+            {summarizing && <SummaryPending testId="feed-summary" label={t('Summary')} />}
+            {summary !== null && !summarizing && (
               <SummaryBox
                 testId="feed-summary"
                 label={t('Summary')}

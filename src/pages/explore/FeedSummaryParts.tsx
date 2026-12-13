@@ -76,6 +76,25 @@ export interface SummaryBoxProps {
  * `aria-expanded`, and Enter or Space as any button takes them - and folded,
  * the header alone with the summary's first words trailing after it.
  */
+/** Where a summary is about to be: its header, and lines shimmering while it is written. */
+export function SummaryPending({ testId, label }: { testId: string; label: string }) {
+  return (
+    <section className={styles.summary} data-testid={`${testId}-pending`} aria-busy="true" aria-label={t('Writing the summary…')}>
+      <div className={styles.summaryHead}>
+        <span className={styles.summaryLabel}>
+          <img src={sparklesIcon} alt="" width={12} height={12} className={styles.spinning} />
+          <span>{label}</span>
+        </span>
+      </div>
+      <div className={styles.pendingLines} aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </div>
+    </section>
+  );
+}
+
 export function SummaryBox({ testId, label, text, folded, onFold, listen }: SummaryBoxProps) {
   const body = `${testId}-body`;
   return (

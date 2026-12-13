@@ -101,15 +101,60 @@
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  margin-top: var(--space-16);
+  height: 28px;
+  margin-right: var(--space-4);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-6);
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
+  white-space: nowrap;
   cursor: pointer;
   user-select: none;
 }
 
-.autoSummarize + .section {
-  margin-top: var(--space-8);
+.autoSummarize:hover {
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+}
+
+/* A summary being written: three lines shimmering where its text will be. */
+.pendingLines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-4) 0 var(--space-6);
+}
+
+.pendingLines span {
+  display: block;
+  height: 10px;
+  border-radius: var(--radius-4);
+  background: linear-gradient(90deg, var(--color-surface-raised) 0%, var(--color-border-strong, #3f3f46) 50%, var(--color-surface-raised) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.pendingLines span:nth-child(2) {
+  width: 92%;
+}
+
+.pendingLines span:nth-child(3) {
+  width: 64%;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pendingLines span {
+    animation: none;
+  }
 }
 
 .section {

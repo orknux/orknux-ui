@@ -25,7 +25,7 @@ await page.route('**/graphql', async (route) => {
 
 async function pressNew(from) {
   const before = started.length;
-  const button = page.locator('button', { hasText: /^\+ New$/ }).first();
+  const button = page.getByTestId('new-chat-button');
   await button.waitFor({ timeout: 20_000 });
   await page.waitForTimeout(500);
   // Away from the box first, so focus can only come from the new chat.

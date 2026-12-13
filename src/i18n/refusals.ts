@@ -274,6 +274,7 @@ const PL: Record<string, string> = {
   QuickChatAnswererInvalid: 'Wybierz model czatu lub agenta tej przestrzeni roboczej, który ma odpowiedzieć; „{answeredBy}” nim nie jest.',
   ChatDisabled: 'Czat jest wyłączony w tej instalacji',
   ChatMessageEmpty: 'Nie ma czego wysłać',
+  ChatAnswering: 'Ten czat już odpowiada; spróbuj, gdy skończy.',
   ChatCannotBeToldMidTurn: 'Model tego czatu odpowiada jednym wywołaniem i nie przeczyta niczego w trakcie; wyślij, gdy odpowiedź będzie gotowa.',
   ChatModelNotChosen: 'Ten czat nie ma modelu, który mógłby odpowiedzieć; wybierz najpierw jeden',
   ChatPictureModelNotChosen:
