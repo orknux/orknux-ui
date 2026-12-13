@@ -759,6 +759,14 @@ export function holdSelection(editor: Editor, hold: boolean) {
   editor.view.dispatch(editor.state.tr.setMeta(heldSelectionKey, { hold: ranges }).setMeta('addToHistory', false));
 }
 
+/** Where the held selection now spans, first word to last, or null when nothing is held. */
+export function heldSelectionSpan(editor: Editor): { from: number; to: number } | null {
+  if (editor.isDestroyed) return null;
+  const held = heldSelectionKey.getState(editor.state);
+  if (held == null || held.ranges.length === 0) return null;
+  return { from: Math.min(...held.ranges.map((range) => range.from)), to: Math.max(...held.ranges.map((range) => range.to)) };
+}
+
 /** Draws the held selection stronger, while the chat's chip for it is under the pointer, or as it was. */
 export function strengthenHeldSelection(editor: Editor, strong: boolean) {
   if (editor.isDestroyed || heldSelectionKey.getState(editor.state) == null) return;

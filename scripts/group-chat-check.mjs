@@ -129,9 +129,18 @@ const quiet = await page.evaluate(() => {
   const css = getComputedStyle(line);
   const log = line.closest('[data-testid="group-chat-messages"]').getBoundingClientRect();
   const box = line.getBoundingClientRect();
-  return { align: css.textAlign, size: parseFloat(css.fontSize), centre: Math.abs(box.left + box.width / 2 - (log.left + log.width / 2)) };
+  const pad = parseFloat(getComputedStyle(line.closest('[data-testid="group-chat-messages"]')).paddingLeft) || 0;
+  const hint = line.parentElement.querySelector('p:not([data-testid="group-chat-notice"])');
+  return {
+    align: css.textAlign,
+    size: parseFloat(css.fontSize),
+    // From where the conversation's content starts: a notice sits on the left, as the messages do, not centred.
+    left: Math.abs(box.left - (log.left + pad)),
+    hintLeft: hint ? Math.abs(hint.getBoundingClientRect().left - (log.left + pad)) : 0,
+  };
 });
-record(quiet !== null && quiet.size <= 13 && quiet.centre <= 4, `drawn quietly: small and centred under the conversation (${JSON.stringify(quiet)})`);
+record(quiet !== null && quiet.size <= 13 && quiet.left <= 2 && quiet.hintLeft <= 2 && quiet.align !== 'center',
+  `drawn quietly: small and on the left where the messages start (${JSON.stringify(quiet)})`);
 
 /* -------------------------------------------------------- the section */
 

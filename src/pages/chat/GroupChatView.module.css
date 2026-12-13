@@ -228,13 +228,14 @@
 
 /*
  * What happened in the channel - somebody added, somebody leaving, a new name - said quietly between the
- * messages: centred, small and muted, with no avatar or bubble, so it never reads as somebody speaking.
+ * messages: on the left where the messages start, small and muted, with no avatar or bubble, so it never
+ * reads as somebody speaking.
  */
 .notice {
   margin: 0;
-  align-self: center;
+  align-self: flex-start;
   max-width: 100%;
-  text-align: center;
+  text-align: left;
   font-size: var(--text-xs);
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
@@ -249,8 +250,8 @@
 /* What to do in a channel nothing has been said in yet, under the line that says it was started. */
 .hint {
   margin: 0;
-  align-self: center;
-  text-align: center;
+  align-self: flex-start;
+  text-align: left;
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }

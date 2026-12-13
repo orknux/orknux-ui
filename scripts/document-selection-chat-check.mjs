@@ -56,8 +56,12 @@ const id = (await graphql(
 )).createDocument.id;
 
 const asked = [];
+// The first answer is held until the band drawn while the model works has been measured.
+let release = () => undefined;
+const gate = new Promise((done) => { release = done; });
 await standInForDocumentAsks(page, async (body) => {
   asked.push(body);
+  if (asked.length === 1) await gate;
   return { answer: 'Done.' };
 });
 
@@ -132,6 +136,16 @@ record(lines.includes('Bravo two') && lines.includes('Charlie three') && !lines.
 const box = await page.getByTestId('document-chat-input').boundingBox();
 const drawn = await quote.boundingBox().catch(() => null);
 record(drawn !== null && box !== null && drawn.y + drawn.height <= box.y + 1, `above the box (${JSON.stringify({ quote: drawn, box })})`);
+// Room under it: the quoted lines were drawn against the chip's edge and the typed words right under it.
+const room = await page.evaluate(() => {
+  const chip = document.querySelector('[data-testid="document-chat-selection"]');
+  const lines = document.querySelector('[data-testid="document-chat-selection-lines"]');
+  const input = document.querySelector('[data-testid="document-chat-input"]');
+  if (!chip || !lines || !input) return null;
+  const c = chip.getBoundingClientRect();
+  return { inside: Math.round(c.bottom - lines.getBoundingClientRect().bottom), below: Math.round(input.getBoundingClientRect().top - c.bottom) };
+});
+record(room !== null && room.inside >= 7 && room.below >= 10, `with room under the quoted lines and under the chip (${JSON.stringify(room)})`);
 await page.screenshot({ path: shot('document-selection-chat-composer.png') });
 
 // Kept drawn in the document, the focus in the chat box: on the selected words and nothing else. Measured once its fade has run.
@@ -207,6 +221,24 @@ record(keyed !== null && keyed.inside, `and Enter on the chip does the same (${J
 await page.getByTestId('document-chat-input').click();
 
 await page.getByTestId('document-chat-input').press('Enter');
+// While it works, the band says where: on the lines it was given, not the whole document.
+await page.getByTestId('document-writing-area').waitFor({ timeout: 5_000 }).catch(() => undefined);
+const working = await page.evaluate(() => {
+  const area = document.querySelector('[data-testid="document-writing-area"]')?.getBoundingClientRect();
+  const prose = document.querySelector('[data-testid="document-prose"]');
+  const blocks = prose?.querySelectorAll(':scope > p, :scope > h2');
+  if (!area || !prose || !blocks) return null;
+  const bravo = blocks[2].getBoundingClientRect();
+  const charlie = blocks[3].getBoundingClientRect();
+  return {
+    covers: area.top <= bravo.top && area.bottom >= charlie.bottom,
+    height: Math.round(area.height),
+    lines: Math.round(charlie.bottom - bravo.top),
+    whole: Math.round(prose.getBoundingClientRect().height),
+  };
+});
+record(working !== null && working.covers && working.height < working.lines + 60, `while it works, only the selected lines are marked, not the whole document (${JSON.stringify(working)})`);
+release();
 await page.getByText('Done.').waitFor({ timeout: 8_000 }).catch(() => undefined);
 const turn = asked[0]?.messages?.at(-1);
 record(turn?.content === 'make these a table', `the words go as typed (${JSON.stringify(turn?.content)})`);

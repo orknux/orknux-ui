@@ -36,8 +36,9 @@
 }
 
 /* The list's search, under its heading and as wide as the list. */
+/* Room under it before the type chips, which otherwise sat against the box. */
 .listSearch {
-  margin: var(--space-8) 0 var(--space-4);
+  margin: var(--space-8) 0 var(--space-10);
 }
 
 /*
@@ -54,6 +55,14 @@
   margin: 0 0 var(--space-4);
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+/* Between the type chips and Pinned, which goes with any of them rather than instead of one. */
+.typeSplit {
+  flex: none;
+  width: 1px;
+  margin: var(--space-4) var(--space-2);
+  background: var(--color-border);
 }
 
 .typeChip {

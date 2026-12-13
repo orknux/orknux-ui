@@ -213,6 +213,8 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
    */
   const addressedType = address.get('type');
   const itemType: FeedItemType | null = addressedType === null ? rememberedType() : itemTypeOf(addressedType);
+  /** Only the entries this person pinned (bookmarked): the address's `?pinned=1`, on top of the type, the list and the search. */
+  const pinned = address.get('pinned') === '1';
 
   const [sources, setSources] = useState<FeedSource[] | null>(null);
   const [items, setItems] = useState<FeedItem[] | null>(null);
@@ -332,7 +334,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const itemsNow = useRef<FeedItem[] | null>(null);
   itemsNow.current = items;
   /** Which list is being shown: the source and the search, so an answer for another one is not merged into it. */
-  const listKey = `${sourceFilter ?? ALL}|${listIdsKey ?? ''}|${searched}|${itemType ?? ALL}`;
+  const listKey = `${sourceFilter ?? ALL}|${listIdsKey ?? ''}|${searched}|${itemType ?? ALL}|${pinned ? 'pinned' : ''}`;
   const filterNow = useRef<string | null>(null);
   filterNow.current = listKey;
 
@@ -349,14 +351,14 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const loadItems = useCallback(async () => {
     try {
       if (waitingForList) return;
-      const first = await fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched, listIds, itemType);
+      const first = await fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched, listIds, itemType, pinned);
       setItems(first.items);
       setPage(0);
       setHasMore(first.hasMore);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not load the feeds.'));
     }
-  }, [workspaceId, sourceFilter, searched, listIds, waitingForList, itemType]);
+  }, [workspaceId, sourceFilter, searched, listIds, waitingForList, itemType, pinned]);
 
   useEffect(() => {
     if (workspaceId === '') return;
@@ -392,7 +394,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
-      const next = await fetchFeedItems(workspaceId, sourceFilter, page + 1, PAGE_SIZE, searched, listIds, itemType);
+      const next = await fetchFeedItems(workspaceId, sourceFilter, page + 1, PAGE_SIZE, searched, listIds, itemType, pinned);
       setItems((held) => {
         const seen = new Set((held ?? []).map((one) => one.id));
         return [...(held ?? []), ...next.items.filter((one) => !seen.has(one.id))];
@@ -404,7 +406,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     } finally {
       setLoadingMore(false);
     }
-  }, [workspaceId, sourceFilter, searched, listIds, itemType, page, hasMore, loadingMore]);
+  }, [workspaceId, sourceFilter, searched, listIds, itemType, pinned, page, hasMore, loadingMore]);
 
   // The next page as the end of the list comes into view.
   useEffect(() => {
@@ -427,7 +429,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const catchUp = useCallback(async () => {
     if (workspaceId === '' || itemsNow.current === null) return;
     try {
-      const [found, first] = await Promise.all([fetchFeedSources(workspaceId), fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched, listIds, itemType)]);
+      const [found, first] = await Promise.all([fetchFeedSources(workspaceId), fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched, listIds, itemType, pinned)]);
       setSources(found);
       // Another source or search chosen while this was asked: its list is being read afresh, and this page of the old one is not it.
       if (filterNow.current !== listKey) return;
@@ -448,7 +450,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     } catch {
       // A missed catch-up is caught up by the next; the page keeps what it has.
     }
-  }, [workspaceId, sourceFilter, searched, listIds, itemType, listKey]);
+  }, [workspaceId, sourceFilter, searched, listIds, itemType, pinned, listKey]);
 
   // Hold the row that was at the top of the view where it was, once the new rows above it are drawn.
   useLayoutEffect(() => {
@@ -634,6 +636,20 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
       (held) => {
         const next = new URLSearchParams(held);
         next.set('type', type === null ? ALL : type.toLowerCase());
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
+  /** Pinned on or off: a filter of its own, kept with whatever type, list and search are chosen. */
+  function choosePinned(on: boolean) {
+    setOpenId(null);
+    setAddress(
+      (held) => {
+        const next = new URLSearchParams(held);
+        if (on) next.set('pinned', '1');
+        else next.delete('pinned');
         return next;
       },
       { replace: true },
@@ -1263,7 +1279,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                 />
                 {t('Auto summarize')}
               </label>
-              <button type="button" className={styles.tool} onClick={() => void markAllRead()} title={t('Mark all as read')} aria-label={t('Mark all as read')} data-testid="feed-mark-all-read">
+              <button type="button" className={styles.tool} onClick={() => void markAllRead()} disabled={pinned} title={pinned ? t('Not while only pinned entries are shown') : t('Mark all as read')} aria-label={t('Mark all as read')} data-testid="feed-mark-all-read">
                 <img src={listChecksIcon} alt="" width={16} height={16} />
               </button>
               <button
@@ -1342,6 +1358,18 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                 {one.label}
               </button>
             ))}
+            <span className={styles.typeSplit} aria-hidden="true" />
+            <button
+              type="button"
+              className={styles.typeChip}
+              aria-pressed={pinned}
+              onClick={() => choosePinned(!pinned)}
+              title={t('Only the entries you pinned, with the other filters still applied')}
+              data-testid="feed-filter-pinned"
+            >
+              <img src={pinned ? bookmarkFilledIcon : bookmarkIcon} alt="" width={12} height={12} />
+              {t('Pinned')}
+            </button>
           </div>
 
           {current?.blocked != null ? (
@@ -1423,7 +1451,9 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               <p className={rail.empty} data-testid="feed-empty">
                 {searched !== ''
                   ? tf('No entry here holds “{words}”.', { words: searched })
-                  : itemType !== null && sources?.length !== 0
+                  : pinned
+                    ? t('Nothing pinned here. Pin an entry with the bookmark at the start of its row.')
+                    : itemType !== null && sources?.length !== 0
                     ? t('No entry of this type here.')
                     : sources?.length === 0
                     ? t('Add a source with the + beside FEED SOURCES.')

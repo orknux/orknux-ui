@@ -150,7 +150,13 @@ export const TESTS = [
   },
   {
     name: 'document-chat-clear-check',
-    what: "the document editor's chat keeps the summary a compaction leaves, and Clear conversation empties it for good",
+    what: "the document editor's chat keeps the summary a compaction leaves, and Clear chat asks first, then empties it for good",
+    needs: ['workspace'],
+    /* It makes a document and deletes it; the model is stood in for by routes. */
+  },
+  {
+    name: 'document-chat-retry-check',
+    what: "the last turn in an editor's chat can be asked again, after a failure or over an answer, held once",
     needs: ['workspace'],
     /* It makes a document and deletes it; the model is stood in for by routes. */
   },

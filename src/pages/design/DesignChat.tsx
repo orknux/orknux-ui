@@ -7,9 +7,11 @@ import { askClaudeCode, fetchClaudeCodeChat } from '../../api/chat';
 import { fetchModels } from '../../api/models';
 import type { Model } from '../../api/models';
 import paperclipIcon from '../../assets/paperclip.svg';
+import rotateIcon from '../../assets/rotate-cw.svg';
 import sendIcon from '../../assets/send.svg';
 import { Loader } from '../../components/Loader';
 import { Markdown } from '../../components/Markdown';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { CopyButton } from '../../components/CopyButton';
 import { Select } from '../../components/Select';
 import form from '../../components/Dialog.module.css';
@@ -60,8 +62,11 @@ export interface DesignChatProps {
   working: string;
   asking: string;
   onAsking: (text: string) => void;
-  /** Send what is typed, or a card's prompt. */
-  onAsk: (event?: FormEvent<HTMLFormElement>, idea?: string) => void;
+  /**
+   * Send what is typed, or a card's prompt - or, with `againAt`, the person's turn at that index once more:
+   * what came after it is dropped and the same words, files and selection go again.
+   */
+  onAsk: (event?: FormEvent<HTMLFormElement>, idea?: string, againAt?: number) => void;
   models: Model[] | null;
   modelId: string;
   onModel: (id: string) => void;
@@ -187,6 +192,10 @@ export function DesignChat(props: DesignChatProps) {
   const talkEnd = useRef<HTMLDivElement | null>(null);
   const picker = useRef<HTMLInputElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
+  // Asked first: a chat cleared by a stray click is a conversation nobody can get back.
+  const [clearing, setClearing] = useState(false);
+  // The person's last turn: the one Retry asks again, whether it was answered, failed or was answered badly.
+  const lastMine = talk.map((turn) => turn.role).lastIndexOf('user');
 
   /** Files dropped or picked, and the box focused with the caret at the end, so the words about them come next. */
   function attach(picked: File[]) {
@@ -282,6 +291,18 @@ export function DesignChat(props: DesignChatProps) {
             {turn.role === 'user' ? turn.content : <Markdown>{turn.content}</Markdown>}
             <div className={styles.turnActions}>
               <CopyButton text={turn.content} label={t('Copy this message')} testId={`${prefix}-chat-message-copy`} />
+              {index === lastMine && !answering && (
+                <button
+                  type="button"
+                  className={styles.turnRetry}
+                  title={t('Retry')}
+                  aria-label={t('Ask this again')}
+                  onClick={() => props.onAsk(undefined, undefined, index)}
+                  data-testid={`${prefix}-chat-message-retry`}
+                >
+                  <img src={rotateIcon} alt="" width={14} height={14} />
+                </button>
+              )}
             </div>
             {(turn.attachments ?? []).length > 0 && (
               <span className={styles.sentFiles}>
@@ -310,6 +331,19 @@ export function DesignChat(props: DesignChatProps) {
         {props.talkError !== null && (
           <p className={form.error} role="alert" data-testid={`${prefix}-chat-error`}>
             {props.talkError}
+            {lastMine >= 0 && !answering && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  className={styles.errorRetry}
+                  onClick={() => props.onAsk(undefined, undefined, lastMine)}
+                  data-testid={`${prefix}-chat-error-retry`}
+                >
+                  {t('Retry')}
+                </button>
+              </>
+            )}
           </p>
         )}
         <div ref={talkEnd} />
@@ -446,7 +480,7 @@ export function DesignChat(props: DesignChatProps) {
               <button
                 type="button"
                 className={styles.talkClear}
-                onClick={props.onClear}
+                onClick={() => setClearing(true)}
                 disabled={answering}
                 data-testid={`${prefix}-chat-clear`}
               >
@@ -457,6 +491,14 @@ export function DesignChat(props: DesignChatProps) {
           </div>
         )}
       </form>
+      <ConfirmDialog
+        subject={clearing ? 'chat' : null}
+        kind="clearChat"
+        onClose={() => setClearing(false)}
+        onConfirm={async () => {
+          props.onClear?.();
+        }}
+      />
     </div>
   );
 }

@@ -251,12 +251,21 @@ export async function fetchFeedItems(
   sourceIds: string[] | null = null,
   /** Only the entries of one type; left out, every type. */
   type: FeedItemType | null = null,
+  /** Only what this person pinned (bookmarked), with every other filter still applied. */
+  pinned = false,
 ): Promise<FeedItemPage> {
-  const data = await graphql<{ feedItems: FeedItemPage }>(
-    `query FeedItems($workspaceId: ID!, $sourceId: ID, $page: Int, $size: Int, $query: String, $sourceIds: [ID!], $type: FeedItemType) {
-       feedItems(workspaceId: $workspaceId, sourceId: $sourceId, page: $page, size: $size, query: $query, sourceIds: $sourceIds, type: $type) { items { ${ITEM_FIELDS} } page size hasMore } }`,
-    { workspaceId, sourceId, page, size, query: query === '' ? null : query, sourceIds, type },
-  );
+  // Asked only when on, so a server from before the filter still answers every other list.
+  const data = pinned
+    ? await graphql<{ feedItems: FeedItemPage }>(
+        `query FeedItems($workspaceId: ID!, $sourceId: ID, $page: Int, $size: Int, $query: String, $sourceIds: [ID!], $type: FeedItemType) {
+           feedItems(workspaceId: $workspaceId, sourceId: $sourceId, page: $page, size: $size, query: $query, sourceIds: $sourceIds, type: $type, bookmarked: true) { items { ${ITEM_FIELDS} } page size hasMore } }`,
+        { workspaceId, sourceId, page, size, query: query === '' ? null : query, sourceIds, type },
+      )
+    : await graphql<{ feedItems: FeedItemPage }>(
+        `query FeedItems($workspaceId: ID!, $sourceId: ID, $page: Int, $size: Int, $query: String, $sourceIds: [ID!], $type: FeedItemType) {
+           feedItems(workspaceId: $workspaceId, sourceId: $sourceId, page: $page, size: $size, query: $query, sourceIds: $sourceIds, type: $type) { items { ${ITEM_FIELDS} } page size hasMore } }`,
+        { workspaceId, sourceId, page, size, query: query === '' ? null : query, sourceIds, type },
+      );
   return { ...data.feedItems, items: data.feedItems.items.map(itemOf) };
 }
 

@@ -710,15 +710,20 @@ export function FunctionEditorPage({ session, onSignOut }: FunctionEditorPagePro
   }
 
   /** Asks the chat about the function as it stands in the editor, saved or not. */
-  async function ask(event?: FormEvent<HTMLFormElement>, idea?: string) {
+  async function ask(event?: FormEvent<HTMLFormElement>, idea?: string, againAt?: number) {
     event?.preventDefault();
-    const said = (idea ?? asking).trim();
+    // Retry: the person's turn at that index goes again, with what came after it dropped.
+    const again = againAt === undefined ? null : (talk[againAt] ?? null);
+    const said = (again?.content ?? idea ?? asking).trim();
     if ((said === '' && files.attached.length === 0) || modelId === '' || answering || files.attaching) return;
     setTalkError(null);
-    const attachments = files.take();
-    const sent: EditorTurn[] = [...talk, { role: 'user', content: said, ...(attachments.length > 0 ? { attachments } : {}) }];
+    const attachments = again !== null ? (again.attachments ?? []) : files.take();
+    const sent: EditorTurn[] = [
+      ...(again !== null && againAt !== undefined ? talk.slice(0, againAt) : talk),
+      { role: 'user', content: said, ...(attachments.length > 0 ? { attachments } : {}) },
+    ];
     setTalk(sent);
-    setAsking('');
+    if (again === null) setAsking('');
     setAnswering(true);
     try {
       const answered = await askFunction(
@@ -2780,7 +2785,7 @@ export function FunctionEditorPage({ session, onSignOut }: FunctionEditorPagePro
               working={t('Thinking…')}
               asking={asking}
               onAsking={setAsking}
-              onAsk={(event, idea) => void ask(event, idea)}
+              onAsk={(event, idea, againAt) => void ask(event, idea, againAt)}
               models={models}
               modelId={modelId}
               onModel={choose}

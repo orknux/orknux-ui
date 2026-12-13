@@ -25,9 +25,9 @@ const base = {
   discussionUrl: null, points: null, commentCount: null, media: null, position: null, sensitive: false,
 };
 const ITEMS = [
-  { ...base, id: '996001', title: 'Zz Council meets', publishedAt: at(0), type: 'NEWS', imageUrl: 'https://cdn.invalid/zz-thumb.png' },
+  { ...base, id: '996001', title: 'Zz Council meets', publishedAt: at(0), type: 'NEWS', imageUrl: 'https://cdn.invalid/zz-thumb.png', bookmarked: true },
   { ...base, id: '996002', title: 'Zz Episode 7', publishedAt: at(5), type: 'AUDIO', media: { url: 'https://cdn.invalid/ep.mp3', type: 'audio/mpeg', bytes: null, durationSeconds: 60, episode: null, season: null, explicit: null } },
-  { ...base, id: '996003', title: 'Zz The storm, filmed', publishedAt: at(10), type: 'VIDEO' },
+  { ...base, id: '996003', title: 'Zz The storm, filmed', publishedAt: at(10), type: 'VIDEO', bookmarked: true },
   { ...base, id: '996004', title: 'Zz Barrel, part 1', publishedAt: at(15), type: 'IMAGE' },
 ];
 /** Enough news to fill the list past the window, as a real one is: what squeezed the chips to nothing once. */
@@ -59,7 +59,8 @@ await page.route('**/graphql', async (route) => {
       asked.push(variables);
       // As the server answers: a query that does not pass the type on is a list of every type.
       const type = query.includes('$type') ? (variables.type ?? null) : null;
-      const shown = ALL.filter((one) => type === null || one.type === type);
+      const pinnedOnly = /bookmarked:\s*true/.test(query);
+      const shown = ALL.filter((one) => (type === null || one.type === type) && (!pinnedOnly || one.bookmarked));
       return await answer({ feedItems: { items: shown, page: 0, size: shown.length, hasMore: false } });
     }
     if (query.includes('markFeedRead(')) {
@@ -103,6 +104,13 @@ try {
   // The strip's own height: a full list once squeezed it to nothing, with every chip still measuring as tall as its text inside.
   record(filter !== null && filter.height >= 16, `chips: the strip they sit in is as tall as a chip (${filter?.height ?? 'none'})`);
   record(search !== null && filter !== null && filter.y >= search.y + search.height - 1, `chips: under the search (${filter?.y ?? 'none'} below ${search ? search.y + search.height : 'none'})`);
+  // Room between the search box and the chips: they used to sit against it.
+  const gap = await page.evaluate(() => {
+    const box = document.querySelector('[data-testid="feed-search"]')?.parentElement?.getBoundingClientRect();
+    const strip = document.querySelector('[data-testid="feed-type-filter"]')?.getBoundingClientRect();
+    return box && strip ? Math.round(strip.top - box.bottom) : null;
+  });
+  record(gap !== null && gap >= 8, `chips: with room between them and the search box (${gap}px)`);
   record(await pressed('all'), 'chips: All is pressed until another is chosen');
 
   // ---- icons ----
@@ -174,6 +182,27 @@ try {
   await page.waitForTimeout(600);
   record((await titles()).length === ALL.length, 'remember: All lists every type again');
   await shot('feeds-type-filter');
+
+  // ---- pinned ----
+  const pinChip = page.getByTestId('feed-filter-pinned');
+  await pinChip.click().catch(() => undefined);
+  await page.waitForTimeout(700);
+  const pinnedAll = await titles();
+  record(await pinChip.getAttribute('aria-pressed').catch(() => null) === 'true' && pinnedAll.join('|') === 'Zz Council meets|Zz The storm, filmed', `pinned: only the pinned entries (${pinnedAll.join(', ')})`);
+  record(new URL(page.url()).searchParams.get('pinned') === '1', `pinned: the address says ?pinned=1 (${page.url()})`);
+  await chip('video').click();
+  await page.waitForTimeout(700);
+  const pinnedVideo = await titles();
+  record(pinnedVideo.join('|') === 'Zz The storm, filmed' && await pinChip.getAttribute('aria-pressed') === 'true' && await pressed('video'), `pinned: with Video, the pinned video only - both stay on (${pinnedVideo.join(', ')})`);
+  await chip('audio').click();
+  await page.waitForTimeout(700);
+  const empty = await page.getByTestId('feed-empty').innerText().catch(() => '');
+  record((await titles()).length === 0 && /pinned/i.test(empty), `pinned: with Audio, nothing, and it says nothing is pinned (${empty})`);
+  record(await page.getByTestId('feed-mark-all-read').isDisabled(), 'pinned: Mark all as read is off, since it would mark more than is shown');
+  await pinChip.click();
+  await chip('all').click();
+  await page.waitForTimeout(700);
+  record((await titles()).length === ALL.length && new URL(page.url()).searchParams.get('pinned') === null, 'pinned: off again, every entry');
 
   // ---- phone ----
   await page.setViewportSize({ width: 390, height: 844 });

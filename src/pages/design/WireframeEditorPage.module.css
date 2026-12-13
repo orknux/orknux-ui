@@ -284,6 +284,37 @@
  * moves down them, :focus-within for a keyboard, and always on a screen with no
  * pointer.
  */
+/* Ask the last turn again: the copy button's shape, beside it. */
+.turnRetry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-4);
+  cursor: pointer;
+  opacity: 0.8;
+}
+
+.turnRetry:hover,
+.turnRetry:focus-visible {
+  background: var(--color-surface-raised);
+  opacity: 1;
+}
+
+/* Retry after a failed answer, said as a link in the error's own line. */
+.errorRetry {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .turnActions {
   display: flex;
   margin-top: var(--space-4);
@@ -618,6 +649,12 @@
 .quoteGoes:focus-visible {
   outline: 2px solid var(--color-violet);
   outline-offset: 1px;
+}
+
+/* Room between what is going with the message and the words typed under it. */
+.askBox > .quote {
+  padding-bottom: var(--space-8);
+  margin-bottom: var(--space-6);
 }
 
 .mine .quote {

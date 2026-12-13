@@ -139,8 +139,8 @@ export function DocumentPaper({ editor, geometry, pages, writing, changed }: Doc
 
   /**
    * The band the model is working in, measured off what is drawn: the blocks
-   * it changed once a save has shown them, the whole text until then - it is
-   * not told a selection, so it may write anywhere.
+   * it changed once a save has shown them; until then the lines selected
+   * for it, or the whole text when nothing was, since it may write anywhere.
    */
   useLayoutEffect(() => {
     if (!marking || editor === null || editor.isDestroyed || paper.current === null) {

@@ -88,6 +88,7 @@ import {
   holdSelection,
   markGrammar,
   showHeldSelection,
+  heldSelectionSpan,
   strengthenHeldSelection,
   suggest,
   textblocks,
@@ -675,25 +676,31 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
 
   // -- The conversation ----------------------------------------------------
 
-  async function ask(event?: FormEvent<HTMLFormElement>, idea?: string) {
+  async function ask(event?: FormEvent<HTMLFormElement>, idea?: string, againAt?: number) {
     event?.preventDefault();
-    const said = (idea ?? asking).trim();
+    // Retry: the person's turn at that index goes again, with its files and selection, and what came after it dropped.
+    const again = againAt === undefined ? null : (talk[againAt] ?? null);
+    const said = (again?.content ?? idea ?? asking).trim();
     if ((said === '' && files.attached.length === 0) || modelId === '' || held === null || answering || files.attaching) return;
     setTalkError(null);
     // The model writes in what is saved, so what is on screen is saved first.
     if (unsaved && !(await save())) return;
-    const attachments = files.take();
+    const attachments = again !== null ? (again.attachments ?? []) : files.take();
     // What is selected goes with what is typed; an idea's card speaks of the whole document.
-    const selection = idea === undefined ? chatSelection : null;
+    const selection = again !== null ? (again.selection ?? null) : idea === undefined ? chatSelection : null;
     const sent: DocumentTurn[] = [
-      ...talk,
+      ...(again !== null && againAt !== undefined ? talk.slice(0, againAt) : talk),
       { role: 'user', content: said, ...(attachments.length > 0 ? { attachments } : {}), ...(selection !== null ? { selection } : {}) },
     ];
     setTalk(sent);
-    setAsking('');
-    if (selection !== null) setChatSelection(null);
+    if (again === null) {
+      setAsking('');
+      if (selection !== null) setChatSelection(null);
+    }
     setAnswering(true);
-    setChanged(null);
+    // Marked where it was asked to work: the selected lines, until a save shows where it really wrote. Without
+    // one it may write anywhere, so the whole text is.
+    setChanged(selection !== null && editor !== null ? heldSelectionSpan(editor) : null);
     writingNow.current = true;
     let revision = held.revision;
     // The page follows the model while it works: each save it makes appears as it is made.
@@ -1399,7 +1406,7 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
             working={consulting ? t('Thinking…') : t('Writing…')}
             asking={asking}
             onAsking={setAsking}
-            onAsk={(event, idea) => void ask(event, idea)}
+            onAsk={(event, idea, againAt) => void ask(event, idea, againAt)}
             models={models}
             modelId={modelId}
             onModel={choose}

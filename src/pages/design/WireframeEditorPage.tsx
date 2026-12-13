@@ -784,18 +784,23 @@ export function WireframeEditorPage({ session, onSignOut }: WireframeEditorPageP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wireframe]);
 
-  async function ask(event?: FormEvent<HTMLFormElement>, idea?: string) {
+  async function ask(event?: FormEvent<HTMLFormElement>, idea?: string, againAt?: number) {
     event?.preventDefault();
-    const said = (idea ?? asking).trim();
+    // Retry: the person's turn at that index goes again, with what came after it dropped.
+    const again = againAt === undefined ? null : (talk[againAt] ?? null);
+    const said = (again?.content ?? idea ?? asking).trim();
     if ((said === '' && files.attached.length === 0) || modelId === '' || wireframe === null || answering || files.attaching) return;
     commitEditing();
     setTalkError(null);
     // The model draws on what is saved, so what is on screen is saved first.
     if (unsaved && !(await save())) return;
-    const attachments = files.take();
-    const sent: WireframeTurn[] = [...talk, { role: 'user', content: said, ...(attachments.length > 0 ? { attachments } : {}) }];
+    const attachments = again !== null ? (again.attachments ?? []) : files.take();
+    const sent: WireframeTurn[] = [
+      ...(again !== null && againAt !== undefined ? talk.slice(0, againAt) : talk),
+      { role: 'user', content: said, ...(attachments.length > 0 ? { attachments } : {}) },
+    ];
     setTalk(sent);
-    setAsking('');
+    if (again === null) setAsking('');
     setAnswering(true);
     try {
       const answered =
@@ -1268,7 +1273,7 @@ export function WireframeEditorPage({ session, onSignOut }: WireframeEditorPageP
             working={t('Drawing…')}
             asking={asking}
             onAsking={setAsking}
-            onAsk={(event, idea) => void ask(event, idea)}
+            onAsk={(event, idea, againAt) => void ask(event, idea, againAt)}
             models={models}
             modelId={modelId}
             onModel={(picked) => {

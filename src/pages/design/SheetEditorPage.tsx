@@ -1357,18 +1357,23 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet]);
 
-  async function ask(event?: FormEvent<HTMLFormElement>, idea?: string) {
+  async function ask(event?: FormEvent<HTMLFormElement>, idea?: string, againAt?: number) {
     event?.preventDefault();
-    const said = (idea ?? asking).trim();
+    // Retry: the person's turn at that index goes again, with what came after it dropped.
+    const again = againAt === undefined ? null : (talk[againAt] ?? null);
+    const said = (again?.content ?? idea ?? asking).trim();
     if ((said === '' && files.attached.length === 0) || modelId === '' || sheet === null || answering || files.attaching) return;
     if (editing !== null) commit();
     setTalkError(null);
     // The model works on what is saved, so what is on screen is saved first.
     if (unsaved && !(await save())) return;
-    const attachments = files.take();
-    const sent: SheetTurn[] = [...talk, { role: 'user', content: said, ...(attachments.length > 0 ? { attachments } : {}) }];
+    const attachments = again !== null ? (again.attachments ?? []) : files.take();
+    const sent: SheetTurn[] = [
+      ...(again !== null && againAt !== undefined ? talk.slice(0, againAt) : talk),
+      { role: 'user', content: said, ...(attachments.length > 0 ? { attachments } : {}) },
+    ];
     setTalk(sent);
-    setAsking('');
+    if (again === null) setAsking('');
     setAnswering(true);
     try {
       const answered =
@@ -2414,7 +2419,7 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
             working={t('Working…')}
             asking={asking}
             onAsking={setAsking}
-            onAsk={(event, idea) => void ask(event, idea)}
+            onAsk={(event, idea, againAt) => void ask(event, idea, againAt)}
             models={models}
             modelId={modelId}
             onModel={choose}

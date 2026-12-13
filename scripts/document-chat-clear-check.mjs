@@ -9,8 +9,8 @@
  *
  *  - a compaction leaves the summary, marked as one, and the turns kept - and
  *    the next question is sent with the summary rather than the older turns;
- *  - Clear chat, under the box beside the word count, empties it, back to the welcome, and it stays empty
- *    after a reload.
+ *  - Clear chat, under the box beside the word count, asks first, then empties it, back to the welcome,
+ *    and it stays empty after a reload.
  *
  * The model is stood in for by routes, so nothing is asked. Makes its own
  * document and removes it.
@@ -92,8 +92,16 @@ try {
   });
   record(placed !== null && placed.below && placed.sameLine, `it sits under the chat box, on the word count's line (${JSON.stringify(placed)})`);
   record(/^(Clear chat|Wyczyść czat)$/.test((await clear.innerText().catch(() => '')).trim()), `and it says Clear chat (${await clear.innerText().catch(() => '')})`);
+  // Asked first: a stray click must not take the conversation.
   await clear.click();
-  record((await turns.count()) === 0, 'pressing it empties the conversation');
+  const asked = page.locator('dialog[open]');
+  record(await asked.isVisible().catch(() => false), 'pressing it asks first');
+  await asked.getByRole('button', { name: /^(Cancel|Anuluj)$/ }).click();
+  record((await turns.count()) > 0, 'and Cancel keeps the conversation');
+  await clear.click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(Clear chat|Wyczyść czat)$/ }).click();
+  await page.waitForTimeout(300);
+  record((await turns.count()) === 0, 'confirming empties the conversation');
   record(await page.getByTestId('document-welcome').isVisible().catch(() => false), 'back to the welcome');
   record((await clear.count()) === 0, 'and the button goes with it');
 
