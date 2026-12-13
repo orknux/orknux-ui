@@ -161,6 +161,30 @@ export interface EditorTurn {
   attachments?: Attachment[];
   /** Set on the summary a compaction put in place of the older turns: how many it stands in for. */
   summarised?: number;
+  /** What was selected in the document when this turn was sent: the lines it is about, shown quoted above it. */
+  selection?: TurnSelection;
+}
+
+/**
+ * A selection in a document, as its chat sends it with a turn. The server
+ * tells the model the person is referring to these lines and which blocks
+ * hold them; the chat shows them quoted above the words.
+ */
+export interface TurnSelection {
+  /** The selected words, a block to a line. */
+  text: string;
+  /** The selected blocks as the editor slices them, as JSON. */
+  content?: string;
+  /** The top-level blocks it reaches into, from 0, as the server's document tools number them. */
+  firstBlock?: number;
+  lastBlock?: number;
+  /** The heading it stands under, where there is one. */
+  section?: string;
+}
+
+/** A selection's lines, as the chat shows them. */
+export function selectionLines(selection: TurnSelection): string[] {
+  return selection.text.split('\n').filter((line) => line.trim() !== '');
 }
 
 /**
@@ -180,6 +204,31 @@ export function afterAnswer(
 }
 
 /** The turns as an editor's ask mutation takes them: each turn's files by id. */
-export function editorTurnsInput(turns: EditorTurn[]): { role: string; content: string; attachmentIds: string[] }[] {
-  return turns.map((turn) => ({ role: turn.role, content: turn.content, attachmentIds: (turn.attachments ?? []).map((file) => file.id) }));
+export function editorTurnsInput(
+  turns: EditorTurn[],
+): { role: string; content: string; attachmentIds: string[]; selection?: TurnSelection }[] {
+  // A selection only where a turn has one: only the document's chat takes it, and the other editors' inputs have no such field.
+  return turns.map((turn) => ({
+    role: turn.role,
+    content: turn.content,
+    attachmentIds: (turn.attachments ?? []).map((file) => file.id),
+    ...(turn.selection !== undefined ? { selection: turn.selection } : {}),
+  }));
+}
+
+/**
+ * The turns with each selection written into the words, for a reader that
+ * takes words alone - the person's own Claude Code.
+ */
+export function withSelectionsSaid(turns: EditorTurn[]): EditorTurn[] {
+  return turns.map((turn) =>
+    turn.selection === undefined
+      ? turn
+      : {
+          ...turn,
+          content: `${turn.content}\n\nThe lines of the document I selected, which I am referring to:\n${selectionLines(turn.selection)
+            .map((line) => `> ${line}`)
+            .join('\n')}`,
+        },
+  );
 }

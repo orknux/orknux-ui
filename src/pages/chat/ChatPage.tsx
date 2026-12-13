@@ -132,11 +132,11 @@ import { t, tf } from '../../i18n';
 import { commandAnswer } from './commandAnswer';
 import { SaidWithLinks } from '../../components/SaidWithLinks';
 import { ChatEffort } from './ChatEffort';
-import { GroupChatView } from './GroupChatView';
+import { GroupChatView, KindTag } from './GroupChatView';
 import { useModulesOff } from '../../session/modules';
 import { isModuleOff } from '../../navigation';
 import { NewGroupChatDialog } from './NewGroupChatDialog';
-import { fetchGroupChat, fetchGroupChats } from '../../api/groupChats';
+import { fetchDirectChats, fetchGroupChat, fetchGroupChatCandidates, fetchGroupChats, startDirectChat } from '../../api/groupChats';
 import type { GroupChat } from '../../api/groupChats';
 import { zoned } from '../../session/timeZone';
 import { matches, useSendNowShortcut } from '../../session/shortcut';
@@ -220,6 +220,22 @@ function progressLevelName(level: ProgressCommand['level']): string {
   }
 }
 
+/** What the picker offers: an agent, the person's own Claude Code, or a person to talk to directly. */
+interface PickerEntry {
+  id: string;
+  label: string;
+  /** A person's username, which a search finds them by as well as by their name. */
+  hint?: string;
+  enabled: boolean;
+  kind: 'agent' | 'claude' | 'person';
+}
+
+/** How a person's id in the picker starts; never an agent's id, which are numbers. */
+const PERSON_ENTRY = 'person:';
+
+/** Past this many rows, the picker's agents and people each get a heading. */
+const PICKER_HEADINGS_FROM = 8;
+
 /** The picker's entry for "My Claude Code"; never an agent's id, which are numbers. */
 const CLAUDE_CODE_ENTRY = 'claude-code';
 
@@ -256,6 +272,10 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   openGroup.current = groupId;
   /** The group chats this person is in, here, for the section above Recent; null until read. */
   const [groupChats, setGroupChats] = useState<GroupChat[] | null>(null);
+  /** The person's direct conversations here - one other person each - listed among their Chats, not among Channels. */
+  const [directChats, setDirectChats] = useState<GroupChat[]>([]);
+  /** Everybody else who can open this workspace: the people the picker offers a direct conversation with. */
+  const [people, setPeople] = useState<{ username: string; displayName: string }[]>([]);
   const [groupsOpen, setGroupsOpen] = useState(true);
   /** Whether the section lists every group chat rather than the first few the person chose in Preferences. */
   const [allGroups, setAllGroups] = useState(false);
@@ -952,11 +972,33 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
         if (wanted.current === asked) setGroupChats(loaded);
       })
       .catch(() => undefined);
+    // The same machinery under the same switch, so read on the same beat; listed in Chats.
+    fetchDirectChats(asked)
+      .then((loaded) => {
+        if (wanted.current === asked) setDirectChats(loaded);
+      })
+      .catch(() => undefined);
   }, []);
+
+  /* Who a direct conversation can be started with: the workspace's people, less whoever is signed in. */
+  useEffect(() => {
+    setPeople([]);
+    if (workspaceId === null || channelsHidden) return undefined;
+    let live = true;
+    fetchGroupChatCandidates(workspaceId)
+      .then((found) => {
+        if (live) setPeople(found.people.filter((one) => one.username !== session.username));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [workspaceId, channelsHidden, session.username]);
 
   useEffect(() => {
     if (workspaceId === null) return undefined;
     setGroupChats(null);
+    setDirectChats([]);
     loadGroupChats();
     const refresh = () => {
       if (document.visibilityState === 'visible') loadGroupChats();
@@ -2015,20 +2057,53 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const pinned = matching.filter((entry) => entry.pinned);
   const recent = matching.filter((entry) => !entry.pinned);
 
+  /*
+   * The Chats section: the person's own chats and their direct conversations
+   * with people, in one list by when each was last spoken in. Merged rather
+   * than sorted, so the chats keep the order the server gave them.
+   */
+  const recentRows = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    const directs = channelsHidden ? [] : directChats.filter((one) => needle === '' || one.title.toLowerCase().includes(needle));
+    const when = (at: string | null, made: string) => Date.parse(at ?? made) || 0;
+    const rows: ({ kind: 'session'; session: ChatSession } | { kind: 'direct'; direct: GroupChat })[] = [];
+    let d = 0;
+    for (const entry of recent) {
+      const at = when(entry.lastMessageAt, entry.createdAt);
+      while (d < directs.length && when(directs[d].lastMessageAt, directs[d].createdAt) >= at) rows.push({ kind: 'direct', direct: directs[d++] });
+      rows.push({ kind: 'session', session: entry });
+    }
+    while (d < directs.length) rows.push({ kind: 'direct', direct: directs[d++] });
+    return rows;
+  }, [recent, directChats, search, channelsHidden]);
+
   const pickerEntries = useMemo(() => {
     const needle = pickerSearch.trim().toLowerCase();
     // An agent with no model chosen cannot answer, so it is offered switched
     // off rather than left out: somebody looking for it should find it and be
     // told why it will not do, not wonder where it went.
-    const entries = agents.map((agent) => ({
+    const entries: PickerEntry[] = agents.map((agent) => ({
       id: agent.id,
       label: agent.name,
       enabled: agent.enabled && agent.modelId !== null,
+      kind: 'agent',
     }));
     // First, where it is offered: the person's own Claude Code is not one of the workspace's agents.
-    if (claudeCodeOffered) entries.unshift({ id: CLAUDE_CODE_ENTRY, label: t('My Claude Code'), enabled: true });
-    return needle === '' ? entries : entries.filter((entry) => entry.label.toLowerCase().includes(needle));
-  }, [agents, pickerSearch, claudeCodeOffered]);
+    if (claudeCodeOffered) entries.unshift({ id: CLAUDE_CODE_ENTRY, label: t('My Claude Code'), enabled: true, kind: 'claude' });
+    /*
+     * Then the people: choosing one opens a direct conversation with them -
+     * the one already there, if there is one - rather than changing who
+     * answers this chat. After the agents, because this list is first of all
+     * who answers; each row says which it is, so nobody mistakes a colleague
+     * for an agent of the same name.
+     */
+    people.forEach((one) =>
+      entries.push({ id: `${PERSON_ENTRY}${one.username}`, label: one.displayName || one.username, hint: one.username, enabled: true, kind: 'person' }),
+    );
+    return needle === ''
+      ? entries
+      : entries.filter((entry) => entry.label.toLowerCase().includes(needle) || (entry.hint ?? '').toLowerCase().includes(needle));
+  }, [agents, pickerSearch, claudeCodeOffered, people]);
 
   async function guard(work: () => Promise<void>) {
     setError(null);
@@ -2076,16 +2151,21 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
         navigate('/chat', { replace: true });
         return;
       }
+      /*
+       * Said as soon as the chat is there, and kept through the upload: the
+       * files being sent are drawn while they go, and a line held back until
+       * they have all arrived is missing for as long as they take.
+       */
+      const left =
+        held.left.length > 0 ? tf('Not attached: {files}', { files: held.left.map((one) => `${one.name} (${one.reason})`).join(', ') }) : null;
       await guard(async () => {
         const created = await startChat(workspaceId, t('New chat'));
         await loadSessions(created.id);
         focusWhenOpen.current = created.id;
         setFocusAsked((asked) => asked + 1);
-        if (held.files.length > 0) await handleFiles(held.files);
+        setError(left);
+        if (held.files.length > 0) await handleFiles(held.files, left);
       });
-      if (held.left.length > 0) {
-        setError(tf('Not attached: {files}', { files: held.left.map((one) => `${one.name} (${one.reason})`).join(', ') }));
-      }
     })();
     // Once per batch and workspace; the rest is read as it stands when they arrive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2278,11 +2358,12 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    * sentence is still being typed — and so a failure is a chip that did not
    * appear rather than a message that would not go.
    */
-  async function handleFiles(files: FileList | File[] | null) {
+  /** `said` is a line already standing for these files - what an opened batch left out - which the upload keeps rather than clears. */
+  async function handleFiles(files: FileList | File[] | null, said: string | null = null) {
     if (files === null || files.length === 0 || workspaceId === null) return;
 
     setAttaching(true);
-    setError(null);
+    setError(said);
     const picked = Array.from(files);
     const keys = new Map(picked.map((file, index) => [file, `${Date.now()}-${index}-${file.name}`]));
     setUploading(picked.map((file) => ({ key: keys.get(file) ?? file.name, name: file.name, size: file.size, sent: 0 })));
@@ -3798,6 +3879,10 @@ ${named}`;
    */
   async function handleChoose(id: string) {
     if (currentId === null) return;
+    if (id.startsWith(PERSON_ENTRY)) {
+      await openDirect(id.slice(PERSON_ENTRY.length));
+      return;
+    }
     await guard(async () => {
       if (id === CLAUDE_CODE_ENTRY) await chooseChatClaudeCode(currentId);
       else await chooseChatAgent(currentId, id);
@@ -3805,6 +3890,29 @@ ${named}`;
     });
     setPickerOpen(false);
     setPickerSearch('');
+  }
+
+  /**
+   * A direct conversation with [username]: started, or the one already there
+   * reopened. The chat the picker was opened in is let go of when nothing was
+   * ever said in it - it was only made to choose who to talk to, and leaving it
+   * would leave an empty "New chat" behind every conversation with a person.
+   */
+  async function openDirect(username: string) {
+    if (workspaceId === null || currentId === null) return;
+    const emptyChat = messages.length === 0 && current?.lastMessageAt === null ? currentId : null;
+    await guard(async () => {
+      const direct = await startDirectChat(workspaceId, username);
+      setPickerOpen(false);
+      setPickerSearch('');
+      setDirectChats((held) => [direct, ...held.filter((one) => one.id !== direct.id)]);
+      navigate(`/chat/group/${direct.id}`, { replace: true });
+      if (emptyChat !== null) {
+        await deleteChat(emptyChat).catch(() => undefined);
+        await loadSessions();
+      }
+      loadGroupChats();
+    });
   }
 
   /**
@@ -4033,7 +4141,7 @@ ${named}`;
       </label>
 
       {sessions === null && <p className={styles.sidebarNotice}><Loader /></p>}
-      {sessions?.length === 0 && <p className={styles.sidebarNotice}>{t('No chats yet.')}</p>}
+      {sessions?.length === 0 && recentRows.length === 0 && <p className={styles.sidebarNotice}>{t('No chats yet.')}</p>}
 
       {pinned.length > 0 && (
         <>
@@ -4094,12 +4202,40 @@ ${named}`;
               data-testid="new-chat-button"
             >{t('+ New')}</button>
           </div>
-          {recentOpen && recent.length === 0 && pinned.length === 0 && (
+          {recentOpen && recentRows.length === 0 && pinned.length === 0 && (
             <p className={styles.sidebarNotice}>{t('No chats yet.')}</p>
           )}
-          {recentOpen && recent.length > 0 && (
+          {recentOpen && recentRows.length > 0 && (
             <div className={styles.sessionList}>
-              {recent.map((entry) => (
+              {recentRows.map((row) => {
+                if (row.kind === 'direct') {
+                  const one = row.direct;
+                  const unseen = one.id === groupId ? 0 : one.unreadCount;
+                  return (
+                    <div key={`direct:${one.id}`} className={`${styles.sessionRow} ${one.id === groupId ? styles.sessionRowCurrent : ''}`}>
+                      <button
+                        type="button"
+                        className={styles.sessionButton}
+                        onClick={() => navigate(`/chat/group/${one.id}`, { replace: true })}
+                        data-testid="direct-chat-row"
+                        data-group-id={one.id}
+                      >
+                        {/* Their face, not an agent's chip: this one is with a person. */}
+                        <Faces
+                          faces={one.members
+                            .filter((member) => member.username !== session.username)
+                            .map((member) => ({ agent: member.kind === 'AGENT', name: member.name }))}
+                        />
+                        <span className={unseen > 0 ? `${styles.sessionTitle} ${styles.sessionTitleUnread}` : styles.sessionTitle}>{one.title}</span>
+                        {unseen > 0 && (
+                          <span className={styles.unreadPill} aria-label={tf('{count} unread', { count: unseen })}>{unseen > 99 ? '99+' : unseen}</span>
+                        )}
+                      </button>
+                    </div>
+                  );
+                }
+                const entry = row.session;
+                return (
                 <SessionRow
                   key={entry.id}
                   entry={entry}
@@ -4113,7 +4249,8 @@ ${named}`;
                   onRename={() => void handleRename(entry)}
                   onDelete={() => handleDelete(entry)}
                 />
-              ))}
+                );
+              })}
             </div>
           )}
       </>
@@ -4499,12 +4636,19 @@ ${named}`;
                       className={styles.pickerEmpty}
                       empty={t('No agents in this workspace yet.')}
                     />
-                    {pickerEntries.length === 0 && agents.length > 0 && (
+                    {pickerEntries.length === 0 && (agents.length > 0 || people.length > 0) && (
                       <p className={styles.pickerEmpty}>{t('Nothing by that name.')}</p>
                     )}
-                    {pickerEntries.map((entry) => (
+                    {pickerEntries.map((entry, at) => (
+                      <Fragment key={entry.id}>
+                      {/* Headings only where the list is long enough to need finding a way around. */}
+                      {pickerEntries.length > PICKER_HEADINGS_FROM &&
+                        pickerEntries.some((one) => one.kind === 'person') &&
+                        pickerEntries.some((one) => one.kind !== 'person') &&
+                        (at === 0 || (entry.kind === 'person') !== (pickerEntries[at - 1].kind === 'person')) && (
+                          <p className={styles.pickerHeading} data-testid="chat-picker-heading">{entry.kind === 'person' ? t('People') : t('Agents')}</p>
+                        )}
                       <button
-                        key={entry.id}
                         type="button"
                         className={[
                           entry.id === (current.answeredBy === 'CLAUDE_CODE' ? CLAUDE_CODE_ENTRY : current.agentId)
@@ -4523,8 +4667,23 @@ ${named}`;
                       >
                         {entry.id === CLAUDE_CODE_ENTRY && <img src={claudeLogo} alt="" width={14} height={14} className={styles.claudeMark} />}
                         {entry.label}
+                        {entry.kind === 'person' && entry.hint !== undefined && entry.hint !== entry.label && (
+                          <span className={styles.pickerNote}>@{entry.hint}</span>
+                        )}
                         {!entry.enabled && <span className={styles.pickerNote}>{t('inactive')}</span>}
+                        {/* Which it is, at a glance: an agent answers this chat, a person opens a conversation with them. */}
+                        <span className={styles.pickerKind} data-testid="chat-picker-kind">
+                          {entry.kind === 'claude' ? (
+                            <span className={styles.pickerClaudeTag} data-kind-tag="CLAUDE_CODE">
+                              <img src={claudeLogo} alt="" width={12} height={12} />
+                              Claude Code
+                            </span>
+                          ) : (
+                            <KindTag agent={entry.kind === 'agent'} />
+                          )}
+                        </span>
                       </button>
+                      </Fragment>
                     ))}
                   </div>
                 </div>

@@ -32,6 +32,8 @@ export interface GroupChat {
   unreadCount: number;
   members: GroupChatMember[];
   mayDelete: boolean;
+  /** A direct conversation between two people, listed among Chats; its title is then the other person's name. */
+  direct: boolean;
 }
 
 export interface GroupChatMessage {
@@ -49,7 +51,7 @@ export interface GroupChatCandidates {
 }
 
 const GROUP_FIELDS =
-  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete members { id kind username agentId name replies mention }';
+  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct members { id kind username agentId name replies mention }';
 const MESSAGE_FIELDS = 'index content username agentId authorName at';
 
 export async function fetchGroupChats(workspaceId: string): Promise<GroupChat[]> {
@@ -58,6 +60,24 @@ export async function fetchGroupChats(workspaceId: string): Promise<GroupChat[]>
     { workspaceId },
   );
   return data.groupChats;
+}
+
+/** The caller's direct conversations - one other person each - less those they hid. */
+export async function fetchDirectChats(workspaceId: string): Promise<GroupChat[]> {
+  const data = await graphql<{ directChats: GroupChat[] }>(
+    `query DirectChats($workspaceId: ID!) { directChats(workspaceId: $workspaceId) { ${GROUP_FIELDS} } }`,
+    { workspaceId },
+  );
+  return data.directChats;
+}
+
+/** Starts a direct conversation with one person, or reopens the one already there. */
+export async function startDirectChat(workspaceId: string, username: string): Promise<GroupChat> {
+  const data = await graphql<{ startDirectChat: GroupChat }>(
+    `mutation StartDirectChat($workspaceId: ID!, $username: String!) { startDirectChat(workspaceId: $workspaceId, username: $username) { ${GROUP_FIELDS} } }`,
+    { workspaceId, username },
+  );
+  return data.startDirectChat;
 }
 
 export async function fetchGroupChat(id: string): Promise<GroupChat | null> {

@@ -1,9 +1,11 @@
 import type { Editor } from '@tiptap/core';
+import type { Node as ProseNode } from '@tiptap/pm/model';
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
 import { TRANSLATION_LANGUAGES, translateDocumentText } from '../../api/documents';
 import type { TranslationLanguage } from '../../api/documents';
+import type { TurnSelection } from '../../api/attachments';
 import form from '../../components/Dialog.module.css';
 import { Loader } from '../../components/Loader';
 import { Select } from '../../components/Select';
@@ -47,6 +49,70 @@ export function languageName(code: TranslationLanguage): string {
 /** The words selected, as a model is handed them: a block to a line. */
 export function selectedText(editor: Editor, from: number, to: number): string {
   return editor.state.doc.textBetween(from, to, '\n\n', ' ');
+}
+
+/** What stands for a leaf in a selection's words: what the server's plain text reads for it, so the two compare. */
+function leafWords(node: ProseNode): string {
+  switch (node.type.name) {
+    case 'hardBreak':
+      return '\n';
+    case 'documentLink':
+      return String(node.attrs.name ?? '');
+    case 'image':
+      return node.attrs.caption ? `${String(node.attrs.caption)}\n` : '';
+    default:
+      return '';
+  }
+}
+
+/**
+ * The selection as the document's chat sends it with a turn: its words a block
+ * to a line, its blocks as the editor slices them - a part of a paragraph is a
+ * paragraph holding that part, selected cells a table of them - and the
+ * top-level blocks it reaches into, as the server's document tools number them.
+ * Null where nothing is selected, or nothing but space.
+ */
+export function chatSelectionOf(editor: Editor): TurnSelection | null {
+  const selection = editor.state.selection;
+  if (selection.empty) return null;
+  const doc = editor.state.doc;
+  const slice = selection.content();
+  const text = slice.content
+    .textBetween(0, slice.content.size, '\n', leafWords)
+    .split('\n')
+    .map((line) => line.replace(/\s+$/, ''))
+    .filter((line) => line.trim() !== '')
+    .join('\n');
+  if (text === '') return null;
+  // Selected cells come as their rows; a table round them is what can be written as Markdown.
+  let nodes = (slice.content.toJSON() ?? []) as { type: string; content?: unknown }[];
+  if (nodes.length > 0 && nodes[0].type === 'tableRow') nodes = [{ type: 'table', content: nodes }];
+  const { from, to } = selection;
+  let firstBlock = -1;
+  let lastBlock = -1;
+  doc.forEach((node, offset, index) => {
+    const end = offset + node.nodeSize;
+    if (end <= from || offset >= to) return;
+    const inner = node.isLeaf ? 0 : 1;
+    const a = Math.max(from, offset + inner);
+    const b = Math.min(to, end - inner);
+    const reaches = node.isLeaf || (b > a && doc.textBetween(a, b, '\n', '\u0001').trim() !== '');
+    if (!reaches) return;
+    if (firstBlock < 0) firstBlock = index;
+    lastBlock = index;
+  });
+  let section: string | undefined;
+  if (firstBlock >= 0) {
+    doc.forEach((node, _offset, index) => {
+      if (index <= firstBlock && node.type.name === 'heading') section = node.textContent.trim() || section;
+    });
+  }
+  return {
+    text,
+    content: JSON.stringify(nodes),
+    ...(firstBlock >= 0 ? { firstBlock, lastBlock } : {}),
+    ...(section !== undefined ? { section } : {}),
+  };
 }
 
 interface Held {

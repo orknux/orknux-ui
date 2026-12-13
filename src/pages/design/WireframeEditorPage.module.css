@@ -584,6 +584,64 @@
   text-decoration: underline;
 }
 
+/* Lines selected in the editor, quoted: over the box while they wait, over the words in the turn they went with. */
+.quote {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4) var(--space-8);
+  border-left: 2px solid var(--color-violet);
+  background: var(--color-surface-hover);
+  border-radius: var(--radius-4);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  white-space: normal;
+}
+
+.mine .quote {
+  margin-bottom: var(--space-6);
+  background: color-mix(in srgb, var(--color-surface-raised) 60%, transparent);
+}
+
+.quoteHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.quoteTitle {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.quoteLines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.quoteLine {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quoteMore {
+  align-self: flex-start;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: var(--color-violet);
+  cursor: pointer;
+}
+
+.quoteMore:hover {
+  text-decoration: underline;
+}
+
 .sentFiles {
   display: flex;
   flex-wrap: wrap;

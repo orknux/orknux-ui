@@ -13,6 +13,7 @@ export type ConfirmKind =
   | 'deleteChat'
   | 'deleteGroupChat'
   | 'leaveGroupChat'
+  | 'hideDirectChat'
   | 'inviteToGroupChat'
   | 'removeLibrary'
   | 'bundleLibrary'
@@ -488,6 +489,11 @@ export function ConfirmDialog({ subject, kind, detail, onClose, onConfirm }: Con
       title: t('Add to channel'),
       message: <>{tf('Add {name} to this channel? They can read everything said in it, from the start.', { name: `"${subject ?? ''}"` })}</>,
       button: submitting ? t('Adding…') : t('Add'),
+    },
+    hideDirectChat: {
+      title: t('Hide conversation'),
+      message: <>{tf('Hide your conversation with {name}? It leaves your list until either of you writes in it again; nothing said in it is lost, and {name} keeps it.', { name: subject ?? '' })}</>,
+      button: submitting ? t('Hiding…') : t('Hide'),
     },
     leaveGroupChat: {
       title: t('Leave channel'),

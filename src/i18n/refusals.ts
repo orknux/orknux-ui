@@ -35,6 +35,10 @@ const PL: Record<string, string> = {
   GroupChatLastPerson: 'Ostatnia osoba nie może opuścić czatu grupowego; zamiast tego usuń go',
   GroupChatNotDeletable: 'Czat grupowy może usunąć tylko osoba, która go założyła, albo administrator przestrzeni roboczej',
   GroupChatsShownInvalid: 'Liczba wyświetlanych czatów grupowych musi być między {least} a {most}',
+  DirectChatWithYourself: 'Rozmowę bezpośrednią prowadzi się z kimś innym',
+  DirectChatPeopleFixed: 'Rozmowa bezpośrednia jest między jej dwiema osobami; aby dołączyć kogoś jeszcze, załóż kanał',
+  DirectChatNotRenamable: 'Rozmowa bezpośrednia nosi imię osoby, z którą jest prowadzona, i nie można zmienić jej nazwy',
+  DirectChatNotDeletable: 'Rozmowy bezpośredniej nie usuwa się, bo należy też do drugiej osoby; zamiast tego ją ukryj',
   FeedSourceNotFound: 'Nie znaleziono źródła {id}.',
   FeedItemNotFound: 'Nie znaleziono wpisu {id}.',
   FeedNotAnEpisode: 'Wpis {id} nie jest odcinkiem podcastu.',
@@ -619,6 +623,11 @@ const PL: Record<string, string> = {
   ResearchModeNotReviewed: 'Przepływ trybu badania {mode} nie ma kroku recenzji, więc nie można go zrecenzować',
   ResearchReviewRoundsOutOfRange: '{rounds} to nie liczba rund recenzji; wybierz {least} lub więcej',
   ResearchFollowUpsOutOfRange: '{count} to nie liczba pytań uzupełniających; wybierz {least} lub więcej',
+  PagePinLimit: 'Można przypiąć najwyżej {limit} stron; najpierw odepnij którąś',
+  PagePinAddressInvalid: 'Przypięta strona musi być adresem w Orknux, zaczynającym się od / i mającym najwyżej {most} znaków',
+  PagePinTitleInvalid: 'Nazwa przypiętej strony musi mieć od 1 do {most} znaków',
+  PagePinOrderInvalid: 'Nowa kolejność musi wymieniać każdą przypiętą stronę dokładnie raz',
+  PagePinNotFound: 'Nie znaleziono przypiętej strony {id}',
 };
 
 const CATALOGUES: Record<string, Record<string, string>> = { pl: PL };

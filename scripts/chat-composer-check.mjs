@@ -44,19 +44,27 @@ const rows = await page.evaluate(() =>
      * start at the padding there; a developer's database with a pinned chat
      * failed this on a title 30px in while nothing had changed.
      */
+    /*
+     * Since 1.5.8 a row starts with small faces of who the chat is with - the person asked for them - so the
+     * generic icon this used to forbid is still forbidden, but the faces are the row's first thing instead of
+     * its title.
+     */
     const title = button.querySelector('[class*="_sessionTitle_"]');
-    const first = button.querySelector('[class*="_pinDot_"]') ?? title;
+    const faces = button.querySelector('[data-testid="chat-row-faces"]');
+    const first = button.querySelector('[class*="_pinDot_"]') ?? faces ?? title;
+    const outside = [...button.querySelectorAll('img, svg')].filter((one) => faces === null || !faces.contains(one));
     return {
-      images: button.querySelectorAll('img, svg').length,
+      images: outside.length,
+      faces: faces !== null,
       offset: first ? Math.round(first.getBoundingClientRect().left - button.getBoundingClientRect().left) : null,
       height: Math.round(button.getBoundingClientRect().height),
     };
   }),
 );
-record(rows.length > 0 && rows.every((one) => one.images === 0), `a chat's row draws no icon (${JSON.stringify(rows.map((one) => one.images))})`);
+record(rows.length > 0 && rows.every((one) => one.images === 0 && one.faces), `a chat's row draws who it is with, and no other icon (${JSON.stringify(rows.map((one) => [one.faces, one.images]))})`);
 record(
   rows.length > 0 && rows.every((one) => one.offset !== null && one.offset <= 16),
-  `and its title, or a pinned chat's dot, starts at the row's padding (${JSON.stringify(rows.map((one) => one.offset))})`,
+  `and its faces, or a pinned chat's dot, start at the row's padding (${JSON.stringify(rows.map((one) => one.offset))})`,
 );
 
 /* ---- the "+" menu ---- */

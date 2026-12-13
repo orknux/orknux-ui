@@ -564,6 +564,36 @@ out; each change is in the workspace's audit log. Anybody may leave, except the
 last person; the person who started it, or a workspace administrator, may
 delete it.
 
+## Talking to a person
+
+**A chat can be with a colleague rather than an agent.** The list a new chat
+chooses what answers from offers the workspace's people too - everybody who
+can open the workspace, less you - after the agents, each row marked *Agent*,
+*Person*, or with Claude Code's mark for *My Claude Code*, and the search above
+it finds a person by name or by username. Choosing a person opens a **direct
+conversation** with them; the empty chat the list was opened from is not kept.
+Choosing the same person again - from either side - opens the same
+conversation, never a second one.
+
+A direct conversation is listed among your **Chats**, not among Channels,
+under the other person's name and with their face; for them it is listed under
+yours. Beside it is how many lines you have not read, and what either of you
+writes reaches the other's page as it is written, as in a channel - it is a
+channel of exactly two people underneath, and it is behind the same switch:
+where an administrator has switched **Channels** off, there are no direct
+conversations either.
+
+**Only the two of you can read it** - not another member of the workspace, and
+not an administrator. Starting one is in the workspace's audit log; nothing
+said in it is. Nobody else can be added, and it cannot be renamed: start a
+channel to talk with more people. An agent can be: **Members** adds one, which
+answers when named with **@**, and the conversation stays a direct one.
+
+Neither of you deletes it, because it is the other person's too. **Hide
+conversation** under **Members** takes it out of your own list until either of
+you writes in it again, or you choose that person again; nothing said in it is
+lost, and the other person keeps it.
+
 ## Finding a conversation
 
 **Search content** looks inside the messages rather than only at chat names. It

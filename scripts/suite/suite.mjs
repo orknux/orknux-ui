@@ -1241,7 +1241,7 @@ export const TESTS = [
   },
   {
     name: 'admin-modules-check',
-    what: 'Admin -> Settings -> Modules: a tree of perspectives and their pages; a page or a perspective switched off leaves a non-administrator's bar, menu, drawer and Quick actions, shows a switched-off screen at its address, is refused by the server, and its code is never fetched; Reset to all on brings it all back',
+    what: "Admin -> Settings -> Modules: a tree of perspectives and their pages; a page or a perspective switched off leaves a non-administrator's bar, menu, drawer and Quick actions, shows a switched-off screen at its address, is refused by the server, and its code is never fetched; Reset to all on brings it all back",
     needs: ['workspace'],
     /* Makes its own role and user, and puts the switches, the workspace's roles and the user back in a finally. */
   },
@@ -1818,6 +1818,12 @@ export const TESTS = [
     what: 'on the list pages too, the attribution strip stays at the foot of a short window and the list scrolls above it',
     // Reads five list pages and changes nothing.
     needs: [],
+  },
+  {
+    name: 'footer-pins-check',
+    what: "the footer's pin button pins the page open, as a chip at the strip's left end level with the client pills, that opens the whole address again, renames, survives a reload, overflows into +N, dims a pin to a workspace nobody can open, and unpins",
+    needs: ['workspace'],
+    // Every pin it makes is unpinned again in a finally; pins the account already had are left alone.
   },
   {
     name: 'catalog-room-check',
@@ -3228,6 +3234,12 @@ export const TESTS = [
     /* Makes its own document and removes it. */
   },
   {
+    name: 'document-selection-chat-check',
+    what: "lines selected in a document are quoted over the chat box - Selected: 2 lines, and the lines - after the focus moves there; the turn sends them as data with their blocks, the message keeps them quoted above the words, and × leaves them out",
+    needs: ['workspace'],
+    /* The model's answer is given by the page's network, so no model is needed. Makes its own document and removes it. */
+  },
+  {
     name: 'document-explain-check',
     what: "a selection offers Explain, Summarise, Translate and Highlight above it; Explain asks the chat read-only about the words, its answer is in the chat, and the document is unchanged and editable throughout",
     needs: ['workspace'],
@@ -4100,6 +4112,12 @@ export const TESTS = [
      * Makes its own second person, an internal user, and sets the signed-in
      * person's Channels Listed for the length of the check - it puts it back.
      */
+  },
+  {
+    name: 'person-chat-check',
+    what: "person-to-person chats: the new chat's picker offers people beside agents, each row tagged, and choosing one opens a direct conversation under Chats that the other person sees live and that choosing them again reopens",
+    needs: ['workspace'],
+    /* Makes its own second person, an internal user, and leaves it with no role and an unknown password. */
   },
   {
     name: 'group-chat-working-check',

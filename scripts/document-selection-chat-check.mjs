@@ -1,0 +1,142 @@
+/**
+ * Lines selected in a document go with the next turn of its chat: the
+ * composer shows them quoted above the box ("Selected: 2 lines" and the lines),
+ * they survive the focus moving to the box, the turn sent carries them as data
+ * - the words, the blocks, which top-level blocks they are in - and the
+ * person's message in the conversation shows them quoted above the words. A
+ * long selection shows its first lines and "…N more"; × leaves it out.
+ *
+ * The model's answer is held by the page's own network, so no model is
+ * needed; what is asserted is what the editor sent and what it drew.
+ *
+ * Makes its own document and removes it.
+ */
+import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';
+import { standInForDocumentAsks } from './suite/editor-asks.mjs';
+
+const { browser, page, graphql } = await open({ viewport: { width: 1500, height: 900 } });
+// What is looked for is drawn at once or not at all: a missing quote is a failure to say, not thirty seconds to wait.
+page.setDefaultTimeout(5_000);
+const stamp = Date.now().toString(36);
+const paragraph = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+const content = {
+  type: 'doc',
+  content: [
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Plan' }] },
+    paragraph('Alpha one'),
+    paragraph('Bravo two'),
+    paragraph('Charlie three'),
+    paragraph('Delta four'),
+  ],
+};
+const id = (await graphql(
+  'mutation ($w: ID!, $n: String!, $d: String) { createDocument(workspaceId: $w, name: $n, content: $d) { id } }',
+  { w: WORKSPACE, n: `Selection chat ${stamp}`, d: JSON.stringify(content) },
+)).createDocument.id;
+
+const asked = [];
+await standInForDocumentAsks(page, async (body) => {
+  asked.push(body);
+  return { answer: 'Done.' };
+});
+
+await page.goto(`${BASE}/workspace/${WORKSPACE}/design/documents/${id}`, { waitUntil: 'domcontentloaded' });
+await page.getByTestId('document-prose').waitFor({ timeout: 20_000 });
+await page.waitForTimeout(800);
+
+/** Selects from the start of block [first] to the end of block [last], as a person sweeping over them would. */
+async function select(first, last, { from = 0, to = null } = {}) {
+  await page.getByTestId('document-prose').evaluate((prose, [a, b, start, end]) => {
+    const blocks = prose.querySelectorAll(':scope > p, :scope > h1, :scope > h2, :scope > h3');
+    const head = blocks[a].firstChild;
+    const tail = blocks[b].firstChild;
+    const range = document.createRange();
+    range.setStart(head, start);
+    range.setEnd(tail, end ?? tail.textContent.length);
+    prose.focus();
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  }, [first, last, from, to]);
+  await page.waitForTimeout(400);
+}
+
+const quote = page.getByTestId('document-chat-selection');
+record(await quote.count() === 0, 'with nothing selected nothing is quoted over the chat box');
+
+// Bravo and Charlie, then the box - where the person goes next, taking the focus from the document.
+await select(2, 3);
+await page.getByTestId('document-chat-input').click();
+await page.getByTestId('document-chat-input').fill('make these a table');
+await quote.waitFor({ timeout: 3_000 }).catch(() => undefined);
+const counted = await quote.getByTestId('document-chat-selection-count').textContent().catch(() => null);
+const lines = await quote.getByTestId('document-chat-selection-lines').innerText().catch(() => '');
+record(counted === 'Selected: 2 lines', `the composer says what is selected, after the focus left the document (${JSON.stringify(counted)})`);
+record(lines.includes('Bravo two') && lines.includes('Charlie three') && !lines.includes('Alpha') && !lines.includes('Delta'), `and shows the lines themselves (${JSON.stringify(lines)})`);
+const box = await page.getByTestId('document-chat-input').boundingBox();
+const drawn = await quote.boundingBox().catch(() => null);
+record(drawn !== null && box !== null && drawn.y + drawn.height <= box.y + 1, `above the box (${JSON.stringify({ quote: drawn, box })})`);
+await page.screenshot({ path: shot('document-selection-chat-composer.png') });
+
+await page.getByTestId('document-chat-input').press('Enter');
+await page.getByText('Done.').waitFor({ timeout: 8_000 }).catch(() => undefined);
+const turn = asked[0]?.messages?.at(-1);
+record(turn?.content === 'make these a table', `the words go as typed (${JSON.stringify(turn?.content)})`);
+record(turn?.selection?.text === 'Bravo two\nCharlie three', `the selection goes with them, a block to a line (${JSON.stringify(turn?.selection?.text)})`);
+record(turn?.selection?.firstBlock === 2 && turn?.selection?.lastBlock === 3, `with the top-level blocks it is in (${JSON.stringify([turn?.selection?.firstBlock, turn?.selection?.lastBlock])})`);
+const blocks = (() => {
+  try {
+    return JSON.parse(turn?.selection?.content ?? 'null');
+  } catch {
+    return null;
+  }
+})();
+record(Array.isArray(blocks) && blocks.length === 2 && blocks.every((one) => one.type === 'paragraph'), `and the blocks themselves, for the model's Markdown (${JSON.stringify(blocks)})`);
+record(turn?.selection?.section === 'Plan', `and the heading it stands under (${JSON.stringify(turn?.selection?.section)})`);
+
+const mine = page.locator('[data-testid="document-chat-message"][data-role="user"]').last();
+const quoted = mine.getByTestId('document-chat-message-quote');
+const quotedText = await quoted.innerText().catch(() => '');
+record(quotedText.includes('Selected: 2 lines') && quotedText.includes('Bravo two') && quotedText.includes('Charlie three'), `the message in the conversation keeps the lines quoted (${JSON.stringify(quotedText)})`);
+const quoteBox = await quoted.boundingBox().catch(() => null);
+const wordsAt = await mine.evaluate((one) => {
+  const walker = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (node.textContent.includes('make these a table')) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().y;
+    }
+  }
+  return null;
+});
+record(quoteBox !== null && wordsAt !== null && quoteBox.y + quoteBox.height <= wordsAt + 1, `above the words (${JSON.stringify({ quote: quoteBox, words: wordsAt })})`);
+record(await quote.count() === 0, 'and the composer lets it go once it is sent');
+await page.screenshot({ path: shot('document-selection-chat-sent.png') });
+
+// Part of a line, left out with ×: the next turn goes without it.
+await select(1, 1, { from: 0, to: 5 });
+await page.getByTestId('document-chat-input').click();
+const part = await quote.getByTestId('document-chat-selection-count').textContent().catch(() => null);
+const partLines = await quote.getByTestId('document-chat-selection-lines').innerText().catch(() => '');
+record(part === 'Selected: 1 line' && partLines.trim() === 'Alpha', `part of a line is one line, as selected (${JSON.stringify([part, partLines])})`);
+await page.getByTestId('document-chat-selection-remove').click().catch(() => undefined);
+record(await quote.count() === 0, '× takes it off the box');
+await page.getByTestId('document-chat-input').fill('thanks');
+await page.getByTestId('document-chat-input').press('Enter');
+await page.waitForTimeout(600);
+record(asked.length === 2 && asked[1].messages.at(-1).selection === undefined, `and the next turn goes without it (${JSON.stringify(asked[1]?.messages?.at(-1))})`);
+record(asked[1]?.messages?.[asked[1].messages.length - 3]?.selection?.text === 'Bravo two\nCharlie three', 'while the earlier turn still carries its own');
+
+// Everything: five lines, the first three shown and the rest a press away.
+await select(0, 4);
+await page.getByTestId('document-chat-input').click();
+const many = await quote.getByTestId('document-chat-selection-lines').locator('span').count().catch(() => 0);
+const more = await quote.getByTestId('document-chat-selection-more').textContent().catch(() => null);
+record(many === 3 && more === '…2 more', `a long selection shows its first lines and how many more (${JSON.stringify([many, more])})`);
+await quote.getByTestId('document-chat-selection-more').click().catch(() => undefined);
+const all = await quote.getByTestId('document-chat-selection-lines').locator('span').count().catch(() => 0);
+record(all === 5, `and opens to all of them (${all})`);
+await page.screenshot({ path: shot('document-selection-chat-many.png') });
+
+await graphql('mutation ($id: ID!) { deleteDocument(id: $id) }', { id });
+await finish(browser);

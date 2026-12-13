@@ -213,6 +213,25 @@ nothing else, in this browser rather than against your account, so something
 renamed since you last opened it is listed under the name it has now and
 something deleted is not listed at all.
 
+### Pinned pages
+
+A page you keep going back to can be pinned to the left end of the strip
+along the bottom of every page, on the same line as the version and the
+client pills. The **pin** button there pins the page you are on - the whole
+address, so a feed source, a document or a run is pinned as it was open, not
+only the list it is in. The chip is named after what the page has open (the
+name the browser tab shows) or else the page itself, with the page's icon; the
+chip for the page you are on is lit, and pressing the pin button on it unpins
+it.
+
+Right-click a chip to **Rename** it, move it left or right, or **Unpin** it;
+dragging one onto another moves it there too. What does not fit along the strip
+goes into a **+N** menu at its end, and on a phone the chips are icons only.
+Pins are yours, kept by the server, so the same row is there in every browser
+and on every device you sign in on - up to 30 of them. A pin to a workspace you
+can no longer open, or to a page an administrator has switched off, stays in
+the row but is dimmed, with the reason when you point at it, and does not open.
+
 ## Your first workflow
 
 1. Open **Flow** → **Workflows** in a workspace and create one.

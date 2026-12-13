@@ -813,6 +813,8 @@
  * preserving attribution only binds a derivative to display what this displays.
  */
 .attributionBar {
+  /* What the pins are placed against on a phone, where they sit in the corner's row. */
+  position: relative;
   display: flex;
   flex: none;
   /* Anchored to the token the quick chat clears itself against, so the two

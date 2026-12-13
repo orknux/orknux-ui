@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 
-import { attachmentUrl, isShowable, uploadAttachments } from '../../api/attachments';
-import type { Attachment, EditorTurn } from '../../api/attachments';
+import { attachmentUrl, isShowable, selectionLines, uploadAttachments } from '../../api/attachments';
+import type { Attachment, EditorTurn, TurnSelection } from '../../api/attachments';
 import { askClaudeCode, fetchClaudeCodeChat } from '../../api/chat';
 import { fetchModels } from '../../api/models';
 import type { Model } from '../../api/models';
@@ -73,6 +73,59 @@ export interface DesignChatProps {
   footer?: ReactNode;
   /** Clear conversation: offered over the turns where an editor passes it. */
   onClear?: () => void;
+  /** What is selected in the editor, going with the next turn: shown quoted above the box. */
+  selection?: TurnSelection | null;
+  /** Leaves the selection out of the next turn. */
+  onDropSelection?: () => void;
+}
+
+/** How many of a selection's lines are shown before "…N more". */
+const QUOTE_LINES = 3;
+
+/**
+ * The lines selected in the editor, quoted: above the box while they wait to
+ * go with the next turn, and above the person's words in the turn they went
+ * with, so the conversation keeps saying what "these" were. The first few
+ * lines, and the rest a press away.
+ */
+export function SelectionQuote({ selection, testId, onDrop }: { selection: TurnSelection; testId: string; onDrop?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const lines = selectionLines(selection);
+  const shown = open ? lines : lines.slice(0, QUOTE_LINES);
+  const more = lines.length - shown.length;
+  return (
+    <div className={styles.quote} data-testid={testId}>
+      <div className={styles.quoteHead}>
+        <span className={styles.quoteTitle} data-testid={`${testId}-count`}>
+          {lines.length === 1 ? t('Selected: 1 line') : tf('Selected: {count} lines', { count: lines.length })}
+        </span>
+        {onDrop !== undefined && (
+          <button
+            type="button"
+            className={styles.fileRemove}
+            onClick={onDrop}
+            aria-label={t('Leave the selection out')}
+            title={t('Leave the selection out')}
+            data-testid={`${testId}-remove`}
+          >
+            ×
+          </button>
+        )}
+      </div>
+      <div className={styles.quoteLines} data-testid={`${testId}-lines`}>
+        {shown.map((line, index) => (
+          <span key={index} className={styles.quoteLine}>
+            {line}
+          </span>
+        ))}
+      </div>
+      {(more > 0 || open) && lines.length > QUOTE_LINES && (
+        <button type="button" className={styles.quoteMore} onClick={() => setOpen(!open)} data-testid={`${testId}-more`}>
+          {open ? t('Show fewer') : tf('…{count} more', { count: more })}
+        </button>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -190,6 +243,7 @@ export function DesignChat(props: DesignChatProps) {
                 })}
               </p>
             )}
+            {turn.selection !== undefined && <SelectionQuote selection={turn.selection} testId={`${prefix}-chat-message-quote`} />}
             {turn.role === 'user' ? turn.content : <Markdown>{turn.content}</Markdown>}
             <div className={styles.turnActions}>
               <CopyButton text={turn.content} label={t('Copy this message')} testId={`${prefix}-chat-message-copy`} />
@@ -229,6 +283,9 @@ export function DesignChat(props: DesignChatProps) {
       <form className={styles.composer} onSubmit={(event) => props.onAsk(event)}>
         <div className={styles.askBox}>
           {/* What is going with the message, above the box it is going from. */}
+          {props.selection != null && (
+            <SelectionQuote selection={props.selection} testId={`${prefix}-chat-selection`} onDrop={props.onDropSelection} />
+          )}
           {files.attached.length > 0 && (
             <div className={styles.files}>
               {files.attached.map((file) => (

@@ -273,11 +273,26 @@ try {
     }
     if ((await dialog.count()) > 0) await dialog.getByTestId('feed-add-close').click();
 
+    /**
+     * The list is the source's once its heading names it and its rows have stopped changing: the rows of the
+     * source shown before linger for a moment, and counting then counted both.
+     */
+    async function settled(name) {
+      await page.waitForFunction((want) => document.querySelector('[data-testid="feed-heading"]')?.textContent?.trim() === want, name, { timeout: 10_000 }).catch(() => undefined);
+      let before = -1;
+      for (let at = 0; at < 20; at += 1) {
+        const now = await page.getByTestId('feed-row').count();
+        if (now > 0 && now === before) break;
+        before = now;
+        await page.waitForTimeout(250);
+      }
+    }
+
     // ---- photos ----
     const pixelRow = page.locator(`[data-testid="feed-source-row"][data-source="${PIXELFED.name}"]`);
     if (record(await pixelRow.waitFor({ timeout: 10_000 }).then(() => true, () => false), 'photos: the Pixelfed source is in the menu')) {
       await pixelRow.click();
-      await page.getByTestId('feed-row').first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+      await settled(PIXELFED.name);
       const pictures = await page.getByTestId('feed-row-picture').evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().width)));
       record(pictures.length === 1 && pictures[0] > 0, `photos: the entry with a photo is drawn with it, the one behind a warning without (${pictures.join(', ')})`);
       await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
@@ -297,8 +312,11 @@ try {
     const videoRow = page.locator(`[data-testid="feed-source-row"][data-source="${PEERTUBE.name}"]`);
     if (record(await videoRow.waitFor({ timeout: 10_000 }).then(() => true, () => false), 'videos: the PeerTube source is in the menu')) {
       await videoRow.click();
-      await page.getByTestId('feed-row').first().waitFor({ timeout: 10_000 }).catch(() => undefined);
-      record((await page.getByTestId('feed-row-picture').count()) === 1, 'videos: the video is drawn with its thumbnail');
+      await settled(PEERTUBE.name);
+      // Drawn a moment after its row: waited for, rather than counted the instant the row appears.
+      await page.getByTestId('feed-row-picture').first().waitFor({ timeout: 5_000 }).catch(() => undefined);
+      const pictures = await page.getByTestId('feed-row-picture').count();
+      record(pictures === 1, `videos: the video is drawn with its thumbnail (${pictures} drawn, ${await page.getByTestId('feed-row').count()} rows)`);
       await page.getByTestId('feed-row-open').first().click();
       const article = page.getByTestId('feed-article');
       await article.locator('img').first().waitFor({ timeout: 10_000 }).catch(() => undefined);
@@ -319,7 +337,9 @@ try {
         const range = document.createRange();
         if (words !== null) range.selectNodeContents(words);
         const text = words === null ? null : range.getBoundingClientRect();
-        const gap = text === null || mine[1] === null ? null : Math.round(mine[1].left - text.right);
+        // Whatever comes after the name - the pencil for its owner, the list for others - starts right after it.
+        const next = words?.nextElementSibling?.getBoundingClientRect() ?? null;
+        const gap = text === null || next === null ? null : Math.round(next.left - text.right);
         return { overlaps: mine.some((a) => tools.some((b) => meet(a, b))), heading: Math.round(mine[0]?.width ?? 0), gap };
       });
       await page.setViewportSize({ width: 1440, height: 1000 });

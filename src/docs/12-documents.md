@@ -307,6 +307,18 @@ top** - each one a request it fills in for you.
 **Summarise**, in the bar, asks for a summary of the whole document **in the
 chat**: the model is offered only the tools that read, and nothing is written.
 
+**What you select is what you mean.** Select lines in the document - part of
+one, several paragraphs, list items, table cells - and go to the chat box: the
+lines wait quoted above it, **Selected: 2 lines** with the lines themselves (the
+first few, and **…N more** to open the rest), and go with your next message,
+staying quoted above your words in the conversation. The model is told these are
+the lines you are referring to and which blocks of the document hold them, so
+*rewrite these*, *translate this* or *make this a table* changes those lines and
+leaves the rest alone. If the document changed after you selected them, they are
+looked for again by their words. **×** leaves them out, and a caret put down in
+the document clears them. With a selection made, **Ask AI** on the same page is
+told what is selected too.
+
 Files go into the chat too: drop one on it, paste a picture, or pick one with
 the paperclip. It waits in a chip above the box and goes with your next message
 - a picture to the model as a picture, and a text file, a PDF, a CSV or a

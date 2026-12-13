@@ -184,7 +184,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [menu, setMenu] = useState<{ agentId: string; x: number; y: number } | null>(null);
   const [membersOpen, setMembersOpen] = useState(false);
   const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
-  const [confirming, setConfirming] = useState<'delete' | 'leave' | null>(null);
+  const [confirming, setConfirming] = useState<'delete' | 'leave' | 'hide' | null>(null);
   /** Somebody chosen from @ who is not in the channel yet, waiting for a yes before they are added. */
   const [inviting, setInviting] = useState<{ offer: Exclude<Offer, { kind: 'member' }>; start: number; query: string } | null>(null);
   /** The workspace's people and agents, for @ to invite whoever is not in it yet. */
@@ -382,7 +382,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       .filter((one) => one.username !== me)
       .filter((one) => fits(one.mention, one.name))
       .map((member) => ({ kind: 'member', member }));
-    const people: Offer[] = (candidates?.people ?? [])
+    // Nobody is brought into a direct conversation; an agent may be.
+    const people: Offer[] = (group?.direct ? [] : candidates?.people ?? [])
       .filter((one) => one.username !== me && !members.some((member) => member.username === one.username))
       .filter((one) => fits(one.username, one.displayName))
       .map((one) => ({ kind: 'person', username: one.username, name: one.displayName }));
@@ -391,7 +392,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       .filter((one) => fits(one.name, one.name))
       .map((one) => ({ kind: 'agent', agentId: one.id, name: one.name }));
     return [...inIt, ...people, ...agents].slice(0, 8);
-  }, [suggest, members, me, candidates]);
+  }, [suggest, members, me, candidates, group?.direct]);
 
   function readSuggest(text: string, caret: number) {
     const found = mentionAt(text, caret);
@@ -542,15 +543,21 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     <div className={`${chat.chat} ${styles.page}`} data-testid="group-chat">
       <header className={styles.header}>
         <div className={styles.titleBlock}>
-          <h2 className={styles.title} data-testid="group-chat-title">{group.title}</h2>
+          <h2 className={styles.title} data-testid="group-chat-title" data-direct={group.direct ? 'true' : undefined}>{group.title}</h2>
           <span className={styles.subtitle}>
-            {tf('{people} people, {agents} agents', { people: people.length, agents: agentsIn.length })}
+            {/* A direct conversation is with a person, and says so where a channel counts its people. */}
+            {group.direct
+              ? agentsIn.length === 0
+                ? t('Direct conversation')
+                : tf('Direct conversation, {agents} agents', { agents: agentsIn.length })
+              : tf('{people} people, {agents} agents', { people: people.length, agents: agentsIn.length })}
           </span>
         </div>
         <div className={styles.headerRight}>
           {/* Who is in it, at a glance: the first few, then how many more. */}
           <span className={styles.faces} aria-hidden="true" data-testid="group-chat-faces">
-            {members.slice(0, 5).map((one) => (
+            {/* Yourself is left out of a direct conversation's faces: the face there is who it is with. */}
+            {members.filter((one) => !group.direct || one.username !== me).slice(0, 5).map((one) => (
               <span key={`${one.kind}:${one.id}`} className={one.kind === 'AGENT' ? styles.faceAgent : styles.face} title={one.name}>
                 {initialsOf(one.name)}
               </span>
@@ -582,13 +589,16 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             setGroup(await renameGroupChat(groupId, title));
             onChangedRef.current();
           }}
-          onLeave={() => setConfirming('leave')}
+          onLeave={() => setConfirming(group.direct ? 'hide' : 'leave')}
           onDelete={() => setConfirming('delete')}
         />
       )}
 
       <div className={chat.log} data-testid="group-chat-messages">
-        {messages.length === 0 && <p className={styles.empty}>{t('Nothing has been said yet. Name an agent with @ to have it answer.')}</p>}
+        {messages.length === 0 && !group.direct && <p className={styles.empty}>{t('Nothing has been said yet. Name an agent with @ to have it answer.')}</p>}
+        {messages.length === 0 && group.direct && (
+          <p className={styles.empty}>{tf('Nothing has been said yet. Whatever you write here only {name} reads.', { name: group.title })}</p>
+        )}
         {messages.map((message) => {
           const mine = message.username === me;
           const forMe = !mine && names(message.content, me);
@@ -771,7 +781,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           className={chat.composerInput}
           value={draft}
           rows={1}
-          placeholder={t('Write to the channel - @ names somebody')}
+          placeholder={group.direct ? tf('Write to {name}', { name: group.title }) : t('Write to the channel - @ names somebody')}
           aria-label={t('Message')}
           data-testid="group-chat-input"
           onChange={(event) => {
@@ -805,7 +815,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       />
       <ConfirmDialog
         subject={confirming === null ? null : group.title}
-        kind={confirming === 'delete' ? 'deleteGroupChat' : 'leaveGroupChat'}
+        kind={confirming === 'delete' ? 'deleteGroupChat' : confirming === 'hide' ? 'hideDirectChat' : 'leaveGroupChat'}
         onClose={() => setConfirming(null)}
         onConfirm={async () => {
           if (confirming === 'delete') await deleteGroupChat(groupId);
@@ -858,7 +868,7 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
 
   const wanted = query.trim().toLowerCase();
   const fits = (...said: string[]) => wanted === '' || said.some((one) => one.toLowerCase().includes(wanted));
-  const peopleOut = (candidates?.people ?? []).filter(
+  const peopleOut = (group.direct ? [] : candidates?.people ?? []).filter(
     (one) => !group.members.some((member) => member.username === one.username) && fits(one.displayName, one.username),
   );
   const agentsOut = (candidates?.agents ?? []).filter((one) => one.usable && !group.members.some((member) => member.agentId === one.id) && fits(one.name));
@@ -870,6 +880,8 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
 
   return (
     <section className={styles.membersPanel} data-testid="group-chat-members">
+      {/* A direct conversation is named after the other person, for each of the two: there is nothing to rename. */}
+      {!group.direct && (
       <div className={styles.renameRow}>
         <input
           className={styles.field}
@@ -884,6 +896,7 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
           onClick={() => void onRename(title.trim()).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : t('Could not apply the change.')))}
         >{t('Rename')}</button>
       </div>
+      )}
       <ul className={styles.memberList}>
         {group.members.map((member) => (
           <li key={member.id} className={styles.memberRow} data-testid="group-chat-member">
@@ -903,7 +916,7 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
                 <option value="JUDGES">{t('When it judges it should')}</option>
               </Select>
             )}
-            {member.username !== me && (
+            {member.username !== me && !(group.direct && member.kind === 'PERSON') && (
               <button type="button" className={styles.linkButton} onClick={() => void act(() => removeGroupChatMember(group.id, member.id))}>
                 {t('Remove')}
               </button>
@@ -916,8 +929,8 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
         <input
           className={styles.field}
           value={query}
-          placeholder={t('Add people or agents…')}
-          aria-label={t('Add people or agents')}
+          placeholder={group.direct ? t('Add agents…') : t('Add people or agents…')}
+          aria-label={group.direct ? t('Add agents') : t('Add people or agents')}
           aria-expanded={adding}
           data-testid="group-chat-add-search"
           onChange={(event) => {
@@ -974,7 +987,9 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
       </div>
       {error !== null && <p className={styles.error} role="alert">{error}</p>}
       <div className={styles.dangerRow}>
-        <button type="button" className={styles.linkButton} onClick={onLeave}>{t('Leave channel')}</button>
+        <button type="button" className={styles.linkButton} onClick={onLeave} data-testid="group-chat-leave">
+          {group.direct ? t('Hide conversation') : t('Leave channel')}
+        </button>
         {group.mayDelete && (
           <button type="button" className={styles.dangerButton} onClick={onDelete}>{t('Delete channel')}</button>
         )}

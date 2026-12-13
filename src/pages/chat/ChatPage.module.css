@@ -661,6 +661,36 @@
   color: var(--color-text-muted);
 }
 
+/* Whether a row is an agent, Claude Code or a person: pushed to the row's right edge. */
+.pickerKind {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+}
+
+.pickerClaudeTag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+  font-size: var(--text-2xs);
+  line-height: 18px;
+}
+
+/* Agents, then People: drawn only once the list is long. */
+.pickerHeading {
+  margin: 0;
+  padding: var(--space-8) var(--space-12) var(--space-4);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
 .pickerEmpty {
   margin: 0;
   padding: var(--space-12);

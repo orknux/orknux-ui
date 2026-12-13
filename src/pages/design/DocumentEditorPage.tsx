@@ -65,7 +65,8 @@ import { matches, useSaveShortcut } from '../../session/shortcut';
 import { shellUser } from '../../session/user';
 import shell from './DesignImageEditorPage.module.css';
 import { CLAUDE_CODE_MODEL, DesignChat, askThroughClaudeCode, useChatFiles, useChatModels } from './DesignChat';
-import { afterAnswer } from '../../api/attachments';
+import { afterAnswer, selectionLines, withSelectionsSaid } from '../../api/attachments';
+import type { TurnSelection } from '../../api/attachments';
 import { awaitEditorAsk, beginDocumentAsk } from '../../api/editorAsks';
 import { askClaudeCode } from '../../api/chat';
 import type { ChatIdea } from './DesignChat';
@@ -77,7 +78,7 @@ import { DocumentFind } from './DocumentFind';
 import { DocumentHistory, DocumentVersionView } from './DocumentHistory';
 import type { OpenVersion } from './DocumentHistory';
 import { DocumentPaper, geometryOf, useDocumentEditor } from './DocumentPaper';
-import { DocumentSelectionTools } from './DocumentSelectionTools';
+import { DocumentSelectionTools, chatSelectionOf } from './DocumentSelectionTools';
 import { DocumentLinkPickerDialog } from './DocumentLinkPickerDialog';
 import { DocumentSide } from './DocumentSide';
 import type { ChangedRange } from './DocumentPaper';
@@ -128,6 +129,9 @@ const modelKey = (workspaceId: string) => `orknux.document.model.${workspaceId}`
 
 /** How often the document is read again while a model writes in it, so its changes appear as they are saved. */
 const FOLLOW_MS = 1500;
+
+/** How much of a selection Ask AI's page subject carries; the server keeps a thousand characters of it in all. */
+const SUBJECT_SELECTION = 800;
 
 /** How much of the text before the caret is sent for a suggestion; the server cuts it to its own Tunable. */
 const SENT_BEFORE = 20_000;
@@ -276,6 +280,12 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
   const [talkError, setTalkError] = useState<string | null>(null);
   /** The chat answering about the document - Explain, Summarise - which writes nothing, so the page stays editable. */
   const [consulting, setConsulting] = useState(false);
+  /**
+   * What is selected in the document, for the chat's next turn: the lines "these" means. Kept when the
+   * focus moves to the chat box - which is where the person goes next - and changed only by a selection
+   * made in the document, or cleared by a caret put down there, the × over the box, or the turn it went with.
+   */
+  const [chatSelection, setChatSelection] = useState<TurnSelection | null>(null);
 
   const scope = useRef<HTMLDivElement | null>(null);
   const upload = useRef<HTMLInputElement | null>(null);
@@ -308,8 +318,22 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const unsaved = useMemo(() => held !== null && editor !== null && fingerprint(editor, settings) !== saved, [held, editor, settings, saved, tick]);
 
-  // The document on screen is what "this" means to Ask AI; the server can read it through its own tools.
-  usePageSubject(held === null ? null : { kind: 'document', id: held.id, title: held.name, detail: `In the catalog "${held.catalogName}".` });
+  // The document on screen is what "this" means to Ask AI; the server can read it through its own tools. What is selected in it goes with it.
+  const selectedForAsk = chatSelection === null ? '' : selectionLines(chatSelection).join(' / ');
+  usePageSubject(
+    held === null
+      ? null
+      : {
+          kind: 'document',
+          id: held.id,
+          title: held.name,
+          detail:
+            `In the catalog "${held.catalogName}".` +
+            (selectedForAsk === ''
+              ? ''
+              : ` They have selected these lines in it, which are what "this" and "these" mean: "${selectedForAsk.length > SUBJECT_SELECTION ? `${selectedForAsk.slice(0, SUBJECT_SELECTION)}…` : selectedForAsk}".`),
+        },
+  );
 
   // -- Loading ------------------------------------------------------------
 
@@ -369,6 +393,21 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
       // A conversation that cannot be kept is still a conversation.
     }
   }, [talk, documentId]);
+
+  /*
+   * What is selected, held for the chat: only a selection the person made in the document, with it
+   * focused - the page following a model's saves moves the selection too, and that is not theirs.
+   */
+  useEffect(() => {
+    if (editor === null) return;
+    const chosen = () => {
+      if (editor.isFocused) setChatSelection(chatSelectionOf(editor));
+    };
+    editor.on('selectionUpdate', chosen);
+    return () => {
+      editor.off('selectionUpdate', chosen);
+    };
+  }, [editor]);
 
   // Follow the editor's selection, so the suggestion and the bar's states are drawn for where the caret is.
   useEffect(() => {
@@ -617,9 +656,15 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
     // The model writes in what is saved, so what is on screen is saved first.
     if (unsaved && !(await save())) return;
     const attachments = files.take();
-    const sent: DocumentTurn[] = [...talk, { role: 'user', content: said, ...(attachments.length > 0 ? { attachments } : {}) }];
+    // What is selected goes with what is typed; an idea's card speaks of the whole document.
+    const selection = idea === undefined ? chatSelection : null;
+    const sent: DocumentTurn[] = [
+      ...talk,
+      { role: 'user', content: said, ...(attachments.length > 0 ? { attachments } : {}), ...(selection !== null ? { selection } : {}) },
+    ];
     setTalk(sent);
     setAsking('');
+    if (selection !== null) setChatSelection(null);
     setAnswering(true);
     setChanged(null);
     writingNow.current = true;
@@ -638,7 +683,7 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
     try {
       const answered =
         modelId === CLAUDE_CODE_MODEL
-          ? await askThroughClaudeCode(workspaceId, `the document ${held.name}`, sent, revision, () => fetchDocument(held.id)).then(
+          ? await askThroughClaudeCode(workspaceId, `the document ${held.name}`, withSelectionsSaid(sent), revision, () => fetchDocument(held.id)).then(
               (asked) => ({ answer: asked.answer, changed: asked.changed, document: asked.item, compacted: null }),
             )
           : await askKept(held.id, sent, false);
@@ -1334,6 +1379,8 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
             placeholder={t('Describe what to write')}
             inputLabel={t('What to write')}
             files={files}
+            selection={chatSelection}
+            onDropSelection={() => setChatSelection(null)}
             footer={
               <>
                 {error !== null && held !== null && (

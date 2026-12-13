@@ -115,6 +115,8 @@ export function ModulesSection({ onPending, busy = false }: ModulesSectionProps)
           {t('Modules')}
           <FieldHint label={t('Modules')}>
             {t('Orknux Modular. A perspective or a page switched off is taken out of everybody’s navigation, administrators’ included, and its address shows that it is switched off. Where the server can tell its doors apart it refuses them to everybody but administrators, offers no agent its tools and runs none of its background work.')}
+            {' '}
+            {t('As an administrator you can still open a switched-off page by its address, to check it; it is marked as switched off for users.')}
           </FieldHint>
         </span>
       </h2>
@@ -135,9 +137,6 @@ export function ModulesSection({ onPending, busy = false }: ModulesSectionProps)
                 {tf('Switched off for users: {list}', { list: off.map(labelOf).join(', ') })}
               </span>
             )}
-          </p>
-          <p className={page.settingNote}>
-            {t('As an administrator you can still open a switched-off page by its address, to check it; it is marked as switched off for users.')}
           </p>
 
           <div className={styles.tree} data-testid="modules-tree">

@@ -28,6 +28,7 @@ import { PodcastDock } from './PodcastDock';
 import { CornerButtons } from './CornerButtons';
 import { McpConnect } from './McpConnect';
 import { DeviceIndicators } from './DeviceIndicators';
+import { FooterPins } from './FooterPins';
 import { useMyDevices } from '../api/devices';
 import styles from './AppShell.module.css';
 import { ResizeHandle, useDragSize } from './DragSize';
@@ -694,6 +695,12 @@ export function AppShell({
         inside this, so there is no screen it can be missing from.
       */}
       <footer className={where === 'Chat' ? `${styles.attributionBar} ${styles.attributionBarChat}` : styles.attributionBar} data-shell-footer="">
+        {/*
+          The person's pinned pages, at the left end of the same line, level
+          with the attribution and the client pills: a page they keep going
+          back to, one click from every other page.
+        */}
+        <FooterPins title={title} inline={where === 'Chat'} />
         <Attribution compact />
         {/*
           The chat page's corner is its composer's, so the clients and Orknux
