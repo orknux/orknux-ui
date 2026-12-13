@@ -1055,9 +1055,9 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
 
             <div className={styles.setting}>
               <span className={styles.labelWithHint}>
-                <label className={styles.settingLabel} htmlFor="group-chats-shown">{t('Group Chats Listed')}</label>
-                <FieldHint label={t('Group Chats Listed')}>
-                  <p>{t('How many group chats the Chat page lists above Recent before Show all, from 1 to 50.')}</p>
+                <label className={styles.settingLabel} htmlFor="group-chats-shown">{t('Channels Listed')}</label>
+                <FieldHint label={t('Channels Listed')}>
+                  <p>{t('How many channels the Chat page lists above Chats before Show all, from 1 to 50.')}</p>
                 </FieldHint>
               </span>
               <input

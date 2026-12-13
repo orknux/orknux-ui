@@ -471,3 +471,37 @@ export async function previewFeedLemmy(workspaceId: string, lemmy: FeedLemmyList
   );
   return data.feedLemmyPreview;
 }
+
+/** What a field of the Add a source dialog asks a server to suggest. */
+export type FeedFediverseSuggestionWhat = 'COMMUNITY' | 'HASHTAG' | 'ACCOUNT';
+
+/** One row a Lemmy community, hashtag or account field offers. */
+export interface FeedFediverseSuggestion {
+  /** Exactly what picking it puts in the field: `technology`, `linux@lemmy.ml`, `rust`, `name@server`. */
+  value: string;
+  /** A community's title or an account's display name, where that says more than `value`. */
+  title: string | null;
+  /** A community's subscribers or an account's followers. */
+  followers: number | null;
+  /** How many posts carried a hashtag over the past week. */
+  uses: number | null;
+}
+
+/**
+ * What a Lemmy or Mastodon server suggests for what has been typed so far. A
+ * server that cannot be reached or says no answers an empty list, never an
+ * error, since this is asked as somebody types.
+ */
+export async function suggestFeedFediverse(
+  workspaceId: string,
+  what: FeedFediverseSuggestionWhat,
+  instance: string,
+  prefix: string,
+): Promise<FeedFediverseSuggestion[]> {
+  const data = await graphql<{ feedFediverseSuggestions: FeedFediverseSuggestion[] }>(
+    `query FeedFediverseSuggestions($workspaceId: ID!, $what: FeedFediverseSuggestionWhat!, $instance: String!, $prefix: String) {
+       feedFediverseSuggestions(workspaceId: $workspaceId, what: $what, instance: $instance, prefix: $prefix) { value title followers uses } }`,
+    { workspaceId, what, instance, prefix },
+  );
+  return data.feedFediverseSuggestions;
+}

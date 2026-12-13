@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 
+import { ApiError } from '../../api/client';
 import { previewFeedLemmy, previewFeedMastodon } from '../../api/feeds';
 import type { FeedLemmyListing, FeedLemmySort, FeedMastodonListing, FeedMastodonTimeline, FeedSearchResult } from '../../api/feeds';
 import dialog from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
 import { t } from '../../i18n';
 import styles from './FeedsPage.module.css';
+import { FeedSuggestField } from './FeedSuggestField';
 
 /** How long typing waits before the server is asked, so a hashtag typed is one request and not one per letter. */
 const ASK_PAUSE_MS = 900;
@@ -42,13 +44,28 @@ export function lemmySent(listing: FeedLemmyListing): FeedLemmyListing {
  * source would start with, so somebody knows what they are adding before they
  * add it - or the server's refusal, in words.
  */
-function usePreview<T>(workspaceId: string, listing: T, ready: boolean, key: string, ask: (workspaceId: string, listing: T) => Promise<FeedSearchResult[]>) {
+function usePreview<T>(
+  workspaceId: string,
+  listing: T,
+  ready: boolean,
+  key: string,
+  ask: (workspaceId: string, listing: T) => Promise<FeedSearchResult[]>,
+  onProblem: ((problem: string | null) => void) | undefined,
+) {
   const [results, setResults] = useState<FeedSearchResult[] | null>(null);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The server's own words behind a refusal said plainly, where it sent them: a tooltip, not the sentence. */
+  const [detail, setDetail] = useState<string | null>(null);
+  // Told to the dialog, which says nothing of its own when Add is refused for the same reason.
+  useEffect(() => {
+    onProblem?.(problem);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [problem]);
   useEffect(() => {
     setResults(null);
     setProblem(null);
+    setDetail(null);
     // Whatever was being asked about is no longer the question.
     setAsking(false);
     if (!ready) return;
@@ -60,7 +77,10 @@ function usePreview<T>(workspaceId: string, listing: T, ready: boolean, key: str
           if (!left) setResults(found);
         })
         .catch((cause) => {
-          if (!left) setProblem(cause instanceof Error ? cause.message : t('That did not work.'));
+          if (left) return;
+          setProblem(cause instanceof Error ? cause.message : t('That did not work.'));
+          const said = cause instanceof ApiError ? cause.arguments_?.detail : undefined;
+          setDetail(typeof said === 'string' ? said : null);
         })
         .finally(() => {
           if (!left) setAsking(false);
@@ -73,16 +93,16 @@ function usePreview<T>(workspaceId: string, listing: T, ready: boolean, key: str
     // The key is the listing's parts; the object itself is new on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, ready, key]);
-  return { results, asking, problem };
+  return { results, asking, problem, detail };
 }
 
 /** The preview's rows, or why there are none. */
-function Found({ results, asking, problem, testid }: { results: FeedSearchResult[] | null; asking: boolean; problem: string | null; testid: string }) {
+function Found({ results, asking, problem, detail, testid }: { results: FeedSearchResult[] | null; asking: boolean; problem: string | null; detail: string | null; testid: string }) {
   return (
     <>
       {asking && <p className={dialog.fieldHint}>{t('Asking the server…')}</p>}
       {problem !== null && (
-        <p className={dialog.error} role="alert" data-testid={`${testid}-problem`}>
+        <p className={dialog.error} role="alert" title={detail ?? undefined} data-testid={`${testid}-problem`}>
           {problem}
         </p>
       )}
@@ -109,6 +129,8 @@ export interface FeedMastodonFieldsProps {
   workspaceId: string;
   listing: FeedMastodonListing;
   onListing: (next: FeedMastodonListing) => void;
+  /** What the preview was refused with, or null: a dialog shows a refused Add only where it says something else. */
+  onProblem?: (problem: string | null) => void;
 }
 
 /**
@@ -119,10 +141,10 @@ export interface FeedMastodonFieldsProps {
  * API without an account, so there is nothing to set up first; a server that
  * keeps a timeline to its own members says so here.
  */
-export function FeedMastodonFields({ workspaceId, listing, onListing }: FeedMastodonFieldsProps) {
+export function FeedMastodonFields({ workspaceId, listing, onListing, onProblem }: FeedMastodonFieldsProps) {
   const ready = mastodonReady(listing) && listing.instance.trim().length >= 4;
   const sent = mastodonSent(listing);
-  const found = usePreview(workspaceId, sent, ready, `${sent.instance}|${sent.timeline}|${sent.target ?? ''}`, previewFeedMastodon);
+  const found = usePreview(workspaceId, sent, ready, `${sent.instance}|${sent.timeline}|${sent.target ?? ''}`, previewFeedMastodon, onProblem);
   const needs = listing.timeline === 'TAG' || listing.timeline === 'ACCOUNT';
   return (
     <div className={dialog.field}>
@@ -169,18 +191,18 @@ export function FeedMastodonFields({ workspaceId, listing, onListing }: FeedMast
           <label className={dialog.label} htmlFor="feed-mastodon-target">
             {listing.timeline === 'TAG' ? t('Hashtag') : t('Account')}
           </label>
-          <div className={dialog.inputWrapper}>
-            <input
-              id="feed-mastodon-target"
-              className={dialog.input}
-              type="text"
-              value={listing.target ?? ''}
-              onChange={(event) => onListing({ ...listing, target: event.target.value })}
-              placeholder={listing.timeline === 'TAG' ? '#rust' : '@Gargron@mastodon.social'}
-              spellCheck={false}
-              data-testid="feed-mastodon-target"
-            />
-          </div>
+          {/* Keyed on the timeline: a hashtag's list is not an account's, and must not linger as one. */}
+          <FeedSuggestField
+            key={listing.timeline}
+            id="feed-mastodon-target"
+            workspaceId={workspaceId}
+            instance={listing.instance}
+            what={listing.timeline === 'TAG' ? 'HASHTAG' : 'ACCOUNT'}
+            value={listing.target ?? ''}
+            onChange={(target) => onListing({ ...listing, target })}
+            placeholder={listing.timeline === 'TAG' ? '#rust' : '@Gargron@mastodon.social'}
+            testid="feed-mastodon-target"
+          />
         </div>
       )}
       <Found {...found} testid="feed-mastodon" />
@@ -192,6 +214,8 @@ export interface FeedLemmyFieldsProps {
   workspaceId: string;
   listing: FeedLemmyListing;
   onListing: (next: FeedLemmyListing) => void;
+  /** As on the Mastodon fields. */
+  onProblem?: (problem: string | null) => void;
 }
 
 /**
@@ -200,10 +224,10 @@ export interface FeedLemmyFieldsProps {
  * another server holds, or its pasted address - and the order of its posts.
  * Read through the server's public API without an account.
  */
-export function FeedLemmyFields({ workspaceId, listing, onListing }: FeedLemmyFieldsProps) {
+export function FeedLemmyFields({ workspaceId, listing, onListing, onProblem }: FeedLemmyFieldsProps) {
   const ready = lemmyReady(listing) && listing.instance.trim().length >= 4 && listing.community.trim().length >= 2;
   const sent = lemmySent(listing);
-  const found = usePreview(workspaceId, sent, ready, `${sent.instance}|${sent.community}|${sent.sort}`, previewFeedLemmy);
+  const found = usePreview(workspaceId, sent, ready, `${sent.instance}|${sent.community}|${sent.sort}`, previewFeedLemmy, onProblem);
   return (
     <div className={dialog.field}>
       <div className={styles.fediverseGrid}>
@@ -230,18 +254,16 @@ export function FeedLemmyFields({ workspaceId, listing, onListing }: FeedLemmyFi
           <label className={dialog.label} htmlFor="feed-lemmy-community">
             {t('Lemmy community')}
           </label>
-          <div className={dialog.inputWrapper}>
-            <input
-              id="feed-lemmy-community"
-              className={dialog.input}
-              type="text"
-              value={listing.community}
-              onChange={(event) => onListing({ ...listing, community: event.target.value })}
-              placeholder="technology"
-              spellCheck={false}
-              data-testid="feed-lemmy-community"
-            />
-          </div>
+          <FeedSuggestField
+            id="feed-lemmy-community"
+            workspaceId={workspaceId}
+            instance={listing.instance}
+            what="COMMUNITY"
+            value={listing.community}
+            onChange={(community) => onListing({ ...listing, community })}
+            placeholder="technology"
+            testid="feed-lemmy-community"
+          />
         </div>
       </div>
       <Select value={listing.sort} onChange={(value) => onListing({ ...listing, sort: value as FeedLemmySort })} className={styles.discoverPicker} aria-label={t('Sort')} data-testid="feed-lemmy-sort">

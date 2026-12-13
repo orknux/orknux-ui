@@ -1,13 +1,21 @@
 /**
- * Group chats: the section above Recent, a group chat started from it, @ names
+ * Channels (group chats): the section above Chats, a channel started from it, @ names
  * offered as they are typed, and two people seeing each other's lines live.
  *
- * - The Chat sidebar draws a "Group chats" section, above Recent, listing as
+ * - The Chat sidebar draws a "Channels" section, above Chats, listing as
  *   many as the person chose in Preferences and the rest behind Show all.
  * - The + beside it starts one with another person in it, and opens it.
  * - Typing @ and a few letters offers the members; Enter puts the whole name in.
  * - What one person sends is drawn on the other's page without a reload, marked
  *   where it names them, and the answer comes back the same way.
+ * - The group chat sits where a direct message does: the same title bar
+ *   position, message column and composer box, measured against one at two
+ *   window sizes.
+ * - @ also offers people of the workspace who are not in it yet, marked as an
+ *   invitation and as a Person; choosing one adds them, then names them.
+ * - The Members panel adds through one search field whose rows say Person or
+ *   Agent, and its member rows say the same.
+ * - The sidebar leaves room between Channels and Chats.
  *
  * No model: nothing here asks an agent. The second person is an internal user
  * the check makes for itself, so it needs nothing of the installation but an
@@ -17,6 +25,8 @@ import { BASE, USER, WORKSPACE, open, record, finish, shot } from './suite/harne
 
 const PREFIX = 'zzGroupCheck';
 const MATE = 'zzgroupmate';
+/** Somebody of the workspace who is not in the group chat: what @ and the Members panel invite. */
+const GUEST = 'zzgroupguest';
 // Made for this run and never written down, so the second person cannot be signed in as once the check is over.
 const MATE_PASSWORD = `zz-${crypto.randomUUID()}`;
 const stamp = Date.now();
@@ -34,37 +44,46 @@ async function sweep() {
 
 /** The second person: an internal user holding the built-in administrator role, so it can open any workspace. */
 let mateId;
+let guestId;
 async function mate() {
-  const held = (await graphql('query ($s: String) { users(search: $s) { id username } }', { s: MATE })).users.find((one) => one.username === MATE);
+  mateId = await person(MATE, 'Group Mate');
+  guestId = await person(GUEST, 'Group Guest');
+  await graphql('mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }', { id: mateId, p: MATE_PASSWORD });
+}
+
+/** An internal user by [username], made or given back the built-in roles a run before took away. */
+async function person(username, displayName) {
+  const held = (await graphql('query ($s: String) { users(search: $s) { id username } }', { s: username })).users.find((one) => one.username === username);
   let id = held?.id;
   const roles = (await graphql('{ roles { id builtin } }')).roles;
   if (id !== undefined) {
     // Left with no role by the run before.
     await graphql('mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }', {
       id,
-      input: { displayName: 'Group Mate', roleIds: roles.filter((one) => one.builtin).map((one) => one.id) },
+      input: { displayName, roleIds: roles.filter((one) => one.builtin).map((one) => one.id) },
     });
   } else {
     id = (
       await graphql('mutation ($input: UserInput!) { createUser(input: $input) { id } }', {
-        input: { username: MATE, displayName: 'Group Mate', roleIds: roles.filter((one) => one.builtin).map((one) => one.id) },
+        input: { username, displayName, roleIds: roles.filter((one) => one.builtin).map((one) => one.id) },
       })
     ).createUser.id;
   }
-  mateId = id;
-  await graphql('mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }', { id, p: MATE_PASSWORD });
+  return id;
 }
 
-/** There is no deleting a user, so the second person is left holding no role and a password nobody knows. */
+/** There is no deleting a user, so the people made here are left holding no role and a password nobody knows. */
 async function disarm() {
-  if (mateId === undefined) return;
-  await graphql('mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }', {
-    id: mateId,
-    input: { displayName: 'Group Mate', roleIds: [] },
-  }).catch(() => undefined);
-  await graphql('mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }', { id: mateId, p: `zz-${crypto.randomUUID()}` }).catch(
-    () => undefined,
-  );
+  for (const [id, displayName] of [[mateId, 'Group Mate'], [guestId, 'Group Guest']]) {
+    if (id === undefined) continue;
+    await graphql('mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }', {
+      id,
+      input: { displayName, roleIds: [] },
+    }).catch(() => undefined);
+    await graphql('mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }', { id, p: `zz-${crypto.randomUUID()}` }).catch(
+      () => undefined,
+    );
+  }
 }
 
 await sweep();
@@ -88,12 +107,19 @@ await page.waitForSelector('[data-testid="group-chat-list"]', { timeout: 25_000 
 await page.waitForTimeout(800);
 
 const layout = await page.evaluate(() => {
-  const headers = [...document.querySelectorAll('button')].filter((one) => ['Group chats', 'Direct messages'].includes((one.textContent ?? '').trim()));
+  const headers = [...document.querySelectorAll('button')].filter((one) => ['Channels', 'Chats'].includes((one.textContent ?? '').trim()));
   const top = (name) => headers.find((one) => one.textContent.trim() === name)?.getBoundingClientRect().top ?? null;
-  return { groups: top('Group chats'), recent: top('Direct messages') };
+  return { groups: top('Channels'), recent: top('Chats') };
 });
-record(layout.groups !== null, 'the Chat sidebar draws a Group chats section');
-record(layout.recent === null || layout.groups < layout.recent, `and it is above Recent (${layout.groups} < ${layout.recent})`);
+record(layout.groups !== null, 'the Chat sidebar draws a Channels section');
+record(layout.recent === null || layout.groups < layout.recent, `and it is above Chats (${layout.groups} < ${layout.recent})`);
+// Room between the end of one section and the next one's header, so the two lists do not read as one.
+const between = await page.evaluate(() => {
+  const list = document.querySelector('[data-testid="group-chat-list"]');
+  const dm = [...document.querySelectorAll('button')].find((one) => (one.textContent ?? '').trim() === 'Chats')?.parentElement;
+  return list && dm ? Math.round(dm.getBoundingClientRect().top - list.getBoundingClientRect().bottom) : null;
+});
+record(between !== null && between >= 20, `there is room between Channels and the Chats header (${between}px, at least 20: the 12 of any two rows was what read as one list)`);
 
 const listed = await page.locator('[data-testid="group-chat-row"]').count();
 const mine = await page.locator('[data-testid="group-chat-row"]', { hasText: PREFIX }).count();
@@ -133,23 +159,49 @@ const drawnAs = await page.evaluate(() => {
 });
 record(drawnAs.barRule === 'solid' && drawnAs.barFill !== drawnAs.pageFill, `the name and Members sit in a title bar, not among the messages (${JSON.stringify(drawnAs)})`);
 record(drawnAs.sendInsideBox && /composerBox/.test(drawnAs.boxClass), `the composer is the one-to-one chat's box, Send inside it (${drawnAs.boxClass})`);
-const flush = await page.evaluate(() => {
-  const bar = document.querySelector('[data-testid="group-chat-title"]')?.closest('header')?.getBoundingClientRect();
-  const frame = document.querySelector('[data-testid="group-chat"]')?.parentElement?.getBoundingClientRect();
-  return bar && frame ? { gapAbove: Math.round(bar.top - frame.top), left: Math.round(bar.left - frame.left), right: Math.round(frame.right - bar.right) } : null;
-});
-record(flush !== null && flush.gapAbove <= 1 && flush.left <= 1 && flush.right <= 1, `the title bar meets the top bar and the frame's sides, with no margin round it (${JSON.stringify(flush)})`);
-await page.click('[data-testid="group-chat-members-toggle"]');
-await page.waitForSelector('[data-testid="group-chat-members"]', { timeout: 5_000 }).catch(() => undefined);
-const sizes = await page.evaluate(() => {
-  const panel = document.querySelector('[data-testid="group-chat-members"]');
-  const px = (el) => (el ? parseFloat(getComputedStyle(el).fontSize) : null);
-  const pick = panel?.querySelector('button[aria-haspopup], [role="combobox"]');
-  const button = [...(panel?.querySelectorAll('button') ?? [])].find((one) => (one.textContent ?? '').trim() === 'Add');
-  return { pick: px(pick), button: px(button) };
-});
-record(sizes.pick !== null && sizes.button !== null && sizes.pick <= sizes.button + 1, `the Members panel's pickers are the size of its buttons (${JSON.stringify(sizes)})`);
-await page.click('[data-testid="group-chat-members-toggle"]');
+
+/*
+ * Laid out as a direct message is, measured against one at the same window size: the title bar, the column the
+ * lines are drawn in, and the composer's box - where it starts, how wide it is, and how far it sits from the bottom.
+ */
+const geometry = () =>
+  page.evaluate(() => {
+    const box = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: Math.round(r.left), width: Math.round(r.width), top: Math.round(r.top), fromBottom: Math.round(window.innerHeight - r.bottom) };
+    };
+    const group = document.querySelector('[data-testid="group-chat"]') !== null;
+    const input = document.querySelector(group ? '[data-testid="group-chat-input"]' : 'form textarea');
+    const composer = input?.closest('[class*="composerBox"]') ?? null;
+    return {
+      bar: box(group ? document.querySelector('[data-testid="group-chat-title"]')?.closest('header') : document.querySelector('[class*="_titleBar_"]')),
+      column: box(group ? document.querySelector('[data-testid="group-chat-messages"]') : document.querySelector('[class*="_log_"]')),
+      composer: box(composer),
+      form: box(composer?.closest('form')),
+    };
+  });
+const near = (a, b) => a !== null && b !== null && Object.keys(a).every((key) => Math.abs(a[key] - b[key]) <= 2);
+const dmChat = (await graphql('query ($w: ID!) { chatSessions(workspaceId: $w) { id } }', { w: WORKSPACE })).chatSessions[0];
+record(dmChat !== undefined, 'the workspace has a direct message to measure the group chat against');
+for (const [width, height] of [[2000, 1000], [1440, 900]]) {
+  if (dmChat === undefined) break;
+  await page.setViewportSize({ width, height });
+  await page.goto(`${BASE}/chat/${dmChat.id}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('form textarea', { state: 'visible', timeout: 25_000 });
+  await page.waitForTimeout(800);
+  const dm = await geometry();
+  await page.screenshot({ path: shot(`group-chat-dm-${width}.png`) });
+  await page.goto(`${BASE}/chat/group/${groupId}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="group-chat-input"]', { state: 'visible', timeout: 25_000 });
+  await page.waitForTimeout(800);
+  const grp = await geometry();
+  await page.screenshot({ path: shot(`group-chat-group-${width}.png`) });
+  record(near(grp.composer, dm.composer) && near(grp.form, dm.form), `at ${width}x${height} the composer's box sits exactly where a direct message's does (group ${JSON.stringify(grp.composer)}, dm ${JSON.stringify(dm.composer)})`);
+  record(near({ left: grp.column?.left, width: grp.column?.width }, { left: dm.column?.left, width: dm.column?.width }), `and the lines are drawn in the same column (group ${JSON.stringify(grp.column)}, dm ${JSON.stringify(dm.column)})`);
+  record(near({ left: grp.bar?.left, width: grp.bar?.width, top: grp.bar?.top }, { left: dm.bar?.left, width: dm.bar?.width, top: dm.bar?.top }), `under a title bar where a direct message has its own (group ${JSON.stringify(grp.bar)}, dm ${JSON.stringify(dm.bar)})`);
+}
+await page.setViewportSize({ width: 1440, height: 900 });
 record(
   (await page.locator(`[data-testid="group-chat-row"][data-group-id="${groupId}"]`).count()) === 1,
   'and it is listed in the section',
@@ -177,6 +229,20 @@ record(offered.includes(`@${MATE}`), `typing @ offers the members by name (offer
 await page.keyboard.press('Enter');
 const typed = await page.inputValue('[data-testid="group-chat-input"]');
 record(typed === `Hello @${MATE} `, `Enter puts the whole name in (now "${typed}")`);
+// Somebody who is not in it yet is offered too, said to be an invitation and a person; choosing them adds them.
+await page.keyboard.type('and @zzgroupgu');
+await page.waitForSelector('[data-testid="group-chat-mentions"]', { state: 'visible', timeout: 5_000 }).catch(() => undefined);
+const invite = page.locator(`[data-testid="group-chat-mention"][data-invite="true"]`, { hasText: GUEST });
+const inviteText = (await invite.innerText().catch(() => '')).replace(/\s+/g, ' ');
+record(/invite/i.test(inviteText) && /Person/.test(inviteText), `@ offers somebody not in it yet, marked as an invitation and a Person ("${inviteText}")`);
+await page.keyboard.press('Enter');
+const invited = await page
+  .waitForFunction((guest) => document.querySelector('[data-testid="group-chat-input"]')?.value.endsWith(`@${guest} `), GUEST, { timeout: 10_000 })
+  .then(() => true)
+  .catch(() => false);
+const membersNow = (await graphql('query ($id: ID!) { groupChat(id: $id) { members { username } } }', { id: groupId })).groupChat?.members ?? [];
+record(invited && membersNow.some((one) => one.username === GUEST), `choosing them adds them to the group chat and names them (now "${await page.inputValue('[data-testid="group-chat-input"]')}")`);
+await page.fill('[data-testid="group-chat-input"]', `Hello @${MATE} `);
 await page.keyboard.type('are you there?');
 await page.keyboard.press('Enter');
 
@@ -194,6 +260,32 @@ const answered = await page
   .catch(() => false);
 record(answered, 'and the answer comes back to the first page the same way');
 await page.screenshot({ path: shot('group-chat.png') });
+
+/* ------------------------------------------------ the Members panel */
+
+await page.click('[data-testid="group-chat-members-toggle"]');
+await page.waitForSelector('[data-testid="group-chat-members"]', { timeout: 5_000 }).catch(() => undefined);
+const guestRow = page.locator('[data-testid="group-chat-member"]', { hasText: 'Group Guest' });
+record(/Person/.test((await guestRow.innerText().catch(() => '')) ?? ''), 'a member row says it is a Person');
+await guestRow.getByRole('button', { name: 'Remove' }).click().catch(() => undefined);
+await page.waitForFunction(() => ![...document.querySelectorAll('[data-testid="group-chat-member"]')].some((one) => one.textContent?.includes('Group Guest')), null, { timeout: 10_000 }).catch(() => undefined);
+const search = page.locator('[data-testid="group-chat-add-search"]');
+record((await search.count()) === 1 && (await page.locator('[data-testid="group-chat-members"] [role="combobox"], [data-testid="group-chat-members"] button[aria-haspopup]').count()) === 0, 'the panel adds through one search field, not pickers');
+await search.click().catch(() => undefined);
+await page.waitForTimeout(500);
+const agentOffered = await page.locator('[data-testid="group-chat-candidate"][data-kind="AGENT"]').first().innerText().catch(() => null);
+const agentsThere = (await graphql('query ($w: ID!) { groupChatCandidates(workspaceId: $w) { agents { usable } } }', { w: WORKSPACE })).groupChatCandidates.agents.some((one) => one.usable);
+record(!agentsThere || /Agent/.test(agentOffered ?? ''), `an agent it offers says it is an Agent (${agentsThere ? JSON.stringify(agentOffered) : 'none in the workspace'})`);
+await search.fill('zzgroupgu').catch(() => undefined);
+const guestOffered = page.locator('[data-testid="group-chat-candidate"][data-kind="PERSON"]', { hasText: GUEST });
+const guestText = (await guestOffered.innerText().catch(() => '')).replace(/\s+/g, ' ');
+const offeredRows = await page.locator('[data-testid="group-chat-candidate"]').count();
+record(/Person/.test(guestText) && offeredRows === 1, `typing filters the workspace's people to the one meant, said to be a Person ("${guestText}", ${offeredRows} row(s))`);
+await guestOffered.click().catch(() => undefined);
+const added = await guestRow.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
+record(added, 'clicking the row adds them');
+await page.screenshot({ path: shot('group-chat-members.png') });
+await page.click('[data-testid="group-chat-members-toggle"]');
 
 } finally {
   /* ------------------------------------------------------------ tidy up */

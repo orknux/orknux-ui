@@ -4,13 +4,24 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 100%;
   min-height: 0;
-  padding: 0 var(--space-24) var(--space-16);
-  /* Out to the frame's edges, as a one-to-one chat's bar is: the shell's padding was a margin round the bar. */
-  margin: calc(-1 * var(--space-40)) calc(-1 * var(--space-40)) calc(-1 * var(--space-24));
-  gap: var(--space-12);
   background: var(--color-bg);
+}
+
+/*
+ * The box itself is a direct message's (`chatRow` and `chat` in ChatPage.module.css), so the
+ * bar, the column of lines and the composer sit exactly where they do there. What is drawn
+ * between the lines and the composer - who is working, what one of them is doing, a refusal -
+ * keeps the composer's side padding, as everything in that pane does.
+ */
+.page > .workingBar,
+.page > .workPanel,
+.page > .membersPanel {
+  margin: 0 var(--space-24) var(--space-8);
+}
+
+.page > .membersPanel {
+  margin-top: var(--space-12);
 }
 
 /*
@@ -26,7 +37,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-16);
-  margin: 0 calc(-1 * var(--space-24));
   padding: var(--space-12) var(--space-24);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
@@ -141,16 +151,6 @@
 .smallButton:disabled {
   opacity: 0.5;
   cursor: default;
-}
-
-.messages {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-10);
-  padding-right: var(--space-4);
 }
 
 .empty {
@@ -455,7 +455,6 @@
 }
 
 .renameRow,
-.addRow,
 .dangerRow {
   display: flex;
   flex-wrap: wrap;
@@ -498,6 +497,7 @@
   flex: 1 1 auto;
   display: flex;
   gap: var(--space-8);
+  align-items: center;
   color: var(--color-text-primary);
 }
 
@@ -554,13 +554,6 @@
   }
 }
 
-/* The normal chat's composer, edge to edge under the conversation as it is there. */
-.composerEdge {
-  position: relative;
-  width: auto;
-  margin: 0 calc(-1 * var(--space-24)) calc(-1 * var(--space-16));
-}
-
 /* A person's initials in the avatar a one-to-one chat gives the agent. */
 .personInitials {
   font-size: 10px;
@@ -573,9 +566,133 @@
   font-weight: 400;
 }
 
-/* The panel's pickers at the panel's size, not the page's: they read as headings beside its buttons. */
+/* The member row's reply mode at the panel's size, not the page's: it reads as a heading beside its buttons otherwise. */
 .membersPanel .pick {
   height: 30px;
   min-width: 180px;
   font-size: var(--text-sm);
+}
+
+/* ---- Person or Agent, said wherever somebody is listed ---- */
+
+.kindTag,
+.kindTagAgent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.kindTagAgent {
+  border-color: transparent;
+  background: var(--color-accent-brand-soft);
+  color: var(--color-accent-brand);
+}
+
+/* Not in it yet: choosing this one adds them before naming them. */
+.inviteTag {
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-full);
+  background: var(--color-amber-soft);
+  color: var(--color-amber);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 18px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.suggestionTags {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-left: auto;
+}
+
+/* ---- Add people or agents: one field, and the list under it ---- */
+
+.addSearch {
+  position: relative;
+  display: flex;
+}
+
+.candidateList {
+  position: absolute;
+  top: calc(100% + var(--space-4));
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: 260px;
+  margin: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-menu);
+}
+
+.candidate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  padding: var(--space-6) var(--space-10);
+  border: 0;
+  border-radius: var(--radius-4);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.candidate:hover,
+.candidate:focus-visible {
+  background: var(--color-surface-hover);
+}
+
+.candidate .kindTag,
+.candidate .kindTagAgent {
+  margin-left: auto;
+}
+
+.candidateName {
+  font-weight: 600;
+}
+
+.candidateEmpty {
+  padding: var(--space-6) var(--space-10);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---- An agent that could not answer, in its own row as a one-to-one chat's failed turn ---- */
+
+.failure {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-6);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+/*
+ * As tall as a one-to-one chat's box, whose 32px controls (attach, model, voice) hold its row open;
+ * with only Send in it this one was 2px shorter and sat 2px lower than the box it is meant to be.
+ */
+.composerHeight {
+  min-height: calc(32px + 2 * var(--space-10) + 2px);
 }

@@ -4080,7 +4080,7 @@ export const TESTS = [
     needs: ['workspace'],
     /*
      * Makes its own second person, an internal user, and sets the signed-in
-     * person's Group Chats Listed for the length of the check - it puts it back.
+     * person's Channels Listed for the length of the check - it puts it back.
      */
   },
   {

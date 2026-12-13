@@ -42,6 +42,12 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
   const [every, setEvery] = useState<FeedUpdateEvery>('DEFAULT');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * What the Mastodon or Lemmy preview was refused with. Add is refused for
+   * the same reason, in the same words, and saying it twice - under the server
+   * and again at the foot of the form - read as two problems.
+   */
+  const [previewProblem, setPreviewProblem] = useState<string | null>(null);
   const open = source !== null;
   const rss = source?.kind === 'RSS';
   const searching = source?.kind === 'SEARCH';
@@ -69,6 +75,7 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
       setMastodon(source.mastodon ?? NO_MASTODON);
       setLemmy(source.lemmy ?? NO_LEMMY);
       setError(null);
+      setPreviewProblem(null);
       setBusy(false);
       element.showModal();
     } else if (!open && element.open) {
@@ -145,9 +152,9 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
           <FeedSearchFields workspaceId={source.workspaceId} query={query} news={news} onQuery={setQuery} onNews={setNews} />
         )}
 
-        {onMastodon && source !== null && <FeedMastodonFields workspaceId={source.workspaceId} listing={mastodon} onListing={setMastodon} />}
+        {onMastodon && source !== null && <FeedMastodonFields workspaceId={source.workspaceId} listing={mastodon} onListing={setMastodon} onProblem={setPreviewProblem} />}
 
-        {onLemmy && source !== null && <FeedLemmyFields workspaceId={source.workspaceId} listing={lemmy} onListing={setLemmy} />}
+        {onLemmy && source !== null && <FeedLemmyFields workspaceId={source.workspaceId} listing={lemmy} onListing={setLemmy} onProblem={setPreviewProblem} />}
 
         {retired && (
           <p className={dialog.fieldHint} data-testid="feed-edit-retired">
@@ -175,7 +182,7 @@ export function EditFeedSourceDialog({ source, onClose, onSaved }: EditFeedSourc
           </div>
         )}
 
-        {error !== null && (
+        {error !== null && error !== previewProblem && (
           <p className={dialog.error} role="alert" data-testid="feed-edit-error">
             {error}
           </p>

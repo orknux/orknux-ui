@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import {
@@ -39,6 +39,7 @@ import { t, tf } from '../../i18n';
 import styles from './GroupChatView.module.css';
 import chat from './ChatPage.module.css';
 import cpuIcon from '../../assets/cpu.svg';
+import userIcon from '../../assets/user.svg';
 import usersIcon from '../../assets/users.svg';
 
 export interface GroupChatViewProps {
@@ -125,6 +126,29 @@ function mentionAt(text: string, caret: number): { start: number; query: string 
   return { start: before.length - match[2].length - 1, query: match[2] };
 }
 
+/**
+ * What @ offers: somebody already in the group chat, or somebody of the workspace who is not
+ * yet - choosing one of those invites them first and names them once they are in.
+ */
+type Offer =
+  | { kind: 'member'; member: GroupChatMember }
+  | { kind: 'person'; username: string; name: string }
+  | { kind: 'agent'; agentId: string; name: string };
+
+function offerKey(offer: Offer): string {
+  return offer.kind === 'member' ? `m:${offer.member.id}` : offer.kind === 'person' ? `p:${offer.username}` : `a:${offer.agentId}`;
+}
+
+/** Person or Agent, as an icon and a word: who is a model and who is somebody typing is never left to a name. */
+export function KindTag({ agent }: { agent: boolean }) {
+  return (
+    <span className={agent ? styles.kindTagAgent : styles.kindTag} data-kind-tag={agent ? 'AGENT' : 'PERSON'}>
+      <img src={agent ? cpuIcon : userIcon} alt="" width={12} height={12} />
+      {agent ? t('Agent') : t('Person')}
+    </span>
+  );
+}
+
 /** Whether [text] names [mention] with @, whole and case-blind - the server's own reading of a mention. */
 function names(text: string, mention: string): boolean {
   const escaped = mention.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -146,6 +170,12 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<GroupWorking[]>([]);
   const [notes, setNotes] = useState<{ id: number; text: string }[]>([]);
+  /**
+   * An agent that could not answer, drawn in its own row as a one-to-one chat draws a failed turn: under
+   * the line it was answering ([after], that line's index), with its name and the reason. Kept until the
+   * page is left, as the failed turn of a one-to-one chat is, rather than fading like a note.
+   */
+  const [failures, setFailures] = useState<{ id: number; agentId: string; name: string; reason: string; after: number | null }[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   /** The agent whose work is open in the panel over the composer, by id. */
@@ -155,6 +185,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [membersOpen, setMembersOpen] = useState(false);
   const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
   const [confirming, setConfirming] = useState<'delete' | 'leave' | null>(null);
+  /** The workspace's people and agents, for @ to invite whoever is not in it yet. */
+  const [candidates, setCandidates] = useState<GroupChatCandidates | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   /** Where the caret goes once the text a mention was put into is drawn. */
   const caretAfter = useRef<number | null>(null);
@@ -164,6 +196,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   onChangedRef.current = onChanged;
   const onGoneRef = useRef(onGone);
   onGoneRef.current = onGone;
+  /** Read by the stream's handlers, which outlive any one render: who is in it, and the newest line said. */
+  const groupRef = useRef<GroupChat | null>(null);
+  groupRef.current = group;
+  const messagesRef = useRef<GroupChatMessage[] | null>(null);
+  messagesRef.current = messages;
 
   const note = useCallback((text: string) => {
     const id = ++noteId.current;
@@ -185,6 +222,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setGroup(null);
     setMessages(null);
     setWorking([]);
+    setFailures([]);
     setError(null);
     setWatching(null);
     setMenu(null);
@@ -206,7 +244,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
       })
       .catch((cause: unknown) => {
-        if (live) setError(cause instanceof Error ? cause.message : t('Could not load the group chat.'));
+        if (live) setError(cause instanceof Error ? cause.message : t('Could not load the channel.'));
       });
     return () => {
       live = false;
@@ -253,12 +291,22 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 setWorking((held) => held.filter((one) => one.agentId !== agentId));
                 setMenu((open) => (open?.agentId === agentId ? null : open));
               },
-              onNote: (kind, _agentId, name, reason) => {
+              onNote: (kind, agentId, name, reason) => {
                 const who = name ?? t('An agent');
                 if (kind === 'passed') note(tf('{name} had nothing to add', { name: who }));
                 else if (kind === 'stopped') note(tf('{name} was stopped', { name: who }));
                 else if (kind === 'held') note(tf('{name} was named by an agent and not woken: agents have answered each other enough until somebody writes', { name: who }));
-                else note(reason ?? t('An agent could not answer'));
+                else {
+                  const said = messagesRef.current ?? [];
+                  const failed = {
+                    id: ++noteId.current,
+                    agentId,
+                    name: name ?? groupRef.current?.members.find((one) => one.agentId === agentId)?.name ?? t('An agent'),
+                    reason: reason ?? t('An agent could not answer'),
+                    after: said.length === 0 ? null : said[said.length - 1].index,
+                  };
+                  setFailures((held) => [...held, failed]);
+                }
               },
               onMembers: () => {
                 void loadGroup().catch(() => undefined);
@@ -317,23 +365,44 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     };
   }, [menu]);
 
+  const workspaceId = group?.workspaceId ?? null;
+  useEffect(() => {
+    if (workspaceId === null) return;
+    fetchGroupChatCandidates(workspaceId).then(setCandidates).catch(() => setCandidates({ people: [], agents: [] }));
+  }, [workspaceId]);
+
   const members = group?.members ?? [];
-  const options = useMemo(() => {
+  const options = useMemo((): Offer[] => {
     if (suggest === null) return [];
     const query = suggest.query.toLowerCase();
-    return members
+    const fits = (mention: string, name: string) => mention.toLowerCase().startsWith(query) || name.toLowerCase().includes(query);
+    const inIt: Offer[] = members
       .filter((one) => one.username !== me)
-      .filter((one) => one.mention.toLowerCase().startsWith(query) || one.name.toLowerCase().includes(query))
-      .slice(0, 8);
-  }, [suggest, members, me]);
+      .filter((one) => fits(one.mention, one.name))
+      .map((member) => ({ kind: 'member', member }));
+    const people: Offer[] = (candidates?.people ?? [])
+      .filter((one) => one.username !== me && !members.some((member) => member.username === one.username))
+      .filter((one) => fits(one.username, one.displayName))
+      .map((one) => ({ kind: 'person', username: one.username, name: one.displayName }));
+    const agents: Offer[] = (candidates?.agents ?? [])
+      .filter((one) => one.usable && !members.some((member) => member.agentId === one.id))
+      .filter((one) => fits(one.name, one.name))
+      .map((one) => ({ kind: 'agent', agentId: one.id, name: one.name }));
+    return [...inIt, ...people, ...agents].slice(0, 8);
+  }, [suggest, members, me, candidates]);
 
   function readSuggest(text: string, caret: number) {
     const found = mentionAt(text, caret);
     setSuggest(found === null ? null : { ...found, at: 0 });
   }
 
-  function choose(member: GroupChatMember) {
+  function choose(offer: Offer) {
     if (suggest === null) return;
+    if (offer.kind !== 'member') {
+      void invite(offer, suggest.start, suggest.query);
+      return;
+    }
+    const member = offer.member;
     const caret = composer.current?.selectionStart ?? draft.length;
     const next = `${draft.slice(0, suggest.start)}@${member.mention} ${draft.slice(caret)}`;
     setDraft(next);
@@ -341,6 +410,34 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     // Placed as the new text is committed, not a frame later: keys typed in between went in where the caret
     // had been put back from, and "are you there?" arrived as "there?are you".
     caretAfter.current = suggest.start + member.mention.length + 2;
+  }
+
+  /**
+   * Adds somebody who is not in it yet - an agent answering when mentioned - and names them once they
+   * are in. Refused, the reason is shown and nothing is put in the box: a name of somebody who will
+   * never read it is worse than none.
+   */
+  async function invite(offer: Exclude<Offer, { kind: 'member' }>, start: number, query: string) {
+    setSuggest(null);
+    setError(null);
+    let next: GroupChat;
+    try {
+      next = offer.kind === 'person' ? await addGroupChatPerson(groupId, offer.username) : await addGroupChatAgent(groupId, offer.agentId, 'MENTIONED');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not apply the change.'));
+      return;
+    }
+    setGroup(next);
+    onChangedRef.current();
+    const joined = next.members.find((one) => (offer.kind === 'person' ? one.username === offer.username : one.agentId === offer.agentId));
+    const mention = joined?.mention ?? (offer.kind === 'person' ? offer.username : offer.name);
+    setDraft((now) => {
+      // The token typed may have moved on while the change went; it is replaced only where it still is.
+      const token = `@${query}`;
+      const end = now.slice(start, start + token.length) === token ? start + token.length : start;
+      return `${now.slice(0, start)}@${mention} ${now.slice(end)}`;
+    });
+    caretAfter.current = start + mention.length + 2;
   }
 
   // The field grows a line at a time, as the one-to-one composer does, up to a third of the window.
@@ -441,7 +538,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const agentsIn = members.filter((one) => one.kind === 'AGENT');
 
   return (
-    <div className={styles.page} data-testid="group-chat">
+    /* The same two boxes a direct message is drawn in, so the bar, the column and the composer land where they do there. */
+    <div className={chat.chatRow}>
+    <div className={`${chat.chat} ${styles.page}`} data-testid="group-chat">
       <header className={styles.header}>
         <div className={styles.titleBlock}>
           <h2 className={styles.title} data-testid="group-chat-title">{group.title}</h2>
@@ -489,16 +588,16 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         />
       )}
 
-      <div className={styles.messages} data-testid="group-chat-messages">
+      <div className={chat.log} data-testid="group-chat-messages">
         {messages.length === 0 && <p className={styles.empty}>{t('Nothing has been said yet. Name an agent with @ to have it answer.')}</p>}
         {messages.map((message) => {
           const mine = message.username === me;
           const forMe = !mine && names(message.content, me);
           const when = message.at === null ? null : new Date(message.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           return (
-            /* Drawn as a one-to-one chat draws its lines: your own as a bubble on the right, everybody else's - people and agents - on the left under their name. */
+            <FragmentWithFailures key={message.index} failures={failures.filter((one) => one.after === message.index)}>
+            {/* Drawn as a one-to-one chat draws its lines: your own as a bubble on the right, everybody else's - people and agents - on the left under their name. */}
             <div
-              key={message.index}
               className={`${mine ? chat.userRow : chat.assistantRow} ${forMe ? styles.forMe : ''}`}
               data-testid="group-chat-message"
               data-author={message.username ?? `agent:${message.agentId ?? ''}`}
@@ -529,8 +628,14 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 </>
               )}
             </div>
+            </FragmentWithFailures>
           );
         })}
+        {failures
+          .filter((one) => one.after === null || !messages.some((message) => message.index === one.after))
+          .map((one) => (
+            <FailureRow key={one.id} failure={one} />
+          ))}
         {notes.map((one) => (
           <p key={one.id} className={styles.note} data-testid="group-chat-note">{one.text}</p>
         ))}
@@ -613,17 +718,17 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         </div>
       )}
 
-      {error !== null && <p className={styles.error} role="alert">{error}</p>}
+      {error !== null && <p className={chat.error} role="alert">{error}</p>}
 
       <form
-        className={`${chat.composer} ${styles.composerEdge}`}
+        className={chat.composer}
         onSubmit={(event) => {
           event.preventDefault();
           void send();
         }}
       >
         <div
-          className={chat.composerBox}
+          className={`${chat.composerBox} ${styles.composerHeight}`}
           onMouseDown={(event) => {
             if (event.target !== event.currentTarget) return;
             event.preventDefault();
@@ -632,21 +737,34 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         >
         {suggest !== null && options.length > 0 && (
           <ul className={styles.suggestions} role="listbox" data-testid="group-chat-mentions">
-            {options.map((one, at) => (
-              <li key={one.id} role="option" aria-selected={at === suggest.at}>
-                <button
-                  type="button"
-                  className={at === suggest.at ? styles.suggestionCurrent : styles.suggestion}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    choose(one);
-                  }}
-                >
-                  <span className={styles.suggestionName}>@{one.mention}</span>
-                  <span className={styles.suggestionHint}>{one.kind === 'AGENT' ? t('agent') : one.name}</span>
-                </button>
-              </li>
-            ))}
+            {options.map((one, at) => {
+              const agent = one.kind === 'member' ? one.member.kind === 'AGENT' : one.kind === 'agent';
+              const name = one.kind === 'member' ? one.member.name : one.name;
+              const mention = one.kind === 'member' ? one.member.mention : one.kind === 'person' ? one.username : one.name;
+              return (
+                <li key={offerKey(one)} role="option" aria-selected={at === suggest.at}>
+                  <button
+                    type="button"
+                    className={at === suggest.at ? styles.suggestionCurrent : styles.suggestion}
+                    data-testid="group-chat-mention"
+                    data-invite={one.kind === 'member' ? undefined : 'true'}
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      choose(one);
+                    }}
+                  >
+                    <span className={styles.suggestionName}>@{mention}</span>
+                    {!agent && name !== mention && <span className={styles.suggestionHint}>{name}</span>}
+                    <span className={styles.suggestionTags}>
+                      {one.kind !== 'member' && (
+                        <span className={styles.inviteTag} title={t('Not in this chat yet: choosing adds them')}>{t('invite')}</span>
+                      )}
+                      <KindTag agent={agent} />
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
         <textarea
@@ -654,7 +772,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           className={chat.composerInput}
           value={draft}
           rows={1}
-          placeholder={t('Write to the group - @ names somebody')}
+          placeholder={t('Write to the channel - @ names somebody')}
           aria-label={t('Message')}
           data-testid="group-chat-input"
           onChange={(event) => {
@@ -685,6 +803,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         }}
       />
     </div>
+    </div>
   );
 }
 
@@ -700,9 +819,9 @@ interface MembersPanelProps {
 /** Who is in the group chat, and the controls to change that. Every member may; each change is an audit line. */
 function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: MembersPanelProps) {
   const [candidates, setCandidates] = useState<GroupChatCandidates | null>(null);
-  const [person, setPerson] = useState('');
-  const [agent, setAgent] = useState('');
-  const [replies, setReplies] = useState<GroupChatReplies>('MENTIONED');
+  /** What is typed into "Add people or agents", and whether its list is open. */
+  const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState(group.title);
   const [error, setError] = useState<string | null>(null);
 
@@ -725,8 +844,17 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
     }
   }
 
-  const peopleOut = (candidates?.people ?? []).filter((one) => !group.members.some((member) => member.username === one.username));
-  const agentsOut = (candidates?.agents ?? []).filter((one) => one.usable && !group.members.some((member) => member.agentId === one.id));
+  const wanted = query.trim().toLowerCase();
+  const fits = (...said: string[]) => wanted === '' || said.some((one) => one.toLowerCase().includes(wanted));
+  const peopleOut = (candidates?.people ?? []).filter(
+    (one) => !group.members.some((member) => member.username === one.username) && fits(one.displayName, one.username),
+  );
+  const agentsOut = (candidates?.agents ?? []).filter((one) => one.usable && !group.members.some((member) => member.agentId === one.id) && fits(one.name));
+
+  /** Adds one row's person or agent - an agent answering when mentioned, which its member row can change - and clears the search. */
+  async function add(change: () => Promise<GroupChat>) {
+    if (await act(change)) setQuery('');
+  }
 
   return (
     <section className={styles.membersPanel} data-testid="group-chat-members">
@@ -735,7 +863,7 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
           className={styles.field}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          aria-label={t('Group chat name')}
+          aria-label={t('Channel name')}
         />
         <button
           type="button"
@@ -749,7 +877,8 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
           <li key={member.id} className={styles.memberRow} data-testid="group-chat-member">
             <span className={styles.memberName}>
               {member.name}
-              <span className={styles.memberHint}>{member.kind === 'AGENT' ? t('agent') : `@${member.mention}`}</span>
+              {member.kind === 'PERSON' && <span className={styles.memberHint}>@{member.mention}</span>}
+              <KindTag agent={member.kind === 'AGENT'} />
             </span>
             {member.kind === 'AGENT' && member.agentId !== null && (
               <Select
@@ -770,48 +899,104 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
           </li>
         ))}
       </ul>
-      <div className={styles.addRow}>
-        <Select className={styles.pick} value={person} onChange={setPerson} aria-label={t('Person to add')}>
-          <option value="">{t('Add a person…')}</option>
-          {peopleOut.map((one) => (
-            <option key={one.username} value={one.username}>{`${one.displayName} (@${one.username})`}</option>
-          ))}
-        </Select>
-        <button
-          type="button"
-          className={styles.smallButton}
-          disabled={person === ''}
-          onClick={() => void act(() => addGroupChatPerson(group.id, person)).then((done) => done && setPerson(''))}
-          data-testid="group-chat-add-person"
-        >{t('Add')}</button>
-      </div>
-      <div className={styles.addRow}>
-        <Select className={styles.pick} value={agent} onChange={setAgent} aria-label={t('Agent to add')}>
-          <option value="">{t('Add an agent…')}</option>
-          {agentsOut.map((one) => (
-            <option key={one.id} value={one.id}>{one.name}</option>
-          ))}
-        </Select>
-        <Select className={styles.pick} value={replies} onChange={(value) => setReplies(value as GroupChatReplies)} aria-label={t('When it replies')}>
-          <option value="MENTIONED">{t('When mentioned')}</option>
-          <option value="JUDGES">{t('When it judges it should')}</option>
-        </Select>
-        <button
-          type="button"
-          className={styles.smallButton}
-          disabled={agent === ''}
-          onClick={() => void act(() => addGroupChatAgent(group.id, agent, replies)).then((done) => done && setAgent(''))}
-          data-testid="group-chat-add-agent"
-        >{t('Add')}</button>
+      {/* One field for both: what is typed narrows the workspace's people and agents who are not in it yet, and a click adds one. */}
+      <div className={styles.addSearch}>
+        <input
+          className={styles.field}
+          value={query}
+          placeholder={t('Add people or agents…')}
+          aria-label={t('Add people or agents')}
+          aria-expanded={adding}
+          data-testid="group-chat-add-search"
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setAdding(true);
+          }}
+          onFocus={() => setAdding(true)}
+          onBlur={() => window.setTimeout(() => setAdding(false), 150)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setAdding(false);
+          }}
+        />
+        {adding && (
+          <ul className={styles.candidateList} role="listbox" data-testid="group-chat-candidates">
+            {candidates === null && <li className={styles.candidateEmpty}>{t('Loading…')}</li>}
+            {candidates !== null && peopleOut.length === 0 && agentsOut.length === 0 && (
+              <li className={styles.candidateEmpty}>{wanted === '' ? t('Everybody is in it already.') : t('Nobody matches.')}</li>
+            )}
+            {peopleOut.map((one) => (
+              <li key={`p:${one.username}`} role="option" aria-selected={false}>
+                <button
+                  type="button"
+                  className={styles.candidate}
+                  data-testid="group-chat-candidate"
+                  data-kind="PERSON"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => void add(() => addGroupChatPerson(group.id, one.username))}
+                >
+                  <span className={styles.candidateName}>{one.displayName}</span>
+                  <span className={styles.memberHint}>@{one.username}</span>
+                  <KindTag agent={false} />
+                </button>
+              </li>
+            ))}
+            {agentsOut.map((one) => (
+              <li key={`a:${one.id}`} role="option" aria-selected={false}>
+                <button
+                  type="button"
+                  className={styles.candidate}
+                  data-testid="group-chat-candidate"
+                  data-kind="AGENT"
+                  title={t('Joins answering when mentioned; change that on its row')}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => void add(() => addGroupChatAgent(group.id, one.id, 'MENTIONED'))}
+                >
+                  <span className={styles.candidateName}>{one.name}</span>
+                  <span className={styles.memberHint}>{t('answers when mentioned')}</span>
+                  <KindTag agent />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       {error !== null && <p className={styles.error} role="alert">{error}</p>}
       <div className={styles.dangerRow}>
-        <button type="button" className={styles.linkButton} onClick={onLeave}>{t('Leave group chat')}</button>
+        <button type="button" className={styles.linkButton} onClick={onLeave}>{t('Leave channel')}</button>
         {group.mayDelete && (
-          <button type="button" className={styles.dangerButton} onClick={onDelete}>{t('Delete group chat')}</button>
+          <button type="button" className={styles.dangerButton} onClick={onDelete}>{t('Delete channel')}</button>
         )}
       </div>
     </section>
+  );
+}
+
+/** A line, then any agent that could not answer it, in the order they happened. */
+function FragmentWithFailures({ failures, children }: { failures: { id: number; agentId: string; name: string; reason: string }[]; children: ReactNode }) {
+  return (
+    <>
+      {children}
+      {failures.map((one) => (
+        <FailureRow key={one.id} failure={one} />
+      ))}
+    </>
+  );
+}
+
+/** An agent that could not answer, in its own row - its avatar and name on the left, as its answer would have been - said as an error. */
+function FailureRow({ failure }: { failure: { agentId: string; name: string; reason: string } }) {
+  return (
+    <div className={chat.assistantRow} data-testid="group-chat-failure" data-author={`agent:${failure.agentId}`}>
+      <span className={chat.assistantAvatar} aria-hidden="true">
+        <img src={cpuIcon} alt="" width={16} height={16} />
+      </span>
+      <div className={chat.assistantBody}>
+        <span className={chat.assistantName}>{failure.name}</span>
+        <p className={styles.failure} role="alert">
+          {tf('{name} could not answer: {reason}', { name: failure.name, reason: failure.reason })}
+        </p>
+      </div>
+    </div>
   );
 }
 

@@ -1,0 +1,42 @@
+/*
+ * The list a Lemmy community, hashtag or account field offers under itself.
+ *
+ * Composed from the Slack target field's rather than described again: it is
+ * the same thing - a list narrowed by typing, hanging over a dialog - and a
+ * look described twice is a look that eventually differs.
+ */
+.field {
+  composes: field from '../../components/SlackTargetField.module.css';
+}
+
+.menu {
+  composes: menu from '../../components/SlackTargetField.module.css';
+}
+
+.menuAbove {
+  composes: menuAbove from '../../components/SlackTargetField.module.css';
+}
+
+.rows {
+  composes: rows from '../../components/SlackTargetField.module.css';
+}
+
+.option {
+  composes: option from '../../components/SlackTargetField.module.css';
+}
+
+.optionAt {
+  composes: optionAt from '../../components/SlackTargetField.module.css';
+}
+
+.optionText {
+  composes: optionText from '../../components/SlackTargetField.module.css';
+}
+
+.optionName {
+  composes: optionName from '../../components/SlackTargetField.module.css';
+}
+
+.optionReal {
+  composes: optionReal from '../../components/SlackTargetField.module.css';
+}

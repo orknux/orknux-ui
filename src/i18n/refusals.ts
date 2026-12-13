@@ -44,6 +44,7 @@ const PL: Record<string, string> = {
   FeedSearchUnavailable: 'Ta przestrzeń robocza nie ma wyszukiwania w sieci, którego dałoby się użyć. Wyszukiwarkę i jej klucz ustawia się w ustawieniach przestrzeni roboczej, w sekcji Wyszukiwanie.',
   FeedRedditRetired: 'Reddit nie jest już czytany: zamknął swoje strony i kanały dla czytelników, którzy się nie logują, i nie zatwierdza nowych aplikacji. Wpisy, które to źródło przeczytało, zostają; usuń je, gdy nie będą już potrzebne.',
   FeedCatalogUnavailable: 'Katalog kanałów na orknux.ai jest teraz nieosiągalny.',
+  FediverseMembersOnly: '{server} pokazuje tę oś czasu tylko kontom na nim zalogowanym. Można tam zamiast tego czytać hashtag albo wpisy konta.',
   RecipeMarketUnavailable: 'Przepisy na orknux.ai są teraz nieosiągalne: {why}.',
   MarketRecipeNotFound: 'orknux.ai nie ma przepisu „{slug}”',
   MarketRecipeAlreadyInstalled: '„{slug}” z orknux.ai jest już zainstalowany jako {name}; zaktualizuj tamten.',

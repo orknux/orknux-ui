@@ -464,12 +464,12 @@ export function ConfirmDialog({ subject, kind, detail, onClose, onConfirm }: Con
       button: submitting ? t('Deleting…') : 'Delete',
     },
     deleteGroupChat: {
-      title: t('Delete group chat'),
+      title: t('Delete channel'),
       message: <>{tf('Delete {name}? Everything said in it goes, for everybody in it, and there is no way back from this one.', { name: `"${subject ?? ''}"` })}</>,
       button: submitting ? t('Deleting…') : t('Delete'),
     },
     leaveGroupChat: {
-      title: t('Leave group chat'),
+      title: t('Leave channel'),
       message: <>{tf('Leave {name}? You stop seeing it until somebody in it adds you again.', { name: `"${subject ?? ''}"` })}</>,
       button: submitting ? t('Leaving…') : t('Leave'),
     },

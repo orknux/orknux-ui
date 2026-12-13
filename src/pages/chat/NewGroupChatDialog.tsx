@@ -81,7 +81,7 @@ export function NewGroupChatDialog({ open, workspaceId, me, onClose, onCreated }
     <dialog ref={dialogRef} className={dialogStyles.dialog} onCancel={onClose} onClose={onClose} data-testid="new-group-chat">
       <form className={dialogStyles.body} onSubmit={submit}>
         <header className={dialogStyles.header}>
-          <h2 className={dialogStyles.title}>{t('New group chat')}</h2>
+          <h2 className={dialogStyles.title}>{t('New channel')}</h2>
         </header>
         <p className={dialogStyles.dialogMessage}>
           {t('A conversation with several people and agents. Name somebody with @ to have them answer.')}

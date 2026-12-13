@@ -3917,21 +3917,21 @@ ${named}`;
             width={8}
             height={6}
           />
-          {t('Group chats')}
+          {t('Channels')}
         </button>
         <button
           type="button"
           className={styles.sectionNewButton}
           onClick={() => setNewGroupOpen(true)}
           disabled={workspaceId === null}
-          title={t('New group chat')}
+          title={t('New channel')}
           data-testid="new-group-chat-button"
         >{t('+ New')}</button>
       </div>
       {groupsOpen && (
         <div className={styles.sessionList} data-testid="group-chat-list">
           {groupChats !== null && groupsMatching.length === 0 && (
-            <p className={styles.sidebarNotice}>{t('No group chats yet.')}</p>
+            <p className={styles.sidebarNotice}>{t('No channels yet.')}</p>
           )}
           {groupsShown.map((one) => (
             <div key={one.id} className={`${styles.sessionRow} ${one.id === groupId ? styles.sessionRowCurrent : ''}`}>
@@ -4058,7 +4058,7 @@ ${named}`;
 
       {/* Listed even while empty, for the + that starts one: it is where a new chat is started now. */}
       <>
-          <div className={styles.groupSectionHeader}>
+          <div className={`${styles.groupSectionHeader} ${styles.sectionAfterChannels}`}>
             <button type="button" className={styles.sectionHeader} onClick={() => setRecentOpen(!recentOpen)}>
               <img
                 className={recentOpen ? styles.sectionChevronOpen : styles.sectionChevron}
@@ -4067,7 +4067,7 @@ ${named}`;
                 width={8}
                 height={6}
               />
-              {t('Direct messages')}
+              {t('Chats')}
             </button>
             <button
               type="button"
@@ -4079,7 +4079,7 @@ ${named}`;
             >{t('+ New')}</button>
           </div>
           {recentOpen && recent.length === 0 && pinned.length === 0 && (
-            <p className={styles.sidebarNotice}>{t('No direct messages yet.')}</p>
+            <p className={styles.sidebarNotice}>{t('No chats yet.')}</p>
           )}
           {recentOpen && recent.length > 0 && (
             <div className={styles.sessionList}>
@@ -4300,7 +4300,7 @@ ${named}`;
           ) : (
             <p className={styles.emptyNote}>
               <span className={styles.labelWithHint}>
-                {t('Start one with + New beside Direct messages.')}
+                {t('Start one with + New beside Chats.')}
                 <FieldHint label={t('No chat open')}>
                   {t('Each chat is a conversation of its own, kept the same way a workflow run keeps the thread its agents share.')}
                 </FieldHint>

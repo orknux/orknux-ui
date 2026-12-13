@@ -182,8 +182,15 @@ other - through its public API, with no account and nothing to set up first.
 out), **Everything posted on the server** - its local timeline - or
 **Everything the server knows of**, the federated one. The dialog shows what it
 lists now before it is added, and the source is named after it - `#rust on
-mastodon.social` - unless you name it. Some servers keep their timelines, or a
-hashtag's, to their own members; the dialog then says what the server answered.
+mastodon.social` - unless you name it. Once the server is filled in, the
+**Hashtag** and **Account** fields suggest what it holds as you type - a hashtag
+with how many posts carried it this week, an account with its name and
+followers. Without signing in Mastodon finds an account only by a whole word of
+its name - `gargron`, not `garg` - so accounts are offered once one is typed.
+Pick one with the mouse, or with the arrow keys and Enter. Some
+servers keep their timelines to their own members - mastodon.social does - and
+the dialog then says so once, suggesting a hashtag or an account there instead;
+the server's own answer is in the message's tooltip.
 
 A post has no title, so its first words are one - or, where the post carries a
 content warning, the warning, and the post stays behind it until it is opened.
@@ -197,7 +204,10 @@ reached through somebody's boost is the post itself, never a second entry.
 **Lemmy** reads a community's posts through a Lemmy server's public API, with no
 account: the server - `lemmy.world` - and the community, `technology`, or
 `technology@lemmy.ml` (`!technology@lemmy.ml`, or its pasted address) for one
-another server holds; sorted **Hot**, **New** or **Top today**. The dialog shows
+another server holds; sorted **Hot**, **New** or **Top today**. Once the server
+is filled in, the community field suggests its communities as you type - with
+their titles and subscribers, and as `name@server` for one another server
+holds - and its biggest ones while the field is empty. The dialog shows
 what it lists now, and the source is named after the community -
 `!technology@lemmy.world` - unless you name it.
 

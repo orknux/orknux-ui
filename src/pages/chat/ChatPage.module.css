@@ -2399,6 +2399,11 @@ button.attachmentName {
   justify-content: space-between;
 }
 
+/* Room between the end of the channels and the chats' header, so the two lists do not run into one. */
+.sectionAfterChannels {
+  margin-top: var(--space-12);
+}
+
 /* A section's + New, filled with the main accent as every create button is. */
 .sectionNewButton {
   padding: var(--space-2) var(--space-8);

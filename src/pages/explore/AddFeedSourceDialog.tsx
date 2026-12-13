@@ -80,6 +80,12 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
   const [lemmy, setLemmy] = useState<FeedLemmyListing>(NO_LEMMY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * What the Mastodon or Lemmy preview was refused with. Add is refused for
+   * the same reason, in the same words, and saying it twice - under the server
+   * and again at the foot of the form - read as two problems.
+   */
+  const [previewProblem, setPreviewProblem] = useState<string | null>(null);
   /** Whether Discover opens on the feeds recommended from the workspace's own. */
   const [onRecommended, setOnRecommended] = useState(recommended);
 
@@ -102,6 +108,7 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
       setMastodon(NO_MASTODON);
       setLemmy(NO_LEMMY);
       setError(null);
+      setPreviewProblem(null);
       setBusy(false);
       element.showModal();
     } else if (!open && element.open) {
@@ -247,9 +254,9 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
           </button>
         </div>
 
-        {kind === 'MASTODON' && <FeedMastodonFields workspaceId={workspaceId} listing={mastodon} onListing={setMastodon} />}
+        {kind === 'MASTODON' && <FeedMastodonFields workspaceId={workspaceId} listing={mastodon} onListing={setMastodon} onProblem={setPreviewProblem} />}
 
-        {kind === 'LEMMY' && <FeedLemmyFields workspaceId={workspaceId} listing={lemmy} onListing={setLemmy} />}
+        {kind === 'LEMMY' && <FeedLemmyFields workspaceId={workspaceId} listing={lemmy} onListing={setLemmy} onProblem={setPreviewProblem} />}
 
         {kind === 'SEARCH' && (
           <FeedSearchFields workspaceId={workspaceId} query={query} news={news} onQuery={setQuery} onNews={setNews} onConfigured={setSearchReady} />
@@ -382,7 +389,7 @@ export function AddFeedSourceDialog({ open, recommended = false, workspaceId, so
           />
         )}
 
-        {error !== null && (
+        {error !== null && error !== previewProblem && (
           <p className={dialog.error} role="alert" data-testid="feed-add-error">
             {error}
           </p>
