@@ -564,6 +564,16 @@ out; each change is in the workspace's audit log. Anybody may leave, except the
 last person; the person who started it, or a workspace administrator, may
 delete it.
 
+**What happens in a channel is said in it.** Between the messages, in a small
+centred line, the channel says who started it, who was added and by whom -
+several added at once are one line - who was taken out, who left, what it was
+renamed to, and when an agent was set to reply another way. A new channel opens
+on *… started the channel* rather than on an empty page. Everybody in it sees
+these lines as they happen and after a reload, and somebody added later reads
+the ones from before they came. They are not messages: they never count as
+unread and never wake an agent. An agent does read them, among the messages,
+when something else has it answer - that is how it knows who is there.
+
 ## Talking to a person
 
 **A chat can be with a colleague rather than an agent.** The list a new chat
@@ -587,7 +597,9 @@ conversations either.
 not an administrator. Starting one is in the workspace's audit log; nothing
 said in it is. Nobody else can be added, and it cannot be renamed: start a
 channel to talk with more people. An agent can be: **Members** adds one, which
-answers when named with **@**, and the conversation stays a direct one.
+answers when named with **@**, and the conversation stays a direct one; adding
+or taking out an agent is said in the conversation, as in a channel. Hiding it
+is your own business and says nothing.
 
 Neither of you deletes it, because it is the other person's too. **Hide
 conversation** under **Members** takes it out of your own list until either of

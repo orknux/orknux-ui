@@ -83,7 +83,8 @@ page arrives as you scroll to the end.
 
 The small buttons at the top right are, in order:
 
-- **Mark all as read** - every entry listed, of all sources, of the list or of the one chosen.
+- **Mark all as read** - every entry listed, of all sources, of the list or of
+  the one chosen - and of the type chosen below the search, if one is.
 - **Summarize the list** - opens a digest of everything listed, with the same
   choices as an entry's summary (see below): who writes it, and how long - Gist,
   Brief or Detailed - shared with the reading pane, **Summarize again**, and a
@@ -95,6 +96,26 @@ The small buttons at the top right are, in order:
 
 ![The list's digest: what everything listed is about, written by the model
 chosen beside it](/screens/feeds-digest.png)
+
+### News, audio, video, images
+
+Under the search, **All · News · Audio · Video · Images** narrow the list to
+one kind of entry, within whatever source, list or search is chosen. Each row
+says which kind it is with the same small icon at its start, before the
+source's name. The server decides the kind as it reads an entry, so the list,
+**Mark all as read** and the list's digest all go by the same answer:
+
+- **Audio** - an entry carrying audio: a podcast episode.
+- **Video** - an entry carrying a video file, a PeerTube video, or a Lemmy or
+  PieFed post of a video.
+- **Images** - a Pixelfed post, a Lemmy or PieFed picture or gallery post, a
+  short Mastodon post with a picture, or a picture with only a caption under it,
+  as xkcd's comics are.
+- **News** - everything else. A thumbnail beside an article does not make it a
+  picture: most news has one.
+
+The choice is remembered in this browser and is in the page's address
+(`?type=video`), so a filtered view can be linked to or pinned.
 
 With a source chosen, the pencil beside its name edits it - its name and an RSS
 source's address - and the bin removes it, with its entries and everything

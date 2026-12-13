@@ -82,7 +82,17 @@ import { DocumentSelectionTools, chatSelectionOf } from './DocumentSelectionTool
 import { DocumentLinkPickerDialog } from './DocumentLinkPickerDialog';
 import { DocumentSide } from './DocumentSide';
 import type { ChangedRange } from './DocumentPaper';
-import { aroundCaret, documentImageSource, markGrammar, suggest, textblocks, toggleListKind } from './documentExtensions';
+import {
+  aroundCaret,
+  documentImageSource,
+  holdSelection,
+  markGrammar,
+  showHeldSelection,
+  strengthenHeldSelection,
+  suggest,
+  textblocks,
+  toggleListKind,
+} from './documentExtensions';
 import type { GrammarMark } from './documentExtensions';
 import { MARGIN_SETTINGS, ORIENTATIONS, pageOf, settingsOf } from './documentSettings';
 import styles from './DocumentEditorPage.module.css';
@@ -408,6 +418,23 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
       editor.off('selectionUpdate', chosen);
     };
   }, [editor]);
+
+  /*
+   * What the chat holds stays drawn in the document once the focus has left it - for the chat box, where
+   * the browser stops drawing it. Only then: while the document has the focus its own selection shows, and
+   * redrawing the words under a selection still being dragged out would be redrawing under the pointer.
+   */
+  useEffect(() => {
+    if (editor === null) return;
+    const sync = () => holdSelection(editor, chatSelection !== null && !editor.isFocused);
+    sync();
+    editor.on('focus', sync);
+    editor.on('blur', sync);
+    return () => {
+      editor.off('focus', sync);
+      editor.off('blur', sync);
+    };
+  }, [editor, chatSelection]);
 
   // Follow the editor's selection, so the suggestion and the bar's states are drawn for where the caret is.
   useEffect(() => {
@@ -1381,6 +1408,8 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
             files={files}
             selection={chatSelection}
             onDropSelection={() => setChatSelection(null)}
+            onSelectionHover={(on) => editor !== null && strengthenHeldSelection(editor, on)}
+            onShowSelection={() => editor !== null && showHeldSelection(editor)}
             footer={
               <>
                 {error !== null && held !== null && (

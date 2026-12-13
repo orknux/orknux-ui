@@ -668,6 +668,150 @@ const Grammar = Extension.create<GrammarOptions>({
   },
 });
 
+// -- The selection held for the chat ------------------------------------------
+
+/** One stretch of a held selection, at document positions: a text selection is one, selected cells one a cell. */
+interface HeldRange {
+  from: number;
+  to: number;
+}
+
+interface HeldSelection {
+  ranges: HeldRange[];
+  /** The chat's chip is under the pointer: drawn stronger, so it is plain which words it means. */
+  strong: boolean;
+  /** Just jumped to: drawn pulsing for a moment, so the eye finds it. */
+  pulse: boolean;
+}
+
+type HeldChange = { hold: HeldRange[] | null } | { strong: boolean } | { pulse: boolean };
+
+export const heldSelectionKey = new PluginKey<HeldSelection | null>('documentHeldSelection');
+
+/**
+ * What is selected for the chat, kept drawn. A browser stops drawing an
+ * editor's selection the moment the focus leaves it - which is the moment the
+ * person goes to the chat box to say what to do with it - so while the chat
+ * holds a selection it is drawn here as a decoration, the selection's colour,
+ * mapped through every change so it stays on the same words. The page holds
+ * it only while the document does not have the focus, so this and the
+ * browser's own selection are never drawn over each other.
+ */
+const HeldSelectionMark = Extension.create({
+  name: 'documentHeldSelection',
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<HeldSelection | null>({
+        key: heldSelectionKey,
+        state: {
+          init: () => null,
+          apply(tr, held) {
+            const change = tr.getMeta(heldSelectionKey) as HeldChange | undefined;
+            if (change !== undefined && 'hold' in change) {
+              return change.hold === null || change.hold.length === 0 ? null : { ranges: change.hold, strong: held?.strong ?? false, pulse: false };
+            }
+            if (held === null) return null;
+            let now = held;
+            if (tr.docChanged) {
+              // The ends stay on the words: typing just before the first or just after the last is not taken in.
+              const ranges = now.ranges
+                .map((range) => ({ from: tr.mapping.map(range.from, 1), to: tr.mapping.map(range.to, -1) }))
+                .filter((range) => range.from < range.to);
+              if (ranges.length === 0) return null;
+              now = { ...now, ranges };
+            }
+            if (change !== undefined && 'strong' in change) now = { ...now, strong: change.strong };
+            if (change !== undefined && 'pulse' in change) now = { ...now, pulse: change.pulse };
+            return now;
+          },
+        },
+        props: {
+          decorations(state) {
+            const held = heldSelectionKey.getState(state);
+            if (held == null) return null;
+            const size = state.doc.content.size;
+            const look = [styles.held, held.strong ? styles.heldStrong : '', held.pulse ? styles.heldPulse : ''].filter((one) => one !== '').join(' ');
+            return DecorationSet.create(
+              state.doc,
+              held.ranges
+                .filter((range) => range.to <= size)
+                .map((range) =>
+                  Decoration.inline(range.from, range.to, {
+                    class: look,
+                    'data-held-selection': held.strong ? 'strong' : 'held',
+                  }),
+                ),
+            );
+          },
+        },
+      }),
+    ];
+  },
+});
+
+/** Keeps what is selected in [editor] drawn for the chat, or lets it go. */
+export function holdSelection(editor: Editor, hold: boolean) {
+  if (editor.isDestroyed) return;
+  const ranges = hold ? editor.state.selection.ranges.map((range) => ({ from: range.$from.pos, to: range.$to.pos })).filter((range) => range.from < range.to) : null;
+  const before = heldSelectionKey.getState(editor.state);
+  if (ranges === null && before == null) return;
+  editor.view.dispatch(editor.state.tr.setMeta(heldSelectionKey, { hold: ranges }).setMeta('addToHistory', false));
+}
+
+/** Draws the held selection stronger, while the chat's chip for it is under the pointer, or as it was. */
+export function strengthenHeldSelection(editor: Editor, strong: boolean) {
+  if (editor.isDestroyed || heldSelectionKey.getState(editor.state) == null) return;
+  editor.view.dispatch(editor.state.tr.setMeta(heldSelectionKey, { strong }).setMeta('addToHistory', false));
+}
+
+/** The nearest box round [element] that scrolls up and down: the desk the pages lie on. */
+function scrollerOf(element: HTMLElement): HTMLElement | null {
+  for (let at = element.parentElement; at !== null; at = at.parentElement) {
+    const overflow = getComputedStyle(at).overflowY;
+    if ((overflow === 'auto' || overflow === 'scroll') && at.scrollHeight > at.clientHeight) return at;
+  }
+  return null;
+}
+
+const pulses = new WeakMap<Editor, number>();
+
+/**
+ * Scrolls the document until the held selection is in the middle of its box, and pulses it so the eye
+ * finds it. The focus stays where it is - in the chat, where the person was about to say something.
+ */
+export function showHeldSelection(editor: Editor) {
+  if (editor.isDestroyed) return;
+  const held = heldSelectionKey.getState(editor.state);
+  if (held == null) return;
+  const view = editor.view;
+  const from = Math.min(...held.ranges.map((range) => range.from));
+  const to = Math.max(...held.ranges.map((range) => range.to));
+  const start = view.coordsAtPos(from, 1);
+  const end = view.coordsAtPos(to, -1);
+  const middle = (Math.min(start.top, end.top) + Math.max(start.bottom, end.bottom)) / 2;
+  const scroller = scrollerOf(view.dom);
+  if (scroller !== null) {
+    const box = scroller.getBoundingClientRect();
+    scroller.scrollBy({ top: middle - (box.top + box.height / 2), behavior: 'smooth' });
+  } else {
+    window.scrollBy({ top: middle - window.innerHeight / 2, behavior: 'smooth' });
+  }
+  window.clearTimeout(pulses.get(editor));
+  // Off and on again, so a second press starts the pulse over rather than finding it already running.
+  view.dispatch(view.state.tr.setMeta(heldSelectionKey, { pulse: false }).setMeta('addToHistory', false));
+  requestAnimationFrame(() => {
+    if (editor.isDestroyed) return;
+    editor.view.dispatch(editor.state.tr.setMeta(heldSelectionKey, { pulse: true }).setMeta('addToHistory', false));
+    pulses.set(
+      editor,
+      window.setTimeout(() => {
+        if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(heldSelectionKey, { pulse: false }).setMeta('addToHistory', false));
+      }, 1_400),
+    );
+  });
+}
+
 /** A paragraph's words, and the document position of each, for turning a check's offsets into places. */
 export interface Textblock {
   text: string;
@@ -889,6 +1033,7 @@ export function documentExtensions(options: {
     DocumentPages.configure({ geometry: options.geometry, onPages: options.onPages }),
     InlineSuggestion,
     Grammar.configure({ onPick: options.onGrammarPick }),
+    HeldSelectionMark,
     Extension.create({
       name: 'documentFind',
       addProseMirrorPlugins: () => [search()],

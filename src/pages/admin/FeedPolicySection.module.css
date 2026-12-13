@@ -178,6 +178,13 @@
   flex: 0 0 9.5rem;
 }
 
+/* The pickers in the rules and the tester speak at the size of the fields beside them. */
+.match,
+.kind,
+.testKind {
+  font-size: var(--text-sm);
+}
+
 .value,
 .note {
   min-width: 0;

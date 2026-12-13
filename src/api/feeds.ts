@@ -164,7 +164,16 @@ export interface FeedItem {
   position: number | null;
   /** Whether its server marks it NSFW: its pictures are hidden until asked. */
   sensitive: boolean;
+  /** What it is to look at, as the server decides it: what the list's type filter chooses by and the icon on its row says. */
+  type: FeedItemType;
 }
+
+/**
+ * What an entry is to look at: an audio enclosure is AUDIO; a video
+ * enclosure, a PeerTube video or a fediverse video post VIDEO; a photo post,
+ * a gallery or a picture with only a caption IMAGE; everything else NEWS.
+ */
+export type FeedItemType = 'NEWS' | 'AUDIO' | 'VIDEO' | 'IMAGE';
 
 /** A podcast episode's audio, played by the browser straight from the show's address. */
 export interface FeedMedia {
@@ -217,11 +226,11 @@ function sourceOf(source: FeedSource): FeedSource {
 }
 
 function itemOf(item: FeedItem): FeedItem {
-  return { ...item, media: item.media ?? null, position: item.position ?? null };
+  return { ...item, media: item.media ?? null, position: item.position ?? null, type: item.type ?? 'NEWS' };
 }
 
 const ITEM_FIELDS =
-  'id sourceId sourceName title link summary author imageUrl publishedAt read bookmarked discussionUrl points commentCount media { url type bytes durationSeconds episode season explicit } position sensitive';
+  'id sourceId sourceName title link summary author imageUrl publishedAt read bookmarked discussionUrl points commentCount media { url type bytes durationSeconds episode season explicit } position sensitive type';
 
 export async function fetchFeedSources(workspaceId: string): Promise<FeedSource[]> {
   const data = await graphql<{ feedSources: FeedSource[] }>(
@@ -240,11 +249,13 @@ export async function fetchFeedItems(
   query = '',
   /** The sources of one list, read together; left out, every source the person sees. */
   sourceIds: string[] | null = null,
+  /** Only the entries of one type; left out, every type. */
+  type: FeedItemType | null = null,
 ): Promise<FeedItemPage> {
   const data = await graphql<{ feedItems: FeedItemPage }>(
-    `query FeedItems($workspaceId: ID!, $sourceId: ID, $page: Int, $size: Int, $query: String, $sourceIds: [ID!]) {
-       feedItems(workspaceId: $workspaceId, sourceId: $sourceId, page: $page, size: $size, query: $query, sourceIds: $sourceIds) { items { ${ITEM_FIELDS} } page size hasMore } }`,
-    { workspaceId, sourceId, page, size, query: query === '' ? null : query, sourceIds },
+    `query FeedItems($workspaceId: ID!, $sourceId: ID, $page: Int, $size: Int, $query: String, $sourceIds: [ID!], $type: FeedItemType) {
+       feedItems(workspaceId: $workspaceId, sourceId: $sourceId, page: $page, size: $size, query: $query, sourceIds: $sourceIds, type: $type) { items { ${ITEM_FIELDS} } page size hasMore } }`,
+    { workspaceId, sourceId, page, size, query: query === '' ? null : query, sourceIds, type },
   );
   return { ...data.feedItems, items: data.feedItems.items.map(itemOf) };
 }
@@ -332,10 +343,16 @@ export async function markFeedItemRead(id: string, read: boolean): Promise<FeedI
   return itemOf(data.markFeedItemRead);
 }
 
-export async function markFeedRead(workspaceId: string, sourceId: string | null, sourceIds: string[] | null = null): Promise<number> {
+export async function markFeedRead(
+  workspaceId: string,
+  sourceId: string | null,
+  sourceIds: string[] | null = null,
+  /** Only the entries of one type, as the list being looked at shows them. */
+  type: FeedItemType | null = null,
+): Promise<number> {
   const data = await graphql<{ markFeedRead: number }>(
-    `mutation MarkFeedRead($workspaceId: ID!, $sourceId: ID, $sourceIds: [ID!]) { markFeedRead(workspaceId: $workspaceId, sourceId: $sourceId, sourceIds: $sourceIds) }`,
-    { workspaceId, sourceId, sourceIds },
+    `mutation MarkFeedRead($workspaceId: ID!, $sourceId: ID, $sourceIds: [ID!], $type: FeedItemType) { markFeedRead(workspaceId: $workspaceId, sourceId: $sourceId, sourceIds: $sourceIds, type: $type) }`,
+    { workspaceId, sourceId, sourceIds, type },
   );
   return data.markFeedRead;
 }

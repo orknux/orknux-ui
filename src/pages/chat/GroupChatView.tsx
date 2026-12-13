@@ -9,6 +9,7 @@ import {
   fetchGroupChat,
   fetchGroupChatCandidates,
   fetchGroupChatMessages,
+  fetchGroupChatNotices,
   FollowRefused,
   followGroupChat,
   leaveGroupChat,
@@ -23,6 +24,7 @@ import type {
   GroupChatCandidates,
   GroupChatMember,
   GroupChatMessage,
+  GroupChatNotice,
   GroupChatReplies,
   GroupWorkFrame,
   GroupWorking,
@@ -36,6 +38,7 @@ import { Markdown } from '../../components/Markdown';
 import { Select } from '../../components/Select';
 import { Thinking } from '../../components/Thinking';
 import { t, tf } from '../../i18n';
+import { currentLanguage } from '../../session/language';
 import styles from './GroupChatView.module.css';
 import chat from './ChatPage.module.css';
 import cpuIcon from '../../assets/cpu.svg';
@@ -149,6 +152,64 @@ export function KindTag({ agent }: { agent: boolean }) {
   );
 }
 
+/** "2 people", in the plural form the language in force wants for the number. */
+export function peopleCount(count: number): string {
+  const form = new Intl.PluralRules(currentLanguage()).select(count);
+  return count === 1 ? tf('{count} person', { count }, form) : tf('{count} people', { count }, form);
+}
+
+/** "1 agent", in the plural form the language in force wants for the number. */
+export function agentCount(count: number): string {
+  const form = new Intl.PluralRules(currentLanguage()).select(count);
+  return count === 1 ? tf('{count} agent', { count }, form) : tf('{count} agents', { count }, form);
+}
+
+/**
+ * A notice as a sentence in the reader's language, built from its parts rather than read off the server's
+ * English, which is the agents'. Several names are joined as the language joins a list.
+ */
+export function noticeSentence(notice: GroupChatNotice): string {
+  const actor = notice.actorName;
+  const who = new Intl.ListFormat(currentLanguage(), { type: 'conjunction' }).format([
+    ...notice.people,
+    ...notice.agents.map((name) => tf('the agent {name}', { name })),
+  ]);
+  switch (notice.kind) {
+    case 'STARTED':
+      return tf('{actor} started the channel', { actor });
+    case 'ADDED':
+      return tf('{actor} added {who}', { actor, who });
+    case 'REMOVED':
+      return tf('{actor} removed {who}', { actor, who });
+    case 'LEFT':
+      return tf('{actor} left', { actor });
+    case 'RENAMED':
+      return tf('{actor} renamed the channel to {title}', { actor, title: notice.detail ?? '' });
+    case 'REPLIES':
+      return notice.detail === 'JUDGES'
+        ? tf('{actor} set the agent {name} to reply when it judges it should', { actor, name: notice.agents[0] ?? '' })
+        : tf('{actor} set the agent {name} to reply only when named', { actor, name: notice.agents[0] ?? '' });
+    default:
+      return notice.text;
+  }
+}
+
+/** Notices in the order they are drawn: by where they fall in the thread, then as they were made. */
+function inOrder(notices: GroupChatNotice[]): GroupChatNotice[] {
+  return [...notices].sort((a, b) => a.index - b.index || Number(a.id) - Number(b.id));
+}
+
+/** One notice, drawn quietly between the messages. */
+function NoticeLine({ notice }: { notice: GroupChatNotice }) {
+  const when = new Date(notice.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return (
+    <p className={styles.notice} data-testid="group-chat-notice" data-kind={notice.kind} title={new Date(notice.at).toLocaleString()}>
+      {noticeSentence(notice)}
+      <span className={styles.noticeTime}>{when}</span>
+    </p>
+  );
+}
+
 /** Whether [text] names [mention] with @, whole and case-blind - the server's own reading of a mention. */
 function names(text: string, mention: string): boolean {
   const escaped = mention.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -167,6 +228,8 @@ function names(text: string, mention: string): boolean {
 export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewProps) {
   const [group, setGroup] = useState<GroupChat | null>(null);
   const [messages, setMessages] = useState<GroupChatMessage[] | null>(null);
+  /** What happened in it - who was added, who left, a rename - drawn between the messages where it happened. */
+  const [happened, setHappened] = useState<GroupChatNotice[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<GroupWorking[]>([]);
   const [notes, setNotes] = useState<{ id: number; text: string }[]>([]);
@@ -223,6 +286,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   useEffect(() => {
     setGroup(null);
     setMessages(null);
+    setHappened([]);
     setWorking([]);
     setFailures([]);
     setError(null);
@@ -230,8 +294,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setMenu(null);
     setMembersOpen(false);
     let live = true;
-    Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId)])
-      .then(([held, said]) => {
+    Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
+      .then(([held, said, notices]) => {
         if (!live) return;
         if (held === null) {
           onGoneRef.current();
@@ -243,6 +307,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           const extra = (early ?? []).filter((one) => !said.some((had) => had.index === one.index));
           return extra.length === 0 ? said : [...said, ...extra].sort((a, b) => a.index - b.index);
         });
+        setHappened((early) => inOrder([...notices, ...early.filter((one) => !notices.some((had) => had.id === one.id))]));
         void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
       })
       .catch((cause: unknown) => {
@@ -264,9 +329,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         try {
           if (!first) {
             // What was said while this page was not listening.
-            const said = await fetchGroupChatMessages(groupId);
+            const [said, notices] = await Promise.all([fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)]);
             if (stop.signal.aborted) return;
             setMessages(said);
+            setHappened(inOrder(notices));
           }
           first = false;
           await followGroupChat(
@@ -282,6 +348,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 if (document.visibilityState === 'visible') void markGroupChatRead(groupId).catch(() => undefined);
                 onChangedRef.current();
               },
+              onNotice: (notice) => setHappened((held) => (held.some((one) => one.id === notice.id) ? held : inOrder([...held, notice]))),
               onWorking: (one) => setWorking((held) => [...held.filter((other) => other.agentId !== one.agentId), one]),
               onWork: (frame) =>
                 setWorking((held) =>
@@ -353,7 +420,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   // The newest line in view as lines arrive.
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' });
-  }, [messages?.length, working.length]);
+  }, [messages?.length, working.length, happened.length]);
 
   // A click anywhere closes the right-click menu.
   useEffect(() => {
@@ -549,8 +616,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             {group.direct
               ? agentsIn.length === 0
                 ? t('Direct conversation')
-                : tf('Direct conversation, {agents} agents', { agents: agentsIn.length })
-              : tf('{people} people, {agents} agents', { people: people.length, agents: agentsIn.length })}
+                : tf('Direct conversation, {agents}', { agents: agentCount(agentsIn.length) })
+              : `${peopleCount(people.length)}, ${agentCount(agentsIn.length)}`}
           </span>
         </div>
         <div className={styles.headerRight}>
@@ -595,16 +662,20 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       )}
 
       <div className={chat.log} data-testid="group-chat-messages">
-        {messages.length === 0 && !group.direct && <p className={styles.empty}>{t('Nothing has been said yet. Name an agent with @ to have it answer.')}</p>}
+        {/* A channel opens on the line saying who started it; one older than notices says it has nothing yet. */}
+        {messages.length === 0 && !group.direct && happened.length === 0 && (
+          <p className={styles.empty}>{t('Nothing has been said yet. Name an agent with @ to have it answer.')}</p>
+        )}
         {messages.length === 0 && group.direct && (
           <p className={styles.empty}>{tf('Nothing has been said yet. Whatever you write here only {name} reads.', { name: group.title })}</p>
         )}
         {messages.map((message) => {
+          const before = happened.filter((one) => one.index === message.index);
           const mine = message.username === me;
           const forMe = !mine && names(message.content, me);
           const when = message.at === null ? null : new Date(message.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           return (
-            <FragmentWithFailures key={message.index} failures={failures.filter((one) => one.after === message.index)}>
+            <FragmentWithFailures key={message.index} failures={failures.filter((one) => one.after === message.index)} before={before}>
             {/* Drawn as a one-to-one chat draws its lines: your own as a bubble on the right, everybody else's - people and agents - on the left under their name. */}
             <div
               className={`${mine ? chat.userRow : chat.assistantRow} ${forMe ? styles.forMe : ''}`}
@@ -640,6 +711,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             </FragmentWithFailures>
           );
         })}
+        {/* What happened after the last thing said - or everything that happened, in a channel nothing has been said in. */}
+        {happened
+          .filter((one) => !messages.some((message) => message.index === one.index))
+          .map((one) => (
+            <NoticeLine key={`notice:${one.id}`} notice={one} />
+          ))}
+        {messages.length === 0 && !group.direct && happened.length > 0 && <p className={styles.hint}>{t('Name an agent with @ to have it answer.')}</p>}
         {failures
           .filter((one) => one.after === null || !messages.some((message) => message.index === one.after))
           .map((one) => (
@@ -999,9 +1077,21 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
 }
 
 /** A line, then any agent that could not answer it, in the order they happened. */
-function FragmentWithFailures({ failures, children }: { failures: { id: number; agentId: string; name: string; reason: string }[]; children: ReactNode }) {
+function FragmentWithFailures({
+  failures,
+  before = [],
+  children,
+}: {
+  failures: { id: number; agentId: string; name: string; reason: string }[];
+  /** What happened just before this line was said. */
+  before?: GroupChatNotice[];
+  children: ReactNode;
+}) {
   return (
     <>
+      {before.map((one) => (
+        <NoticeLine key={`notice:${one.id}`} notice={one} />
+      ))}
       {children}
       {failures.map((one) => (
         <FailureRow key={one.id} failure={one} />

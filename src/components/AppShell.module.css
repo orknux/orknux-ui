@@ -247,6 +247,49 @@
   border-color: var(--color-border);
 }
 
+/* Pins the page open now: the 32px square the icons beside it are, as a button. */
+.pinToggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-6);
+  cursor: pointer;
+}
+
+.pinToggle:hover,
+.pinToggle:focus-visible {
+  background: var(--color-surface-raised);
+  border-color: var(--color-border);
+}
+
+/* The quotes around the url() in the markup are load-bearing: see the palette's resultIcon. */
+.pinMark {
+  display: block;
+  width: 16px;
+  height: 16px;
+  background-color: var(--color-text-secondary);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-size: contain;
+}
+
+.pinToggleOn {
+  background: var(--color-accent-brand-soft);
+}
+
+.pinToggleOn .pinMark {
+  background-color: var(--color-accent-brand);
+}
+
 /*
  * Where you are, marked as a section link is marked. The icons are flat files
  * with their colour baked in, so being current is said with the background and

@@ -27,7 +27,7 @@ import {
   summarizeFeedItem,
   summarizeFeedItems,
 } from '../../api/feeds';
-import type { FeedArticle, FeedItem, FeedList, FeedSource, FeedSourceBlock, FeedSummaryDepth } from '../../api/feeds';
+import type { FeedArticle, FeedItem, FeedItemType, FeedList, FeedSource, FeedSourceBlock, FeedSummaryDepth } from '../../api/feeds';
 import { FeedSourceLists, SHARED_GROUP, membersOf, placeOf } from './FeedSourceLists';
 import { EditFeedListDialog } from './EditFeedListDialog';
 import { fetchModels } from '../../api/models';
@@ -77,6 +77,8 @@ import { SpeechPlayer } from '../../components/SpeechPlayer';
 import { clock } from '../../components/AudioControls';
 import { episodeOf, onEpisodeSaved, playEpisode, toggle as togglePodcast, usePodcast } from '../../components/podcastPlayer';
 import podcastIcon from '../../assets/podcast.svg';
+import headphonesIcon from '../../assets/headphones.svg';
+import imageIcon from '../../assets/image.svg';
 import { ImageZoom, type Picture } from '../../components/ImageZoom';
 import { FeedVideo } from './FeedVideo';
 import playIcon from '../../assets/play.svg';
@@ -204,6 +206,13 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const navigate = useNavigate();
   const [address, setAddress] = useSearchParams();
   const selected = address.get('source') ?? ALL;
+  /**
+   * The type the list is narrowed to - News, Audio, Video, Images - or null for
+   * every type: the address's `?type=`, so a view can be linked and pinned, and
+   * where the address says nothing, what this browser chose last.
+   */
+  const addressedType = address.get('type');
+  const itemType: FeedItemType | null = addressedType === null ? rememberedType() : itemTypeOf(addressedType);
 
   const [sources, setSources] = useState<FeedSource[] | null>(null);
   const [items, setItems] = useState<FeedItem[] | null>(null);
@@ -323,7 +332,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const itemsNow = useRef<FeedItem[] | null>(null);
   itemsNow.current = items;
   /** Which list is being shown: the source and the search, so an answer for another one is not merged into it. */
-  const listKey = `${sourceFilter ?? ALL}|${listIdsKey ?? ''}|${searched}`;
+  const listKey = `${sourceFilter ?? ALL}|${listIdsKey ?? ''}|${searched}|${itemType ?? ALL}`;
   const filterNow = useRef<string | null>(null);
   filterNow.current = listKey;
 
@@ -340,14 +349,14 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const loadItems = useCallback(async () => {
     try {
       if (waitingForList) return;
-      const first = await fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched, listIds);
+      const first = await fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched, listIds, itemType);
       setItems(first.items);
       setPage(0);
       setHasMore(first.hasMore);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not load the feeds.'));
     }
-  }, [workspaceId, sourceFilter, searched, listIds, waitingForList]);
+  }, [workspaceId, sourceFilter, searched, listIds, waitingForList, itemType]);
 
   useEffect(() => {
     if (workspaceId === '') return;
@@ -383,7 +392,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
-      const next = await fetchFeedItems(workspaceId, sourceFilter, page + 1, PAGE_SIZE, searched, listIds);
+      const next = await fetchFeedItems(workspaceId, sourceFilter, page + 1, PAGE_SIZE, searched, listIds, itemType);
       setItems((held) => {
         const seen = new Set((held ?? []).map((one) => one.id));
         return [...(held ?? []), ...next.items.filter((one) => !seen.has(one.id))];
@@ -395,7 +404,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     } finally {
       setLoadingMore(false);
     }
-  }, [workspaceId, sourceFilter, searched, listIds, page, hasMore, loadingMore]);
+  }, [workspaceId, sourceFilter, searched, listIds, itemType, page, hasMore, loadingMore]);
 
   // The next page as the end of the list comes into view.
   useEffect(() => {
@@ -418,7 +427,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   const catchUp = useCallback(async () => {
     if (workspaceId === '' || itemsNow.current === null) return;
     try {
-      const [found, first] = await Promise.all([fetchFeedSources(workspaceId), fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched, listIds)]);
+      const [found, first] = await Promise.all([fetchFeedSources(workspaceId), fetchFeedItems(workspaceId, sourceFilter, 0, PAGE_SIZE, searched, listIds, itemType)]);
       setSources(found);
       // Another source or search chosen while this was asked: its list is being read afresh, and this page of the old one is not it.
       if (filterNow.current !== listKey) return;
@@ -439,7 +448,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     } catch {
       // A missed catch-up is caught up by the next; the page keeps what it has.
     }
-  }, [workspaceId, sourceFilter, searched, listIds, listKey]);
+  }, [workspaceId, sourceFilter, searched, listIds, itemType, listKey]);
 
   // Hold the row that was at the top of the view where it was, once the new rows above it are drawn.
   useLayoutEffect(() => {
@@ -604,6 +613,33 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     );
   }
 
+  // A type remembered from before, opened without one in the address, is put there, so what is shown is what a copied link shows.
+  useEffect(() => {
+    if (addressedType !== null || itemType === null) return;
+    setAddress(
+      (held) => {
+        const next = new URLSearchParams(held);
+        next.set('type', itemType.toLowerCase());
+        return next;
+      },
+      { replace: true },
+    );
+  }, [addressedType, itemType, setAddress]);
+
+  /** Narrows the list to one type, or every type where `type` is null; remembered for this browser and put in the address. */
+  function chooseType(type: FeedItemType | null) {
+    rememberType(type);
+    setOpenId(null);
+    setAddress(
+      (held) => {
+        const next = new URLSearchParams(held);
+        next.set('type', type === null ? ALL : type.toLowerCase());
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
   /** Reads one of the person's lists - or Shared in this workspace - all of its sources together. */
   function chooseList(id: string) {
     setOpenId(null);
@@ -708,7 +744,7 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
   async function markAllRead() {
     setError(null);
     try {
-      await markFeedRead(workspaceId, sourceFilter, listIds);
+      await markFeedRead(workspaceId, sourceFilter, listIds, itemType);
       setItems((held) => held?.map((one) => ({ ...one, read: true })) ?? held);
       await loadSources();
     } catch (cause) {
@@ -756,7 +792,11 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
     setError(null);
     try {
       if (current === null) {
-        setSources(await refreshFeeds(workspaceId));
+        const read = await refreshFeeds(workspaceId);
+        setSources(read);
+        // The policy's sources are skipped by a Refresh of everything; said, or the press seemed to do nothing for them.
+        const blocked = read.filter((one) => one.blocked != null && (listIds === null || listIds.includes(one.id)));
+        if (blocked.length > 0) setError(tf("Not read, blocked by the installation's feed policy: {names}", { names: blocked.map((one) => one.name).join(', ') }));
       } else {
         await refreshFeedSource(current.id);
         await loadSources();
@@ -1284,6 +1324,25 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               data-testid="feed-search"
             />
           </div>
+          <div className={styles.typeFilter} role="group" aria-label={t('Show entries of one type')} data-testid="feed-type-filter">
+            <button type="button" className={styles.typeChip} aria-pressed={itemType === null} onClick={() => chooseType(null)} data-testid="feed-type-all">
+              {t('All')}
+            </button>
+            {ITEM_TYPES.map(typeShown).map((one) => (
+              <button
+                key={one.type}
+                type="button"
+                className={styles.typeChip}
+                aria-pressed={itemType === one.type}
+                onClick={() => chooseType(one.type)}
+                title={one.hint}
+                data-testid={`feed-type-${one.type.toLowerCase()}`}
+              >
+                <img src={one.icon} alt="" width={12} height={12} />
+                {one.label}
+              </button>
+            ))}
+          </div>
 
           {current?.blocked != null ? (
             <p className={styles.sourceProblem} role="status" data-testid="feed-source-blocked-note">
@@ -1364,7 +1423,9 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
               <p className={rail.empty} data-testid="feed-empty">
                 {searched !== ''
                   ? tf('No entry here holds “{words}”.', { words: searched })
-                  : sources?.length === 0
+                  : itemType !== null && sources?.length !== 0
+                    ? t('No entry of this type here.')
+                    : sources?.length === 0
                     ? t('Add a source with the + beside FEED SOURCES.')
                     : t('Nothing here yet.')}
               </p>
@@ -1390,6 +1451,9 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
                   <img src={item.bookmarked ? bookmarkFilledIcon : bookmarkIcon} alt="" width={12} height={12} />
                 </button>
                 <button type="button" className={styles.rowMain} onClick={() => void openItem(item)} data-testid="feed-row-open">
+                  <span className={styles.rowType} title={typeShown(item.type).label} data-testid="feed-row-type" data-type={item.type}>
+                    <img src={typeShown(item.type).icon} alt={typeShown(item.type).label} width={12} height={12} />
+                  </span>
                   <span className={styles.rowSource} title={originOf(item).via ?? undefined} data-testid="feed-row-source">
                     {originOf(item).site}
                   </span>
@@ -1796,6 +1860,52 @@ export function FeedsPage({ session, onSignOut }: FeedsPageProps) {
       />
     </AppShell>
   );
+}
+
+/**
+ * The types the list can be narrowed to, as its chips and each row's icon
+ * show them. Which type an entry is, the server decides (`FeedItemType`), so
+ * the list, its mark-all-read and its digest agree.
+ */
+const ITEM_TYPES: readonly FeedItemType[] = ['NEWS', 'AUDIO', 'VIDEO', 'IMAGE'];
+
+/** A type's chip and row icon: its name, what it holds and its icon, in the reader's language. */
+function typeShown(type: FeedItemType): { type: FeedItemType; label: string; hint: string; icon: string } {
+  switch (type) {
+    case 'AUDIO':
+      return { type, label: t('Audio'), hint: t('Podcast episodes and other recordings'), icon: headphonesIcon };
+    case 'VIDEO':
+      return { type, label: t('Video'), hint: t('Videos: PeerTube, video posts and video enclosures'), icon: videoIcon };
+    case 'IMAGE':
+      return { type, label: t('Images'), hint: t('Photo posts, galleries and pictures with a caption'), icon: imageIcon };
+    default:
+      return { type, label: t('News'), hint: t('Articles and posts'), icon: newspaperIcon };
+  }
+}
+
+/** A type as the address says it (`?type=video`); `all`, or anything else, is every type. */
+function itemTypeOf(value: string): FeedItemType | null {
+  return ITEM_TYPES.find((one) => one === value.toUpperCase()) ?? null;
+}
+
+/** Where the list's type filter is remembered, per browser; every type until chosen. */
+const TYPE_KEY = 'orknux.feeds.type';
+
+function rememberedType(): FeedItemType | null {
+  try {
+    return itemTypeOf(window.localStorage.getItem(TYPE_KEY) ?? '');
+  } catch {
+    return null;
+  }
+}
+
+function rememberType(type: FeedItemType | null) {
+  try {
+    if (type === null) window.localStorage.removeItem(TYPE_KEY);
+    else window.localStorage.setItem(TYPE_KEY, type);
+  } catch {
+    // Not remembered, then: the address still holds it for this visit.
+  }
 }
 
 /** Where the choice to summarize every article as it opens is remembered, per browser; off until chosen. */

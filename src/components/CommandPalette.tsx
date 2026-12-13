@@ -19,10 +19,12 @@ import filterIcon from '../assets/filter.svg';
 import lockKeyholeIcon from '../assets/lock-keyhole.svg';
 import memoryIcon from '../assets/memory.svg';
 import networkIcon from '../assets/network.svg';
+import pinIcon from '../assets/pin.svg';
 import plusIcon from '../assets/plus.svg';
 import searchIcon from '../assets/search.svg';
 import bugIcon from '../assets/bug.svg';
 import toolIcon from '../assets/tool.svg';
+import type { PinHere } from '../session/pagePins';
 import { rememberVisit, useRecentlyOpened } from '../session/recentlyOpened';
 import { matches, useRecentShortcut, usePaletteShortcut } from '../session/shortcut';
 import styles from './CommandPalette.module.css';
@@ -37,6 +39,8 @@ export interface CommandPaletteProps {
   showChat?: boolean;
   /** Modules switched off in Admin -> Settings -> Modules: their pages are not offered, nor searched. */
   modulesOff?: ModulesOff;
+  /** The page open now as something to pin, so the box can pin or unpin it; without it the row is not offered. */
+  pinHere?: PinHere;
 }
 
 interface Command {
@@ -53,6 +57,8 @@ interface Command {
   also?: string;
   /** The words around where a search found what was typed, shown under the label. */
   snippet?: string;
+  /** Done here rather than gone to: a row about the page open now, such as pinning it. `to` is then only its key. */
+  run?: () => void;
 }
 
 /**
@@ -177,7 +183,7 @@ function rank(one: Command, needle: string): number {
  * afterwards. Nothing is fetched while somebody types — a palette that waits for
  * a request is a palette that cannot keep up with typing.
  */
-export function CommandPalette({ workspacePath, showAdmin = true, showChat = true, modulesOff }: CommandPaletteProps) {
+export function CommandPalette({ workspacePath, showAdmin = true, showChat = true, modulesOff, pinHere }: CommandPaletteProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const shortcut = usePaletteShortcut();
@@ -307,6 +313,30 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
     [workspace, showAdmin, modulesOff],
   );
 
+  /*
+   * Pinning the page open now, beside the top bar's toggle: the same switch for
+   * somebody whose hands are on the keyboard. After the verbs that make
+   * something, since it makes nothing, and drawn with the pin the toggle has.
+   */
+  const pinned = pinHere?.current != null;
+  const toggle = pinHere?.toggle;
+  const pinning = useMemo<Command[]>(
+    () =>
+      toggle === undefined
+        ? []
+        : [
+            {
+              label: pinned ? t('Unpin this page') : t('Pin this page'),
+              where: t('Pinned pages'),
+              to: '#pin-this-page',
+              icon: pinIcon,
+              also: pinned ? 'pin remove' : 'bookmark favourite',
+              run: toggle,
+            },
+          ],
+    [pinned, toggle],
+  );
+
   /** The workspace's own things, as somewhere to go. */
   const named = useMemo<Command[]>(() => {
     if (workspace === null) return [];
@@ -430,7 +460,7 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
         headings.set(head.length, t('Quick actions'));
       }
       return {
-        found: [...head, ...actions, ...commands].slice(0, SHOWN),
+        found: [...head, ...actions, ...pinning, ...commands].slice(0, SHOWN),
         headings,
         empty: 'unfound' as const,
       };
@@ -444,6 +474,7 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
        */
       found: [
         ...actions,
+        ...pinning,
         ...commands,
         ...sections,
         // A document found by its name and by its words is one row, the one with the words around the match.
@@ -459,7 +490,7 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
       headings: new Map<number, string>(),
       empty: 'unfound' as const,
     };
-  }, [actions, commands, sections, named, documentHits, recent, text, onRecent, ready]);
+  }, [actions, pinning, commands, sections, named, documentHits, recent, text, onRecent, ready]);
 
   /*
    * The shortcuts work wherever the caret is, which is the point of one.
@@ -510,7 +541,8 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
     setOnRecent(false);
     setText('');
     inputRef.current?.blur();
-    navigate(command.to);
+    if (command.run !== undefined) command.run();
+    else navigate(command.to);
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {

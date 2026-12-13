@@ -452,6 +452,12 @@ const IN_THE_OPEN = [
     why: 'the empty state of the conversation, in the place its messages will be',
   },
   {
+    file: 'src/pages/chat/GroupChatView.tsx',
+    says: 'Name an agent with @ to have it answer.',
+    because: 'status',
+    why: 'the empty state of a channel that opens on the line saying who started it, in the place its messages will be',
+  },
+  {
     file: 'src/pages/chat/NewGroupChatDialog.tsx',
     says: 'Nobody else can open this workspace.',
     because: 'status',

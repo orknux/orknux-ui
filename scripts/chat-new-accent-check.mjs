@@ -25,7 +25,7 @@ record(words.every((one) => /^\+ (New|Nowy|Nowa)$/.test(one.trim())), `both say 
 record((await page.locator('[class*="sidebarHeader"] button', { hasText: /\+ New/ }).count()) === 0, 'and there is no "+ New" over the list any more');
 // Each chat in the list shows who it is with: small faces on the left of its title.
 const rows = await page.evaluate(() =>
-  [...document.querySelectorAll('[class*="sessionButton"]')].slice(0, 8).map((row) => {
+  [...document.querySelectorAll('[class*="sessionButton"]')].filter((row) => row.getAttribute('data-testid') !== 'group-chat-row').slice(0, 8).map((row) => {
     const faces = row.querySelector('[data-testid="chat-row-faces"]');
     const title = row.querySelector('[class*="sessionTitle"]');
     if (faces === null || title === null) return { faces: false };
@@ -35,4 +35,7 @@ const rows = await page.evaluate(() =>
   }),
 );
 record(rows.length > 0 && rows.every((one) => one.faces && one.left && one.small), `every chat row has small faces left of its title (${JSON.stringify(rows.slice(0, 3))})`);
+// A channel's row is its name alone: the faces of everybody in it said nothing a name does not.
+const channelFaces = await page.locator('[data-testid="group-chat-row"] [data-testid="chat-row-faces"]').count();
+record(channelFaces === 0, `a channel's row draws no faces (${channelFaces})`);
 await finish(browser);

@@ -35,7 +35,7 @@ await page.waitForTimeout(800);
 
 /* ---- the list ---- */
 const rows = await page.evaluate(() =>
-  [...document.querySelectorAll('[class*="_sessionButton_"]')].slice(0, 8).map((button) => {
+  [...document.querySelectorAll('[class*="_sessionButton_"]')].filter((row) => row.getAttribute('data-testid') !== 'group-chat-row').slice(0, 8).map((button) => {
     /*
      * What the row starts with: its title, or on a pinned chat the dot that
      * says so - kept on purpose when the icon went ("A pinned one keeps its

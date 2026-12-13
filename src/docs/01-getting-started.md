@@ -215,14 +215,18 @@ something deleted is not listed at all.
 
 ### Pinned pages
 
-A page you keep going back to can be pinned to the left end of the strip
-along the bottom of every page, on the same line as the version and the
-client pills. The **pin** button there pins the page you are on - the whole
-address, so a feed source, a document or a run is pinned as it was open, not
-only the list it is in. The chip is named after what the page has open (the
-name the browser tab shows) or else the page itself, with the page's icon; the
-chip for the page you are on is lit, and pressing the pin button on it unpins
-it.
+A page you keep going back to can be pinned. The **pin** in the top bar,
+beside the manual and the bell, pins the page you are on - the whole address,
+so a feed source, a document or a run is pinned as it was open, not only the
+list it is in. While the page is pinned the pin is filled, in the accent, and
+pressing it again unpins it. **Pin this page** and **Unpin this page** are in
+Quick actions as well, for the page you are on.
+
+Pinned pages are shown at the left end of the strip along the bottom of every
+page, after a small **Pinned**, on the same line as the version and the client
+pills; with nothing pinned that end of the strip is empty. Each chip is named
+after what the page has open (the name the browser tab shows) or else the page
+itself, with the page's icon, and the chip for the page you are on is lit.
 
 Right-click a chip to **Rename** it, move it left or right, or **Unpin** it;
 dragging one onto another moves it there too. What does not fit along the strip

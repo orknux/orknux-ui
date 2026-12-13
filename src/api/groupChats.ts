@@ -45,6 +45,30 @@ export interface GroupChatMessage {
   at: string | null;
 }
 
+export type GroupChatNoticeKind = 'STARTED' | 'ADDED' | 'REMOVED' | 'LEFT' | 'RENAMED' | 'REPLIES';
+
+/**
+ * Something that happened in a group chat, said in its conversation: who was added, removed or left, what
+ * it is called now. Not a message - it is never unread and wakes no agent - and drawn between the messages,
+ * before the one whose index is [index].
+ */
+export interface GroupChatNotice {
+  id: string;
+  index: number;
+  kind: GroupChatNoticeKind;
+  actorUsername: string;
+  actorName: string;
+  /** The people it is about, by the names they had then. */
+  people: string[];
+  /** The agents it is about, by the names they had then. */
+  agents: string[];
+  /** The new name for RENAMED, the new reply setting for REPLIES. */
+  detail: string | null;
+  at: string;
+  /** The English sentence an agent reads; the page says its own, translated. */
+  text: string;
+}
+
 export interface GroupChatCandidates {
   people: { username: string; displayName: string }[];
   agents: { id: string; name: string; usable: boolean }[];
@@ -53,6 +77,7 @@ export interface GroupChatCandidates {
 const GROUP_FIELDS =
   'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct members { id kind username agentId name replies mention }';
 const MESSAGE_FIELDS = 'index content username agentId authorName at';
+const NOTICE_FIELDS = 'id index kind actorUsername actorName people agents detail at text';
 
 export async function fetchGroupChats(workspaceId: string): Promise<GroupChat[]> {
   const data = await graphql<{ groupChats: GroupChat[] }>(
@@ -91,6 +116,15 @@ export async function fetchGroupChatMessages(id: string): Promise<GroupChatMessa
     { id },
   );
   return data.groupChatMessages;
+}
+
+/** What happened in a group chat, in order, each placed among the messages by its index. */
+export async function fetchGroupChatNotices(id: string): Promise<GroupChatNotice[]> {
+  const data = await graphql<{ groupChatNotices: GroupChatNotice[] }>(
+    `query GroupChatNotices($id: ID!) { groupChatNotices(id: $id) { ${NOTICE_FIELDS} } }`,
+    { id },
+  );
+  return data.groupChatNotices;
 }
 
 export async function fetchGroupChatCandidates(workspaceId: string): Promise<GroupChatCandidates> {
@@ -205,6 +239,8 @@ export class FollowRefused extends Error {}
 export interface GroupChatStreamHandlers {
   onState: (working: GroupWorking[]) => void;
   onMessage: (message: GroupChatMessage) => void;
+  /** Something happened - somebody added, removed or leaving, a rename - said in the conversation. */
+  onNotice: (notice: GroupChatNotice) => void;
   onWorking: (working: GroupWorking) => void;
   onWork: (frame: GroupWorkFrame) => void;
   onIdle: (agentId: string) => void;
@@ -242,6 +278,11 @@ export async function followGroupChat(id: string, handlers: GroupChatStreamHandl
       case 'message':
         handlers.onMessage(payload as unknown as GroupChatMessage);
         break;
+      case 'notice': {
+        const notice = payload as unknown as GroupChatNotice;
+        handlers.onNotice({ ...notice, id: String(notice.id), people: notice.people ?? [], agents: notice.agents ?? [] });
+        break;
+      }
       case 'working':
         handlers.onWorking({ agentId: text('agentId') ?? '', name: text('name') ?? '', sessionId: text('sessionId'), frames: [] });
         break;

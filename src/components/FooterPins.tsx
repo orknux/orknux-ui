@@ -2,47 +2,27 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, DragEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
-import { fetchPagePins, pinPage, renamePagePin, reorderPagePins, unpinPage } from '../api/pins';
+import { renamePagePin, reorderPagePins, unpinPage } from '../api/pins';
 import type { PagePin } from '../api/pins';
 import type { Workspace } from '../api/workspaces';
 import pinIcon from '../assets/pin.svg';
 import { sectionAt, switchedOffAt } from '../navigation';
 import { useModulesOff } from '../session/modules';
-import { pageSubject } from '../session/pageSubject';
+import { changePins, dismissPinProblem, usePagePins, withoutFragment } from '../session/pagePins';
 import { cachedWorkspaces, loadWorkspaces, onWorkspacesChanged } from '../session/workspaces';
 import { t, tf } from '../i18n';
 import styles from './FooterPins.module.css';
 
-/**
- * The person's pinned pages, at the left end of the footer: a chip per page,
- * the button that pins the page they are on, and a "+N" menu for what does
- * not fit.
+/*
+ * The person's pinned pages, at the left end of the footer: a muted "Pinned",
+ * a chip per page, and a "+N" menu for what does not fit - drawn only while
+ * something is pinned.
  *
- * Kept on the server (`pagePins`), so the same row is there on every browser
- * and device the person signs in on, and held here between pages - every page
- * draws its own shell, and a row that emptied and refilled on each navigation
- * would flicker under the cursor of somebody reaching for it.
+ * It used to start with a button that pinned the page open, and with nothing
+ * pinned that button was the whole of it: a lone icon at the end of the strip
+ * that said nothing about what it was for. Pinning is the top bar's toggle and
+ * a row in Quick actions now (`usePinHere`), so this only shows what is pinned.
  */
-let cached: PagePin[] | null = null;
-const listeners = new Set<(pins: PagePin[]) => void>();
-
-function remember(pins: PagePin[]) {
-  cached = pins;
-  listeners.forEach((listener) => listener(pins));
-}
-
-function usePins(): PagePin[] | null {
-  const [pins, setPins] = useState(cached);
-  useEffect(() => {
-    listeners.add(setPins);
-    // Asked again on every page, quietly: another device may have pinned something since.
-    fetchPagePins().then(remember).catch(() => undefined);
-    return () => {
-      listeners.delete(setPins);
-    };
-  }, []);
-  return pins;
-}
 
 /** How many workspaces are asked for when deciding whether a pin's workspace can still be opened; the shell's own number. */
 const WORKSPACE_LOOKUP = 100;
@@ -66,26 +46,6 @@ function pathOf(address: string): string {
   return address.replace(/[?#].*$/, '');
 }
 
-/** An address without its fragment: what decides whether a pin is the page open now. */
-function withoutFragment(address: string): string {
-  return address.replace(/#.*$/, '');
-}
-
-/** The longest name a new pin is given; renaming can say more, up to the server's 120. */
-const TITLE_SEED = 60;
-
-/**
- * What a new pin is called: what the page has open - the name the browser tab
- * shows (a document's, a workflow's), or else what the page told Quick Chat it
- * has open (an article, a feed source) - and otherwise the page's own name in
- * the navigation.
- */
-export function pinTitle(pathname: string, title: string | undefined): string {
-  const named = title ?? pageSubject()?.title ?? sectionAt(pathname)?.goTo.label ?? 'Orknux';
-  const trimmed = named.trim() === '' ? 'Orknux' : named.trim();
-  return trimmed.length > TITLE_SEED ? `${trimmed.slice(0, TITLE_SEED - 1)}…` : trimmed;
-}
-
 /** Why a pin cannot be opened now, or null where it can. */
 function unavailable(pin: PagePin, openWorkspaces: Set<string> | null, off: ReturnType<typeof useModulesOff>): string | null {
   const path = pathOf(pin.address);
@@ -107,17 +67,16 @@ interface Menu {
   renaming: string | null;
 }
 
-export function FooterPins({ title, inline = false }: { title?: string; inline?: boolean }) {
-  const pins = usePins();
+export function FooterPins({ inline = false }: { inline?: boolean }) {
+  const { pins, problem } = usePagePins();
   const openWorkspaces = useOpenWorkspaces();
   const off = useModulesOff();
-  const { pathname, search, hash } = useLocation();
+  const { pathname, search } = useLocation();
   const here = `${pathname}${search}`;
   const current = pins?.find((pin) => withoutFragment(pin.address) === here) ?? null;
 
   const [menu, setMenu] = useState<Menu | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
 
   /* ---------------------------------------------------------- what fits */
@@ -132,9 +91,9 @@ export function FooterPins({ title, inline = false }: { title?: string; inline?:
     if (container === null || ruler === null) return undefined;
     const fit = () => {
       const chips = [...ruler.querySelectorAll<HTMLElement>('[data-measure-chip]')].map((one) => one.getBoundingClientRect().width);
-      const button = ruler.querySelector<HTMLElement>('[data-measure-button]')?.getBoundingClientRect().width ?? 0;
+      const label = ruler.querySelector<HTMLElement>('[data-measure-label]')?.getBoundingClientRect().width ?? 0;
       const more = ruler.querySelector<HTMLElement>('[data-measure-more]')?.getBoundingClientRect().width ?? 0;
-      const room = container.getBoundingClientRect().width - button;
+      const room = container.getBoundingClientRect().width - label;
       const all = chips.reduce((sum, width) => sum + GAP + width, 0);
       if (all <= room + 0.5) {
         setShown(chips.length);
@@ -159,13 +118,7 @@ export function FooterPins({ title, inline = false }: { title?: string; inline?:
   /* ---------------------------------------------------------- doing */
 
   const act = (doing: Promise<PagePin[]>) => {
-    setProblem(null);
-    doing.then(remember).catch((cause: unknown) => setProblem(cause instanceof Error ? cause.message : String(cause)));
-  };
-
-  const pinHere = () => {
-    if (current !== null) act(unpinPage(current.id));
-    else act(pinPage(`${pathname}${search}${hash}`, pinTitle(pathname, title)));
+    void changePins(doing);
   };
 
   const move = (pin: PagePin, by: number) => {
@@ -276,19 +229,16 @@ export function FooterPins({ title, inline = false }: { title?: string; inline?:
   const menuStyle: CSSProperties | undefined =
     menu === null ? undefined : { left: Math.min(menu.x, window.innerWidth - 200), bottom: Math.max(window.innerHeight - menu.y + 4, 8) };
 
+  // Nothing pinned, nothing said: the footer's left end stays empty rather than holding a control with no row to belong to.
+  if (list.length === 0 && problem === null) return null;
+
   return (
-    <div ref={box} className={inline ? `${styles.pins} ${styles.inline}` : styles.pins} data-testid="footer-pins">
-      <button
-        type="button"
-        className={current !== null ? `${styles.pinButton} ${styles.pinButtonOn}` : styles.pinButton}
-        onClick={pinHere}
-        title={current !== null ? t('Unpin this page') : t('Pin this page')}
-        aria-label={current !== null ? t('Unpin this page') : t('Pin this page')}
-        aria-pressed={current !== null}
-        data-testid="footer-pin-button"
-      >
-        <img src={pinIcon} alt="" aria-hidden="true" />
-      </button>
+    <div ref={box} className={inline ? `${styles.pins} ${styles.inline}` : styles.pins} data-testid="footer-pins" role="group" aria-label={t('Pinned pages')}>
+      {list.length > 0 && (
+        <span className={styles.heading} data-testid="footer-pins-label">
+          {t('Pinned')}
+        </span>
+      )}
 
       {visible.map((pin) => chip(pin, false))}
 
@@ -366,15 +316,15 @@ export function FooterPins({ title, inline = false }: { title?: string; inline?:
       )}
 
       {problem !== null && (
-        <span className={styles.problem} role="alert" title={problem} data-testid="footer-pins-problem" onClick={() => setProblem(null)}>
+        <span className={styles.problem} role="alert" title={problem} data-testid="footer-pins-problem" onClick={dismissPinProblem}>
           {problem}
         </span>
       )}
 
       {/* Every chip drawn once more, out of sight, so what fits is added up from real widths rather than guessed. */}
       <div ref={measuring} className={styles.ruler} aria-hidden="true">
-        <span className={styles.pinButton} data-measure-button="">
-          <img src={pinIcon} alt="" />
+        <span className={styles.heading} data-measure-label="">
+          {t('Pinned')}
         </span>
         {list.map((pin) => (
           <span key={pin.id} className={styles.chip} data-measure-chip="">

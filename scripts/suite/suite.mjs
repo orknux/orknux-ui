@@ -4213,6 +4213,12 @@ export const TESTS = [
     /* Sources, entries, saves and the audio canned; nothing is written. */
   },
   {
+    name: 'feeds-type-filter-check',
+    what: 'Feeds: All · News · Audio · Video · Images under the search narrow the list to one type the server decides, each row wears its type\'s icon, and the choice is in the address, survives a reload and fits a phone',
+    needs: ['workspace'],
+    /* Sources and entries canned; nothing is written. */
+  },
+  {
     name: 'feeds-auto-summarize-check',
     what: 'Feeds: a switch above Latest, off by default, that summarizes each article as it opens unless a summary is kept',
     needs: ['workspace'],

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 
 import { attachmentUrl, isShowable, selectionLines, uploadAttachments } from '../../api/attachments';
 import type { Attachment, EditorTurn, TurnSelection } from '../../api/attachments';
@@ -77,6 +77,10 @@ export interface DesignChatProps {
   selection?: TurnSelection | null;
   /** Leaves the selection out of the next turn. */
   onDropSelection?: () => void;
+  /** The selection's chip is under the pointer, or no longer: the editor draws what it means stronger. */
+  onSelectionHover?: (on: boolean) => void;
+  /** The selection's chip was pressed: the editor scrolls to what it means. */
+  onShowSelection?: () => void;
 }
 
 /** How many of a selection's lines are shown before "…N more". */
@@ -88,13 +92,57 @@ const QUOTE_LINES = 3;
  * with, so the conversation keeps saying what "these" were. The first few
  * lines, and the rest a press away.
  */
-export function SelectionQuote({ selection, testId, onDrop }: { selection: TurnSelection; testId: string; onDrop?: () => void }) {
+export function SelectionQuote({
+  selection,
+  testId,
+  onDrop,
+  onHover,
+  onShow,
+}: {
+  selection: TurnSelection;
+  testId: string;
+  onDrop?: () => void;
+  onHover?: (on: boolean) => void;
+  onShow?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const lines = selectionLines(selection);
   const shown = open ? lines : lines.slice(0, QUOTE_LINES);
   const more = lines.length - shown.length;
+  // Where it can be gone to, the whole chip is the way there - all but its own buttons, × and "…N more".
+  const onOwnButton = (target: EventTarget) => target instanceof Element && target.closest('button') !== null;
+  const going =
+    onShow === undefined
+      ? {}
+      : {
+          role: 'button',
+          tabIndex: 0,
+          title: t('Show the selected lines in the document'),
+          'data-goes': '',
+          onClick: (event: ReactMouseEvent) => {
+            if (!onOwnButton(event.target)) onShow();
+          },
+          // The chat box keeps the focus: pressing the chip is a look at the document, not a move to it.
+          onMouseDown: (event: ReactMouseEvent) => {
+            if (!onOwnButton(event.target)) event.preventDefault();
+          },
+          onKeyDown: (event: ReactKeyboardEvent) => {
+            if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+              event.preventDefault();
+              onShow();
+            }
+          },
+        };
   return (
-    <div className={styles.quote} data-testid={testId}>
+    <div
+      className={onShow === undefined ? styles.quote : `${styles.quote} ${styles.quoteGoes}`}
+      data-testid={testId}
+      onMouseEnter={onHover === undefined ? undefined : () => onHover(true)}
+      onMouseLeave={onHover === undefined ? undefined : () => onHover(false)}
+      onFocus={onHover === undefined ? undefined : (event) => event.target === event.currentTarget && onHover(true)}
+      onBlur={onHover === undefined ? undefined : (event) => event.target === event.currentTarget && onHover(false)}
+      {...going}
+    >
       <div className={styles.quoteHead}>
         <span className={styles.quoteTitle} data-testid={`${testId}-count`}>
           {lines.length === 1 ? t('Selected: 1 line') : tf('Selected: {count} lines', { count: lines.length })}
@@ -188,19 +236,6 @@ export function DesignChat(props: DesignChatProps) {
         </div>
       )}
       <div className={styles.talk} data-testid={`${prefix}-chat`}>
-        {props.onClear !== undefined && talk.length > 0 && (
-          <div className={styles.talkHead}>
-            <button
-              type="button"
-              className={styles.talkClear}
-              onClick={props.onClear}
-              disabled={answering}
-              data-testid={`${prefix}-chat-clear`}
-            >
-              {t('Clear conversation')}
-            </button>
-          </div>
-        )}
         {talk.length === 0 && !answering && (
           <div className={styles.welcome} data-testid={`${prefix}-welcome`}>
             <h2 className={styles.hello}>
@@ -284,7 +319,13 @@ export function DesignChat(props: DesignChatProps) {
         <div className={styles.askBox}>
           {/* What is going with the message, above the box it is going from. */}
           {props.selection != null && (
-            <SelectionQuote selection={props.selection} testId={`${prefix}-chat-selection`} onDrop={props.onDropSelection} />
+            <SelectionQuote
+              selection={props.selection}
+              testId={`${prefix}-chat-selection`}
+              onDrop={props.onDropSelection}
+              onHover={props.onSelectionHover}
+              onShow={props.onShowSelection}
+            />
           )}
           {files.attached.length > 0 && (
             <div className={styles.files}>
@@ -398,7 +439,23 @@ export function DesignChat(props: DesignChatProps) {
             </button>
           </div>
         </div>
-        {props.footer}
+        {/* Under the box with the rest of the chat's small print, rather than over the turns it would clear. */}
+        {(props.footer !== undefined || (props.onClear !== undefined && talk.length > 0)) && (
+          <div className={styles.talkFoot}>
+            {props.onClear !== undefined && talk.length > 0 && (
+              <button
+                type="button"
+                className={styles.talkClear}
+                onClick={props.onClear}
+                disabled={answering}
+                data-testid={`${prefix}-chat-clear`}
+              >
+                {t('Clear chat')}
+              </button>
+            )}
+            {props.footer}
+          </div>
+        )}
       </form>
     </div>
   );

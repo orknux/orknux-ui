@@ -247,6 +247,8 @@ try {
   );
   await page.click('[data-testid="feed-add-close"]');
 
+  // A private list carries a lock beside its name; a shared one carries none.
+  record((await listRow(page, LIST).locator('[data-testid="feed-list-private"]').count()) === 1, 'a private list shows a lock beside its name');
   // The list shared through Edit the list, which says first what that does to its source.
   await page.click('[data-testid="feed-list-edit"]', { timeout: 5_000 });
   await page.waitForSelector('[data-testid="feed-list-dialog"][open]', { timeout: 5_000 });
@@ -261,6 +263,7 @@ try {
     (await listRow(page, LIST).getAttribute('data-shared')) === 'true' && (await row(page, KEPT).locator('[data-testid="feed-source-shared"]').count()) === 1,
     'once shared, the list and its source carry the shared mark',
   );
+  record((await listRow(page, LIST).locator('[data-testid="feed-list-private"]').count()) === 0, 'and the lock is gone');
 
   await mate.reload({ waitUntil: 'domcontentloaded' });
   const theirList = listRow(mate, LIST);

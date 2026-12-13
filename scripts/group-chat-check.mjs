@@ -16,6 +16,11 @@
  * - The Members panel adds through one search field whose rows say Person or
  *   Agent, and its member rows say the same.
  * - The sidebar leaves room between Channels and Chats.
+ * - What happens in a channel is said in it, quietly between the messages: a
+ *   new one opens on "… started the channel" rather than a blank, the people it
+ *   was started with are "… added …", and somebody added later is drawn as it
+ *   happens on every page open on it. The header counts in proper plurals -
+ *   "1 person", "2 people".
  *
  * No model: nothing here asks an agent. The second person is an internal user
  * the check makes for itself, so it needs nothing of the installation but an
@@ -94,11 +99,39 @@ let other;
 try {
 await mate();
 await graphql('mutation { setGroupChatsShown(count: 2) { groupChatsShown } }');
+const listedIds = [];
 for (const at of [1, 2, 3]) {
-  await graphql('mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }', {
+  const made = await graphql('mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }', {
     input: { workspaceId: WORKSPACE, title: `${PREFIX} listed ${at} ${stamp}` },
   });
+  listedIds.push(made.createGroupChat.id);
 }
+
+/** The line under a channel's name that counts who is in it. */
+const subtitleOf = (on) => on.locator('header [class*="subtitle"]').first().innerText().catch(() => '');
+/** The notices drawn in the conversation, as their text. */
+const noticesOn = (on) => on.locator('[data-testid="group-chat-notice"]').allInnerTexts().catch(() => []);
+
+/* ------------------------------------- a fresh channel is not blank */
+
+await page.goto(`${BASE}/chat/group/${listedIds[0]}`, { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('[data-testid="group-chat-input"]', { state: 'visible', timeout: 25_000 });
+await page.waitForTimeout(800);
+const alone = await subtitleOf(page);
+record(/^1 person, 0 agents$/.test(alone.trim()), `a channel of one says "1 person, 0 agents" ("${alone.trim()}")`);
+const fresh = await noticesOn(page);
+record(fresh.length === 1 && /started the channel/.test(fresh[0]), `a new channel opens on the line saying who started it (${JSON.stringify(fresh)})`);
+const blank = await page.locator('[data-testid="group-chat-messages"]').innerText().catch(() => '');
+record(!/Nothing has been said yet/.test(blank), `and not on "Nothing has been said yet" (${JSON.stringify(blank.replace(/\s+/g, ' ').slice(0, 160))})`);
+const quiet = await page.evaluate(() => {
+  const line = document.querySelector('[data-testid="group-chat-notice"]');
+  if (!line) return null;
+  const css = getComputedStyle(line);
+  const log = line.closest('[data-testid="group-chat-messages"]').getBoundingClientRect();
+  const box = line.getBoundingClientRect();
+  return { align: css.textAlign, size: parseFloat(css.fontSize), centre: Math.abs(box.left + box.width / 2 - (log.left + log.width / 2)) };
+});
+record(quiet !== null && quiet.size <= 13 && quiet.centre <= 4, `drawn quietly: small and centred under the conversation (${JSON.stringify(quiet)})`);
 
 /* -------------------------------------------------------- the section */
 
@@ -142,6 +175,14 @@ await page.waitForURL(/\/chat\/group\/\d+/, { timeout: 15_000 });
 const groupId = /\/chat\/group\/(\d+)/.exec(page.url())[1];
 await page.waitForSelector('[data-testid="group-chat-input"]', { state: 'visible', timeout: 15_000 });
 record((await page.locator('[data-testid="group-chat-title"]').textContent())?.trim() === title, 'the + starts a group chat and opens it');
+await page.waitForSelector('[data-testid="group-chat-notice"]', { timeout: 10_000 }).catch(() => undefined);
+const started = await noticesOn(page);
+record(
+  started.length === 2 && /started the channel/.test(started[0]) && /added Group Mate/.test(started[1]),
+  `it opens saying it was started, and who it was started with (${JSON.stringify(started)})`,
+);
+const two = await subtitleOf(page);
+record(/^2 people, 0 agents$/.test(two.trim()), `a channel of two says "2 people, 0 agents" ("${two.trim()}")`);
 
 // Drawn as a one-to-one chat is: a title bar ruled off the conversation, and the same composer box.
 const drawnAs = await page.evaluate(() => {
@@ -248,6 +289,13 @@ const invited = await page
   .catch(() => false);
 const membersNow = (await graphql('query ($id: ID!) { groupChat(id: $id) { members { username } } }', { id: groupId })).groupChat?.members ?? [];
 record(invited && membersNow.some((one) => one.username === GUEST), `choosing them adds them to the group chat and names them (now "${await page.inputValue('[data-testid="group-chat-input"]')}")`);
+// Said in the conversation, on the page that did it and live on the other person's, with no reload.
+const addedLine = '[data-testid="group-chat-notice"]:has-text("added Group Guest")';
+const addedHere = await page.waitForSelector(addedLine, { timeout: 10_000 }).then(() => true, () => false);
+const addedThere = await matePage.waitForSelector(addedLine, { timeout: 10_000 }).then(() => true, () => false);
+record(addedHere && addedThere, `adding somebody draws "… added Group Guest" on both people's pages as it happens (here ${addedHere}, there ${addedThere})`);
+const three = await subtitleOf(matePage);
+record(/^3 people, 0 agents$/.test(three.trim()), `and the other page's header counts them ("${three.trim()}")`);
 await page.fill('[data-testid="group-chat-input"]', `Hello @${MATE} `);
 await page.keyboard.type('are you there?');
 await page.keyboard.press('Enter');

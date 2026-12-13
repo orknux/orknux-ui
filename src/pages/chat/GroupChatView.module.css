@@ -226,6 +226,35 @@
   font-style: italic;
 }
 
+/*
+ * What happened in the channel - somebody added, somebody leaving, a new name - said quietly between the
+ * messages: centred, small and muted, with no avatar or bubble, so it never reads as somebody speaking.
+ */
+.notice {
+  margin: 0;
+  align-self: center;
+  max-width: 100%;
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.noticeTime {
+  margin-left: var(--space-6);
+  font-size: var(--text-2xs);
+  opacity: 0.8;
+}
+
+/* What to do in a channel nothing has been said in yet, under the line that says it was started. */
+.hint {
+  margin: 0;
+  align-self: center;
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
 /* ---- Who is working, as Slack says who is typing ---- */
 
 .workingBar {

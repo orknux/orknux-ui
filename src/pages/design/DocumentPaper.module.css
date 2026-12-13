@@ -486,6 +486,44 @@
   background: var(--document-find-active);
 }
 
+/*
+ * What the chat holds selected, kept drawn once the focus has gone to the chat box: the selection's
+ * colour, as the browser drew it a moment before; while the document has the focus the browser's own
+ * selection shows instead, and this is not drawn at all (DocumentEditorPage). Stronger with an edge while the chat's chip is under the pointer,
+ * and pulsing for a moment after the chip was pressed to go to it.
+ */
+.held {
+  background: var(--document-held);
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 120ms ease, outline-color 120ms ease;
+}
+
+.heldStrong {
+  background: var(--document-held-strong);
+  outline: 2px solid var(--document-held-edge);
+  outline-offset: 0;
+}
+
+.heldPulse {
+  animation: heldPulse 0.45s ease-in-out 3;
+}
+
+@keyframes heldPulse {
+  50% {
+    background: var(--document-held-strong);
+    outline: 2px solid var(--document-held-edge);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heldPulse {
+    animation: none;
+    background: var(--document-held-strong);
+  }
+}
+
 /* A highlight with a note: yellow under the words, in the editor, the view and the exports alike. */
 .note {
   background: var(--document-note);

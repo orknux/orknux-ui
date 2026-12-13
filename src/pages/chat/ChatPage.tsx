@@ -4061,11 +4061,6 @@ ${named}`;
                 data-testid="group-chat-row"
                 data-group-id={one.id}
               >
-                <Faces
-                  faces={one.members
-                    .filter((member) => member.username !== session.username)
-                    .map((member) => (member.kind === 'AGENT' ? { agent: true, name: member.name } : { agent: false, name: member.name }))}
-                />
                 <span className={one.unreadCount > 0 && one.id !== groupId ? `${styles.sessionTitle} ${styles.sessionTitleUnread}` : styles.sessionTitle}>
                   {one.title}
                 </span>

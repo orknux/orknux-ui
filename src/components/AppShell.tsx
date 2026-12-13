@@ -29,6 +29,10 @@ import { CornerButtons } from './CornerButtons';
 import { McpConnect } from './McpConnect';
 import { DeviceIndicators } from './DeviceIndicators';
 import { FooterPins } from './FooterPins';
+import { usePinHere } from '../session/pagePins';
+import type { PinHere } from '../session/pagePins';
+import pinIcon from '../assets/pin.svg';
+import pinFilledIcon from '../assets/pin-filled.svg';
 import { useMyDevices } from '../api/devices';
 import styles from './AppShell.module.css';
 import { ResizeHandle, useDragSize } from './DragSize';
@@ -348,6 +352,8 @@ export function AppShell({
   */
   const where = whereAt(pathname);
   const devices = useMyDevices();
+  // The page open now as something to pin: the top bar's toggle and Quick actions share it.
+  const pinHere = usePinHere(title);
 
   useDocumentTitle(title, pathname);
 
@@ -495,6 +501,7 @@ export function AppShell({
           showAdmin={canAdmin}
           showChat={installation?.chatEnabled === true}
           modulesOff={modulesOff ?? undefined}
+          pinHere={pinHere}
         />
 
         {/*
@@ -517,6 +524,7 @@ export function AppShell({
         <div className={styles.topRight}>
           <WorkspaceSwitcher workspacePath={workspaceHere} />
           <div className={styles.topRightIcons}>
+            <PinToggle pinHere={pinHere} />
             <TopIconLink to="/docs" icon={bookIcon} label={t('Docs')} current={where === 'Docs'} />
             {/*
               Not rendered at all for anybody else, rather than hidden: a button
@@ -700,7 +708,7 @@ export function AppShell({
           with the attribution and the client pills: a page they keep going
           back to, one click from every other page.
         */}
-        <FooterPins title={title} inline={where === 'Chat'} />
+        <FooterPins inline={where === 'Chat'} />
         <Attribution compact />
         {/*
           The chat page's corner is its composer's, so the clients and Orknux
@@ -880,6 +888,44 @@ function TopIconLink({
     >
       <img src={icon} alt="" width={16} height={16} />
     </Link>
+  );
+}
+
+/**
+ * Pins the page open now, or unpins it: an outline pin that turns filled, in
+ * the accent, while the page is pinned.
+ *
+ * In the top bar because that is where somebody looks for something to do with
+ * the whole page; it stood at the left end of the footer before, alone while
+ * nothing was pinned, and a lone icon down there said nothing about what it was
+ * for. Its own class rather than `iconLink`, so a phone keeps it when the
+ * manual and Admin go to the drawer: there is nowhere else on a phone to pin
+ * from but Quick actions.
+ *
+ * The glyph is masked rather than drawn, so its ink is a token and follows the
+ * theme and the accent; an `<img>` keeps the colour baked into its file.
+ */
+function PinToggle({ pinHere }: { pinHere: PinHere }) {
+  const pinned = pinHere.current !== null;
+  const label = pinned ? t('Unpin this page') : t('Pin this page');
+  const glyph = pinned ? pinFilledIcon : pinIcon;
+  return (
+    <button
+      type="button"
+      className={pinned ? `${styles.pinToggle} ${styles.pinToggleOn}` : styles.pinToggle}
+      onClick={pinHere.toggle}
+      aria-label={label}
+      aria-pressed={pinned}
+      title={label}
+      data-testid="pin-toggle"
+    >
+      <span
+        className={styles.pinMark}
+        style={{ maskImage: `url("${glyph}")`, WebkitMaskImage: `url("${glyph}")` }}
+        data-pin-mark=""
+        aria-hidden="true"
+      />
+    </button>
   );
 }
 

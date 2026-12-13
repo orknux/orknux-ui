@@ -240,6 +240,24 @@ try {
   await page.waitForTimeout(1500);
   const moved = await shown();
   record(moved >= 1, `plays: the time moves (${moved})`);
+  // Away from Feeds it stays while it sounds, and is not there when paused: a paused bar over every page was in the way.
+  const go = (to) => page.evaluate((path) => { window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate')); }, to);
+  const feeds = `/workspace/${WORKSPACE}/explore/feeds`;
+  await go('/chat');
+  await page.waitForTimeout(800);
+  record((await dock.count()) === 1, 'away: on another page it stays while it plays');
+  await go(feeds);
+  await dock.waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await page.getByTestId('podcast-dock-play').click().catch(() => undefined);
+  await page.waitForTimeout(500);
+  await go('/chat');
+  await page.waitForTimeout(800);
+  record((await dock.count()) === 0, 'away: paused, it is not over the other page');
+  await go(feeds);
+  await dock.waitFor({ timeout: 10_000 }).catch(() => undefined);
+  record((await dock.count()) === 1 && (await state()) === 'paused', 'away: back on Feeds, the paused episode is there to go on with');
+  await page.getByTestId('podcast-dock-play').click().catch(() => undefined);
+  await page.waitForFunction(() => document.querySelector('[data-testid="podcast-dock"]')?.getAttribute('data-state') === 'playing', null, { timeout: 5_000 }).catch(() => undefined);
   await page.getByTestId('podcast-dock-play').click().catch(() => undefined);
   await page.waitForTimeout(400);
   record((await state()) === 'paused', `plays: pause pauses (${await state()})`);

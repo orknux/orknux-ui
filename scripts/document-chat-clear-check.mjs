@@ -9,7 +9,7 @@
  *
  *  - a compaction leaves the summary, marked as one, and the turns kept - and
  *    the next question is sent with the summary rather than the older turns;
- *  - Clear conversation empties it, back to the welcome, and it stays empty
+ *  - Clear chat, under the box beside the word count, empties it, back to the welcome, and it stays empty
  *    after a reload.
  *
  * The model is stood in for by routes, so nothing is asked. Makes its own
@@ -81,7 +81,17 @@ try {
   );
 
   const clear = page.getByTestId('document-chat-clear');
-  record(await clear.isVisible().catch(() => false), 'Clear conversation is offered over a conversation');
+  record(await clear.isVisible().catch(() => false), 'Clear chat is offered over a conversation');
+  // Under the box, beside the word count - not over the turns it would clear.
+  const placed = await page.evaluate(() => {
+    const button = document.querySelector('[data-testid="document-chat-clear"]')?.getBoundingClientRect();
+    const box = document.querySelector('[data-testid="document-chat-send"]')?.getBoundingClientRect();
+    const words = [...document.querySelectorAll('span')].find((one) => /^\d+ (words|słów|słowa|słowo)$/.test(one.textContent?.trim() ?? ''))?.getBoundingClientRect();
+    if (!button || !box || !words) return null;
+    return { below: button.top >= box.bottom - 1, sameLine: Math.abs((button.top + button.bottom) / 2 - (words.top + words.bottom) / 2) <= 6 };
+  });
+  record(placed !== null && placed.below && placed.sameLine, `it sits under the chat box, on the word count's line (${JSON.stringify(placed)})`);
+  record(/^(Clear chat|Wyczyść czat)$/.test((await clear.innerText().catch(() => '')).trim()), `and it says Clear chat (${await clear.innerText().catch(() => '')})`);
   await clear.click();
   record((await turns.count()) === 0, 'pressing it empties the conversation');
   record(await page.getByTestId('document-welcome').isVisible().catch(() => false), 'back to the welcome');

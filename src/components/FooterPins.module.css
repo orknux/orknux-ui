@@ -1,7 +1,7 @@
 /*
  * The pinned pages, at the footer's left end, on the same line as the
  * attribution and the client pills - and the pills' size, so the strip reads as
- * one row from end to end.
+ * one row from end to end. Drawn only while something is pinned.
  */
 .pins {
   position: relative;
@@ -16,8 +16,7 @@
 
 /* Shaped like the client pills, without their shadow: these sit in the strip rather than float over it. */
 .chip,
-.more,
-.pinButton {
+.more {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -39,8 +38,7 @@
 }
 
 .chip:hover,
-.more:hover,
-.pinButton:hover {
+.more:hover {
   border-color: var(--color-text-muted);
   color: var(--color-text-primary);
 }
@@ -49,24 +47,14 @@
   max-width: 180px;
 }
 
-.pinButton {
-  justify-content: center;
-  width: 22px;
-  padding: 0;
-  background: transparent;
-  border-style: dashed;
-}
-
-.pinButton img {
-  width: 12px;
-  height: 12px;
-}
-
-/* The page open now is pinned: the button says so in the accent. */
-.pinButtonOn {
-  background: var(--color-accent-brand-soft);
-  border-style: solid;
-  border-color: var(--color-accent-brand);
+/* What the row is, said once and quietly: the chips after it are the row. */
+.heading {
+  flex: none;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .icon {

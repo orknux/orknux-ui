@@ -40,6 +40,57 @@
   margin: var(--space-8) 0 var(--space-4);
 }
 
+/*
+ * The type filter under the search: All, News, Audio, Video, Images. One line
+ * that scrolls sideways where the list is narrower than its chips - a phone, or
+ * the list squeezed between the rail and an open article - rather than wrapping
+ * into a block that pushes the entries down.
+ */
+.typeFilter {
+  display: flex;
+  /* Its own height whatever the list under it holds: scrolling sideways makes it a box a column could squeeze to nothing. */
+  flex: none;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.typeChip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  height: 24px;
+  padding: 0 var(--space-10);
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.typeChip img {
+  opacity: 0.7;
+}
+
+.typeChip:hover {
+  background: var(--color-surface-raised);
+}
+
+.typeChip[aria-pressed='true'] {
+  background: var(--color-accent-brand-soft);
+  border-color: var(--color-accent-brand);
+  color: var(--color-text-primary);
+}
+
+.typeChip[aria-pressed='true'] img {
+  opacity: 1;
+}
+
 .titleGroup {
   display: flex;
   flex: 1 1 auto;
@@ -288,6 +339,17 @@
   font-size: var(--text-md);
   text-align: left;
   cursor: pointer;
+}
+
+/* What the entry is - news, audio, video, pictures - in a column of its own width, so the sources after it line up. */
+.rowType {
+  display: inline-flex;
+  flex: 0 0 14px;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  opacity: 0.5;
 }
 
 .rowSource {

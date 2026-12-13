@@ -4,6 +4,7 @@ import type { FeedList, FeedSource } from '../../api/feeds';
 import chevronIcon from '../../assets/chevron-down.svg';
 import folderIcon from '../../assets/folder.svg';
 import usersIcon from '../../assets/users.svg';
+import lockIcon from '../../assets/lock.svg';
 import plusIcon from '../../assets/plus.svg';
 import { t, tf } from '../../i18n';
 import rail from '../workspace/WorkspaceMemoryPage.module.css';
@@ -161,8 +162,9 @@ export function FeedSourceLists({ sources, lists, chosenList, onChooseList, onTo
               {name}
               {seen.owner !== null && <span className={styles.listOwner}> · {seen.owner}</span>}
             </span>
-            {seen.shared && key !== SHARED_GROUP && (
-              <img src={usersIcon} alt={t('Shared with the workspace')} title={t('Shared with the workspace')} width={12} height={12} data-testid="feed-list-shared" />
+            {/* A private list says so with a lock; a shared one carries no mark, as most things in the workspace are seen by it. */}
+            {!seen.shared && key !== SHARED_GROUP && (
+              <img src={lockIcon} alt={t('Private')} title={t('Private: only you see this list')} width={12} height={12} data-testid="feed-list-private" />
             )}
             {unread > 0 && <span className={chosen ? rail.countCurrent : rail.count}>{unread}</span>}
           </button>

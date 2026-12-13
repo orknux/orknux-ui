@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 import podcastIcon from '../assets/podcast.svg';
@@ -26,7 +27,14 @@ import { Select } from './Select';
  */
 export function PodcastDock() {
   const now = usePodcast();
-  const episode = now.episode;
+  const { pathname } = useLocation();
+  /*
+   * On Feeds it stays, playing or not: that is where episodes are picked. Anywhere else only while it is
+   * sounding - a paused episode, or one remembered from the last visit, was a bar over every page that
+   * nobody had asked for there.
+   */
+  const shown = now.episode !== null && (now.playing || /\/explore\/feeds(\/|$)/.test(pathname));
+  const episode = shown ? now.episode : null;
   const box = useRef<HTMLElement>(null);
   useReach(box, episode !== null);
   if (episode === null) return null;
