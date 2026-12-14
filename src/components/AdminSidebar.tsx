@@ -31,7 +31,7 @@ export type AdminSection =
   | 'libraries'
   | 'templates'
   | 'networking'
-  | 'file-secrets'
+  | 'external-secrets'
   | 'boxes'
   | 'monitoring'
   | 'reports'
@@ -98,10 +98,10 @@ export function AdminSidebar({ active }: { active: AdminSection }) {
         with - where it may reach, and the secrets mounted beside it.
       */}
       <SidebarNavItem
-        label={t('Secrets from files')}
+        label={t('External Secrets')}
         icon={keyIcon}
-        active={active === 'file-secrets'}
-        to="/admin/file-secrets"
+        active={active === 'external-secrets'}
+        to="/admin/external-secrets"
       />
       <SidebarNavItem
         label={t('Networking')}

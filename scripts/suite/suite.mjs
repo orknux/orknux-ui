@@ -6371,7 +6371,7 @@ export const TESTS = [
   },
   {
     name: 'file-secrets-check',
-    what: "Admin -> Secrets from files names the mounted directory and the last read's notes, a regex rule asks for a pattern and three replacements and a TypeScript rule opens an editor, Preview draws where each file goes, and Save sends a TypeScript rule compiled beside its source",
+    what: "Admin -> External Secrets names the mounted directory and the last read's notes, a regex rule asks for a pattern and three replacements and a TypeScript rule opens an editor, Preview draws where each file goes, and Save sends a TypeScript rule compiled beside its source",
     needs: [],
     // Its four calls are answered at the page's edge; nothing on the server changes.
   },

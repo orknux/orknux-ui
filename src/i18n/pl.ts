@@ -15,9 +15,28 @@
  * of English on an otherwise Polish screen.
  */
 export const PL: Record<string, string> = {
-  // Admin -> Secrets from files.
-  "Secrets from files": "Sekrety z plików",
-  "Secrets mounted as files - a Kubernetes Secret volume, a Docker secret - kept in the workspaces' secrets. Each file is one secret; the first rule that places it decides its workspace, catalog and name. What a file holds is never shown here.": "Sekrety zamontowane jako pliki – wolumen Secret z Kubernetes, sekret Dockera – trzymane w sekretach przestrzeni roboczych. Każdy plik to jeden sekret; pierwsza reguła, która go umieści, decyduje o przestrzeni, katalogu i nazwie. Zawartość pliku nigdy nie jest tu pokazywana.",
+  // Admin -> External Secrets.
+  "External Secrets": "Sekrety zewnętrzne",
+  "Each file in the mounted directory is one secret. The first rule that places it decides its workspace, catalog and name. What a file holds is never shown here.": "Każdy plik w zamontowanym katalogu to jeden sekret. Pierwsza reguła, która go umieści, decyduje o przestrzeni, katalogu i nazwie. Zawartość pliku nigdy nie jest tu pokazywana.",
+  "Secrets the server reads from files, kept in the workspaces' secrets.": "Sekrety odczytywane przez serwer z plików, trzymane w sekretach przestrzeni roboczych.",
+  "An operator sets ORKNUX_FILE_SECRETS_DIR and mounts the secrets there.": "Operator ustawia ORKNUX_FILE_SECRETS_DIR i montuje tam sekrety.",
+  "Not read since the server started.": "Nie odczytano od startu serwera.",
+  "Read {when}: {files} files, {added} added, {changed} changed, {removed} removed.": "Odczyt {when}: plików {files}, dodano {added}, zmieniono {changed}, usunięto {removed}.",
+  "Tried in order against each file's path under the directory; the first that places a file decides it. A workspace is named by its id or its name. A regular expression matches the whole path, and $1 or ${name} in the three fields under it is what a group matched.": "Sprawdzane po kolei względem ścieżki każdego pliku w katalogu; pierwsza, która umieści plik, decyduje. Przestrzeń wskazuje się jej id lub nazwą. Wyrażenie regularne obejmuje całą ścieżkę, a $1 lub ${name} w trzech polach pod nim to to, co dopasowała grupa.",
+  "Expand all": "Rozwiń wszystkie",
+  "Collapse all": "Zwiń wszystkie",
+  "Collapse rule {number}": "Zwiń regułę {number}",
+  "Expand rule {number}": "Rozwiń regułę {number}",
+  "1 file": "1 plik",
+  "{count} files": "Plików: {count}",
+  "Move rule {number} up": "Przenieś regułę {number} w górę",
+  "Move rule {number} down": "Przenieś regułę {number} w dół",
+  "Remove rule {number}": "Usuń regułę {number}",
+  "Path pattern of rule {number}": "Wzorzec ścieżki reguły {number}",
+  "Files detected": "Wykryte pliki",
+  "Where each file in the directory goes under the rules as they are on this page, before they are saved.": "Gdzie trafia każdy plik z katalogu według reguł w obecnej postaci na tej stronie, przed zapisaniem.",
+  "{files} files, {placed} placed by a rule.": "Plików: {files}, umieszczonych przez regułę: {placed}.",
+  "The rules could not be tried.": "Nie udało się sprawdzić reguł.",
   "Directory": "Katalog",
   "Not set. An operator sets ORKNUX_FILE_SECRETS_DIR and mounts the secrets there.": "Nie ustawiono. Operator ustawia ORKNUX_FILE_SECRETS_DIR i montuje tam sekrety.",
   "not there": "nie istnieje",

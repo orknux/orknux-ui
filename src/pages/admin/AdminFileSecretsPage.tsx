@@ -1,18 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { ApiError } from '../../api/client';
 import type { FileSecretPlacement, FileSecretRule, FileSecretRuleInput, FileSecrets } from '../../api/fileSecrets';
 import { fetchFileSecrets, previewFileSecretRules, saveFileSecretRules, syncFileSecrets } from '../../api/fileSecrets';
 import type { SessionUser } from '../../api/session';
 import { timeAgo } from '../../api/tools';
+import arrowUpIcon from '../../assets/arrow-up.svg';
+import chevronIcon from '../../assets/chevron-down.svg';
+import trashIcon from '../../assets/trash-2.svg';
 import { AdminSidebar } from '../../components/AdminSidebar';
 import { AppShell } from '../../components/AppShell';
 import { CodeEditor } from '../../components/CodeEditor';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
+import { RegexField, readRegex, readTemplate } from '../../components/RegexField';
 import { DiscardButton, SaveBar } from '../../components/SaveBar';
 import { Select } from '../../components/Select';
 import { compile } from '../../components/monaco';
 import { shellUser } from '../../session/user';
+import page from './AdminSettingsPage.module.css';
+import http from './HttpToolsSection.module.css';
 import styles from './AdminFileSecretsPage.module.css';
 import { t, tf } from '../../i18n';
 
@@ -21,7 +28,7 @@ export interface AdminFileSecretsPageProps {
   onSignOut: () => void;
 }
 
-/** What a new TypeScript rule starts with: the shape of the answer, and a flat Kubernetes Secret's spelling. */
+/** What a new TypeScript rule starts with: the shape of the answer, and one way of spelling a place in a file name. */
 const SCRIPT_START = `/**
  * Where one mounted file goes. Handed its path under the directory, with /
  * between the parts; answers the workspace (its id or its name), the catalog
@@ -29,10 +36,10 @@ const SCRIPT_START = `/**
  * file to the next rule.
  */
 export default function place(path: string): { workspace: string | number; catalog: string; name: string } | null {
-  // A Kubernetes Secret's keys cannot hold a slash, so "engineering__DB_URL" spells the place in the name.
+  // "engineering__DB_URL": the workspace, then the secret's name.
   const [workspace, name] = path.split('__');
   if (name === undefined) return null;
-  return { workspace, catalog: 'kubernetes', name };
+  return { workspace, catalog: 'files', name };
 }
 `;
 
@@ -46,58 +53,99 @@ const REGEX_START: FileSecretRule = {
   script: null,
 };
 
+/** A rule as the page holds it: the key is the page's own, so a moved or removed rule keeps its editor and its fold. */
+interface DraftRule extends FileSecretRule {
+  key: number;
+}
+
+/** Why the rules as they stand could not be tried, and which rule it was, where one was named. */
+interface Trouble {
+  rule: number | null;
+  reason: string;
+}
+
+const bare = (rules: DraftRule[]): FileSecretRule[] =>
+  rules.map(({ kind, pattern, workspace, catalog, name, script }) => ({ kind, pattern, workspace, catalog, name, script }));
+
 /**
- * Admin -> Secrets from files: the secrets an operator mounted as files - a
- * Kubernetes Secret volume, a Docker secret - and the rules that say which
- * workspace, catalog and name each file becomes.
+ * Admin -> External Secrets: the secrets an operator mounted as files, and the
+ * rules that say which workspace, catalog and name each file becomes.
+ *
+ * Drawn the way Settings -> HTTP tools is: a numbered row per rule, tried in
+ * order. In place of that page's tester, the rules as they stand on screen are
+ * tried against the files there now, a moment after each change, so every
+ * rule says how many files it places and the table under them says where each
+ * one goes - before anything is saved, and never what a file holds.
  *
  * The directory is named by ORKNUX_FILE_SECRETS_DIR and never here: a path
- * typed into a page is a page that can be pointed at /etc. Rules are tried in
- * order and the first that places a file decides it; Preview shows where every
- * file would go under the rules as they stand on screen, before anything
- * moves, and never what a file holds.
+ * typed into a page is a page that can be pointed at /etc.
  */
 export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPageProps) {
   const [held, setHeld] = useState<FileSecrets | null>(null);
-  const [rules, setRules] = useState<FileSecretRule[]>([]);
+  const [rules, setRules] = useState<DraftRule[]>([]);
+  const [folded, setFolded] = useState<Set<number>>(new Set());
   const [placements, setPlacements] = useState<FileSecretPlacement[] | null>(null);
-  const [busy, setBusy] = useState<'save' | 'sync' | 'preview' | null>(null);
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const [trying, setTrying] = useState(false);
+  const [busy, setBusy] = useState<'save' | 'sync' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const next = useRef(0);
+
+  function hold(found: FileSecrets, fold: boolean) {
+    setHeld(found);
+    const keyed = found.rules.map((rule) => ({ ...rule, key: next.current++ }));
+    setRules(keyed);
+    // Rules already saved open folded: the page is read far more often than written.
+    if (fold) setFolded(new Set(keyed.map((rule) => rule.key)));
+  }
 
   useEffect(() => {
     let current = true;
     fetchFileSecrets()
-      .then((found) => {
-        if (!current) return;
-        setHeld(found);
-        setRules(found.rules);
-      })
+      .then((found) => current && hold(found, true))
       .catch((cause: unknown) => current && setError(cause instanceof Error ? cause.message : t('That could not be loaded.')));
     return () => {
       current = false;
     };
   }, []);
 
-  const dirty = held !== null && JSON.stringify(rules) !== JSON.stringify(held.rules);
+  const rulesText = JSON.stringify(bare(rules));
+  const dirty = held !== null && rulesText !== JSON.stringify(held.rules);
 
-  /** The rules as sent: a script compiled here, now, from the exact text on screen. */
-  async function compiled(): Promise<FileSecretRuleInput[]> {
-    const out: FileSecretRuleInput[] = [];
-    for (const [index, rule] of rules.entries()) {
-      if (rule.kind === 'SCRIPT') {
-        const emitted = await compile(rule.script ?? '');
-        if (!emitted.ok) {
-          throw new Error(tf('Rule {number} does not compile: {reason}', { number: index + 1, reason: emitted.reason }));
-        }
-        out.push({ ...rule, pattern: null, workspace: null, catalog: null, name: null, scriptJs: emitted.javascript });
-      } else {
-        out.push({ ...rule, script: null, scriptJs: null });
-      }
-    }
-    return out;
-  }
+  /* The rules on screen, tried against the files a moment after the last keystroke. */
+  const available = held?.available ?? false;
+  useEffect(() => {
+    if (!available) return;
+    let current = true;
+    const timer = window.setTimeout(() => {
+      setTrying(true);
+      compiled(JSON.parse(rulesText) as FileSecretRule[])
+        .then((sent) => previewFileSecretRules(sent))
+        .then((found) => {
+          if (!current) return;
+          setPlacements(found);
+          setTrouble(null);
+        })
+        .catch((cause: unknown) => {
+          if (!current) return;
+          const rule = cause instanceof ApiError ? Number(cause.arguments_?.rule) : NaN;
+          const reason = cause instanceof ApiError && typeof cause.arguments_?.reason === 'string' ? cause.arguments_.reason : null;
+          setTrouble({
+            rule: Number.isFinite(rule) ? rule : null,
+            reason: reason ?? (cause instanceof Error ? cause.message : t('The rules could not be tried.')),
+          });
+        })
+        .finally(() => {
+          if (current) setTrying(false);
+        });
+    }, 450);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [rulesText, available]);
 
-  async function run(what: 'save' | 'sync' | 'preview', work: () => Promise<void>) {
+  async function act(what: 'save' | 'sync', work: () => Promise<void>) {
     if (busy !== null) return;
     setBusy(what);
     setError(null);
@@ -110,77 +158,107 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
     }
   }
 
-  const save = () =>
-    run('save', async () => {
-      const saved = await saveFileSecretRules(await compiled());
-      setHeld(saved);
-      setRules(saved.rules);
-      setPlacements(null);
-    });
-  const sync = () =>
-    run('sync', async () => {
-      setHeld(await syncFileSecrets());
-    });
-  const preview = () =>
-    run('preview', async () => {
-      setPlacements(await previewFileSecretRules(await compiled()));
-    });
+  const save = () => act('save', async () => hold(await saveFileSecretRules(await compiled(bare(rules))), false));
+  const sync = () => act('sync', async () => setHeld(await syncFileSecrets()));
 
-  function change(index: number, next: Partial<FileSecretRule>) {
-    setRules((all) => all.map((rule, at) => (at === index ? { ...rule, ...next } : rule)));
+  function change(key: number, edit: Partial<FileSecretRule>) {
+    setRules((all) => all.map((rule) => (rule.key === key ? { ...rule, ...edit } : rule)));
   }
 
   function move(index: number, by: -1 | 1) {
     setRules((all) => {
       const to = index + by;
       if (to < 0 || to >= all.length) return all;
-      const next = [...all];
-      [next[index], next[to]] = [next[to], next[index]];
-      return next;
+      const moved = [...all];
+      [moved[index], moved[to]] = [moved[to], moved[index]];
+      return moved;
     });
   }
 
+  function fold(key: number) {
+    setFolded((was) => {
+      const now = new Set(was);
+      if (now.has(key)) now.delete(key);
+      else now.add(key);
+      return now;
+    });
+  }
+
+  function add(rule: FileSecretRule) {
+    setRules((all) => [...all, { ...rule, key: next.current++ }]);
+  }
+
+  const counted = useMemo(() => {
+    const by = new Map<number, number>();
+    for (const placed of placements ?? []) if (placed.rule !== null) by.set(placed.rule, (by.get(placed.rule) ?? 0) + 1);
+    return by;
+  }, [placements]);
+  const placedCount = placements?.filter((placed) => placed.skipped === null).length ?? 0;
+  const allFolded = rules.length > 0 && rules.every((rule) => folded.has(rule.key));
+
   return (
-    <AppShell scrollContent user={shellUser(session)} onSignOut={onSignOut} sidebar={<AdminSidebar active="file-secrets" />}>
-      <header className={styles.titleBar}>
-        <h1 className={styles.title}>
-          <span className={styles.titleWithHint}>
-            {t('Secrets from files')}
-            <FieldHint label={t('Secrets from files')}>
-              <p>
-                {t('Secrets mounted as files - a Kubernetes Secret volume, a Docker secret - kept in the workspaces\' secrets. Each file is one secret; the first rule that places it decides its workspace, catalog and name. What a file holds is never shown here.')}
-              </p>
-            </FieldHint>
-          </span>
-        </h1>
-      </header>
+    <AppShell scrollContent user={shellUser(session)} onSignOut={onSignOut} sidebar={<AdminSidebar active="external-secrets" />}>
+      <section className={page.card}>
+        <header className={page.header}>
+          <div className={page.titleBlock}>
+            <h1 className={page.title}>
+              <span className={page.headingWithHint}>
+                {t('External Secrets')}
+                <FieldHint label={t('External Secrets')}>
+                  {t('Each file in the mounted directory is one secret. The first rule that places it decides its workspace, catalog and name. What a file holds is never shown here.')}
+                </FieldHint>
+              </span>
+            </h1>
+            <p className={page.subtitle}>{t('Secrets the server reads from files, kept in the workspaces\' secrets.')}</p>
+          </div>
+        </header>
 
-      {error !== null && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
+        {error !== null && (
+          <p className={`${page.notice} ${page.noticeError}`} role="alert">
+            {error}
+          </p>
+        )}
 
-      {held === null ? (
-        error === null && <Loader label={t('Loading…')} />
-      ) : (
-        <>
-          <section className={styles.card} data-testid="file-secrets-status">
-            <div className={styles.cardRow}>
-              <span className={styles.label}>{t('Directory')}</span>
-              {held.directory === null ? (
-                <span className={styles.muted}>
-                  {t('Not set. An operator sets ORKNUX_FILE_SECRETS_DIR and mounts the secrets there.')}
-                </span>
-              ) : (
-                <span className={styles.mono}>
-                  {held.directory}
-                  {!held.available && <span className={styles.warning}> - {t('not there')}</span>}
-                </span>
-              )}
+        {held === null ? (
+          error === null && <Loader label={t('Loading…')} />
+        ) : (
+          <>
+            <h2 className={page.sectionHeading}>{t('Directory')}</h2>
+            <div className={page.setting} data-testid="file-secrets-status">
+              <div className={page.settingText}>
+                {held.directory === null ? (
+                  <p className={page.settingLabel}>{t('Not set')}</p>
+                ) : (
+                  <p className={`${page.settingLabel} ${styles.mono}`}>
+                    {held.directory}
+                    {!held.available && <span className={styles.warning}> - {t('not there')}</span>}
+                  </p>
+                )}
+                <p className={page.settingNote} data-testid="file-secrets-last">
+                  {held.directory === null
+                    ? t('An operator sets ORKNUX_FILE_SECRETS_DIR and mounts the secrets there.')
+                    : held.lastSyncedAt === null
+                      ? t('Not read since the server started.')
+                      : tf('Read {when}: {files} files, {added} added, {changed} changed, {removed} removed.', {
+                          when: timeAgo(held.lastSyncedAt),
+                          files: held.files,
+                          added: held.added.length,
+                          changed: held.changed.length,
+                          removed: held.removed.length,
+                        })}
+                </p>
+                {held.failure !== null && <p className={styles.warning}>{held.failure}</p>}
+                {held.notes.length > 0 && (
+                  <ul className={styles.notes} data-testid="file-secrets-notes">
+                    {held.notes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               <button
                 type="button"
-                className={styles.secondary}
+                className={http.secondaryButton}
                 onClick={() => void sync()}
                 disabled={busy !== null || !held.available}
                 data-testid="file-secrets-sync"
@@ -188,162 +266,243 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
                 {busy === 'sync' ? t('Syncing…') : t('Sync now')}
               </button>
             </div>
-            <div className={styles.cardRow}>
-              <span className={styles.label}>{t('Last read')}</span>
-              <span className={styles.muted} data-testid="file-secrets-last">
-                {held.lastSyncedAt === null
-                  ? t('not since the server started')
-                  : tf('{when}: {files} files, {added} added, {changed} changed, {removed} removed', {
-                      when: timeAgo(held.lastSyncedAt),
-                      files: held.files,
-                      added: held.added.length,
-                      changed: held.changed.length,
-                      removed: held.removed.length,
-                    })}
-              </span>
-            </div>
-            {held.failure !== null && <p className={styles.warning}>{held.failure}</p>}
-            {held.notes.length > 0 && (
-              <ul className={styles.notes} data-testid="file-secrets-notes">
-                {held.notes.map((note) => (
-                  <li key={note}>{note}</li>
-                ))}
-              </ul>
-            )}
-          </section>
 
-          <h2 className={styles.heading}>{t('Rules')}</h2>
-          <p className={styles.muted}>
-            {t('Tried in order against each file\'s path under the directory; the first that places a file decides it. A workspace is named by its id or its name.')}
-          </p>
-
-          {rules.length === 0 && <p className={styles.empty}>{t('No rules yet, so no file is placed.')}</p>}
-
-          {rules.map((rule, index) => (
-            <section key={index} className={styles.rule} data-testid="file-secret-rule">
-              <div className={styles.ruleHead}>
-                <span className={styles.ruleNumber}>{tf('Rule {number}', { number: index + 1 })}</span>
-                <div className={styles.kind}>
-                  <Select
-                    id={`rule-${index}-kind`}
-                    className={styles.input}
-                    value={rule.kind}
-                    aria-label={tf('Kind of rule {number}', { number: index + 1 })}
-                    onChange={(value) =>
-                      change(index, value === 'SCRIPT'
-                        ? { kind: 'SCRIPT', script: rule.script ?? SCRIPT_START }
-                        : { ...REGEX_START, ...(rule.pattern === null ? {} : { pattern: rule.pattern, workspace: rule.workspace, catalog: rule.catalog, name: rule.name }), kind: 'REGEX' })
-                    }
-                  >
-                    <option value="REGEX">{t('Regular expression')}</option>
-                    <option value="SCRIPT">{t('TypeScript')}</option>
-                  </Select>
-                </div>
-                <span className={styles.ruleActions}>
-                  <button type="button" className={styles.link} onClick={() => move(index, -1)} disabled={index === 0}>{t('Up')}</button>
-                  <button type="button" className={styles.link} onClick={() => move(index, 1)} disabled={index === rules.length - 1}>{t('Down')}</button>
-                  <button type="button" className={styles.link} onClick={() => setRules((all) => all.filter((_, at) => at !== index))}>{t('Remove')}</button>
+            <div className={styles.rulesHead}>
+              <h2 className={page.sectionHeading}>
+                <span className={page.headingWithHint}>
+                  {t('Rules')}
+                  <FieldHint label={t('Rules')}>
+                    {t('Tried in order against each file\'s path under the directory; the first that places a file decides it. A workspace is named by its id or its name. A regular expression matches the whole path, and $1 or ${name} in the three fields under it is what a group matched.')}
+                  </FieldHint>
                 </span>
+              </h2>
+              {rules.length > 0 && (
+                <button
+                  type="button"
+                  className={styles.link}
+                  onClick={() => setFolded(allFolded ? new Set() : new Set(rules.map((rule) => rule.key)))}
+                  data-testid="file-secrets-fold-all"
+                >
+                  {allFolded ? t('Expand all') : t('Collapse all')}
+                </button>
+              )}
+            </div>
+
+            <div className={http.rules}>
+              {rules.length === 0 && <p className={page.settingNote}>{t('No rules yet, so no file is placed.')}</p>}
+              {rules.map((rule, index) => {
+                const position = index + 1;
+                const open = !folded.has(rule.key);
+                const pattern = readRegex(rule.pattern ?? '');
+                const fields = [
+                  { key: 'workspace', label: t('Workspace'), value: rule.workspace ?? '' },
+                  { key: 'catalog', label: t('Catalog'), value: rule.catalog ?? '' },
+                  { key: 'name', label: t('Name'), value: rule.name ?? '' },
+                ] as const;
+                const readings = fields.map((field) => readTemplate(field.value, pattern));
+                const localError = rule.kind === 'REGEX' ? (pattern.error ?? readings.find((one) => one.error !== null)?.error ?? null) : null;
+                const serverError = trouble !== null && trouble.rule === position ? trouble.reason : null;
+                const shown = localError ?? serverError;
+                const count = counted.get(position) ?? 0;
+                return (
+                  <div key={rule.key} className={`${http.rule} ${styles.rule}`} data-testid="file-secret-rule" data-open={open ? 'yes' : 'no'}>
+                    <div className={styles.ruleHead}>
+                      <span className={http.position}>{position}</span>
+                      <button
+                        type="button"
+                        className={styles.fold}
+                        onClick={() => fold(rule.key)}
+                        aria-expanded={open}
+                        aria-label={open ? tf('Collapse rule {number}', { number: position }) : tf('Expand rule {number}', { number: position })}
+                        data-testid="rule-fold"
+                      >
+                        <img src={chevronIcon} alt="" width={16} height={16} className={open ? styles.chevronOpen : styles.chevron} />
+                      </button>
+                      {open ? (
+                        <div className={styles.kind}>
+                          <Select
+                            id={`rule-${rule.key}-kind`}
+                            className={styles.kindSelect}
+                            value={rule.kind}
+                            aria-label={tf('Kind of rule {number}', { number: position })}
+                            onChange={(value) =>
+                              change(rule.key, value === 'SCRIPT'
+                                ? { kind: 'SCRIPT', script: rule.script ?? SCRIPT_START }
+                                : { ...REGEX_START, ...(rule.pattern === null ? {} : { pattern: rule.pattern, workspace: rule.workspace, catalog: rule.catalog, name: rule.name }), kind: 'REGEX' })
+                            }
+                          >
+                            <option value="REGEX">{t('Regular expression')}</option>
+                            <option value="SCRIPT">{t('TypeScript')}</option>
+                          </Select>
+                        </div>
+                      ) : (
+                        <button type="button" className={styles.summary} onClick={() => fold(rule.key)} data-testid="rule-summary">
+                          {rule.kind === 'REGEX' ? (
+                            <>
+                              <span className={styles.mono}>{rule.pattern}</span>
+                              <span className={styles.arrow}>→</span>
+                              <span className={styles.mono}>{`${rule.workspace} / ${rule.catalog} / ${rule.name}`}</span>
+                            </>
+                          ) : (
+                            <span>{t('TypeScript')}</span>
+                          )}
+                        </button>
+                      )}
+                      <span className={styles.spacer} />
+                      {shown !== null && !open && <span className={styles.badgeError}>{t('Error')}</span>}
+                      <span className={count > 0 ? styles.count : `${styles.count} ${styles.countNone}`} data-testid="rule-count">
+                        {placements === null ? '…' : count === 1 ? t('1 file') : tf('{count} files', { count })}
+                      </span>
+                      <button type="button" className={http.remove} onClick={() => move(index, -1)} disabled={index === 0}
+                        aria-label={tf('Move rule {number} up', { number: position })}>
+                        <img src={arrowUpIcon} alt="" width={16} height={16} />
+                      </button>
+                      <button type="button" className={http.remove} onClick={() => move(index, 1)} disabled={index === rules.length - 1}
+                        aria-label={tf('Move rule {number} down', { number: position })}>
+                        <img src={arrowUpIcon} alt="" width={16} height={16} className={styles.down} />
+                      </button>
+                      <button type="button" className={http.remove} onClick={() => setRules((all) => all.filter((one) => one.key !== rule.key))}
+                        aria-label={tf('Remove rule {number}', { number: position })}>
+                        <img src={trashIcon} alt="" width={16} height={16} />
+                      </button>
+                    </div>
+
+                    {open && rule.kind === 'REGEX' && (
+                      <div className={styles.body}>
+                        <label className={styles.field}>
+                          <span className={styles.label}>{t('Path pattern')}</span>
+                          <RegexField
+                            value={rule.pattern ?? ''}
+                            reading={pattern}
+                            onChange={(value) => change(rule.key, { pattern: value })}
+                            ariaLabel={tf('Path pattern of rule {number}', { number: position })}
+                            testId="rule-pattern"
+                          />
+                        </label>
+                        <div className={styles.places}>
+                          {fields.map((field, at) => (
+                            <label key={field.key} className={styles.field}>
+                              <span className={styles.label}>{field.label}</span>
+                              <RegexField
+                                value={field.value}
+                                reading={readings[at]}
+                                onChange={(value) => change(rule.key, { [field.key]: value })}
+                                ariaLabel={`${field.label} - ${tf('Rule {number}', { number: position })}`}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {open && rule.kind === 'SCRIPT' && (
+                      <div className={styles.editor}>
+                        <CodeEditor
+                          value={rule.script ?? ''}
+                          onChange={(value) => change(rule.key, { script: value })}
+                          language="typescript"
+                          ariaLabel={tf('Script of rule {number}', { number: position })}
+                        />
+                      </div>
+                    )}
+                    {open && shown !== null && (
+                      <p className={http.error} data-testid="rule-error">{shown}</p>
+                    )}
+                  </div>
+                );
+              })}
+              <div className={styles.adding}>
+                <button type="button" className={http.secondaryButton} onClick={() => add(REGEX_START)} data-testid="add-regex-rule">
+                  {t('+ Regular expression')}
+                </button>
+                <button type="button" className={http.secondaryButton}
+                  onClick={() => add({ kind: 'SCRIPT', pattern: null, workspace: null, catalog: null, name: null, script: SCRIPT_START })}
+                  data-testid="add-script-rule">
+                  {t('+ TypeScript')}
+                </button>
               </div>
-              {rule.kind === 'REGEX' ? (
-                <div className={styles.fields}>
-                  <label className={styles.field}>
-                    <span className={styles.label}>{t('Path pattern')}</span>
-                    <input className={`${styles.input} ${styles.mono}`} value={rule.pattern ?? ''} spellCheck={false}
-                      onChange={(event) => change(index, { pattern: event.target.value })} data-testid="rule-pattern" />
-                  </label>
-                  <label className={styles.field}>
-                    <span className={styles.label}>{t('Workspace')}</span>
-                    <input className={`${styles.input} ${styles.mono}`} value={rule.workspace ?? ''} spellCheck={false}
-                      onChange={(event) => change(index, { workspace: event.target.value })} />
-                  </label>
-                  <label className={styles.field}>
-                    <span className={styles.label}>{t('Catalog')}</span>
-                    <input className={`${styles.input} ${styles.mono}`} value={rule.catalog ?? ''} spellCheck={false}
-                      onChange={(event) => change(index, { catalog: event.target.value })} />
-                  </label>
-                  <label className={styles.field}>
-                    <span className={styles.label}>{t('Name')}</span>
-                    <input className={`${styles.input} ${styles.mono}`} value={rule.name ?? ''} spellCheck={false}
-                      onChange={(event) => change(index, { name: event.target.value })} />
-                  </label>
-                  <p className={styles.hint}>
-                    {t('The pattern matches the whole path; the other three are replacements, where $1 or ${name} is what a group matched.')}
-                  </p>
-                </div>
-              ) : (
-                <div className={styles.editor}>
-                  <CodeEditor
-                    value={rule.script ?? ''}
-                    onChange={(value) => change(index, { script: value })}
-                    language="typescript"
-                    ariaLabel={tf('Script of rule {number}', { number: index + 1 })}
-                  />
-                </div>
-              )}
-            </section>
-          ))}
+            </div>
 
-          <div className={styles.adding}>
-            <button type="button" className={styles.secondary} onClick={() => setRules((all) => [...all, REGEX_START])} data-testid="add-regex-rule">
-              {t('+ Regular expression')}
-            </button>
-            <button type="button" className={styles.secondary}
-              onClick={() => setRules((all) => [...all, { kind: 'SCRIPT', pattern: null, workspace: null, catalog: null, name: null, script: SCRIPT_START }])}
-              data-testid="add-script-rule">
-              {t('+ TypeScript')}
-            </button>
-            <button type="button" className={styles.secondary} onClick={() => void preview()} disabled={busy !== null || !held.available} data-testid="file-secrets-preview">
-              {busy === 'preview' ? t('Reading…') : t('Preview')}
-            </button>
-          </div>
+            {trouble !== null && trouble.rule === null && <p className={http.error}>{trouble.reason}</p>}
 
-          {placements !== null && (
-            <section className={styles.card} data-testid="file-secrets-placements">
-              <h2 className={styles.heading}>{t('Where each file would go')}</h2>
-              {placements.length === 0 ? (
-                <p className={styles.empty}>{t('There are no files in the directory.')}</p>
-              ) : (
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>{t('File')}</th>
-                      <th>{t('Rule')}</th>
-                      <th>{t('Workspace')}</th>
-                      <th>{t('Catalog')}</th>
-                      <th>{t('Name')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {placements.map((placed) => (
-                      <tr key={placed.path} data-placed={placed.skipped === null ? 'yes' : 'no'}>
-                        <td className={styles.mono}>{placed.path}</td>
-                        <td>{placed.rule ?? '-'}</td>
-                        {placed.skipped === null ? (
-                          <>
-                            <td>{placed.workspaceName}</td>
-                            <td className={styles.mono}>{placed.catalog}</td>
-                            <td className={styles.mono}>{placed.name}</td>
-                          </>
-                        ) : (
-                          <td colSpan={3} className={styles.muted}>{placed.skipped}</td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-          )}
+            {held.available && (
+              <section className={http.testCard} data-testid="file-secrets-placements">
+                <h3 className={http.testTitle}>
+                  <span className={page.labelWithHint}>
+                    {t('Files detected')}
+                    <FieldHint label={t('Files detected')}>
+                      {t('Where each file in the directory goes under the rules as they are on this page, before they are saved.')}
+                    </FieldHint>
+                  </span>
+                </h3>
+                {placements === null ? (
+                  <p className={page.settingNote}>{trying ? t('Reading…') : '…'}</p>
+                ) : (
+                  <>
+                    <p className={page.settingNote} data-testid="file-secrets-detected">
+                      {tf('{files} files, {placed} placed by a rule.', { files: placements.length, placed: placedCount })}
+                    </p>
+                    {placements.length > 0 && (
+                      <table className={styles.table}>
+                        <thead>
+                          <tr>
+                            <th>{t('File')}</th>
+                            <th>{t('Rule')}</th>
+                            <th>{t('Workspace')}</th>
+                            <th>{t('Catalog')}</th>
+                            <th>{t('Name')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {placements.map((placed) => (
+                            <tr key={placed.path} data-placed={placed.skipped === null ? 'yes' : 'no'}>
+                              <td className={styles.mono}>{placed.path}</td>
+                              <td>{placed.rule ?? '-'}</td>
+                              {placed.skipped === null ? (
+                                <>
+                                  <td>{placed.workspaceName}</td>
+                                  <td className={styles.mono}>{placed.catalog}</td>
+                                  <td className={styles.mono}>{placed.name}</td>
+                                </>
+                              ) : (
+                                <td colSpan={3} className={styles.skipped}>{placed.skipped}</td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </>
+                )}
+              </section>
+            )}
 
-          <SaveBar>
-            <DiscardButton onDiscard={() => setRules(held.rules)} disabled={busy !== null || !dirty} />
-            <button type="button" className={styles.primary} onClick={() => void save()} disabled={busy !== null || !dirty} data-testid="file-secrets-save">
-              {busy === 'save' ? t('Saving…') : t('Save and sync')}
-            </button>
-          </SaveBar>
-        </>
-      )}
+            <SaveBar>
+              <DiscardButton onDiscard={() => hold(held, false)} disabled={busy !== null || !dirty} />
+              <button type="button" className={styles.primary} onClick={() => void save()} disabled={busy !== null || !dirty} data-testid="file-secrets-save">
+                {busy === 'save' ? t('Saving…') : t('Save and sync')}
+              </button>
+            </SaveBar>
+          </>
+        )}
+      </section>
     </AppShell>
   );
+}
+
+/** The rules as sent: a script compiled here, now, from the exact text on screen. */
+async function compiled(from: FileSecretRule[]): Promise<FileSecretRuleInput[]> {
+  const out: FileSecretRuleInput[] = [];
+  for (const [index, rule] of from.entries()) {
+    if (rule.kind === 'SCRIPT') {
+      const emitted = await compile(rule.script ?? '');
+      if (!emitted.ok) {
+        throw new ApiError(tf('Rule {number} does not compile: {reason}', { number: index + 1, reason: emitted.reason }), 400,
+          'FileSecretRuleInvalid', { rule: index + 1, reason: emitted.reason });
+      }
+      out.push({ ...rule, pattern: null, workspace: null, catalog: null, name: null, scriptJs: emitted.javascript });
+    } else {
+      out.push({ ...rule, script: null, scriptJs: null });
+    }
+  }
+  return out;
 }

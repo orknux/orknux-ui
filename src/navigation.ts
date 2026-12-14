@@ -707,10 +707,10 @@ export const PAGES = [
    * see the templates above, which do the same thing for the same reason.
    */
   {
-    path: '/admin/file-secrets',
+    path: '/admin/external-secrets',
     access: 'admin',
     goTo: {
-      label: t('Secrets from files'),
+      label: t('External Secrets'),
       where: 'Admin',
       icon: keyIcon,
       also: 'kubernetes secret volume mounted files vault mapping rules regex typescript',

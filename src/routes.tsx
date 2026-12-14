@@ -251,7 +251,7 @@ export const PAGE_ELEMENTS: Record<PagePath, PageElement> = {
   '/admin/integrations': page(AdminIntegrationsPage),
   '/admin/plugins': page(AdminPluginsPage),
   '/admin/libraries': page(AdminLibrariesPage),
-  '/admin/file-secrets': page(AdminFileSecretsPage),
+  '/admin/external-secrets': page(AdminFileSecretsPage),
   '/admin/templates': page(AdminTemplatesPage),
   /* Before the one with an id in it: `new` is a page, not a template called new. */
   '/admin/templates/new': page(AdminTemplatePage),

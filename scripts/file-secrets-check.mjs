@@ -1,18 +1,20 @@
 /**
- * Admin -> Secrets from files, as drawn.
+ * Admin -> External Secrets, as drawn.
  *
  * Asked for as "secrets from the filesystem (a volume on k8s), mapped into
- * workspace secrets by TypeScript or a simple regex replace of the path". The
- * page names the directory the operator mounted and how the last read went,
- * its notes in the open; a regular expression rule asks for the pattern and
- * the three replacements, a TypeScript rule opens an editor; Preview draws
- * where each file would go, a file no rule places saying why; and Save sends
- * a TypeScript rule compiled, the JavaScript beside the TypeScript, as every
- * function is kept.
+ * workspace secrets by TypeScript or a simple regex replace of the path", and
+ * then as "the same style as HTTP tools, without the check but with the number
+ * of files detected; syntax highlighting and a validator on the regex; rules
+ * that collapse". The page names the directory and how the last read went;
+ * each rule is a numbered row that folds to one line and says how many files
+ * it places, tried against the files a moment after each change; a pattern is
+ * drawn in colour and a broken one - or a replacement naming a group the
+ * pattern does not have - is marked and said under the rule; a TypeScript rule
+ * opens an editor; and Save sends a TypeScript rule compiled, beside the
+ * TypeScript it was written in.
  *
- * The server's half is FileSecretSyncTest, run against a real directory laid
- * out as the kubelet lays one. Here the four calls are answered at the page's
- * edge, so nothing on the server is changed.
+ * The server's half is FileSecretSyncTest. Here the calls are answered at the
+ * page's edge, so nothing on the server is changed.
  */
 import { BASE, open, record, finish } from './suite/harness.mjs';
 
@@ -20,7 +22,7 @@ const { browser, page } = await open({ viewport: { width: 1440, height: 1000 } }
 
 const STATE = {
   directory: '/var/run/secrets/orknux', available: true, rules: [],
-  lastSyncedAt: new Date().toISOString(), files: 3, added: [], changed: [], removed: [],
+  lastSyncedAt: new Date().toISOString(), files: 2, added: [], changed: [], removed: [],
   notes: ['README: no rule places it'], failure: null,
 };
 const sent = [];
@@ -30,8 +32,11 @@ await page.route('**/graphql', async (route) => {
   if (query.includes('query FileSecrets')) return route.fulfill({ json: { data: { fileSecrets: STATE } } });
   if (query.includes('PreviewFileSecretRules')) {
     sent.push(['preview', body.variables.rules]);
+    const placed = body.variables.rules.length > 0;
     return route.fulfill({ json: { data: { previewFileSecretRules: [
-      { path: 'engineering/production/DB_PASSWORD', rule: 1, workspaceId: '1', workspaceName: 'engineering', catalog: 'production', name: 'DB_PASSWORD', skipped: null },
+      placed
+        ? { path: 'engineering/production/DB_PASSWORD', rule: 1, workspaceId: '1', workspaceName: 'engineering', catalog: 'production', name: 'DB_PASSWORD', skipped: null }
+        : { path: 'engineering/production/DB_PASSWORD', rule: null, workspaceId: null, workspaceName: null, catalog: null, name: null, skipped: 'no rule places it' },
       { path: 'README', rule: null, workspaceId: null, workspaceName: null, catalog: null, name: null, skipped: 'no rule places it' },
     ] } } });
   }
@@ -43,31 +48,69 @@ await page.route('**/graphql', async (route) => {
   return route.continue();
 });
 
-await page.goto(`${BASE}/admin/file-secrets`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/admin/external-secrets`, { waitUntil: 'domcontentloaded' });
 const status = page.locator('[data-testid="file-secrets-status"]');
 await status.waitFor({ timeout: 30_000 });
 const said = (await status.innerText()).replace(/\s+/g, ' ');
 record(said.includes('/var/run/secrets/orknux'), `the page names the mounted directory (${said.slice(0, 80)})`);
 record(await page.locator('[data-testid="file-secrets-notes"]').isVisible(), 'and what the last read could not place, in the open');
-const linked = await page.locator('a[href="/admin/file-secrets"]').count();
-record(linked >= 1, `the Admin sidebar links to it (${linked})`);
+const linked = await page.locator('a[href="/admin/external-secrets"]').count();
+record(linked >= 1, `the Admin sidebar links to it as External Secrets (${linked})`);
+const hint = await page.locator('h1').innerText();
+record(!/kubernetes/i.test(said + hint), 'and names no Kubernetes');
+
+const detected = page.locator('[data-testid="file-secrets-detected"]');
+await detected.waitFor({ timeout: 10_000 });
+record((await detected.innerText()).includes('2'), `the files in the directory are counted without asking (${await detected.innerText()})`);
 
 await page.locator('[data-testid="add-regex-rule"]').click();
 const rule = page.locator('[data-testid="file-secret-rule"]').first();
-record((await rule.locator('input').count()) === 4, 'a regular expression rule asks for a pattern and three replacements');
-record((await rule.locator('[data-testid="rule-pattern"]').inputValue()) === '^([^/]+)/([^/]+)/([^/]+)$', 'starting from workspace/catalog/NAME');
+const pattern = rule.locator('[data-testid="rule-pattern"]');
+record((await pattern.inputValue()) === '^([^/]+)/([^/]+)/([^/]+)$', 'a new rule starts from workspace/catalog/NAME');
+await page.waitForFunction(() => document.querySelector('[data-testid="rule-count"]')?.textContent?.includes('1'), null, { timeout: 10_000 });
+record((await rule.locator('[data-testid="rule-count"]').innerText()).includes('1'), `the rule says how many files it places (${await rule.locator('[data-testid="rule-count"]').innerText()})`);
+
+// Drawn in colour: the groups are spans of their own under the transparent input.
+const colours = await rule.evaluate((one) => {
+  const layer = one.querySelector('[data-testid="rule-pattern"]')?.previousElementSibling;
+  const spans = [...(layer?.querySelectorAll('span') ?? [])];
+  return { spans: spans.length, colours: new Set(spans.map((span) => getComputedStyle(span).color)).size,
+    typed: getComputedStyle(one.querySelector('[data-testid="rule-pattern"]')).color };
+});
+record(colours.spans >= 6 && colours.colours >= 3 && colours.typed === 'rgba(0, 0, 0, 0)', `the pattern is drawn in colour under a transparent input (${JSON.stringify(colours)})`);
+
+await pattern.fill('^([^/]+)/(');
+const error = rule.locator('[data-testid="rule-error"]');
+await error.waitFor({ timeout: 5_000 });
+record((await error.innerText()).includes('never closed') && (await pattern.getAttribute('aria-invalid')) === 'true',
+  `a group left open is marked and said under the rule (${await error.innerText()})`);
+await pattern.fill('^([^/]+)/([^/]+)$');
+await rule.getByLabel(/^Name - /).fill('$3');
+record((await error.innerText()).includes('$3'), `a replacement naming a group the pattern lacks is said too (${await error.innerText()})`);
+await pattern.fill('^([^/]+)/([^/]+)/([^/]+)$');
+await page.waitForTimeout(200);
+record((await rule.locator('[data-testid="rule-error"]').count()) === 0, 'and both go once the pattern is right');
+
+// Folding: one line saying what the rule does, and back.
+await rule.locator('[data-testid="rule-fold"]').click();
+record((await rule.getAttribute('data-open')) === 'no' && (await rule.locator('[data-testid="rule-pattern"]').count()) === 0,
+  'a rule folds to one line');
+const summary = (await rule.locator('[data-testid="rule-summary"]').innerText()).replace(/\s+/g, ' ');
+record(summary.includes('^([^/]+)/([^/]+)/([^/]+)$') && summary.includes('$1 / $2 / $3'), `which says what it does (${summary})`);
+await rule.locator('[data-testid="rule-summary"]').click();
+record((await rule.getAttribute('data-open')) === 'yes', 'and opens again when that line is clicked');
 
 await page.locator('[data-testid="add-script-rule"]').click();
 const script = page.locator('[data-testid="file-secret-rule"]').nth(1);
 await script.locator('.monaco-editor').waitFor({ timeout: 20_000 });
 record((await script.locator('.monaco-editor').count()) === 1, 'a TypeScript rule opens an editor');
+await page.locator('[data-testid="file-secrets-fold-all"]').click();
+record((await page.locator('[data-testid="file-secret-rule"][data-open="no"]').count()) === 2, 'Collapse all folds every rule');
 
-await page.locator('[data-testid="file-secrets-preview"]').click();
-const table = page.locator('[data-testid="file-secrets-placements"]');
+const table = page.locator('[data-testid="file-secrets-placements"] table');
 await table.waitFor({ timeout: 20_000 });
-const placed = await table.locator('tr[data-placed="yes"]').count();
-const skipped = (await table.locator('tr[data-placed="no"]').innerText()).replace(/\s+/g, ' ');
-record(placed === 1 && skipped.includes('no rule places it'), `Preview draws where each file goes, and why one goes nowhere (${skipped})`);
+const skipped = (await table.locator('tr[data-placed="no"]').first().innerText()).replace(/\s+/g, ' ');
+record(skipped.includes('no rule places it'), `the table says where each file goes, and why one goes nowhere (${skipped})`);
 const width = await table.evaluate((one) => ({ scroll: one.scrollWidth, client: one.clientWidth }));
 record(width.scroll <= width.client + 1, `inside its card (${JSON.stringify(width)})`);
 
