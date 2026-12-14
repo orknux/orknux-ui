@@ -80,6 +80,8 @@ await page.locator('[data-testid="add-regex-rule"]').click();
 const rule = page.locator('[data-testid="file-secret-rule"]').first();
 const pattern = rule.locator('[data-testid="rule-pattern"]');
 record((await pattern.inputValue()) === '^([^/]+)/([^/]+)/([^/]+)$', 'a new rule starts from workspace/catalog/NAME');
+const ruleHints = await rule.locator('button[aria-label^="About "]').count();
+record(ruleHints >= 6, `every field of a rule - kind, description, pattern, workspace, catalog, name - says what it is in a (?) (${ruleHints})`);
 await page.waitForFunction(() => document.querySelector('[data-testid="rule-count"]')?.textContent?.includes('1'), null, { timeout: 10_000 });
 record((await rule.locator('[data-testid="rule-count"]').innerText()).includes('1'), `the rule says how many files it places (${await rule.locator('[data-testid="rule-count"]').innerText()})`);
 

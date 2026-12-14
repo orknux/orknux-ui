@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { ApiError } from '../../api/client';
 import type { ExternalSecretSource, FileSecretPlacement, FileSecretRule, FileSecretRuleInput, FileSecrets } from '../../api/fileSecrets';
@@ -70,6 +71,44 @@ export default function place(name: string): { workspace: string | number; catal
     matched: 'Name pattern',
   },
 };
+
+/** What each field of a rule means, said in its (?): the same words for files and variables, but for what is matched. */
+function hintFor(field: 'kind' | 'description' | 'pattern' | 'workspace' | 'catalog' | 'name', source: ExternalSecretSource): string {
+  const files = source === 'FILES';
+  switch (field) {
+    case 'kind':
+      return files
+        ? t('How this rule decides where a file goes: a regular expression matched against the file\'s path, with three fields filled from what it matched - or a TypeScript function handed the path, for anything a pattern cannot say.')
+        : t('How this rule decides where a variable goes: a regular expression matched against the variable\'s name, with three fields filled from what it matched - or a TypeScript function handed the name, for anything a pattern cannot say.');
+    case 'description':
+      return t('Your own note on what this rule is for. Shown on the rule\'s line when it is collapsed; it changes nothing about what the rule does.');
+    case 'pattern':
+      return files
+        ? t('A regular expression the whole path must match, such as ^([^/]+)/([^/]+)/(.+)$ for engineering/production/DB_URL. A file it does not match goes on to the next rule. Each (...) is a group; the fields below use what a group matched as $1, $2, ... in order, or (?<team>...) as ${team}.')
+        : t('A regular expression the whole variable name must match, such as ^(.+)$ for any name, or ^STRIPE_(.+)$ for the ones starting STRIPE_. A variable it does not match goes on to the next rule. Each (...) is a group; the fields below use what a group matched as $1, $2, ... in order.');
+    case 'workspace':
+      return t('Which workspace the secret goes into: its number (the id in its address) or its name. Plain text, or $1 and the like to take it from the pattern - $1 is what the first group matched.');
+    case 'catalog':
+      return t('Which catalog of that workspace\'s Variables it goes into, by name. It is made if the workspace has none of that name. Plain text such as environment, or $2 and the like from the pattern.');
+    case 'name':
+      return files
+        ? t('What the secret is called in the workspace - what a connection, a function or an agent refers to it by. Usually from the pattern, such as $3 for the file\'s own name.')
+        : t('What the secret is called in the workspace - what a connection, a function or an agent refers to it by. $1 with the pattern ^(.+)$ keeps the variable\'s own name.');
+  }
+}
+
+/** A field's name and its (?), above the field itself. */
+function Labelled({ label, hint, children, className }: { label: string; hint: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={className === undefined ? styles.field : `${styles.field} ${className}`}>
+      <span className={`${styles.label} ${styles.labelWithHint}`}>
+        {label}
+        <FieldHint label={label}>{hint}</FieldHint>
+      </span>
+      {children}
+    </div>
+  );
+}
 
 /** A rule as the page holds it: the key is the page's own, so a moved or removed rule keeps its editor and its fold. */
 interface DraftRule extends FileSecretRule {
@@ -390,6 +429,7 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
           </button>
           {open ? (
             <div className={styles.kind}>
+              <span className={styles.kindRow}>
               <Select
                 id={`rule-${rule.key}-kind`}
                 className={styles.kindSelect}
@@ -404,6 +444,8 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
                 <option value="REGEX">{t('Regular expression')}</option>
                 <option value="SCRIPT">{t('TypeScript')}</option>
               </Select>
+              <FieldHint label={t('Kind of rule')}>{hintFor('kind', rule.source)}</FieldHint>
+              </span>
             </div>
           ) : (
             <button type="button" className={styles.summary} onClick={() => fold(rule.key)} data-testid="rule-summary">
@@ -448,9 +490,9 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
         </div>
 
         {open && (
-          <label className={`${styles.field} ${styles.describe}`}>
-            <span className={styles.label}>{t('Description')}</span>
+          <Labelled className={styles.describe} label={t('Description')} hint={hintFor('description', rule.source)}>
             <input
+              aria-label={tf('Description of rule {number}', { number: position })}
               className={styles.textInput}
               value={rule.description ?? ''}
               maxLength={500}
@@ -458,12 +500,11 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
               onChange={(event) => change(rule.key, { description: event.target.value === '' ? null : event.target.value })}
               data-testid="rule-description"
             />
-          </label>
+          </Labelled>
         )}
         {open && rule.kind === 'REGEX' && (
           <div className={styles.body}>
-            <label className={styles.field}>
-              <span className={styles.label}>{t(STARTS[rule.source].matched)}</span>
+            <Labelled label={t(STARTS[rule.source].matched)} hint={hintFor('pattern', rule.source)}>
               <RegexField
                 value={rule.pattern ?? ''}
                 reading={pattern}
@@ -471,18 +512,17 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
                 ariaLabel={tf('Pattern of rule {number}', { number: position })}
                 testId="rule-pattern"
               />
-            </label>
+            </Labelled>
             <div className={styles.places}>
               {fields.map((field, at) => (
-                <label key={field.key} className={styles.field}>
-                  <span className={styles.label}>{field.label}</span>
+                <Labelled key={field.key} label={field.label} hint={hintFor(field.key, rule.source)}>
                   <RegexField
                     value={field.value}
                     reading={readings[at]}
                     onChange={(value) => change(rule.key, { [field.key]: value })}
                     ariaLabel={`${field.label} - ${tf('Rule {number}', { number: position })}`}
                   />
-                </label>
+                </Labelled>
               ))}
             </div>
           </div>
