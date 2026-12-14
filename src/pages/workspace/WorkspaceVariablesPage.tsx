@@ -18,7 +18,8 @@ import {
   updateVariable,
 } from '../../api/variables';
 import type { Variable, VariableCatalog, VariableKind, VariableOrder, VariableType, VariableVaultInput } from '../../api/variables';
-import { removeVariableCatalogVault, setVariableCatalogVault, syncVariableCatalogVault } from '../../api/variables';
+import { removeVariableCatalogVault,
+  revealVariableCatalogVaultSecret, setVariableCatalogVault, syncVariableCatalogVault } from '../../api/variables';
 import { fetchVariableTypes } from '../../api/variables';
 import type { ScalarType, VariableTypeOffer } from '../../api/variables';
 import { fetchWorkspaceConnections, offersConnection } from '../../api/integrations';
@@ -50,6 +51,7 @@ import { useTableSort } from '../../components/tableSort';
 import { shellUser } from '../../session/user';
 import styles from './WorkspaceMemoryPage.module.css';
 import table from './WorkspaceVariablesPage.module.css';
+import { FieldHint } from '../../components/FieldHint';
 import { t, tf } from '../../i18n';
 import { Select } from '../../components/Select';
 
@@ -748,6 +750,7 @@ export function WorkspaceVariablesPage({ session, onSignOut }: WorkspaceVariable
         onClose={() => setLinking(false)}
         onSubmit={submitVault}
         onRemove={removeVault}
+        onReveal={() => revealVariableCatalogVaultSecret(current?.id ?? '')}
       />
 
       <CatalogNameDialog
@@ -770,7 +773,7 @@ function keptBy(variable: Variable): string {
   }
   return variable.syncedFrom === 'VAULT'
     ? t('Kept in step with Vault: change it there')
-    : t('Kept in step with a secret file on the server: change it there');
+    : t('Kept in step with the server\'s External Secrets - a mounted file or an environment variable: change it there');
 }
 
 /**
@@ -1392,7 +1395,15 @@ function VariableTable({
                     sync would put Vault's value back over anything typed.
                     The eye still shows it, recorded as any secret's is.
                   */}
-                  {variable.syncedFrom !== null ? (
+                  {variable.sealed ? (
+                    /* Nothing to type into or select: a word and what it means. */
+                    <span className={`${table.sealedValue} ${table.mono}`} data-testid="variable-synced">
+                      {t('Sealed')}
+                      <FieldHint label={t('Sealed')}>
+                        {t('This secret comes from outside Orknux - a Vault or a file mounted on the server - into a workspace the server\'s operator sealed. Orknux uses it wherever a secret is used, but nobody can see it, administrators included. Change it where it comes from.')}
+                      </FieldHint>
+                    </span>
+                  ) : variable.syncedFrom !== null ? (
                     <input
                       className={`${table.cellInput} ${table.mono}`}
                       type={readable && variable.id in shown ? 'text' : 'password'}
@@ -1433,17 +1444,24 @@ function VariableTable({
                 value={draft.description}
                 placeholder={t('What it is for')}
                 aria-label={`Description of ${variable.name}`}
+                readOnly={variable.syncedFrom !== null}
+                title={variable.syncedFrom !== null ? keptBy(variable) : undefined}
                 onChange={(event) => edit(variable, { description: event.target.value })}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') onSubmit();
                 }}
               />
 
+              {variable.syncedFrom !== null ? (
+                /* Read, not picked: the source decides what it holds, and a box with a chevron would say otherwise. */
+                <span className={`${table.colType} ${table.typeCell} ${table.typeFixed} ${table.mono}`} title={keptBy(variable)} data-testid="variable-synced-type">
+                  {draft.type.toLowerCase()}
+                </span>
+              ) : (
               <span className={`${table.colType} ${table.typeCell}`}>
                 <Select
                   className={`${table.cellInput} ${table.mono}`}
                   value={choiceOf(draft)}
-                  disabled={variable.syncedFrom !== null}
                   aria-label={`Type of ${variable.name}`}
                   onChange={(picked) => edit(variable, fromChoice(picked, types, draft))}
                   chevron={false}
@@ -1452,12 +1470,13 @@ function VariableTable({
                 </Select>
                 <img src={chevronDown12Icon} alt="" width={12} height={12} />
               </span>
+              )}
 
               <span className={table.colActions}>
                 {variable.syncedFrom !== null ? (
                   <span className={table.fromVault} title={keptBy(variable)} data-testid="variable-synced-badge" data-source={variable.syncedFrom}>
                     <img src={variable.sealed ? lockIcon : keyIcon} alt="" width={14} height={14} />
-                    {variable.sealed ? t('Sealed') : variable.syncedFrom === 'VAULT' ? t('Vault') : t('Files')}
+                    {variable.sealed ? t('Sealed') : variable.syncedFrom === 'VAULT' ? t('Vault') : t('External')}
                   </span>
                 ) : (
                 <>

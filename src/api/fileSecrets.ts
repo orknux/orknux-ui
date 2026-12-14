@@ -5,6 +5,8 @@ export type FileSecretRuleKind = 'REGEX' | 'SCRIPT';
 
 export interface FileSecretRule {
   kind: FileSecretRuleKind;
+  /** What the rule is for, in the administrator's words. */
+  description: string | null;
   /** The whole path's pattern, for REGEX. */
   pattern: string | null;
   /** Replacements - `$1`, `${team}` - giving the workspace's id or name, the catalog and the name, for REGEX. */
@@ -34,6 +36,10 @@ export interface FileSecretPlacement {
 export interface FileSecrets {
   /** The directory ORKNUX_FILE_SECRETS_DIR names, or null where it names none. */
   directory: string | null;
+  /** What ORKNUX_ENV_SECRETS names, as written. */
+  environmentNamed: string[];
+  /** The environment variables it names that are set, by name; never a value. Placed by the rules as env:NAME. */
+  environment: string[];
   available: boolean;
   rules: FileSecretRule[];
   lastSyncedAt: string | null;
@@ -45,7 +51,7 @@ export interface FileSecrets {
   failure: string | null;
 }
 
-const FIELDS = `directory available rules { kind pattern workspace catalog name script }
+const FIELDS = `directory environmentNamed environment available rules { kind description pattern workspace catalog name script }
   lastSyncedAt files added changed removed notes failure`;
 
 export async function fetchFileSecrets(): Promise<FileSecrets> {

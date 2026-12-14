@@ -167,6 +167,19 @@ export function readTemplate(template: string, against: RegexReading): RegexRead
   return { tokens, groups: 0, names: [], error };
 }
 
+/** A reading drawn as coloured text, for where a pattern is shown rather than edited. */
+export function RegexText({ reading, className }: { reading: RegexReading; className?: string }) {
+  return (
+    <span className={className}>
+      {reading.tokens.map((token, index) => (
+        <span key={index} className={styles[token.kind]} data-depth={token.depth === undefined ? undefined : token.depth % 3}>
+          {token.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export interface RegexFieldProps {
   value: string;
   onChange: (value: string) => void;

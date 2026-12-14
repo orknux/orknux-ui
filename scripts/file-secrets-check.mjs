@@ -5,7 +5,9 @@
  * workspace secrets by TypeScript or a simple regex replace of the path", and
  * then as "the same style as HTTP tools, without the check but with the number
  * of files detected; syntax highlighting and a validator on the regex; rules
- * that collapse". The page names the directory and how the last read went;
+ * that collapse", and then "more room above the buttons, and a description on
+ * each rule", and "map an arbitrary environment variable to a secret". The
+ * page names the directory and how the last read went;
  * each rule is a numbered row that folds to one line and says how many files
  * it places, tried against the files a moment after each change; a pattern is
  * drawn in colour and a broken one - or a replacement naming a group the
@@ -21,7 +23,7 @@ import { BASE, open, record, finish } from './suite/harness.mjs';
 const { browser, page } = await open({ viewport: { width: 1440, height: 1000 } });
 
 const STATE = {
-  directory: '/var/run/secrets/orknux', available: true, rules: [],
+  directory: '/var/run/secrets/orknux', environmentNamed: ['GITHUB_*'], environment: ['GITHUB_TEST_TOKEN_PLAT'], available: true, rules: [],
   lastSyncedAt: new Date().toISOString(), files: 2, added: [], changed: [], removed: [],
   notes: ['README: no rule places it'], failure: null,
 };
@@ -59,6 +61,10 @@ record(linked >= 1, `the Admin sidebar links to it as External Secrets (${linked
 const hint = await page.locator('h1').innerText();
 record(!/kubernetes/i.test(said + hint), 'and names no Kubernetes');
 
+const environment = (await page.locator('[data-testid="file-secrets-environment"]').innerText()).replace(/\s+/g, ' ');
+record(environment.includes('env:GITHUB_TEST_TOKEN_PLAT') && environment.includes('GITHUB_*'),
+  `the environment variables the operator named are listed by name, as the rules see them (${environment})`);
+
 const detected = page.locator('[data-testid="file-secrets-detected"]');
 await detected.waitFor({ timeout: 10_000 });
 record((await detected.innerText()).includes('2'), `the files in the directory are counted without asking (${await detected.innerText()})`);
@@ -91,12 +97,25 @@ await pattern.fill('^([^/]+)/([^/]+)/([^/]+)$');
 await page.waitForTimeout(200);
 record((await rule.locator('[data-testid="rule-error"]').count()) === 0, 'and both go once the pattern is right');
 
+await rule.locator('[data-testid="rule-description"]').fill('Team secrets, by folder');
+const room = await page.evaluate(() => {
+  const rules = [...document.querySelectorAll('[data-testid="file-secret-rule"]')];
+  const last = rules[rules.length - 1].getBoundingClientRect();
+  const button = document.querySelector('[data-testid="add-regex-rule"]').getBoundingClientRect();
+  return Math.round(button.top - last.bottom);
+});
+record(room >= 18, `the add buttons stand apart from the last rule (${room}px)`);
+
 // Folding: one line saying what the rule does, and back.
 await rule.locator('[data-testid="rule-fold"]').click();
 record((await rule.getAttribute('data-open')) === 'no' && (await rule.locator('[data-testid="rule-pattern"]').count()) === 0,
   'a rule folds to one line');
 const summary = (await rule.locator('[data-testid="rule-summary"]').innerText()).replace(/\s+/g, ' ');
-record(summary.includes('^([^/]+)/([^/]+)/([^/]+)$') && summary.includes('$1 / $2 / $3'), `which says what it does (${summary})`);
+record(summary.startsWith('Team secrets, by folder') && summary.includes('^([^/]+)/([^/]+)/([^/]+)$') && summary.includes('$1 / $2 / $3'),
+  `which says what it is for, then what it does (${summary})`);
+const folded = await rule.locator('[data-testid="rule-summary"]').evaluate((one) =>
+  new Set([...one.querySelectorAll('span span')].map((span) => getComputedStyle(span).color)).size);
+record(folded >= 3, `the folded pattern is coloured as the open one is (${folded} colours)`);
 await rule.locator('[data-testid="rule-summary"]').click();
 record((await rule.getAttribute('data-open')) === 'yes', 'and opens again when that line is clicked');
 
@@ -117,7 +136,7 @@ record(width.scroll <= width.client + 1, `inside its card (${JSON.stringify(widt
 await page.locator('[data-testid="file-secrets-save"]').click();
 await page.waitForTimeout(800);
 const saved = sent.find(([what]) => what === 'save')?.[1] ?? [];
-record(saved.length === 2 && saved[0].kind === 'REGEX' && saved[0].scriptJs === null, `the rules are sent in order (${saved.map((one) => one.kind).join(', ')})`);
+record(saved.length === 2 && saved[0].kind === 'REGEX' && saved[0].scriptJs === null && saved[0].description === 'Team secrets, by folder', `the rules are sent in order (${saved.map((one) => one.kind).join(', ')})`);
 const compiled = saved[1]?.scriptJs ?? '';
 record(saved[1]?.kind === 'SCRIPT' && /export default function place/.test(compiled) && !/: string/.test(compiled),
   `a TypeScript rule is sent compiled, its types gone (${compiled.slice(0, 60).replace(/\s+/g, ' ')})`);

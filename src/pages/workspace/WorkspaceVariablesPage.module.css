@@ -461,3 +461,23 @@
   color: var(--color-text-muted);
   white-space: nowrap;
 }
+
+/* A sealed value: a word and its (?) - no box, no caret, nothing to select. */
+.sealedValue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-8);
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+  cursor: default;
+  user-select: none;
+}
+
+/* A synced row's type: said, not offered. */
+.typeFixed {
+  padding: var(--space-6) var(--space-8);
+  font-size: var(--text-md);
+  color: var(--color-text-secondary);
+  cursor: default;
+}

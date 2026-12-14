@@ -262,6 +262,15 @@ export async function syncVariableCatalogVault(catalogId: string): Promise<Varia
   return data.syncVariableCatalogVault;
 }
 
+/** The stored token or AppRole secret id, shown; the server writes it to the audit log, and refuses in a sealed workspace. */
+export async function revealVariableCatalogVaultSecret(catalogId: string): Promise<string | null> {
+  const data = await graphql<{ revealVariableCatalogVaultSecret: string | null }>(
+    'mutation RevealVariableCatalogVaultSecret($catalogId: ID!) { revealVariableCatalogVaultSecret(catalogId: $catalogId) }',
+    { catalogId },
+  );
+  return data.revealVariableCatalogVaultSecret;
+}
+
 /** Takes the catalog off Vault; what the sync made stays, as the catalog's own. */
 export async function removeVariableCatalogVault(catalogId: string): Promise<boolean> {
   const data = await graphql<{ removeVariableCatalogVault: boolean }>(

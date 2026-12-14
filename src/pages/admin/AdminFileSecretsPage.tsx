@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ApiError } from '../../api/client';
 import type { FileSecretPlacement, FileSecretRule, FileSecretRuleInput, FileSecrets } from '../../api/fileSecrets';
@@ -13,7 +13,7 @@ import { AppShell } from '../../components/AppShell';
 import { CodeEditor } from '../../components/CodeEditor';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
-import { RegexField, readRegex, readTemplate } from '../../components/RegexField';
+import { RegexField, RegexText, readRegex, readTemplate } from '../../components/RegexField';
 import { DiscardButton, SaveBar } from '../../components/SaveBar';
 import { Select } from '../../components/Select';
 import { compile } from '../../components/monaco';
@@ -46,6 +46,7 @@ export default function place(path: string): { workspace: string | number; catal
 /** What a new regular expression rule starts with: workspace/catalog/NAME. */
 const REGEX_START: FileSecretRule = {
   kind: 'REGEX',
+  description: null,
   pattern: '^([^/]+)/([^/]+)/([^/]+)$',
   workspace: '$1',
   catalog: '$2',
@@ -65,7 +66,7 @@ interface Trouble {
 }
 
 const bare = (rules: DraftRule[]): FileSecretRule[] =>
-  rules.map(({ kind, pattern, workspace, catalog, name, script }) => ({ kind, pattern, workspace, catalog, name, script }));
+  rules.map(({ kind, description, pattern, workspace, catalog, name, script }) => ({ kind, description, pattern, workspace, catalog, name, script }));
 
 /**
  * Admin -> External Secrets: the secrets an operator mounted as files, and the
@@ -205,11 +206,11 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
               <span className={page.headingWithHint}>
                 {t('External Secrets')}
                 <FieldHint label={t('External Secrets')}>
-                  {t('Each file in the mounted directory is one secret. The first rule that places it decides its workspace, catalog and name. What a file holds is never shown here.')}
+                  {t('Each file in the mounted directory, and each environment variable the operator named, is one secret. The first rule that places it decides its workspace, catalog and name. What it holds is never shown here.')}
                 </FieldHint>
               </span>
             </h1>
-            <p className={page.subtitle}>{t('Secrets the server reads from files, kept in the workspaces\' secrets.')}</p>
+            <p className={page.subtitle}>{t('Secrets the server reads from mounted files and its environment variables, kept in the workspaces\' secrets.')}</p>
           </div>
         </header>
 
@@ -265,6 +266,33 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
               >
                 {busy === 'sync' ? t('Syncing…') : t('Sync now')}
               </button>
+            </div>
+
+            <h2 className={page.sectionHeading}>
+              <span className={page.headingWithHint}>
+                {t('Environment variables')}
+                <FieldHint label={t('Environment variables')}>
+                  {t('The server\'s environment variables the operator named in ORKNUX_ENV_SECRETS, by name or with *. Each is placed by the rules below as the path env:NAME - a rule with the pattern ^env:(.+)$ and the name $1 takes them all. The server\'s own settings, ORKNUX_* and SPRING_*, are never read.')}
+                </FieldHint>
+              </span>
+            </h2>
+            <div className={page.setting} data-testid="file-secrets-environment">
+              <div className={page.settingText}>
+                {held.environment.length > 0 ? (
+                  <p className={styles.envNames}>
+                    {held.environment.map((name) => (
+                      <code key={name} className={styles.envName}>{`env:${name}`}</code>
+                    ))}
+                  </p>
+                ) : (
+                  <p className={page.settingLabel}>{held.environmentNamed.length > 0 ? t('None of them is set') : t('None named')}</p>
+                )}
+                <p className={page.settingNote}>
+                  {held.environmentNamed.length > 0
+                    ? tf('ORKNUX_ENV_SECRETS names {named}.', { named: held.environmentNamed.join(', ') })
+                    : t('An operator names them in ORKNUX_ENV_SECRETS, such as GITHUB_TOKEN,STRIPE_*.')}
+                </p>
+              </div>
             </div>
 
             <div className={styles.rulesHead}>
@@ -337,11 +365,21 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
                         </div>
                       ) : (
                         <button type="button" className={styles.summary} onClick={() => fold(rule.key)} data-testid="rule-summary">
+                          {rule.description !== null && rule.description !== '' && (
+                            <span className={styles.described}>{rule.description}</span>
+                          )}
                           {rule.kind === 'REGEX' ? (
                             <>
-                              <span className={styles.mono}>{rule.pattern}</span>
+                              <RegexText reading={pattern} className={styles.mono} />
                               <span className={styles.arrow}>→</span>
-                              <span className={styles.mono}>{`${rule.workspace} / ${rule.catalog} / ${rule.name}`}</span>
+                              <span className={styles.mono}>
+                                {readings.map((reading, at) => (
+                                  <Fragment key={at}>
+                                    {at > 0 && <span className={styles.arrow}> / </span>}
+                                    <RegexText reading={reading} />
+                                  </Fragment>
+                                ))}
+                              </span>
                             </>
                           ) : (
                             <span>{t('TypeScript')}</span>
@@ -367,6 +405,19 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
                       </button>
                     </div>
 
+                    {open && (
+                      <label className={`${styles.field} ${styles.describe}`}>
+                        <span className={styles.label}>{t('Description')}</span>
+                        <input
+                          className={styles.textInput}
+                          value={rule.description ?? ''}
+                          maxLength={500}
+                          placeholder={t('What this rule is for, shown when it is collapsed')}
+                          onChange={(event) => change(rule.key, { description: event.target.value === '' ? null : event.target.value })}
+                          data-testid="rule-description"
+                        />
+                      </label>
+                    )}
                     {open && rule.kind === 'REGEX' && (
                       <div className={styles.body}>
                         <label className={styles.field}>
@@ -415,7 +466,7 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
                   {t('+ Regular expression')}
                 </button>
                 <button type="button" className={http.secondaryButton}
-                  onClick={() => add({ kind: 'SCRIPT', pattern: null, workspace: null, catalog: null, name: null, script: SCRIPT_START })}
+                  onClick={() => add({ kind: 'SCRIPT', description: null, pattern: null, workspace: null, catalog: null, name: null, script: SCRIPT_START })}
                   data-testid="add-script-rule">
                   {t('+ TypeScript')}
                 </button>

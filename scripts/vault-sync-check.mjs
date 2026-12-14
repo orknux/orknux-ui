@@ -7,7 +7,11 @@
  * linked catalog says where it reads from, how the last sync went - its
  * failure in the open - and offers Sync now; and a secret Vault keeps is read
  * here and changed there: its name and value cannot be typed into, and a
- * badge stands where its move and delete would.
+ * badge stands where its move and delete would. Every field of the dialog
+ * says what it is in a (?), the token has the eye every secret field has -
+ * a stored one fetched from the server - and a synced row's type is said,
+ * not offered in a picker. A sealed value is a word and its (?), with no box
+ * to put a caret in.
  *
  * Nothing here needs a Vault: the server's half is VariableVaultSyncTest, run
  * against Vault's own API. The three Vault calls are answered at the page's
@@ -37,6 +41,7 @@ const secret = (await graphql(
 
 /* What the server answers once the catalog is linked - the part a Vault would decide. */
 let linked = null;
+let sealNow = false;
 const sent = [];
 const VAULT = {
   address: 'https://vault.example.com:8200', namespace: null, mount: 'secret', path: 'orknux/demo', kvVersion: 2,
@@ -52,6 +57,10 @@ await page.route('**/graphql', async (route) => {
     linked = VAULT;
     return route.fulfill({ json: { data: { setVariableCatalogVault: VAULT } } });
   }
+  if (query.includes('RevealVariableCatalogVaultSecret')) {
+    sent.push('reveal');
+    return route.fulfill({ json: { data: { revealVariableCatalogVaultSecret: 'hvs.stored' } } });
+  }
   if (query.includes('SyncVariableCatalogVault')) {
     sent.push('sync');
     return route.fulfill({ json: { data: { syncVariableCatalogVault: VAULT } } });
@@ -65,7 +74,7 @@ await page.route('**/graphql', async (route) => {
   if (linked !== null && query.includes('workspaceVariables')) {
     const answered = await route.fetch();
     const json = await answered.json();
-    for (const one of json.data?.workspaceVariables?.content ?? []) if (one.id === secret) one.syncedFrom = 'VAULT';
+    for (const one of json.data?.workspaceVariables?.content ?? []) if (one.id === secret) Object.assign(one, { syncedFrom: 'VAULT', sealed: sealNow });
     return route.fulfill({ response: answered, json });
   }
   return route.continue();
@@ -90,6 +99,10 @@ try {
   record(await save.isDisabled(), 'still waiting for the token');
   await dialog.locator('#vault-secret').fill('hvs.token');
   record(!(await save.isDisabled()), 'and can be saved once the token is there');
+  const hints = await dialog.locator('button[aria-label^="About "]').count();
+  record(hints >= 7, `every field says what it is in a (?) (${hints})`);
+  await dialog.getByRole('button', { name: 'Show Token' }).click();
+  record((await dialog.locator('#vault-secret').getAttribute('type')) === 'text', 'the eye shows the typed token');
 
   // Kubernetes reads its own token: no secret field, a role instead.
   await dialog.locator('#vault-method').click();
@@ -113,6 +126,16 @@ try {
   record(said.includes('Synced from Vault secret/orknux/demo') && said.includes('1 secrets'), `the catalog says where it reads from (${said})`);
   record(await page.locator('[data-testid="vault-error"]').isVisible(), 'and what the last sync could not do, in the open');
 
+  // Opened again, the stored token is behind the same eye, fetched when asked.
+  await button.click();
+  await dialog.waitFor({ timeout: 10_000 });
+  await dialog.getByRole('button', { name: 'Show Token' }).click();
+  await page.waitForTimeout(300);
+  record(sent.includes('reveal') && (await dialog.locator('#vault-secret').inputValue()) === 'hvs.stored',
+    `a stored token is shown when asked (${await dialog.locator('#vault-secret').inputValue()})`);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await dialog.waitFor({ state: 'hidden', timeout: 10_000 });
+
   await page.locator('[data-testid="vault-sync-now"]').click();
   await page.waitForTimeout(400);
   record(sent.includes('sync'), 'Sync now asks the server to read Vault now');
@@ -130,6 +153,18 @@ try {
     return { width: box.width, height: box.height, wraps: one.scrollWidth > one.clientWidth + 1 };
   });
   record(badge.width > 0 && badge.height <= 28 && !badge.wraps, `the badge is one line (${JSON.stringify(badge)})`);
+  record((await page.locator('[data-testid="variable-synced-type"]').count()) === 1
+    && (await page.locator('[aria-label="Type of DB_PASSWORD"]').count()) === 0,
+    'its type is said, not offered in a picker');
+
+  // Sealed: a word and its (?), nothing to put a caret in.
+  sealNow = true;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const sealedCell = page.locator('[data-testid="variable-synced"]');
+  await sealedCell.waitFor({ timeout: 20_000 });
+  const drawn = await sealedCell.evaluate((one) => ({ tag: one.tagName, cursor: getComputedStyle(one).cursor, text: one.textContent }));
+  record(drawn.tag !== 'INPUT' && drawn.cursor === 'default' && drawn.text.includes('Sealed'), `a sealed value is not a box (${JSON.stringify(drawn)})`);
+  record((await sealedCell.locator('button[aria-label^="About "]').count()) === 1, 'and says what sealed means in a (?)');
 } finally {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await sweep();

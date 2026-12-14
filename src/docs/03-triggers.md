@@ -28,7 +28,9 @@ listening on one Slack connection can be read on their own.
 
 A **Mention** arrives on any working bot token, because every Slack app that
 can be mentioned is already subscribed to `app_mention` — it is what the app
-was set up for. A **Message** and a **Reply** need two more things, and they
+was set up for. A **direct message** to the bot counts as a mention too, since
+it is written to the bot as surely as an `@` is; Slack sends it as a message,
+though, so it needs `message.im` and `im:history` below like a Message does. A **Message** and a **Reply** need two more things, and they
 are configured in two different places on Slack's own site. Missing either one
 gives the same symptom: the trigger is enabled, a workflow instances it, its
 log is empty, and nothing ever happens.
