@@ -82,6 +82,30 @@ const padding = await line.first().evaluate((one) => {
   return Math.min(parseFloat(style.paddingTop), parseFloat(style.paddingLeft));
 }).catch(() => 0);
 record(padding >= 8, `as a small card with room inside it (padding ${padding})`);
+/*
+ * In the accent, not grey: the card was the surface grey with a grey pulse,
+ * the one live thing on the page that ignored the accent. Its wash is the
+ * accent's soft colour, a dot in the accent leads it, and the words carry a
+ * moving light rather than fading.
+ */
+const look = await line.first().evaluate((one) => {
+  const probe = document.createElement('div');
+  probe.style.background = 'var(--color-accent-brand-soft)';
+  document.body.appendChild(probe);
+  const soft = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  const dot = getComputedStyle(one, '::before');
+  const words = one.querySelector('span');
+  return {
+    wash: getComputedStyle(one).backgroundColor,
+    soft,
+    dot: parseFloat(dot.width),
+    sweep: words ? getComputedStyle(words).animationName : '',
+  };
+}).catch(() => ({}));
+record(look.wash === look.soft, `the card is washed in the accent (${look.wash} against ${look.soft})`);
+record(look.dot === 8, `a dot in the accent leads it (${look.dot}px)`);
+record(/writingSweep/.test(look.sweep ?? ''), `and a light runs along the words (${look.sweep})`);
 
 await page.evaluate(() => window.__writing.step?.('grow'));
 await page.waitForTimeout(400);

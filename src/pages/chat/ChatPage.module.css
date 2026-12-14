@@ -2048,17 +2048,66 @@ button.attachmentName {
  * pulses, because a line that does not is a line that has finished.
  */
 /* What the model is writing now, as a small card among the lookups rather than loose text between them. */
+/*
+ * What the model is writing, in the person's accent rather than grey: a grey
+ * card with a grey pulse stood apart from every other live thing on a page
+ * painted in the accent. A soft wash, an accent edge, a dot that breathes and
+ * a light that runs along the words - the same signal as the accent's other
+ * working surfaces, quieter than a filled one.
+ */
 .writingNow {
   align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
   margin: var(--space-4) 0;
   padding: var(--space-8) var(--space-12);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--color-accent-brand-soft);
+  border: 1px solid color-mix(in srgb, var(--color-accent-brand) 40%, transparent);
   border-radius: var(--radius-6);
+}
+
+.writingNow::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-brand-fill, var(--color-accent-brand));
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent-brand) 55%, transparent);
+  animation: writingDot 1.6s ease-out infinite;
+}
+
+@keyframes writingDot {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent-brand) 55%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 7px transparent; }
 }
 
 .writingNow .compacting {
   margin: 0;
+  color: transparent;
+  background: linear-gradient(
+      100deg,
+      var(--color-text-secondary, var(--color-text-muted)) 0%,
+      var(--color-text-secondary, var(--color-text-muted)) 38%,
+      color-mix(in srgb, var(--color-accent-brand) 55%, var(--color-text-primary)) 50%,
+      var(--color-text-secondary, var(--color-text-muted)) 62%,
+      var(--color-text-secondary, var(--color-text-muted)) 100%
+    )
+    0 0 / 200% 100% repeat-x;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: writingSweep 2.2s linear infinite;
+}
+
+@keyframes writingSweep {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .writingNow::before { animation: none; }
+  .writingNow .compacting { animation: none; color: var(--color-text-secondary, var(--color-text-muted)); background: none; }
 }
 
 /* Reading: the lead and the share on one line, the counts under them. */
