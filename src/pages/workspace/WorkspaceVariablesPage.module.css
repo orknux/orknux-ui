@@ -387,3 +387,77 @@
     min-width: 760px;
   }
 }
+
+/*
+ * Where a catalog kept in step with Vault reads from, and how the last sync
+ * went, above its tables. Its failure is in the open: a catalog whose Vault
+ * stopped answering keeps its last values and otherwise looks fine.
+ */
+.vaultLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-10);
+  margin: var(--space-10) 0 var(--space-4);
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.vaultLine > img {
+  opacity: 0.8;
+}
+
+.vaultWhere {
+  font-family: var(--font-mono);
+  color: var(--color-text-primary);
+}
+
+.vaultWhen {
+  color: var(--color-text-muted);
+}
+
+.vaultSync {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-left: auto;
+  padding: var(--space-4) var(--space-10);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.vaultSync:hover:not(:disabled) {
+  background: var(--color-surface-hover, var(--color-border));
+}
+
+.vaultSync:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.vaultError {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-amber);
+}
+
+/* What stands where a Vault-kept row's move and delete would: it is changed in Vault. */
+.fromVault {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-8);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}

@@ -28,6 +28,44 @@ export interface VariableCatalog {
   variableCount: number;
   createdAt: string;
   createdBy: string;
+  /** The Vault secret it is kept in step with; null where its variables are the workspace's own. */
+  vault: VariableVault | null;
+}
+
+export type VaultAuthMethod = 'TOKEN' | 'APPROLE' | 'KUBERNETES';
+
+/** Where a synced variable comes from. */
+export type SecretSource = 'VAULT' | 'FILES';
+
+/** A catalog's HashiCorp Vault source. The token or secret id never comes back; `secretSet` says one is stored. */
+export interface VariableVault {
+  address: string;
+  namespace: string | null;
+  mount: string;
+  path: string;
+  kvVersion: number;
+  authMethod: VaultAuthMethod;
+  role: string | null;
+  authMount: string | null;
+  secretSet: boolean;
+  lastTriedAt: string | null;
+  lastSyncedAt: string | null;
+  /** Why the last sync failed, or what it could not do; null when it did all of it. */
+  lastError: string | null;
+  syncedCount: number;
+}
+
+export interface VariableVaultInput {
+  address: string;
+  namespace: string | null;
+  mount: string | null;
+  path: string;
+  kvVersion: number;
+  authMethod: VaultAuthMethod;
+  role: string | null;
+  authMount: string | null;
+  /** The token or the AppRole's secret id; null keeps the one stored. */
+  secret: string | null;
 }
 
 /**
@@ -68,6 +106,12 @@ export interface Variable {
   createdBy: string;
   lastModifiedAt: string;
   lastModifiedBy: string;
+  /**
+   * The sync that keeps it - its catalog's Vault, or a secret mounted as a
+   * file on the server - and so where it is changed; only its description is
+   * the workspace's. Null for the workspace's own.
+   */
+  syncedFrom: SecretSource | null;
 }
 
 export const VARIABLE_TYPES: VariableType[] = ['STRING', 'NUMBER', 'BOOLEAN', 'LIST'];
@@ -115,10 +159,12 @@ export interface VariableSuggestion {
   detail: string | null;
 }
 
-const CATALOG_FIELDS = 'id workspaceId name variableCount createdAt createdBy';
+const VAULT_FIELDS = `address namespace mount path kvVersion authMethod role authMount secretSet
+   lastTriedAt lastSyncedAt lastError syncedCount`;
+const CATALOG_FIELDS = `id workspaceId name variableCount createdAt createdBy vault { ${VAULT_FIELDS} }`;
 const VARIABLE_FIELDS = `id workspaceId catalogId catalogName lentFrom name description type kind
    elementType customType typeArguments value valueSet
-   createdAt createdBy lastModifiedAt lastModifiedBy`;
+   createdAt createdBy lastModifiedAt lastModifiedBy syncedFrom`;
 
 export async function fetchVariableTypes(workspaceId: string): Promise<VariableTypeOffer[]> {
   const data = await graphql<{ variableTypes: VariableTypeOffer[] }>(
@@ -189,6 +235,38 @@ export async function deleteVariableCatalog(id: string): Promise<boolean> {
     { id },
   );
   return data.deleteVariableCatalog;
+}
+
+/**
+ * Links a catalog to a Vault secret, or changes the link, and syncs it at once:
+ * the answer carries what that first sync found, its failure included.
+ */
+export async function setVariableCatalogVault(catalogId: string, input: VariableVaultInput): Promise<VariableVault> {
+  const data = await graphql<{ setVariableCatalogVault: VariableVault }>(
+    `mutation SetVariableCatalogVault($catalogId: ID!, $input: VariableVaultInput!) {
+       setVariableCatalogVault(catalogId: $catalogId, input: $input) { ${VAULT_FIELDS} }
+     }`,
+    { catalogId, input },
+  );
+  return data.setVariableCatalogVault;
+}
+
+/** Reads the catalog's Vault secret now. */
+export async function syncVariableCatalogVault(catalogId: string): Promise<VariableVault> {
+  const data = await graphql<{ syncVariableCatalogVault: VariableVault }>(
+    `mutation SyncVariableCatalogVault($catalogId: ID!) { syncVariableCatalogVault(catalogId: $catalogId) { ${VAULT_FIELDS} } }`,
+    { catalogId },
+  );
+  return data.syncVariableCatalogVault;
+}
+
+/** Takes the catalog off Vault; what the sync made stays, as the catalog's own. */
+export async function removeVariableCatalogVault(catalogId: string): Promise<boolean> {
+  const data = await graphql<{ removeVariableCatalogVault: boolean }>(
+    'mutation RemoveVariableCatalogVault($catalogId: ID!) { removeVariableCatalogVault(catalogId: $catalogId) }',
+    { catalogId },
+  );
+  return data.removeVariableCatalogVault;
 }
 
 /**

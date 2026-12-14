@@ -6370,6 +6370,18 @@ export const TESTS = [
     // Reads what is drawn on some thirty pages; it changes nothing.
   },
   {
+    name: 'file-secrets-check',
+    what: "Admin -> Secrets from files names the mounted directory and the last read's notes, a regex rule asks for a pattern and three replacements and a TypeScript rule opens an editor, Preview draws where each file goes, and Save sends a TypeScript rule compiled beside its source",
+    needs: [],
+    // Its four calls are answered at the page's edge; nothing on the server changes.
+  },
+  {
+    name: 'vault-sync-check',
+    what: "a catalog offers Sync from Vault, its dialog asks only what the chosen sign-in needs, a linked catalog says where it reads from and how the last sync went with Sync now beside it, and a secret Vault keeps is read-only with a badge in place of its delete",
+    needs: ['workspace'],
+    // Makes a catalog and a secret and deletes them again; Vault's three calls are answered at the page's edge.
+  },
+  {
     name: 'markdown-math-check',
     what: 'LaTeX in rendered markdown is set by KaTeX, inline and as a display block, while money and code keep their dollars',
     needs: ['workspace'],

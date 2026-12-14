@@ -33,6 +33,7 @@ const AdminMcpPage = lazyPage(() => import('./pages/admin/AdminMcpPage'), 'Admin
 const AdminDoctorPage = lazyPage(() => import('./pages/admin/AdminDoctorPage'), 'AdminDoctorPage');
 const AdminIntegrationsPage = lazyPage(() => import('./pages/admin/AdminIntegrationsPage'), 'AdminIntegrationsPage');
 const AdminLibrariesPage = lazyPage(() => import('./pages/admin/AdminLibrariesPage'), 'AdminLibrariesPage');
+const AdminFileSecretsPage = lazyPage(() => import('./pages/admin/AdminFileSecretsPage'), 'AdminFileSecretsPage');
 const AdminReportsPage = lazyPage(() => import('./pages/admin/AdminReportsPage'), 'AdminReportsPage');
 const AdminClientsPage = lazyPage(() => import('./pages/admin/AdminClientsPage'), 'AdminClientsPage');
 const AdminMonitoringPage = lazyPage(() => import('./pages/admin/AdminMonitoringPage'), 'AdminMonitoringPage');
@@ -250,6 +251,7 @@ export const PAGE_ELEMENTS: Record<PagePath, PageElement> = {
   '/admin/integrations': page(AdminIntegrationsPage),
   '/admin/plugins': page(AdminPluginsPage),
   '/admin/libraries': page(AdminLibrariesPage),
+  '/admin/file-secrets': page(AdminFileSecretsPage),
   '/admin/templates': page(AdminTemplatesPage),
   /* Before the one with an id in it: `new` is a page, not a template called new. */
   '/admin/templates/new': page(AdminTemplatePage),

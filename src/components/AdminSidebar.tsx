@@ -6,6 +6,7 @@ import monitorIcon from '../assets/monitor.svg';
 import cloudDownloadIcon from '../assets/cloud-download.svg';
 import fileTextIcon from '../assets/file-text.svg';
 import globeIcon from '../assets/globe.svg';
+import keyIcon from '../assets/key-round.svg';
 import layersIcon from '../assets/layers.svg';
 import packageIcon from '../assets/package.svg';
 import plugIcon from '../assets/plug.svg';
@@ -30,6 +31,7 @@ export type AdminSection =
   | 'libraries'
   | 'templates'
   | 'networking'
+  | 'file-secrets'
   | 'boxes'
   | 'monitoring'
   | 'reports'
@@ -91,6 +93,16 @@ export function AdminSidebar({ active }: { active: AdminSection }) {
         Beside Plugins rather than beside Monitoring: this is something the
         installation is configured with, not something observed about it.
       */}
+      {/*
+        Beside Networking: both are what the operator gave this server to work
+        with - where it may reach, and the secrets mounted beside it.
+      */}
+      <SidebarNavItem
+        label={t('Secrets from files')}
+        icon={keyIcon}
+        active={active === 'file-secrets'}
+        to="/admin/file-secrets"
+      />
       <SidebarNavItem
         label={t('Networking')}
         icon={globeIcon}

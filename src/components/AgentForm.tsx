@@ -1512,6 +1512,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
         workspaceId: share.ownerWorkspaceId,
         name: share.componentName ?? '',
         variableCount: 0,
+        vault: null,
         createdAt: share.createdAt,
         createdBy: share.createdBy,
         grant: share.grant,

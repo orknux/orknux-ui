@@ -17,7 +17,8 @@ import {
   revealVariable,
   updateVariable,
 } from '../../api/variables';
-import type { Variable, VariableCatalog, VariableKind, VariableOrder, VariableType } from '../../api/variables';
+import type { Variable, VariableCatalog, VariableKind, VariableOrder, VariableType, VariableVaultInput } from '../../api/variables';
+import { removeVariableCatalogVault, setVariableCatalogVault, syncVariableCatalogVault } from '../../api/variables';
 import { fetchVariableTypes } from '../../api/variables';
 import type { ScalarType, VariableTypeOffer } from '../../api/variables';
 import { fetchWorkspaceConnections, offersConnection } from '../../api/integrations';
@@ -30,11 +31,15 @@ import chevronDown12Icon from '../../assets/chevron-down-12.svg';
 import folderOpenIcon from '../../assets/folder-open.svg';
 import folderIcon from '../../assets/folder.svg';
 import penIcon from '../../assets/pen.svg';
+import keyIcon from '../../assets/key-round.svg';
+import refreshIcon from '../../assets/refresh-cw.svg';
 import plusIcon from '../../assets/plus.svg';
 import searchIcon from '../../assets/search.svg';
 import trashIcon from '../../assets/trash-grey.svg';
 import { AppShell } from '../../components/AppShell';
 import { CatalogNameDialog } from '../../components/CatalogNameDialog';
+import { VaultSyncDialog } from '../../components/VaultSyncDialog';
+import { timeAgo } from '../../api/tools';
 import { ColumnHeader } from '../../components/ColumnHeader';
 import { Loader } from '../../components/Loader';
 import { RevealToggle } from '../../components/RevealToggle';
@@ -215,6 +220,12 @@ export function WorkspaceVariablesPage({ session, onSignOut }: WorkspaceVariable
   const [foldedCatalogs, setFoldedCatalogs] = useState(false);
   /** Which catalog naming dialog is open: making a new one, or renaming one. */
   const [naming, setNaming] = useState<{ mode: 'new' } | { mode: 'rename'; id: string; name: string } | null>(null);
+  /** Whether this person reads the workspace's secrets, which linking a catalog to Vault takes. */
+  const readsSecrets = useReadsSecrets(workspaceId);
+  /** Whether the Vault dialog is open for the catalog on screen. */
+  const [linking, setLinking] = useState(false);
+  /** A sync asked for from the status line, while it runs. */
+  const [syncing, setSyncing] = useState(false);
 
   /*
    * What a variable may be beyond the three built in, and the connections a
@@ -410,6 +421,36 @@ export function WorkspaceVariablesPage({ session, onSignOut }: WorkspaceVariable
     setNaming(null);
   }
 
+  async function submitVault(input: VariableVaultInput) {
+    if (current === null) return;
+    await setVariableCatalogVault(current.id, input);
+    setLinking(false);
+    await loadCatalogs(current.id);
+    await loadVariables();
+  }
+
+  async function removeVault() {
+    if (current === null) return;
+    await removeVariableCatalogVault(current.id);
+    setLinking(false);
+    await loadCatalogs(current.id);
+    await loadVariables();
+  }
+
+  async function syncNow() {
+    if (current === null || syncing) return;
+    setSyncing(true);
+    try {
+      await guard(async () => {
+        await syncVariableCatalogVault(current.id);
+        await loadCatalogs(current.id);
+        await loadVariables();
+      });
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   async function handleDeleteCatalog() {
     if (current === null) return;
     if (!window.confirm(`Delete ${current.name}?`)) return;
@@ -547,6 +588,18 @@ export function WorkspaceVariablesPage({ session, onSignOut }: WorkspaceVariable
               <header className={styles.catalogHeader}>
                 <h1 className={styles.catalogHeading}>{current.name}</h1>
                 <div className={styles.catalogActions}>
+                  {readsSecrets && (
+                    <button
+                      type="button"
+                      className={styles.iconButton}
+                      onClick={() => setLinking(true)}
+                      aria-label={current.vault === null ? t('Sync from Vault') : t('Vault settings')}
+                      title={current.vault === null ? t('Sync from Vault') : t('Vault settings')}
+                      data-testid="catalog-vault"
+                    >
+                      <img src={keyIcon} alt="" width={15} height={15} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={styles.iconButton}
@@ -568,6 +621,41 @@ export function WorkspaceVariablesPage({ session, onSignOut }: WorkspaceVariable
                 </div>
               </header>
               <div className={styles.rule} />
+
+              {current.vault !== null && (
+                /*
+                  Where this catalog's secrets come from, and how the last
+                  sync went - its failure in the open, since a catalog whose
+                  Vault stopped answering keeps last week's values and looks
+                  exactly as if nothing were wrong.
+                */
+                <div className={table.vaultLine} data-testid="vault-status">
+                  <img src={keyIcon} alt="" width={14} height={14} />
+                  <span className={table.vaultWhere}>
+                    {tf('Synced from Vault {where}', { where: `${current.vault.mount}/${current.vault.path}` })}
+                  </span>
+                  <span className={table.vaultWhen}>
+                    {current.vault.lastSyncedAt === null
+                      ? t('not read yet')
+                      : tf('{count} secrets · read {when}', { count: current.vault.syncedCount, when: timeAgo(current.vault.lastSyncedAt) })}
+                  </span>
+                  <button
+                    type="button"
+                    className={table.vaultSync}
+                    onClick={() => void syncNow()}
+                    disabled={syncing}
+                    data-testid="vault-sync-now"
+                  >
+                    <img src={refreshIcon} alt="" width={13} height={13} />
+                    {syncing ? t('Syncing…') : t('Sync now')}
+                  </button>
+                  {current.vault.lastError !== null && (
+                    <p className={table.vaultError} role="status" data-testid="vault-error">
+                      {current.vault.lastError}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className={styles.toolbar}>
                 <div className={styles.searchBox}>
@@ -652,6 +740,15 @@ export function WorkspaceVariablesPage({ session, onSignOut }: WorkspaceVariable
         </section>
       </div>
 
+      <VaultSyncDialog
+        open={linking && current !== null}
+        catalogName={current?.name ?? ''}
+        vault={current?.vault ?? null}
+        onClose={() => setLinking(false)}
+        onSubmit={submitVault}
+        onRemove={removeVault}
+      />
+
       <CatalogNameDialog
         open={naming !== null}
         title={naming?.mode === 'rename' ? t('Rename the catalog') : t('Name the catalog')}
@@ -663,6 +760,13 @@ export function WorkspaceVariablesPage({ session, onSignOut }: WorkspaceVariable
       />
     </AppShell>
   );
+}
+
+/** What a synced row says it is, where its name, value and badge are pointed at. */
+function keptBy(variable: Variable): string {
+  return variable.syncedFrom === 'VAULT'
+    ? t('Kept in step with Vault: change it there')
+    : t('Kept in step with a secret file on the server: change it there');
 }
 
 /**
@@ -1263,6 +1367,8 @@ function VariableTable({
                 value={draft.name}
                 aria-label={`Name of ${variable.name}`}
                 spellCheck={false}
+                readOnly={variable.syncedFrom !== null}
+                title={variable.syncedFrom !== null ? keptBy(variable) : undefined}
                 onChange={(event) => edit(variable, { name: nameable(event.target.value) })}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') onSubmit();
@@ -1277,14 +1383,32 @@ function VariableTable({
                   a line in the audit log — which is the honest price.
                 */}
                 <span className={table.valueStack}>
-                  {valueFieldFor(draft, (next) => edit(variable, next), {
-                    readable,
-                    label: `Value of ${variable.name}`,
-                    placeholder: variable.valueSet ? 'Hidden' : t('Not set'),
-                    hint: readable ? undefined : t('Show it to edit'),
-                    onEnter: onSubmit,
-                  })}
-                  {toldFor(draft, (next) => edit(variable, next), variable.name)}
+                  {/*
+                    What Vault keeps is read here and changed there: the next
+                    sync would put Vault's value back over anything typed.
+                    The eye still shows it, recorded as any secret's is.
+                  */}
+                  {variable.syncedFrom !== null ? (
+                    <input
+                      className={`${table.cellInput} ${table.mono}`}
+                      type={readable && variable.id in shown ? 'text' : 'password'}
+                      readOnly
+                      value={variable.id in shown ? draft.value : ''}
+                      placeholder={variable.valueSet ? 'Hidden' : t('Not set')}
+                      title={keptBy(variable)}
+                      aria-label={`Value of ${variable.name}`}
+                      data-testid="variable-synced"
+                    />
+                  ) : (
+                    valueFieldFor(draft, (next) => edit(variable, next), {
+                      readable,
+                      label: `Value of ${variable.name}`,
+                      placeholder: variable.valueSet ? 'Hidden' : t('Not set'),
+                      hint: readable ? undefined : t('Show it to edit'),
+                      onEnter: onSubmit,
+                    })
+                  )}
+                  {variable.syncedFrom === null && toldFor(draft, (next) => edit(variable, next), variable.name)}
                 </span>
                 {/*
                   The usual eye. Uncovering fetches the secret, which the audit
@@ -1315,6 +1439,7 @@ function VariableTable({
                 <Select
                   className={`${table.cellInput} ${table.mono}`}
                   value={choiceOf(draft)}
+                  disabled={variable.syncedFrom !== null}
                   aria-label={`Type of ${variable.name}`}
                   onChange={(picked) => edit(variable, fromChoice(picked, types, draft))}
                   chevron={false}
@@ -1325,6 +1450,13 @@ function VariableTable({
               </span>
 
               <span className={table.colActions}>
+                {variable.syncedFrom !== null ? (
+                  <span className={table.fromVault} title={keptBy(variable)} data-testid="variable-synced-badge" data-source={variable.syncedFrom}>
+                    <img src={keyIcon} alt="" width={14} height={14} />
+                    {variable.syncedFrom === 'VAULT' ? t('Vault') : t('Files')}
+                  </span>
+                ) : (
+                <>
                 <MoveToCatalog
                   name={variable.name}
                   catalogs={catalogs}
@@ -1342,6 +1474,8 @@ function VariableTable({
                 >
                   <img src={trashIcon} alt="" width={16} height={16} />
                 </button>
+                </>
+                )}
               </span>
             </div>
             {refusalUnder(variable.id)}

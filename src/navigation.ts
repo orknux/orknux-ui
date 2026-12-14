@@ -26,6 +26,7 @@ import userIcon from './assets/user.svg';
 import filterIcon from './assets/filter.svg';
 import gitBranchIcon from './assets/git-branch.svg';
 import globeIcon from './assets/globe.svg';
+import keyIcon from './assets/key-round.svg';
 import lockKeyholeIcon from './assets/lock-keyhole.svg';
 import memoryIcon from './assets/memory.svg';
 import messageSquareIcon from './assets/message-square.svg';
@@ -705,6 +706,16 @@ export const PAGES = [
    * One page for adding and for editing, so `new` is not an id here either -
    * see the templates above, which do the same thing for the same reason.
    */
+  {
+    path: '/admin/file-secrets',
+    access: 'admin',
+    goTo: {
+      label: t('Secrets from files'),
+      where: 'Admin',
+      icon: keyIcon,
+      also: 'kubernetes secret volume mounted files vault mapping rules regex typescript',
+    },
+  },
   { path: '/admin/networking/certificates/:certificateId', access: 'admin', goTo: false },
   {
     path: '/admin/networking',
