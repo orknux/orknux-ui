@@ -119,9 +119,10 @@ async function rowOf(path, what) {
    * none` - and a button-only locator found nothing there and reported the page
    * as having no row buttons rather than as unmeasured. Same square, either tag.
    */
-  const buttons = page.locator(
-    VERBS.flatMap((verb) => [`button[aria-label^="${verb}"]`, `a[aria-label^="${verb}"]`]).join(', '),
-  );
+  // Only what is drawn: the phone layout's "Open the menu" in the top bar matches "Open" and is hidden on a desktop.
+  const buttons = page
+    .locator(VERBS.flatMap((verb) => [`button[aria-label^="${verb}"]`, `a[aria-label^="${verb}"]`]).join(', '))
+    .filter({ visible: true });
   /*
    * Waited for rather than slept past. A fixed pause found nothing on the
    * integrations page, whose rows arrive after two requests rather than one -

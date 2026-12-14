@@ -279,6 +279,12 @@ try {
      */
     async function settled(name) {
       await page.waitForFunction((want) => document.querySelector('[data-testid="feed-heading"]')?.textContent?.trim() === want, name, { timeout: 10_000 }).catch(() => undefined);
+      // The heading changes before the rows do: wait until the rows drawn are the chosen source's, not the last one's.
+      const own = Object.values(ITEMS).flat().filter((one) => one.sourceName === name).map((one) => one.title);
+      await page.waitForFunction((titles) => {
+        const drawn = [...document.querySelectorAll('[data-testid="feed-row-title"]')].map((one) => one.textContent?.trim() ?? '');
+        return drawn.length > 0 && drawn.every((one) => titles.some((title) => one.startsWith(title)));
+      }, own, { timeout: 10_000 }).catch(() => undefined);
       let before = -1;
       for (let at = 0; at < 20; at += 1) {
         const now = await page.getByTestId('feed-row').count();

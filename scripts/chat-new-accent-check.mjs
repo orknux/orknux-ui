@@ -3,9 +3,11 @@
  * create button is: it was a grey outlined chip that read as a minor control.
  * Measured as its background against the accent the page itself computes.
  */
-import { BASE, open, record, finish } from './suite/harness.mjs';
+import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
 
-const { browser, page } = await open({ viewport: { width: 1440, height: 900 } });
+const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 900 } });
+// A chat of its own, so a fresh installation's empty list still has a row to measure.
+const made = await graphql('mutation($w: ID!) { startChat(input: { workspaceId: $w, title: "zz faces" }) { id } }', { w: WORKSPACE });
 await page.goto(`${BASE}/chat`, { waitUntil: 'domcontentloaded' });
 const button = page.getByTestId('new-chat-button');
 await button.waitFor({ timeout: 20_000 }).catch(() => undefined);
@@ -38,4 +40,5 @@ record(rows.length > 0 && rows.every((one) => one.faces && one.left && one.small
 // A channel's row is its name alone: the faces of everybody in it said nothing a name does not.
 const channelFaces = await page.locator('[data-testid="group-chat-row"] [data-testid="chat-row-faces"]').count();
 record(channelFaces === 0, `a channel's row draws no faces (${channelFaces})`);
+await graphql('mutation($id: ID!) { deleteChat(id: $id) }', { id: made.startChat.id }).catch(() => undefined);
 await finish(browser);

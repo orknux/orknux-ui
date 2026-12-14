@@ -6534,7 +6534,8 @@ export const TESTS = [
   {
     name: 'chat-new-accent-check',
     what: "the chat list's + New is filled with the main accent",
-    needs: [],
+    needs: ['workspace'],
+    /* It makes a chat and deletes it. */
   },
   {
     name: 'header-display-name-check',

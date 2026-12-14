@@ -98,6 +98,9 @@ function blocksOf(heading: HTMLElement, headings: HTMLElement[]): HTMLElement[] 
   return [...card.children].filter((one): one is HTMLElement => one instanceof HTMLElement && !one.contains(heading));
 }
 
+/** How long a section an address named is kept in view while what loads above it settles. */
+const SETTLE_MS = 3_000;
+
 export function SectionMenu({ within, entries: selector, nested }: SectionMenuProps) {
   const which = selector ?? 'h2[id]';
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -116,6 +119,8 @@ export function SectionMenu({ within, entries: selector, nested }: SectionMenuPr
   const pressed = useRef<string | null>(null);
   /** Whether the address's #section has been honoured; once, so later scrolling is the reader's own. */
   const arrived = useRef(false);
+  /** Lets go of a section an address named, once it has been held in view while the page settled. */
+  const holding = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const root = within.current;
@@ -158,7 +163,35 @@ export function SectionMenu({ within, entries: selector, nested }: SectionMenuPr
     pressed.current = wanted;
     setCurrent(wanted);
     target.scrollIntoView({ block: 'start' });
+    /*
+     * Sections that load after it - drawn with their own data - grow the page
+     * above it and push it out of view. For a few seconds it is held where it
+     * landed as the page settles, until the person scrolls for themselves.
+     */
+    const root = within.current;
+    if (root === null) return;
+    let held = true;
+    const letGo = () => {
+      held = false;
+    };
+    const keep = new ResizeObserver(() => {
+      if (held && target.isConnected) target.scrollIntoView({ block: 'start' });
+    });
+    keep.observe(root);
+    const events = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const;
+    events.forEach((name) => window.addEventListener(name, letGo, { passive: true }));
+    const done = window.setTimeout(() => holding.current?.(), SETTLE_MS);
+    // Let go on unmount or after the settling time, not when the entries change: they change as the very sections it waits for arrive.
+    holding.current = () => {
+      letGo();
+      keep.disconnect();
+      window.clearTimeout(done);
+      events.forEach((name) => window.removeEventListener(name, letGo));
+      holding.current = null;
+    };
   }, [within, entries]);
+
+  useEffect(() => () => holding.current?.(), []);
 
   useEffect(() => {
     const root = within.current;

@@ -49,7 +49,7 @@
  *
  *   - walks `navigation.ts` for the admin paths, so a page added there is
  *     covered without anybody remembering to add it here;
- *   - follows each through `routes.tsx` to the file that draws it;
+ *   - follows each through `routes.tsx` to the file that draws it, imported or loaded lazily;
  *   - finds the blocks that page puts directly inside `<AppShell>` - its top
  *     level, the things that occupy the column;
  *   - and fails if any of their classes carries a `max-width`, or if the
@@ -109,6 +109,10 @@ function importedFiles(source) {
       files.set(used.trim(), `${join(SRC, from.replace(/^\.\//, ''))}.tsx`);
     }
   }
+  // A page loaded when it is opened: `const X = lazyPage(() => import('./pages/...'), 'X')`.
+  for (const [, name, from] of source.matchAll(/const\s+(\w+)\s*=\s*lazyPage\(\s*\(\)\s*=>\s*import\('(\.[^']+)'\)/g)) {
+    files.set(name, `${join(SRC, from.replace(/^\.\//, ''))}.tsx`);
+  }
   return files;
 }
 
@@ -117,6 +121,10 @@ function routedComponents(source) {
   const rendered = new Map();
   for (const [, path, component] of source.matchAll(/'(\/[^']*)':\s*\([^)]*\)\s*=>\s*\(?\s*<([A-Z]\w+)/g)) {
     rendered.set(path, component);
+  }
+  // And the shape a lazily loaded page is routed by: `'/admin/x': page(X)`.
+  for (const [, path, component] of source.matchAll(/'(\/[^']*)':\s*page\(\s*([A-Z]\w+)/g)) {
+    if (!rendered.has(path)) rendered.set(path, component);
   }
   return rendered;
 }

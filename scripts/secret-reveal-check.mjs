@@ -32,7 +32,9 @@ const { browser, page, graphql } = await open({ viewport: { width: 1440, height:
  */
 async function inkOfEyes() {
   return page.evaluate(async () => {
-  const icons = [...document.querySelectorAll('button[aria-pressed] > span[aria-hidden="true"]')];
+  // The reveal buttons only: other toggles - the top bar's pin - also draw a masked icon and are no eye.
+  const icons = [...document.querySelectorAll('button[aria-pressed] > span[aria-hidden="true"]')].filter((one) =>
+    /^(Show|Hide) /.test(one.parentElement?.getAttribute('aria-label') ?? ''));
   const masks = [...new Set(icons.map((one) => getComputedStyle(one).maskImage).filter((one) => one && one !== 'none'))];
   const measure = (mask) =>
     new Promise((done) => {

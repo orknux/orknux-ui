@@ -102,6 +102,8 @@ record(lit === 'Explore', `Explore is the section lit on Research (${lit})`);
 await page.locator('nav[aria-label="Sections"] a', { hasText: /^Chat$/ }).first().waitFor({ timeout: 20_000 }).catch(() => undefined);
 const bar = await page.evaluate(() =>
   [...document.querySelectorAll('nav[aria-label="Sections"] a, nav[aria-label="Sections"] span')]
+    // What is drawn: the phone drawer keeps a hidden second copy of the sections.
+    .filter((one) => one.getClientRects().length > 0 && getComputedStyle(one).visibility !== 'hidden')
     .map((one) => ({ name: (one.textContent ?? '').trim(), x: one.getBoundingClientRect().left }))
     .filter((one) => ['AI', 'Analysis', 'Answer', 'Chat', 'Design', 'Explore', 'Flow', 'Workspace'].includes(one.name))
     .sort((a, b) => a.x - b.x)

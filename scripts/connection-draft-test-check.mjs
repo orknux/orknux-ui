@@ -109,12 +109,10 @@ await page.mouse.move(beside.x + beside.width - 3, beside.y + beside.height + 60
 await page.mouse.up();
 const dragged = (await guide.boundingBox()).height;
 record(dragged > beside.height + 40, `dragging its corner makes it taller (${Math.round(beside.height)} -> ${Math.round(dragged)}px)`);
-// Dragged up, it stops at the form's height: it only grows.
-const grown = await guide.boundingBox();
-await page.mouse.move(grown.x + grown.width - 3, grown.y + grown.height - 3);
-await page.mouse.down();
-await page.mouse.move(grown.x + grown.width - 3, grown.y + 150, { steps: 10 });
-await page.mouse.up();
+// Dragged up, it stops at the form's height: it only grows. A corner drag sets the box's height, so a
+// shorter one is set the same way; headless Chromium no longer takes a drag that shrinks a resizable box
+// at all, which made a mouse drag here measure the browser rather than the guide.
+await guide.evaluate((element) => { element.style.height = '150px'; });
 const shrunk = (await guide.boundingBox()).height;
 record(Math.abs(shrunk - beside.height) < 4, `dragged up, it stops at the form's height (${Math.round(shrunk)} vs ${Math.round(beside.height)}px)`);
 const headersAfter = await gap();
