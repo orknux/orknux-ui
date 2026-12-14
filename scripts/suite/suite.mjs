@@ -6376,6 +6376,12 @@ export const TESTS = [
     // Drawn through an issue description it files and deletes again.
   },
   {
+    name: 'markdown-slack-link-check',
+    what: "a link written in Slack's <address|words> spelling is drawn as a link to the address carrying its words, and stays as written in code",
+    needs: ['workspace'],
+    // Drawn through an issue description it files and deletes again.
+  },
+  {
     name: 'code-copy-check',
     what: "a fenced code block carries a Copy at its top right, clear of the text, that puts the block's exact text on the clipboard and says so",
     needs: ['workspace'],

@@ -23,7 +23,7 @@ export function normaliseMath(source: string): string {
 }
 
 /** The source in runs, each saying whether it is code: fenced blocks and backtick spans are. */
-function splitCode(source: string): Array<[string, boolean]> {
+export function splitCode(source: string): Array<[string, boolean]> {
   const runs: Array<[string, boolean]> = [];
   const code = /(^|\n)(```|~~~)[^\n]*\n[\s\S]*?(\n\2[^\n]*(?=\n|$)|$)|`+[^`]*`+/g;
   let at = 0;

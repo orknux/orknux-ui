@@ -31,6 +31,7 @@ import type { Picture } from './ImageZoom';
 import { rehypeIssueLinks } from './issueLinks';
 import { markTree } from './Highlighted';
 import { normaliseMath } from './markdownMath';
+import { normaliseLinks } from './markdownLinks';
 import { t } from '../i18n';
 
 /**
@@ -331,7 +332,7 @@ function MarkdownBody({
   const artifacts = useMemo(() => artifactLinksIn(children), [children]);
 
   /** The source with its maths in the one spelling remark-math reads; see normaliseMath. */
-  const mathed = useMemo(() => normaliseMath(children), [children]);
+  const mathed = useMemo(() => normaliseMath(normaliseLinks(children)), [children]);
 
   /*
    * Rebuilt only when the workspace changes. The search's words are not in here,
