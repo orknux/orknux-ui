@@ -1,9 +1,14 @@
 import { graphql } from './client';
 
+/** What a rule places: mounted files, matched by path, or named environment variables, matched by name. */
+export type ExternalSecretSource = 'FILES' | 'ENVIRONMENT';
+
 /** How a rule says where a mounted secret file goes. */
 export type FileSecretRuleKind = 'REGEX' | 'SCRIPT';
 
 export interface FileSecretRule {
+  /** Files or environment variables; each list is tried on its own kind only. */
+  source: ExternalSecretSource;
   kind: FileSecretRuleKind;
   /** What the rule is for, in the administrator's words. */
   description: string | null;
@@ -24,7 +29,9 @@ export interface FileSecretRuleInput extends FileSecretRule {
 
 /** Where one file goes, or why not. Never its value. */
 export interface FileSecretPlacement {
+  /** The file's path, or the variable's name. */
   path: string;
+  source: ExternalSecretSource;
   rule: number | null;
   workspaceId: string | null;
   workspaceName: string | null;
@@ -51,7 +58,7 @@ export interface FileSecrets {
   failure: string | null;
 }
 
-const FIELDS = `directory environmentNamed environment available rules { kind description pattern workspace catalog name script }
+const FIELDS = `directory environmentNamed environment available rules { source kind description pattern workspace catalog name script }
   lastSyncedAt files added changed removed notes failure`;
 
 export async function fetchFileSecrets(): Promise<FileSecrets> {
@@ -63,7 +70,7 @@ export async function fetchFileSecrets(): Promise<FileSecrets> {
 export async function previewFileSecretRules(rules: FileSecretRuleInput[]): Promise<FileSecretPlacement[]> {
   const data = await graphql<{ previewFileSecretRules: FileSecretPlacement[] }>(
     `mutation PreviewFileSecretRules($rules: [FileSecretRuleInput!]!) {
-       previewFileSecretRules(rules: $rules) { path rule workspaceId workspaceName catalog name skipped }
+       previewFileSecretRules(rules: $rules) { path source rule workspaceId workspaceName catalog name skipped }
      }`,
     { rules },
   );
