@@ -86,6 +86,8 @@ try {
   await button.waitFor({ timeout: 30_000 });
   record((await button.getAttribute('title')) === 'Sync from Vault', 'an unlinked catalog offers Sync from Vault in its header');
   record((await page.locator('[data-testid="vault-status"]').count()) === 0, 'and says nothing about Vault until it is linked');
+  record((await page.locator('button[aria-current="true"] [data-testid="catalog-synced"]').count()) === 0 && (await button.getAttribute('aria-pressed')) === 'false',
+    'nor marks it in the list, nor lights the button');
 
   await button.click();
   const dialog = page.locator('[data-testid="vault-dialog"]');
@@ -124,6 +126,9 @@ try {
   await status.waitFor({ timeout: 10_000 });
   const said = (await status.innerText()).replace(/\s+/g, ' ');
   record(said.includes('Synced from Vault secret/orknux/demo') && said.includes('1 secrets'), `the catalog says where it reads from (${said})`);
+  const marked = page.locator(`button[aria-current="true"] [data-testid="catalog-synced"]`);
+  record((await marked.count()) === 1 && (await marked.getAttribute('data-source')) === 'VAULT', 'the catalog list marks it as synced from Vault');
+  record((await button.getAttribute('aria-pressed')) === 'true', 'and its Vault button is lit');
   record(await page.locator('[data-testid="vault-error"]').isVisible(), 'and what the last sync could not do, in the open');
 
   // Opened again, the stored token is behind the same eye, fetched when asked.

@@ -481,3 +481,16 @@
   color: var(--color-text-secondary);
   cursor: default;
 }
+
+/* A catalog whose secrets come from elsewhere, marked in the list beside its count. */
+.catalogSynced {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+/* The Vault button of a catalog that is synced: lit, so the link reads as on. */
+.iconButtonOn {
+  background: var(--color-accent-brand-soft);
+  box-shadow: inset 0 0 0 1px var(--color-accent-brand);
+  opacity: 1;
+}

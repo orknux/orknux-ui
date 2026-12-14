@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { useReadsSecrets } from './readsSecrets';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import type { PageOf } from '../../api/client';
 import type { SessionUser } from '../../api/session';
@@ -34,6 +34,7 @@ import folderIcon from '../../assets/folder.svg';
 import penIcon from '../../assets/pen.svg';
 import keyIcon from '../../assets/key-round.svg';
 import lockIcon from '../../assets/lock.svg';
+import serverIcon from '../../assets/file-input.svg';
 import refreshIcon from '../../assets/refresh-cw.svg';
 import plusIcon from '../../assets/plus.svg';
 import searchIcon from '../../assets/search.svg';
@@ -540,6 +541,19 @@ export function WorkspaceVariablesPage({ session, onSignOut }: WorkspaceVariable
                 >
                   <img src={open ? folderOpenIcon : folderIcon} alt="" width={14} height={14} />
                   <span className={styles.catalogName}>{catalog.name}</span>
+                  {/* Where its secrets come from, when that is not here: said in the list, not only once it is opened. */}
+                  {(catalog.vault !== null || catalog.externalCount > 0) && (
+                    <img
+                      className={table.catalogSynced}
+                      src={catalog.vault !== null ? keyIcon : serverIcon}
+                      alt={catalog.vault !== null ? t('Synced from Vault') : t('Kept by External Secrets')}
+                      title={catalog.vault !== null ? t('Synced from Vault') : t('Kept by External Secrets')}
+                      width={13}
+                      height={13}
+                      data-testid="catalog-synced"
+                      data-source={catalog.vault !== null ? 'VAULT' : 'EXTERNAL'}
+                    />
+                  )}
                   <span className={open ? styles.countCurrent : styles.count}>{catalog.variableCount}</span>
                 </button>
               );
@@ -594,7 +608,8 @@ export function WorkspaceVariablesPage({ session, onSignOut }: WorkspaceVariable
                   {readsSecrets && (
                     <button
                       type="button"
-                      className={styles.iconButton}
+                      className={current.vault === null ? styles.iconButton : `${styles.iconButton} ${table.iconButtonOn}`}
+                      aria-pressed={current.vault !== null}
                       onClick={() => setLinking(true)}
                       aria-label={current.vault === null ? t('Sync from Vault') : t('Vault settings')}
                       title={current.vault === null ? t('Sync from Vault') : t('Vault settings')}
@@ -625,6 +640,21 @@ export function WorkspaceVariablesPage({ session, onSignOut }: WorkspaceVariable
               </header>
               <div className={styles.rule} />
 
+              {current.vault === null && current.externalCount > 0 && (
+                /* The same line a Vault catalog has, for secrets the server holds - read here, changed there. */
+                <div className={table.vaultLine} data-testid="external-status">
+                  <img src={serverIcon} alt="" width={14} height={14} />
+                  <span className={table.vaultWhere}>
+                    {current.externalCount === 1
+                      ? t('1 secret kept by External Secrets')
+                      : tf('{count} secrets kept by External Secrets', { count: current.externalCount })}
+                  </span>
+                  <span className={table.vaultWhen}>{t('a file or an environment variable on the server: change it there')}</span>
+                  {session.admin && (
+                    <Link className={table.vaultSync} to="/admin/external-secrets">{t('Open External Secrets')}</Link>
+                  )}
+                </div>
+              )}
               {current.vault !== null && (
                 /*
                   Where this catalog's secrets come from, and how the last

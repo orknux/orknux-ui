@@ -17,6 +17,12 @@
 export const PL: Record<string, string> = {
   // Admin -> External Secrets.
   "External Secrets": "Sekrety zewnętrzne",
+  "Kept by External Secrets": "Utrzymywany przez sekrety zewnętrzne",
+  "1 secret kept by External Secrets": "1 sekret utrzymywany przez sekrety zewnętrzne",
+  "{count} secrets kept by External Secrets": "Sekrety utrzymywane przez sekrety zewnętrzne: {count}",
+  "a file or an environment variable on the server: change it there": "plik lub zmienna środowiskowa na serwerze: zmień go tam",
+  "Open External Secrets": "Otwórz sekrety zewnętrzne",
+  "Synced from Vault": "Synchronizowany z Vault",
   "How this rule decides where a file goes: a regular expression matched against the file's path, with three fields filled from what it matched - or a TypeScript function handed the path, for anything a pattern cannot say.": "Jak ta reguła decyduje, dokąd trafia plik: wyrażenie regularne dopasowane do ścieżki pliku, z trzema polami wypełnianymi tym, co dopasowało – albo funkcja TypeScript, która dostaje ścieżkę, dla wszystkiego, czego wzorzec nie wyrazi.",
   "How this rule decides where a variable goes: a regular expression matched against the variable's name, with three fields filled from what it matched - or a TypeScript function handed the name, for anything a pattern cannot say.": "Jak ta reguła decyduje, dokąd trafia zmienna: wyrażenie regularne dopasowane do nazwy zmiennej, z trzema polami wypełnianymi tym, co dopasowało – albo funkcja TypeScript, która dostaje nazwę, dla wszystkiego, czego wzorzec nie wyrazi.",
   "Your own note on what this rule is for. Shown on the rule's line when it is collapsed; it changes nothing about what the rule does.": "Twoja notatka o tym, do czego służy reguła. Widoczna w wierszu reguły po zwinięciu; nie zmienia jej działania.",

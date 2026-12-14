@@ -30,6 +30,8 @@ export interface VariableCatalog {
   createdBy: string;
   /** The Vault secret it is kept in step with; null where its variables are the workspace's own. */
   vault: VariableVault | null;
+  /** How many of its secrets Admin -> External Secrets keeps; 0 where none. */
+  externalCount: number;
 }
 
 export type VaultAuthMethod = 'TOKEN' | 'APPROLE' | 'KUBERNETES';
@@ -163,7 +165,7 @@ export interface VariableSuggestion {
 
 const VAULT_FIELDS = `address namespace mount path kvVersion authMethod role authMount secretSet
    lastTriedAt lastSyncedAt lastError syncedCount`;
-const CATALOG_FIELDS = `id workspaceId name variableCount createdAt createdBy vault { ${VAULT_FIELDS} }`;
+const CATALOG_FIELDS = `id workspaceId name variableCount createdAt createdBy externalCount vault { ${VAULT_FIELDS} }`;
 const VARIABLE_FIELDS = `id workspaceId catalogId catalogName lentFrom name description type kind
    elementType customType typeArguments value valueSet
    createdAt createdBy lastModifiedAt lastModifiedBy syncedFrom sealed`;
