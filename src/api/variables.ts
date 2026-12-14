@@ -112,6 +112,8 @@ export interface Variable {
    * the workspace's. Null for the workspace's own.
    */
   syncedFrom: SecretSource | null;
+  /** Readable by nobody: a synced secret in a workspace the operator sealed. Orknux uses it. */
+  sealed: boolean;
 }
 
 export const VARIABLE_TYPES: VariableType[] = ['STRING', 'NUMBER', 'BOOLEAN', 'LIST'];
@@ -164,7 +166,7 @@ const VAULT_FIELDS = `address namespace mount path kvVersion authMethod role aut
 const CATALOG_FIELDS = `id workspaceId name variableCount createdAt createdBy vault { ${VAULT_FIELDS} }`;
 const VARIABLE_FIELDS = `id workspaceId catalogId catalogName lentFrom name description type kind
    elementType customType typeArguments value valueSet
-   createdAt createdBy lastModifiedAt lastModifiedBy syncedFrom`;
+   createdAt createdBy lastModifiedAt lastModifiedBy syncedFrom sealed`;
 
 export async function fetchVariableTypes(workspaceId: string): Promise<VariableTypeOffer[]> {
   const data = await graphql<{ variableTypes: VariableTypeOffer[] }>(

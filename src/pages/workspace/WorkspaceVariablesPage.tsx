@@ -32,6 +32,7 @@ import folderOpenIcon from '../../assets/folder-open.svg';
 import folderIcon from '../../assets/folder.svg';
 import penIcon from '../../assets/pen.svg';
 import keyIcon from '../../assets/key-round.svg';
+import lockIcon from '../../assets/lock.svg';
 import refreshIcon from '../../assets/refresh-cw.svg';
 import plusIcon from '../../assets/plus.svg';
 import searchIcon from '../../assets/search.svg';
@@ -764,6 +765,9 @@ export function WorkspaceVariablesPage({ session, onSignOut }: WorkspaceVariable
 
 /** What a synced row says it is, where its name, value and badge are pointed at. */
 function keptBy(variable: Variable): string {
+  if (variable.sealed) {
+    return t('Sealed by the server\'s operator: Orknux uses it, and nobody can read it - administrators included.');
+  }
   return variable.syncedFrom === 'VAULT'
     ? t('Kept in step with Vault: change it there')
     : t('Kept in step with a secret file on the server: change it there');
@@ -1394,7 +1398,7 @@ function VariableTable({
                       type={readable && variable.id in shown ? 'text' : 'password'}
                       readOnly
                       value={variable.id in shown ? draft.value : ''}
-                      placeholder={variable.valueSet ? 'Hidden' : t('Not set')}
+                      placeholder={variable.sealed ? t('Sealed') : variable.valueSet ? 'Hidden' : t('Not set')}
                       title={keptBy(variable)}
                       aria-label={`Value of ${variable.name}`}
                       data-testid="variable-synced"
@@ -1415,7 +1419,7 @@ function VariableTable({
                   log records; covering it again is only this screen's business,
                   so anything typed in the meantime stays.
                 */}
-                {kind === 'SECRET' && variable.valueSet && readsSecrets && (
+                {kind === 'SECRET' && variable.valueSet && readsSecrets && !variable.sealed && (
                   <RevealToggle
                     shown={readable}
                     label={variable.name}
@@ -1452,8 +1456,8 @@ function VariableTable({
               <span className={table.colActions}>
                 {variable.syncedFrom !== null ? (
                   <span className={table.fromVault} title={keptBy(variable)} data-testid="variable-synced-badge" data-source={variable.syncedFrom}>
-                    <img src={keyIcon} alt="" width={14} height={14} />
-                    {variable.syncedFrom === 'VAULT' ? t('Vault') : t('Files')}
+                    <img src={variable.sealed ? lockIcon : keyIcon} alt="" width={14} height={14} />
+                    {variable.sealed ? t('Sealed') : variable.syncedFrom === 'VAULT' ? t('Vault') : t('Files')}
                   </span>
                 ) : (
                 <>

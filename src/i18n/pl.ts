@@ -45,6 +45,8 @@ export const PL: Record<string, string> = {
   "Kept in step with a secret file on the server: change it there": "Utrzymywany zgodnie z plikiem sekretu na serwerze: zmień go tam",
   "That could not be loaded.": "Nie udało się tego wczytać.",
   // Variable catalogs synced from HashiCorp Vault.
+  "Sealed": "Zapieczętowany",
+  "Sealed by the server's operator: Orknux uses it, and nobody can read it - administrators included.": "Zapieczętowany przez operatora serwera: Orknux go używa, a nikt nie może go odczytać – także administratorzy.",
   "Sync from Vault": "Synchronizuj z Vault",
   "Vault settings": "Ustawienia Vault",
   "Each key of one HashiCorp Vault KV secret becomes a secret of {catalog}, and follows Vault: added, changed and removed as Vault's are. Variables made here by hand are never touched.": "Każdy klucz jednego sekretu KV w HashiCorp Vault staje się sekretem katalogu {catalog} i podąża za Vault: jest dodawany, zmieniany i usuwany razem z nim. Zmienne utworzone tu ręcznie nigdy nie są ruszane.",
