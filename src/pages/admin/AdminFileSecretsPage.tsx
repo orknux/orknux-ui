@@ -29,8 +29,8 @@ export interface AdminFileSecretsPageProps {
   onSignOut: () => void;
 }
 
-/** What each kind of source starts a new rule with, and what its rules are matched against. */
-const STARTS: Record<ExternalSecretSource, { regex: FileSecretRule; script: string; matched: string }> = {
+/** What each kind of source starts a new rule with. */
+const STARTS: Record<ExternalSecretSource, { regex: FileSecretRule; script: string }> = {
   FILES: {
     regex: {
       source: 'FILES', kind: 'REGEX', description: null,
@@ -49,7 +49,6 @@ export default function place(path: string): { workspace: string | number; catal
   return { workspace, catalog: 'files', name };
 }
 `,
-    matched: 'Path pattern',
   },
   ENVIRONMENT: {
     regex: {
@@ -68,7 +67,6 @@ export default function place(name: string): { workspace: string | number; catal
   return { workspace: name.slice(0, at).toLowerCase(), catalog: 'environment', name: name.slice(at + 1) };
 }
 `,
-    matched: 'Name pattern',
   },
 };
 
@@ -504,7 +502,7 @@ export function AdminFileSecretsPage({ session, onSignOut }: AdminFileSecretsPag
         )}
         {open && rule.kind === 'REGEX' && (
           <div className={styles.body}>
-            <Labelled label={t(STARTS[rule.source].matched)} hint={hintFor('pattern', rule.source)}>
+            <Labelled label={rule.source === 'FILES' ? t('Path pattern') : t('Name pattern')} hint={hintFor('pattern', rule.source)}>
               <RegexField
                 value={rule.pattern ?? ''}
                 reading={pattern}

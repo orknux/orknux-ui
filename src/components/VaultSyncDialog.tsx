@@ -25,6 +25,7 @@ export interface VaultSyncDialogProps {
   onReveal: () => Promise<string | null>;
 }
 
+// AppRole and Kubernetes are names, the same in every language; Token is a word.
 const METHODS: { method: VaultAuthMethod; label: string }[] = [
   { method: 'TOKEN', label: 'Token' },
   { method: 'APPROLE', label: 'AppRole' },
@@ -225,16 +226,11 @@ export function VaultSyncDialog({ open, catalogName, vault, onClose, onSubmit, o
           <div className={styles.inputWrapper}>
             <Select id="vault-method" className={`${styles.input} ${styles.select}`} chevron={false} value={method} onChange={(value) => setMethod(value as VaultAuthMethod)}>
               {METHODS.map((one) => (
-                <option key={one.method} value={one.method}>{t(one.label)}</option>
+                <option key={one.method} value={one.method}>{one.method === 'TOKEN' ? t('Token') : one.label}</option>
               ))}
             </Select>
             <img src={chevronDown12Icon} alt="" width={12} height={12} />
           </div>
-          {method === 'KUBERNETES' && (
-            <p className={styles.fieldHint}>
-              {t('The service account this server runs as signs in, with the token Kubernetes mounts in its pod.')}
-            </p>
-          )}
         </div>
 
         {method !== 'TOKEN' && (
