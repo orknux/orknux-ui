@@ -193,6 +193,12 @@ export function agentCount(count: number): string {
   return count === 1 ? tf('{count} agent', { count }, form) : tf('{count} agents', { count }, form);
 }
 
+/** "3 replies", in the plural form the language in force wants for the number. */
+export function replyCountText(count: number): string {
+  const form = new Intl.PluralRules(currentLanguage()).select(count);
+  return count === 1 ? tf('{count} reply', { count }, form) : tf('{count} replies', { count }, form);
+}
+
 /**
  * A notice as a sentence in the reader's language, built from its parts rather than read off the server's
  * English, which is the agents'. Several names are joined as the language joins a list.
@@ -347,6 +353,18 @@ function sameReaction(one: GroupChatReaction, other: GroupChatReaction): boolean
 }
 
 /** The messages with one reaction put on or taken back, as a `reaction` frame says; nothing moves for one already applied. */
+/**
+ * A message as it arrives - from the stream or from the answer to a send, whichever is first - put in its place.
+ * One already held is left alone, so the two cannot count a reply twice; a reply is counted on the message that
+ * opened its thread.
+ */
+function withMessage(held: GroupChatMessage[] | null, message: GroupChatMessage): GroupChatMessage[] {
+  if (held === null) return [message];
+  if (held.some((one) => one.index === message.index)) return held;
+  const counted = message.parentIndex === null ? held : held.map((one) => (one.index === message.parentIndex ? { ...one, replyCount: one.replyCount + 1 } : one));
+  return [...counted, message].sort((a, b) => a.index - b.index);
+}
+
 function withReaction(messages: GroupChatMessage[] | null, change: GroupChatReactionChange): GroupChatMessage[] | null {
   if (messages === null) return messages;
   return messages.map((message) => {
@@ -386,6 +404,10 @@ function skillWordAt(draft: string, caret: number, marker: string | null): { sta
 export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewProps) {
   const [group, setGroup] = useState<GroupChat | null>(null);
   const [messages, setMessages] = useState<GroupChatMessage[] | null>(null);
+  /** The thread open beside the channel, by the place of the message that opened it; a channel's only. */
+  const [thread, setThread] = useState<number | null>(null);
+  const [threadDraft, setThreadDraft] = useState('');
+  const [threadSending, setThreadSending] = useState(false);
   /** What happened in it - who was added, who left, a rename - drawn between the messages where it happened. */
   const [happened, setHappened] = useState<GroupChatNotice[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -491,6 +513,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setMembersOpen(false);
     setPicking(null);
     setAnswers([]);
+    setThread(null);
+    setThreadDraft('');
     let live = true;
     Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
       .then(([held, said, notices]) => {
@@ -545,11 +569,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             {
               onState: (now) => setWorking(now),
               onMessage: (message) => {
-                setMessages((held) => {
-                  if (held === null) return [message];
-                  if (held.some((one) => one.index === message.index)) return held;
-                  return [...held, message].sort((a, b) => a.index - b.index);
-                });
+                setMessages((held) => withMessage(held, message));
                 if (document.visibilityState === 'visible') void markGroupChatRead(groupId).catch(() => undefined);
                 // A person writing fills the agents' allowance again: what was held back is not any more.
                 if (message.username !== null) setHeld([]);
@@ -1033,6 +1053,24 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     }
   }
 
+  /** Says what is typed in the thread panel as a reply under the message the thread is of. */
+  async function sendThread() {
+    const text = threadDraft.trim();
+    if (thread === null || text === '' || threadSending) return;
+    setThreadSending(true);
+    setError(null);
+    try {
+      const said = await sendGroupChatMessage(groupId, text, thread);
+      setThreadDraft((now) => (now.trim() === text ? '' : now));
+      setMessages((held) => withMessage(held, said));
+      onChangedRef.current();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not send that.'));
+    } finally {
+      setThreadSending(false);
+    }
+  }
+
   function onKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
     /*
      * One menu is open at a time - the slash commands, the skills, or @ - and while one is, the arrows,
@@ -1226,7 +1264,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         {messages.length === 0 && group.direct && (
           <p className={styles.empty}>{tf('Nothing has been said yet. Whatever you write here only {name} reads.', { name: group.title })}</p>
         )}
-        {messages.map((message) => {
+        {/* A reply is drawn in its thread's panel, not among the channel's own messages. */}
+        {messages.filter((one) => one.parentIndex === null).map((message) => {
           const before = happened.filter((one) => one.index === message.index);
           const mine = message.username === me;
           const forMe = !mine && names(message.content, me);
@@ -1243,6 +1282,21 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             >
               {/* Shown on hover: a reaction, chosen from a short row with the rest behind "more". */}
               <div className={mine ? styles.reactAnchorMine : styles.reactAnchor} data-reaction-picker="">
+                {/* Threads are a channel's: a direct conversation is one line of talk and draws no way into one. */}
+                {!group.direct && (
+                  <button
+                    type="button"
+                    className={thread === message.index ? styles.reactButtonOpen : styles.reactButton}
+                    aria-label={t('Reply in thread')}
+                    title={t('Reply in thread')}
+                    data-testid="group-chat-reply"
+                    onClick={() => setThread(message.index)}
+                  >
+                    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                      <path d="M6.5 3L2.5 7l4 4M2.5 7h6a5 5 0 015 5v1" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                )}
                 <button
                   type="button"
                   className={picking?.index === message.index ? styles.reactButtonOpen : styles.reactButton}
@@ -1302,6 +1356,15 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               )}
             </div>
             <ReactionChips reactions={message.reactions} mine={mine} me={me} onToggle={(emoji, on) => void react(message.index, emoji, on)} />
+            {!group.direct && message.replyCount > 0 && (
+              <button
+                type="button"
+                className={mine ? styles.threadLinkMine : styles.threadLink}
+                data-testid="group-chat-thread-link"
+                data-index={message.index}
+                onClick={() => setThread(message.index)}
+              >{replyCountText(message.replyCount)}</button>
+            )}
             <SeenBy reads={seen.get(message.index) ?? []} mine={mine} me={me} />
             </FragmentWithFailures>
           );
@@ -1609,6 +1672,49 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         }}
       />
     </div>
+    {thread !== null && !group.direct && (
+      <aside className={styles.threadPanel} data-testid="group-chat-thread" aria-label={t('Thread')}>
+        <header className={styles.threadHeader}>
+          <h3 className={styles.threadTitle}>{t('Thread')}</h3>
+          <button type="button" className={styles.threadClose} aria-label={t('Close thread')} title={t('Close thread')} data-testid="group-chat-thread-close" onClick={() => setThread(null)}>&times;</button>
+        </header>
+        <div className={styles.threadLog} data-testid="group-chat-thread-messages">
+          {messages.filter((one) => one.index === thread || one.parentIndex === thread).map((one) => (
+            <div key={one.index} className={styles.threadMessage} data-testid="group-chat-thread-message" data-index={one.index} data-root={one.index === thread ? 'true' : undefined}>
+              <span className={styles.threadAuthor}>
+                {one.authorName}
+                {one.at !== null && <span className={styles.threadTime}>{formatAt(new Date(one.at), { hour: '2-digit', minute: '2-digit' })}</span>}
+              </span>
+              <div className={styles.markdownText}><Markdown mentions={marks}>{one.content}</Markdown></div>
+            </div>
+          ))}
+        </div>
+        <form
+          className={styles.threadComposer}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void sendThread();
+          }}
+        >
+          <textarea
+            className={chat.composerInput}
+            value={threadDraft}
+            rows={2}
+            placeholder={t('Reply in the thread - @ names somebody')}
+            aria-label={t('Reply')}
+            data-testid="group-chat-thread-input"
+            onChange={(event) => setThreadDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                void sendThread();
+              }
+            }}
+          />
+          <button type="submit" className={chat.sendButton} disabled={threadSending || threadDraft.trim() === ''} data-testid="group-chat-thread-send">{t('Send')}</button>
+        </form>
+      </aside>
+    )}
     </div>
     </MemberFaces.Provider>
   );

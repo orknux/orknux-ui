@@ -50,6 +50,10 @@ export interface GroupChatMessage {
   at: string | null;
   /** The emoji put on it, in the order they were put on: one per member per emoji. */
   reactions: GroupChatReaction[];
+  /** Where it is a reply: the place of the message whose thread it is in. Null on a message of the channel itself. */
+  parentIndex: number | null;
+  /** How many replies the thread this message opened holds; nought on a reply. */
+  replyCount: number;
 }
 
 /** One emoji one member - a person or an agent - put on a message. */
@@ -101,11 +105,11 @@ export interface GroupChatCandidates {
 const GROUP_FIELDS =
   'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct members { id kind username agentId name replies mention providerType icon }';
 const REACTION_FIELDS = 'emoji kind username agentId name at';
-const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} }`;
+const MESSAGE_FIELDS = `index content username agentId authorName at parentIndex replyCount reactions { ${REACTION_FIELDS} }`;
 
 /** A message as this page holds it: one from a frame or an older answer may come without its reactions. */
 function withReactions(message: GroupChatMessage): GroupChatMessage {
-  return { ...message, reactions: (message.reactions ?? []).map((one) => ({ ...one, agentId: one.agentId === null ? null : String(one.agentId) })) };
+  return { ...message, parentIndex: message.parentIndex ?? null, replyCount: message.replyCount ?? 0, reactions: (message.reactions ?? []).map((one) => ({ ...one, agentId: one.agentId === null ? null : String(one.agentId) })) };
 }
 const NOTICE_FIELDS = 'id index kind actorUsername actorName people agents detail at text';
 
@@ -270,10 +274,11 @@ export async function removeGroupChatMember(id: string, memberId: string): Promi
   return data.removeGroupChatMember;
 }
 
-export async function sendGroupChatMessage(id: string, text: string): Promise<GroupChatMessage> {
+/** Says [text] in the channel, or as a reply in the thread of the message at [parentIndex] - a channel's only. */
+export async function sendGroupChatMessage(id: string, text: string, parentIndex?: number): Promise<GroupChatMessage> {
   const data = await graphql<{ sendGroupChatMessage: GroupChatMessage }>(
-    `mutation SendGroupChatMessage($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { ${MESSAGE_FIELDS} } }`,
-    { id, text },
+    `mutation SendGroupChatMessage($id: ID!, $text: String!, $parentIndex: Int) { sendGroupChatMessage(id: $id, text: $text, parentIndex: $parentIndex) { ${MESSAGE_FIELDS} } }`,
+    { id, text, parentIndex: parentIndex ?? null },
   );
   return withReactions(data.sendGroupChatMessage);
 }

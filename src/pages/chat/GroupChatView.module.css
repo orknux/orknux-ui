@@ -956,6 +956,8 @@
 
 .reactAnchor,
 .reactAnchorMine {
+  display: flex;
+  gap: var(--space-4);
   position: absolute;
   top: -10px;
   z-index: 15;
