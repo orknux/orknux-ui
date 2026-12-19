@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { ProviderLogo } from '../../components/ProviderLogo';
 import { exportModels, exportProvider, fetchModels, fetchProviders, importModels, modelKindLabel, providerStatusLabel, providerTypeLabel, publishModelTemplate, sealedKeys, setModelEnabled } from '../../api/models';
 import { ExportProviderDialog } from '../../components/ExportProviderDialog';
 import { ImportPasswordDialog } from '../../components/ImportPasswordDialog';
@@ -123,6 +124,10 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
   /** One kind of provider, or every kind; one kind of model, or every kind. */
   const [providerType, setProviderType] = useState('');
   const [modelKind, setModelKind] = useState('');
+  /** One provider's models, or every provider's. */
+  const [modelProvider, setModelProvider] = useState('');
+  // A narrower list starts again at its first page, as a new search does.
+  useEffect(() => setModelPage(1), [modelKind, modelProvider]);
 
   /** A provider is found by its name or by where it points, among those of the chosen type. */
   const matchingProviders = useMemo(() => {
@@ -144,6 +149,16 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
       .sort((a, b) => a.label.localeCompare(b.label)),
     [providers],
   );
+  /** Each provider's type by id, for the logo beside a model's provider. */
+  const typeOfProvider = useMemo(() => new Map((providers ?? []).map((held) => [held.id, held.type])), [providers]);
+
+  /* The providers that have a model here, by name; one with none would filter to an empty table. */
+  const modelProviders = useMemo(
+    () => [...new Map((models ?? []).map((held) => [held.providerId, held.providerName])).entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+    [models],
+  );
   const modelKinds = useMemo(
     () => [...new Set((models ?? []).map((held) => held.kind))]
       .map((kind) => ({ value: kind, label: modelKindLabel(kind) }))
@@ -158,7 +173,9 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
   const matchingModels = useMemo(() => {
     const looking = modelAsked.trim().toLowerCase();
     if (models === null) return null;
-    const ofKind = modelKind === '' ? models : models.filter((held) => held.kind === modelKind);
+    const ofKind = models.filter(
+      (held) => (modelKind === '' || held.kind === modelKind) && (modelProvider === '' || held.providerId === modelProvider),
+    );
     if (looking === '') return ofKind;
     return ofKind.filter(
       (held) =>
@@ -166,7 +183,7 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
         held.modelId.toLowerCase().includes(looking) ||
         held.providerName.toLowerCase().includes(looking),
     );
-  }, [models, modelAsked, modelKind]);
+  }, [models, modelAsked, modelKind, modelProvider]);
 
   /** The slice of an already-filtered list that belongs on the page being shown. */
   function slice<T>(all: T[] | null, page: number, size: number): T[] | null {
@@ -442,12 +459,15 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
             onClick={unlessControl(() => navigate(`/workspace/${workspaceId}/models/providers/${provider.id}`))}
           >
             <span className={`${styles.colProvider} ${styles.providerName}`}>
-              <Link
-                className={styles.openName}
-                to={`/workspace/${workspaceId}/models/providers/${provider.id}`}
-              >
-                {provider.name}
-              </Link>
+              <span className={styles.withLogo}>
+                <ProviderLogo type={provider.type} />
+                <Link
+                  className={styles.openName}
+                  to={`/workspace/${workspaceId}/models/providers/${provider.id}`}
+                >
+                  {provider.name}
+                </Link>
+              </span>
               {/*
                 Where this provider's key comes from, where that is not "its
                 own" - which is the state of the thing being looked at rather
@@ -641,6 +661,14 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
             options={modelKinds}
             testId="model-kind-filter"
           />
+          <FilterSelect
+            label={t('Provider')}
+            value={modelProvider}
+            onChange={setModelProvider}
+            all={t('All providers')}
+            options={modelProviders}
+            testId="model-provider-filter"
+          />
         </SearchRow>
 
         <div className={styles.tableHeader}>
@@ -703,7 +731,10 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
             <Link className={`${styles.colModel} ${styles.openName}`} to={`/workspace/${workspaceId}/models/${model.id}`}>
               {model.name}
             </Link>
-            <span className={`${styles.colProviderName} ${styles.providerCell}`}>{model.providerName}</span>
+            <span className={`${styles.colProviderName} ${styles.providerCell} ${styles.withLogo}`} data-model-provider={model.providerId}>
+              <ProviderLogo type={typeOfProvider.get(model.providerId)} />
+              {model.providerName}
+            </span>
             {/* What it is for: a chat model and a transcription one are chosen in
                 different places, and the list is where that is checked. */}
             <span className={`${styles.colKind} ${styles.providerCell}`} data-model-kind={model.kind}>{modelKindLabel(model.kind)}</span>

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { scratchpadExportQuery, sessionExportZipUrl, sessionScratchpadsZipUrl, sessionTranscriptCsvUrl } from '../../api/llmSessions';
+import { fetchSessionTranscriptText, scratchpadExportQuery, sessionExportZipUrl, sessionScratchpadsZipUrl, sessionTranscriptCsvUrl } from '../../api/llmSessions';
 import type { LlmSessionEventKind, SessionScratchpad } from '../../api/llmSessions';
+import { copyText } from '../../components/clipboard';
 import dialog from '../../components/Dialog.module.css';
 import { MissingFields, needed } from '../../components/MissingFields';
 import { t, tf } from '../../i18n';
@@ -13,6 +14,14 @@ const FILTER_FROM = 8;
 
 /** Past this, the choice goes as a form rather than in the address, which a server or a proxy may cut. */
 const LONGEST_ADDRESS = 6000;
+
+/** Where Copy to clipboard is: idle, fetching, done (perhaps cut), refused by the browser, or failed. */
+type CopyState =
+  | { at: 'idle' }
+  | { at: 'copying' }
+  | { at: 'copied'; leftOut: number; shortened: number }
+  | { at: 'refused'; text: string; leftOut: number }
+  | { at: 'failed'; message: string };
 
 function sizeOf(bytes: number): string {
   if (bytes < 1024) return tf('{count} B', { count: bytes });
@@ -28,6 +37,12 @@ function sizeOf(bytes: number): string {
  * alone a .zip of them; both one .zip with `transcript.csv` at the top and the
  * pads under `scratchpads/`. The download is a plain link the browser saves as
  * it arrives, or a form where the choice is too long for an address.
+ *
+ * Copy to clipboard puts the same transcript - same search, same kinds - on
+ * the clipboard as text to read rather than CSV, one block per line. The text
+ * is the server's (`transcript.txt`, from the CSV's own rows, so the same lines
+ * are concealed); where the browser refuses the clipboard it is shown in a box
+ * to copy from by hand, and where the server's cap cut it the dialog says so.
  */
 export function SessionExportDialog({
   open,
@@ -53,6 +68,8 @@ export function SessionExportDialog({
   const [ownOnly, setOwnOnly] = useState(false);
   const [withTranscript, setWithTranscript] = useState(true);
   const [withPads, setWithPads] = useState(false);
+  const [copy, setCopy] = useState<CopyState>({ at: 'idle' });
+  const fallbackRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const element = dialogRef.current;
@@ -64,6 +81,7 @@ export function SessionExportDialog({
       setOwnOnly(false);
       setWithTranscript(true);
       setWithPads(false);
+      setCopy({ at: 'idle' });
       element.showModal();
     } else if (!open && element.open) {
       element.close();
@@ -103,6 +121,26 @@ export function SessionExportDialog({
       ? sessionExportZipUrl(sessionId, choice)
       : sessionScratchpadsZipUrl(sessionId, { names: choice.names, flat: choice.flat, own: choice.own });
   const asForm = padsAsked && address.length > LONGEST_ADDRESS;
+
+  // Refused by the browser: the text is in a box, selected, for Ctrl+C.
+  useEffect(() => {
+    if (copy.at === 'refused') fallbackRef.current?.select();
+  }, [copy]);
+
+  async function handleCopy() {
+    setCopy({ at: 'copying' });
+    try {
+      const found = await fetchSessionTranscriptText(sessionId, search, kinds);
+      if (found === null) {
+        setCopy({ at: 'failed', message: t('This session is not there any more.') });
+        return;
+      }
+      const copied = await copyText(found.text);
+      setCopy(copied ? { at: 'copied', leftOut: found.leftOut, shortened: found.shortened } : { at: 'refused', text: found.text, leftOut: found.leftOut });
+    } catch (cause) {
+      setCopy({ at: 'failed', message: cause instanceof Error ? cause.message : String(cause) });
+    }
+  }
 
   function toggle(name: string) {
     setTicked((held) => {
@@ -144,7 +182,7 @@ export function SessionExportDialog({
           <input type="checkbox" checked={withTranscript} onChange={(event) => setWithTranscript(event.target.checked)} data-session-export-transcript="" />
           {t('Transcript (.csv)')}
         </label>
-        <p className={styles.meta}>
+        <p className={styles.note}>
           {filtered ? t('As the page is filtered now: only the lines its search and kinds show.') : t('Every line, oldest first.')}
         </p>
 
@@ -154,7 +192,7 @@ export function SessionExportDialog({
             {tf('Scratchpads ({count})', { count: pads.length })}
           </label>
         ) : (
-          <p className={styles.meta} data-session-export-no-pads="">{t('This session has no scratchpads.')}</p>
+          <p className={`${styles.note} ${styles.noteAlone}`} data-session-export-no-pads="">{t('This session has no scratchpads.')}</p>
         )}
 
         {padsAsked && (
@@ -218,9 +256,44 @@ export function SessionExportDialog({
           <input key={`${key}-${index}`} type="hidden" name={key} value={value} />
         ))}
 
+        {copy.at === 'copied' && (
+          <p className={`${styles.copyStatus} ${copy.leftOut > 0 ? styles.copyCut : styles.copyDone}`} role="status" data-session-export-copied="">
+            {copy.leftOut > 0
+              ? tf('Copied, but cut short: {count} more lines were left out. Download the transcript for all of it.', { count: copy.leftOut })
+              : copy.shortened > 0
+                ? tf('Copied every line. {count} long tool calls or answers were shortened; the download has them whole.', { count: copy.shortened })
+                : t('Copied')}
+          </p>
+        )}
+        {copy.at === 'refused' && (
+          <div className={styles.copyFallback} data-session-export-copy-fallback="">
+            <p className={styles.copyStatus} role="status">
+              {copy.leftOut > 0
+                ? tf('The browser would not copy. Select the text below and press Ctrl+C - {count} more lines were left out.', { count: copy.leftOut })
+                : t('The browser would not copy. Select the text below and press Ctrl+C.')}
+            </p>
+            <textarea ref={fallbackRef} className={styles.copyArea} readOnly value={copy.text} aria-label={t('Transcript')} />
+          </div>
+        )}
+        {copy.at === 'failed' && (
+          <p className={dialog.error} role="alert" data-session-export-copy-error="">
+            {tf('Could not copy the transcript: {message}', { message: copy.message })}
+          </p>
+        )}
+
         <div className={dialog.actions}>
           <button type="button" className={dialog.ghost} onClick={onClose}>
             {t('Cancel')}
+          </button>
+          <button
+            type="button"
+            className={dialog.ghost}
+            onClick={() => void handleCopy()}
+            disabled={copy.at === 'copying'}
+            title={t('The transcript as text, filtered as the page is')}
+            data-session-export-copy=""
+          >
+            {copy.at === 'copying' ? t('Copying…') : t('Copy to clipboard')}
           </button>
           <MissingFields missing={missing}>
             <button type="submit" className={dialog.filled} disabled={missing.length > 0} data-scratchpad-export-download="">

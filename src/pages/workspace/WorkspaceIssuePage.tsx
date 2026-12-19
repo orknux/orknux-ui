@@ -1,3 +1,4 @@
+import { copyText } from '../../components/clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent as ReactClipboardEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -41,8 +42,10 @@ import type { SessionUser } from '../../api/session';
 import { TASK_STATUS_LABEL, fetchIssueTasks, startIssueTask, stillGoing } from '../../api/tasks';
 import type { Task } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
-import { initialsOf } from '../../api/users';
 import { AppShell } from '../../components/AppShell';
+import { IssueAuthorFace, issueMentionMarks, useIssueFaces } from '../../components/IssueFaces';
+import type { IssueFaces } from '../../components/IssueFaces';
+import type { MentionMarks } from '../../components/mentionMarks';
 import { AssigneePicker } from '../../components/AssigneePicker';
 import { AttachmentViewer } from '../../components/AttachmentViewer';
 import { BackLink } from '../../components/BackLink';
@@ -55,7 +58,6 @@ import { Markdown } from '../../components/Markdown';
 import { MarkdownEditor } from '../../components/MarkdownEditor';
 import { MoveIssueDialog } from '../../components/MoveIssueDialog';
 import { ObserverList } from '../../components/ObserverList';
-import { TrashIcon } from '../../components/TrashIcon';
 import { UnsavedWorkDialog } from '../../components/UnsavedWorkDialog';
 import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { useLeaveGuard } from '../../components/leaveGuard';
@@ -151,6 +153,22 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
   const { pathname, state: arrivedWith } = useLocation();
   const creating = number === '';
 
+  /** The Share menu next to Move, and what it last said ("Link copied", or the address where copying failed). */
+  const [sharing, setSharing] = useState(false);
+  const [shared, setShared] = useState<string | null>(null);
+  useEffect(() => {
+    if (shared === null) return undefined;
+    const timer = window.setTimeout(() => setShared(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [shared]);
+  useEffect(() => {
+    if (!sharing) return undefined;
+    const close = (event: MouseEvent) => {
+      if (!(event.target instanceof Element) || event.target.closest('[data-issue-share], [data-issue-share-menu]') === null) setSharing(false);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [sharing]);
   const [issue, setIssue] = useState<Issue | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -237,6 +255,17 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
    * is a button or a link to the task that already exists.
    */
   const [issueTasks, setIssueTasks] = useState<Task[]>([]);
+  /*
+   * Who the names on this issue are: an agent that commented is drawn with its
+   * provider's mark rather than initials, and an `@name` in what anybody wrote -
+   * the Start by AI announcement names who pressed it that way - is drawn as a
+   * mention, the way a channel draws one. Kept by reference for Markdown.
+   */
+  const faces = useIssueFaces(workspaceId);
+  const marks = useMemo(
+    () => issueMentionMarks(faces, session, styles.mention, styles.mentionMine),
+    [faces, session],
+  );
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
@@ -1010,6 +1039,43 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                 that it and the server's refusal agree - a button that exists
                 only to be told no is worse than no button.
               */}
+              {!creating && (
+                <span className={styles.shareHolder}>
+                  <button
+                    type="button"
+                    className={styles.ghost}
+                    aria-haspopup="menu"
+                    aria-expanded={sharing}
+                    data-issue-share=""
+                    onClick={() => setSharing((open) => !open)}
+                  >
+                    {t('Share')}
+                  </button>
+                  {sharing && (
+                    <span className={styles.shareMenu} role="menu" data-issue-share-menu="">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={styles.shareItem}
+                        data-issue-copy-link=""
+                        onClick={() => {
+                          // The whole address, so it can be pasted anywhere: a path means nothing outside this page.
+                          const address = `${window.location.origin}${window.location.pathname}`;
+                          setSharing(false);
+                          void copyText(address).then((done) => setShared(done ? t('Link copied') : address));
+                        }}
+                      >
+                        {t('Copy link')}
+                      </button>
+                    </span>
+                  )}
+                  {shared !== null && (
+                    <span className={styles.shareNotice} role="status" data-issue-share-notice="">
+                      {shared}
+                    </span>
+                  )}
+                </span>
+              )}
               {!creating && session.admin && (
                 <button
                   type="button"
@@ -1019,14 +1085,15 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                 >{t('Move')}</button>
               )}
               {!creating && (
+                // Worded, as Move and Save beside it are: a lone bin read smaller than its neighbours.
                 <button
                   type="button"
-                  className={styles.delete}
+                  className={`${styles.ghost} ${styles.danger}`}
                   aria-label={t('Delete this issue')}
-                  title={t('Delete')}
+                  title={t('Delete this issue')}
                   onClick={() => setDeleting(issue)}
                 >
-                  <TrashIcon />
+                  {t('Delete')}
                 </button>
               )}
               {creating && (
@@ -1118,6 +1185,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                   history={history}
                   error={historyError}
                   statuses={definitions}
+                  faces={faces}
                   onShowComment={(id) => {
                     setTab('issue');
                     /*
@@ -1152,6 +1220,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                   value={description}
                   onChange={setDescription}
                   workspaceId={workspaceId}
+                  mentionNames={faces.mentionNames}
                   rows={10}
                   ariaLabel={t('Description')}
                   placeholder={t('What happens, and what should happen instead. Paste a screenshot to attach it.')}
@@ -1161,7 +1230,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                 /* What was written, as it reads. Clicking it writes again,
                    because the thing somebody wants after reading their own
                    description is usually to change it. */
-                <Written text={description} workspaceId={workspaceId} onWrite={() => setWriting(true)} />
+                <Written text={description} workspaceId={workspaceId} mentions={marks} onWrite={() => setWriting(true)} />
               )}
 
               {/*
@@ -1332,9 +1401,12 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
 
                   {issue?.comments.map((said) => (
                     <article key={said.id} id={`comment-${said.id}`} className={styles.comment}>
-                      <span className={styles.avatar} aria-hidden="true">
-                        {initialsOf(said.author)}
-                      </span>
+                      <IssueAuthorFace
+                        name={said.author}
+                        faces={faces}
+                        className={styles.avatar}
+                        testId="issue-comment-face"
+                      />
                       <div className={styles.commentBody}>
                         <p className={styles.commentHead}>
                           <strong>{said.author}</strong> commented {timeAgo(said.createdAt)}
@@ -1386,6 +1458,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                               <Written
                                 text={editing.content}
                                 workspaceId={workspaceId}
+                                mentions={marks}
                                 onWrite={() => setReadingEdit(false)}
                                 short
                               />
@@ -1394,6 +1467,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                                 value={editing.content}
                                 onChange={(next) => setEditing({ id: said.id, content: next })}
                                 workspaceId={workspaceId}
+                                mentionNames={faces.mentionNames}
                                 rows={4}
                                 ariaLabel={t('Edit this comment')}
                               />
@@ -1421,7 +1495,9 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                           </div>
                         ) : (
                           <div className={styles.commentText}>
-                            <Markdown issuesIn={workspaceId}>{said.content}</Markdown>
+                            <Markdown issuesIn={workspaceId} mentions={marks}>
+                              {said.content}
+                            </Markdown>
                           </div>
                         )}
 
@@ -1459,6 +1535,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                       <Written
                         text={comment}
                         workspaceId={workspaceId}
+                        mentions={marks}
                         onWrite={() => setReadingComment(false)}
                         short
                       />
@@ -1467,6 +1544,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                         value={comment}
                         onChange={setComment}
                         workspaceId={workspaceId}
+                        mentionNames={faces.mentionNames}
                         rows={3}
                         ariaLabel={t('Add a comment')}
                         placeholder={t('Say something… paste a screenshot to attach it.')}
@@ -1632,6 +1710,31 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                   </div>
                 )}
 
+              {/*
+                The tasks this issue started, where the control above is not
+                drawn - the issue closed, or handed to a person since. The work
+                is still on those pages, and the agent's announcement in the
+                thread is not the only way back to it.
+              */}
+              {!creating &&
+                issue !== null &&
+                issueTasks.length > 0 &&
+                !(assignee?.kind === 'AGENT' && !isClosedStatus(issue.status, definitions)) && (
+                  <div className={styles.sideField} data-testid="issue-tasks">
+                    <span className={styles.label}>{t('Tasks')}</span>
+                    {issueTasks.map((task) => (
+                      <Link
+                        key={task.id}
+                        className={styles.aiLast}
+                        data-testid="issue-task-link"
+                        to={`/workspace/${workspaceId}/tasks/${task.id}`}
+                      >
+                        {task.agentName ?? task.title} · {TASK_STATUS_LABEL[task.status].toLowerCase()}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
               <div className={styles.sideField}>
                 <span className={styles.label}>Labels</span>
                 <div className={styles.labels}>
@@ -1722,9 +1825,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                 <div className={styles.sideField}>
                   <span className={styles.label}>Reporter</span>
                   <span className={styles.reporter}>
-                    <span className={styles.avatar} aria-hidden="true">
-                      {initialsOf(issue?.reporter ?? '?')}
-                    </span>
+                    <IssueAuthorFace name={issue?.reporter ?? '?'} faces={faces} className={styles.avatar} />
                     {issue?.reporter}
                   </span>
                   <span className={styles.when}>opened {timeAgo(issue?.createdAt ?? '')}</span>
@@ -1813,6 +1914,8 @@ interface WrittenProps {
   text: string;
   /** Where a `#12` in it points, which is the workspace the issue is in. */
   workspaceId: string;
+  /** The `@name`s drawn as mentions, the same marks the saved text gets. */
+  mentions?: MentionMarks;
   /** Back to the box, for the double click and the Enter that ask for it. */
   onWrite: () => void;
   /** Whether this replaces a comment's few rows rather than a whole description. */
@@ -1829,7 +1932,7 @@ interface WrittenProps {
  * The moment a preview draws it differently, the version somebody trusts is
  * the version that is wrong.
  */
-function Written({ text, workspaceId, onWrite, short = false }: WrittenProps) {
+function Written({ text, workspaceId, mentions, onWrite, short = false }: WrittenProps) {
   return (
     <div
       className={short ? `${styles.rendered} ${styles.renderedShort}` : styles.rendered}
@@ -1843,7 +1946,9 @@ function Written({ text, workspaceId, onWrite, short = false }: WrittenProps) {
       {text.trim() === '' ? (
         <p className={styles.nothing}>{t('Nothing written yet.')}</p>
       ) : (
-        <Markdown issuesIn={workspaceId}>{text}</Markdown>
+        <Markdown issuesIn={workspaceId} mentions={mentions}>
+          {text}
+        </Markdown>
       )}
     </div>
   );
@@ -2024,6 +2129,8 @@ interface HistoryProps {
   error: string | null;
   /** The workspace's statuses, so a status line reads as its label rather than its key. */
   statuses: IssueStatusDefinition[];
+  /** Who the actors are, so an agent's line carries its face rather than initials. */
+  faces: IssueFaces;
   /** Takes the reader to a comment in full, on the tab that has the thread. */
   onShowComment: (commentId: string) => void;
 }
@@ -2037,7 +2144,7 @@ interface HistoryProps {
  * is drawn as plainly as the rest, because an issue older than the record has
  * to say so rather than show a quiet week it never had.
  */
-function History({ history, error, statuses, onShowComment }: HistoryProps) {
+function History({ history, error, statuses, faces, onShowComment }: HistoryProps) {
   if (error !== null) {
     return (
       <p className={styles.error} role="alert">
@@ -2076,9 +2183,7 @@ function History({ history, error, statuses, onShowComment }: HistoryProps) {
           </p>
         ) : (
           <article key={event.id} className={styles.historyRow}>
-            <span className={styles.avatar} aria-hidden="true">
-              {initialsOf(event.actor)}
-            </span>
+            <IssueAuthorFace name={event.actor} faces={faces} className={styles.avatar} />
             <div className={styles.historyBody}>
               <p className={styles.historyText}>
                 {said(event, statuses)}{' '}

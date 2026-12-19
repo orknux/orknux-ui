@@ -19,6 +19,8 @@ export interface UsageFilter {
   search?: string;
   /** The Tools report alone: where the tools come from, as an origin's key. */
   origin?: string;
+  /** A regular expression found, ignoring case, in a model's name or its model id. */
+  modelPattern?: string;
 }
 
 /** What the people table can be put in the order of; see the server's usageReport. */
@@ -161,6 +163,68 @@ export async function fetchUsagePersonSessions(
     { person, filter, page, size, order: order === 'TOKENS' ? null : order, ascending },
   );
   return data.usagePersonSessions;
+}
+
+/** What the models table can be put in the order of; see the server's modelUsageReport. */
+export type ModelUsageOrder =
+  | 'TOKENS' | 'MODEL' | 'PROVIDER' | 'WORKSPACE' | 'CALLS' | 'SESSIONS' | 'PEOPLE'
+  | 'INPUT' | 'CACHED' | 'OUTPUT' | 'COST' | 'LAST_USED';
+
+/** One model's use over the period; the names are null once the model, its provider or its workspace is gone. */
+export interface ModelUsageRow {
+  id: string;
+  name: string | null;
+  /** What its provider's API is given, e.g. gpt-4o. */
+  modelId: string | null;
+  providerName: string | null;
+  providerType: string | null;
+  workspaceId: string;
+  workspaceName: string | null;
+  calls: number;
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  cost: string | null;
+  partlyUnpriced: boolean;
+  sessions: number;
+  people: number;
+  lastUsedAt: string;
+}
+
+export interface ModelUsageReport {
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  cost: string | null;
+  partlyUnpriced: boolean;
+  calls: number;
+  sessions: number;
+  people: number;
+  total: number;
+  rows: ModelUsageRow[];
+}
+
+/** Tokens by model, a page at a time; the totals cover every model the filter matches. */
+export async function fetchModelUsageReport(
+  filter: UsageFilter,
+  page: number,
+  size: number,
+  order: ModelUsageOrder = 'TOKENS',
+  ascending = false,
+): Promise<ModelUsageReport> {
+  const data = await graphql<{ modelUsageReport: ModelUsageReport }>(
+    `query($filter: UsageReportFilter, $page: Int, $size: Int, $order: String, $ascending: Boolean) {
+       modelUsageReport(filter: $filter, page: $page, size: $size, order: $order, ascending: $ascending) {
+         inputTokens cachedInputTokens outputTokens cost partlyUnpriced calls sessions people total
+         rows {
+           id name modelId providerName providerType workspaceId workspaceName calls
+           inputTokens cachedInputTokens outputTokens cost partlyUnpriced sessions people lastUsedAt
+         }
+       }
+     }`,
+    { filter, page, size, order: order === 'TOKENS' ? null : order, ascending },
+  );
+  return data.modelUsageReport;
 }
 
 /** One day of the report, in the server's zone; cachedInputTokens is a part of inputTokens. */

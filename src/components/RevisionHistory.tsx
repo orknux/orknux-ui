@@ -46,6 +46,7 @@ const FIELD_LABELS: Record<string, string> = {
   agentIds: 'Agents',
   hiddenSkills: 'Hidden skills',
   requiredSkills: 'Skills always shown',
+  embeddedSkills: 'Skills written out',
   requiredTools: 'Tools always carried',
   hiddenTools: 'Hidden tools',
   // Translated where it is read, as every label here is; named for the catalogue check, which reads calls: t('Blocked tools')

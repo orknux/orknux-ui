@@ -374,10 +374,6 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
       onSignOut={onSignOut}
       sidebar={<AdminSidebar active="boxes" />}
     >
-      {/* The cards down the left, as Agent Settings lists its sections: a box's page is long enough to want it. */}
-      <div className={menuStyles.withMenu}>
-      <SectionMenu within={sectionsRef} />
-      <div className={menuStyles.sections} ref={sectionsRef}>
       <header className={styles.headerBlock}>
         <p className={styles.breadcrumbs}>
           <BackLink to="/admin/boxes" label={t('Boxes')} />
@@ -396,6 +392,10 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
           </p>
         )}
       </header>
+      {/* The cards down the left, as Agent Settings lists its sections: a box's page is long enough to want it. */}
+      <div className={menuStyles.withMenu}>
+      <SectionMenu within={sectionsRef} />
+      <div className={menuStyles.sections} ref={sectionsRef}>
 
       {loadError !== null ? (
         <section className={styles.card}>

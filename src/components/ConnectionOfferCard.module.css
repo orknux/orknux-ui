@@ -1,0 +1,40 @@
+/* An agent's offer of a connection: a short form inside the question card. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+/* Two columns where the chat is wide enough, one where it is not. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-8) var(--space-12);
+  min-width: 0;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+/* How the person gets the credential, in the agent's words. */
+.how {
+  padding: var(--space-8) var(--space-12);
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-6);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.elsewhere {
+  align-self: center;
+  font-size: var(--text-sm);
+}

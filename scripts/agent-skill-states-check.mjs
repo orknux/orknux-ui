@@ -75,13 +75,15 @@ try {
   await catalogs.locator(`[data-grant-name="${MARK}"] input[type="checkbox"]`).check();
   record((await state.textContent())?.trim() === 'Offer', 'granting the catalog offers its skills');
 
-  /* Offer -> Always -> Hide, on a press each, as the tools list cycles. */
+  /* Offer -> Always -> Embedded -> Hide, on a press each; agent-skill-embedded-check covers Embedded. */
   await state.click();
   record((await state.textContent())?.trim() === 'Always', 'a press puts the page in front of the model');
   await state.click();
-  record((await state.textContent())?.trim() === 'Hide', 'a second press takes it out of reach');
+  record((await state.textContent())?.trim() === 'Embedded', 'a second press writes it out instead');
   await state.click();
-  record((await state.textContent())?.trim() === 'Offer', 'and a third puts it back where it was');
+  record((await state.textContent())?.trim() === 'Hide', 'a third press takes it out of reach');
+  await state.click();
+  record((await state.textContent())?.trim() === 'Offer', 'and a fourth puts it back where it was');
 
   /* What is stored is the exception: Always here, and nothing hidden. */
   await state.click();

@@ -7,6 +7,10 @@
  * Accept and Refuse, so the person knows what saying yes gives away. And the
  * agent page has the switch that lets an agent ask at all, on for a new one.
  *
+ * A skill catalog is asked for the same way - `tools_request` with
+ * `skillCatalogs` - and its line says it is one and names the skills in it,
+ * since those are what Accept gives away.
+ *
  * The question is canned on its way to the chat page, so no model has to ask;
  * the agent is made for the check and removed again.
  */
@@ -27,6 +31,11 @@ const REQUEST = {
   items: [
     { name: 'lookupOrder', kind: 'workspace tool', description: 'Finds an order by its number.' },
     { name: 'http_get', kind: 'built-in tool', description: 'Fetches a page.' },
+    {
+      name: 'skills:Infra',
+      kind: 'skill catalog',
+      description: 'The skill catalog Infra, with 2 skills: Boxes (!boxes), Box setup (!box-setup).',
+    },
   ],
   chosen: null,
   chosenBy: null,
@@ -74,11 +83,20 @@ try {
   const card = page.locator('[data-interaction-kind="agent.tools"]');
   await card.waitFor({ timeout: 20_000 }).catch(() => undefined);
   const items = card.locator('[data-interaction-item]');
-  record((await items.count()) === 2, `the question lists every tool asked for (${await items.count()})`);
+  record((await items.count()) === 3, `the question lists every grant asked for (${await items.count()})`);
   const first = (await items.first().innerText().catch(() => '')).replace(/\s+/g, ' ');
   record(
     /lookupOrder/.test(first) && /workspace tool/.test(first) && /Finds an order by its number/.test(first),
     `each with its kind and what it does (${first})`,
+  );
+  // A skill catalog: said to be one, with the skills it holds and their commands.
+  const catalog = card.locator('[data-interaction-item="skills:Infra"]');
+  const catalogLine = (await catalog.innerText().catch(() => '')).replace(/\s+/g, ' ');
+  record(
+    (await catalog.locator('[data-interaction-item-kind="skill catalog"]').count()) === 1 &&
+      /Boxes \(!boxes\)/.test(catalogLine) &&
+      /Box setup \(!box-setup\)/.test(catalogLine),
+    `a skill catalog is shown as one, with the skills it holds (${catalogLine})`,
   );
   record(
     (await card.locator('[data-interaction-option="accept"]').count()) === 1 &&

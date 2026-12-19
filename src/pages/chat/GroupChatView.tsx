@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatAt, moment } from '../../session/timeZone';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -9,33 +9,54 @@ import {
   deleteGroupChat,
   fetchGroupChat,
   fetchGroupChatCandidates,
+  fetchGroupChatCompletion,
   fetchGroupChatMessages,
   fetchGroupChatNotices,
+  fetchGroupChatReads,
   FollowRefused,
   followGroupChat,
   leaveGroupChat,
   markGroupChatRead,
+  reactToGroupChatMessage,
   removeGroupChatMember,
   renameGroupChat,
   sendGroupChatMessage,
   stopGroupChatAgent,
 } from '../../api/groupChats';
 import type {
+  GroupAgentRef,
+  GroupHeld,
   GroupChat,
+  GroupChatRead,
   GroupChatCandidates,
   GroupChatMember,
   GroupChatMessage,
   GroupChatNotice,
+  GroupChatReaction,
+  GroupChatReactionChange,
   GroupChatReplies,
   GroupWorkFrame,
   GroupWorking,
 } from '../../api/groupChats';
-import type { ItemLink } from '../../api/chat';
+import type { ChatCommand, ItemLink } from '../../api/chat';
+import { fetchChatCommands, runChatCommand } from '../../api/chat';
+import { fetchWorkspaceAgents } from '../../api/agents';
+import type { Agent } from '../../api/agents';
+import { fetchSkillOffers, reachableSkills } from '../../api/skills';
+import type { SkillOffer } from '../../api/skills';
+import { fetchWorkspace } from '../../api/workspaces';
 import { givenUp } from '../../api/sse';
+import { AgentAvatar, type AgentFace } from '../../components/AgentAvatar';
 import { CallLine } from '../../components/CallLine';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { useInlineCompletion } from '../../components/inlineCompletion';
 import { Loader } from '../../components/Loader';
 import { Markdown } from '../../components/Markdown';
+import { keepComposerFocus } from '../../components/keepComposerFocus';
+import { isMine, splitMentions } from '../../components/mentionMarks';
+import type { MentionMarks } from '../../components/mentionMarks';
+import { pasteAsCode } from '../../components/pastedCode';
+import { commandAnswer } from './commandAnswer';
 import { Select } from '../../components/Select';
 import { Thinking } from '../../components/Thinking';
 import { t, tf } from '../../i18n';
@@ -143,6 +164,13 @@ function offerKey(offer: Offer): string {
   return offer.kind === 'member' ? `m:${offer.member.id}` : offer.kind === 'person' ? `p:${offer.username}` : `a:${offer.agentId}`;
 }
 
+/**
+ * Each agent member's face, by agent id: its own icon, or its model's provider. Read where a line, a
+ * failure or a receipt names an agent, so all of them draw it as the members list knows it; an agent
+ * no longer in the group chat is drawn as the chip.
+ */
+const MemberFaces = createContext<ReadonlyMap<string, AgentFace>>(new Map());
+
 /** Person or Agent, as an icon and a word: who is a model and who is somebody typing is never left to a name. */
 export function KindTag({ agent }: { agent: boolean }) {
   return (
@@ -196,6 +224,54 @@ export function noticeSentence(notice: GroupChatNotice): string {
 }
 
 /** Notices in the order they are drawn: by where they fall in the thread, then as they were made. */
+function withRead(held: GroupChatRead[], one: GroupChatRead): GroupChatRead[] {
+  const had = held.find((other) => other.memberId === one.memberId);
+  // Only ever forward, as on the server: a frame that arrives after a fresher read moves nothing back.
+  if (had !== undefined && had.index > one.index) return held;
+  return [...held.filter((other) => other.memberId !== one.memberId), one];
+}
+
+/** Whether [one] is the reader on this page: drawn as "You", after everybody else. */
+function isMe(one: GroupChatRead, me: string): boolean {
+  return one.kind === 'PERSON' && one.username === me;
+}
+
+/**
+ * Each read receipt under the message it is drawn at, by that message's index: the newest message the
+ * member has read that somebody else wrote - among those drawn. Nobody has "seen" their own message, so a
+ * member whose newest read is their own line is drawn under the newest one before it by somebody else -
+ * they read that before they wrote. Agents among them: an agent that wrote after another agent read that
+ * agent's message first, and is drawn under it. The reader is drawn too, as "You", after the others - an
+ * agent's line used to have no eye at all, because the only one who had read it was the person looking.
+ */
+function seenAt(reads: GroupChatRead[], messages: GroupChatMessage[], me: string): Map<number, GroupChatRead[]> {
+  const placed = new Map<number, GroupChatRead[]>();
+  const others = reads.filter((one) => !isMe(one, me));
+  [...others, ...reads.filter((one) => isMe(one, me))].forEach((one) => {
+    let at: GroupChatMessage | undefined;
+    for (const message of messages) {
+      if (message.index > one.index) break;
+      const own = one.kind === 'PERSON' ? message.username === one.username : message.agentId === one.agentId;
+      if (!own) at = message;
+    }
+    if (at === undefined) return;
+    placed.set(at.index, [...(placed.get(at.index) ?? []), one]);
+  });
+  return placed;
+}
+
+/** Why an agent named by an agent did not answer: who named it, and how many answers the agents had. */
+function heldText(one: GroupHeld): string {
+  const name = one.name ?? t('An agent');
+  if (one.by === null || one.allowance === null) {
+    return tf('{name} was named by an agent and not woken: agents have answered each other enough until somebody writes', { name });
+  }
+  return tf(
+    '{name} was named by {by} but not woken: agents have answered each other {count} times since a person last wrote. Write again to let them go on.',
+    { name, by: one.by, count: one.allowance },
+  );
+}
+
 function inOrder(notices: GroupChatNotice[]): GroupChatNotice[] {
   return [...notices].sort((a, b) => a.index - b.index || Number(a.id) - Number(b.id));
 }
@@ -205,7 +281,11 @@ function NoticeLine({ notice }: { notice: GroupChatNotice }) {
   const when = formatAt(new Date(notice.at), { hour: '2-digit', minute: '2-digit' });
   return (
     <p className={styles.notice} data-testid="group-chat-notice" data-kind={notice.kind} title={moment(notice.at)}>
-      {noticeSentence(notice)}
+      <svg className={styles.noticeMark} viewBox="0 0 16 16" aria-hidden="true" data-notice-mark="">
+        <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+        <path d="M8 7.2v4M8 4.9v.1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+      <span>{noticeSentence(notice)}</span>
       <span className={styles.noticeTime}>{when}</span>
     </p>
   );
@@ -215,6 +295,83 @@ function NoticeLine({ notice }: { notice: GroupChatNotice }) {
 function names(text: string, mention: string): boolean {
   const escaped = mention.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(^|[^\\w@])@${escaped}(?![\\w-])`, 'i').test(text);
+}
+
+/**
+ * A person's words with the `@Name`s in them set apart, the reader's own more strongly: what their own bubble
+ * draws, as written. Not inside backticks - `@Helper` written as code is code, as the Markdown others see
+ * it in keeps it.
+ */
+function MentionedText({ text, names: named, me }: { text: string; names: readonly string[]; me: string }) {
+  return (
+    <>
+      {text.split(/(`[^`\n]*`)/).map((part, at) =>
+        part.startsWith('`') && part.endsWith('`') && part.length > 1
+          ? part
+          : splitMentions(part, named).map((piece, within) => {
+              if (piece.mention === null) return piece.text;
+              const mine = isMine(piece.mention, [me]);
+              return (
+                <span
+                  key={`${at}:${within}`}
+                  className={mine ? `${styles.mention} ${styles.mentionMine}` : styles.mention}
+                  data-mention={piece.mention}
+                  data-mine={mine ? 'true' : undefined}
+                >
+                  {piece.text}
+                </span>
+              );
+            }),
+      )}
+    </>
+  );
+}
+
+/** The reactions a picker offers first: what most acknowledgements are. */
+const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅', '🙏', '🔥'];
+
+/** And the rest, behind "more": a short page of the common ones rather than a library of thousands. */
+const MORE_REACTIONS = [
+  '😀', '😃', '😄', '😁', '😅', '🤣', '😊', '🙂', '😉', '😍', '🥰', '😘',
+  '😎', '🤩', '🥳', '🤔', '🤨', '😐', '😶', '🙄', '😏', '😬', '😮', '😯',
+  '😲', '😳', '🥺', '😢', '😭', '😤', '😡', '🤯', '😱', '😴', '🤒', '🤗',
+  '👏', '🙌', '👌', '✌️', '🤞', '💪', '👋', '👎', '🤝', '✍️', '🫡', '🤷',
+  '💯', '⭐', '✨', '⚡', '💡', '🚀', '🎯', '🏆', '📌', '📎', '📝', '🔧',
+  '🐛', '⚠️', '❌', '❓', '❗', '➕', '🆗', '🔁', '⏳', '⏰', '☕', '🍕',
+  '💙', '💚', '💛', '🧡', '💜', '🖤', '💔', '🌟', '🌈', '☀️', '🌧️', '❄️',
+];
+
+/** Whether [one] is the same member's reaction as [other], with the same emoji. */
+function sameReaction(one: GroupChatReaction, other: GroupChatReaction): boolean {
+  return one.emoji === other.emoji && one.kind === other.kind && (one.kind === 'PERSON' ? one.username === other.username : one.agentId === other.agentId);
+}
+
+/** The messages with one reaction put on or taken back, as a `reaction` frame says; nothing moves for one already applied. */
+function withReaction(messages: GroupChatMessage[] | null, change: GroupChatReactionChange): GroupChatMessage[] | null {
+  if (messages === null) return messages;
+  return messages.map((message) => {
+    if (message.index !== change.index) return message;
+    const held = message.reactions.some((one) => sameReaction(one, change));
+    if (change.on === held) return message;
+    const reaction: GroupChatReaction = { emoji: change.emoji, kind: change.kind, username: change.username, agentId: change.agentId, name: change.name, at: change.at };
+    return {
+      ...message,
+      reactions: change.on ? [...message.reactions, reaction] : message.reactions.filter((one) => !sameReaction(one, change)),
+    };
+  });
+}
+
+/** The skill command being typed at [caret] - a word starting with the workspace's [marker] - or null where there is none. */
+function skillWordAt(draft: string, caret: number, marker: string | null): { start: number; end: number; prefix: string } | null {
+  if (marker === null || marker === '') return null;
+  const at = Math.min(caret, draft.length);
+  const start = draft.slice(0, at).search(/\S*$/);
+  const rest = draft.slice(at).search(/\s|$/);
+  const typed = draft.slice(start, at);
+  if (!typed.startsWith(marker)) return null;
+  const prefix = typed.slice(marker.length);
+  if (!/^[A-Za-z_-]*$/.test(prefix)) return null;
+  return { start, end: at + rest, prefix: prefix.toLowerCase() };
 }
 
 /**
@@ -233,7 +390,19 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [happened, setHappened] = useState<GroupChatNotice[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<GroupWorking[]>([]);
+  /** An agent deciding whether a person's message is for it, before it writes or passes: "is reading…". */
+  const [reading, setReading] = useState<GroupAgentRef | null>(null);
+  /** The agents waiting to answer behind the one working, in the order they will. */
+  const [queued, setQueued] = useState<GroupAgentRef[]>([]);
+  /** Where each member - people and agents - has read up to: the receipts under the messages. */
+  const [reads, setReads] = useState<GroupChatRead[]>([]);
   const [notes, setNotes] = useState<{ id: number; text: string }[]>([]);
+  /**
+   * Agents named by an agent and not woken, the allowance spent. Kept, not a note that fades: a mention drawn as
+   * a chip that wakes nobody looks broken, and the person who looks away for six seconds never learns why. Gone
+   * once a person writes, which is what lets the agents answer each other again.
+   */
+  const [held, setHeld] = useState<GroupHeld[]>([]);
   /**
    * An agent that could not answer, drawn in its own row as a one-to-one chat draws a failed turn: under
    * the line it was answering ([after], that line's index), with its name and the reason. Kept until the
@@ -253,10 +422,32 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [inviting, setInviting] = useState<{ offer: Exclude<Offer, { kind: 'member' }>; start: number; query: string } | null>(null);
   /** The workspace's people and agents, for @ to invite whoever is not in it yet. */
   const [candidates, setCandidates] = useState<GroupChatCandidates | null>(null);
+  /** The message whose reaction picker is open, by its index, and whether it shows the fuller grid. */
+  const [picking, setPicking] = useState<{ index: number; more: boolean } | null>(null);
+  /** What a slash at the start of the box offers: the server's commands, run as the person and answered to them alone. */
+  const [commands, setCommands] = useState<ChatCommand[]>([]);
+  const [commandAt, setCommandAt] = useState(-1);
+  /** The workspace's skills, of which a word starting with the marker offers those the channel's agents reach. */
+  const [skillOffers, setSkillOffers] = useState<SkillOffer[]>([]);
+  const [skillAt, setSkillAt] = useState(-1);
+  /** The workspace's agents, read for the skills each of the channel's agents reaches. */
+  const [workspaceAgents, setWorkspaceAgents] = useState<Agent[]>([]);
+  /** The workspace's command marker, and how long a pause in the typing asks for a completion (null: never). */
+  const [marker, setMarker] = useState<string | null>(null);
+  const [completionPause, setCompletionPause] = useState<number | null>(null);
+  /** A menu put away with Escape stays away until something more is typed. */
+  const [commandsShut, setCommandsShut] = useState(false);
+  const [caret, setCaret] = useState(0);
+  /** A command's answer: said to the person who ran it, in their page, and to nobody else. */
+  const [answers, setAnswers] = useState<{ id: number; said: string; answer: string }[]>([]);
+  /** The grey copy of the box a suggested completion is drawn in. */
+  const ghostRef = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   /** Where the caret goes once the text a mention was put into is drawn. */
   const caretAfter = useRef<number | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+  /** The conversation's scrolling column, and how to put it at its end and keep it there - set while it is drawn. */
+  const log = useRef<HTMLDivElement>(null);
+  const pinToEnd = useRef<() => void>(() => undefined);
   const noteId = useRef(0);
   const onChangedRef = useRef(onChanged);
   onChangedRef.current = onChanged;
@@ -289,11 +480,17 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setMessages(null);
     setHappened([]);
     setWorking([]);
+    setReading(null);
+    setQueued([]);
+    setReads([]);
     setFailures([]);
+    setHeld([]);
     setError(null);
     setWatching(null);
     setMenu(null);
     setMembersOpen(false);
+    setPicking(null);
+    setAnswers([]);
     let live = true;
     Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
       .then(([held, said, notices]) => {
@@ -310,6 +507,12 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         });
         setHappened((early) => inOrder([...notices, ...early.filter((one) => !notices.some((had) => had.id === one.id))]));
         void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+        // A receipt the stream brought before this answer did is kept where it is further on.
+        void fetchGroupChatReads(groupId)
+          .then((held) => {
+            if (live) setReads((early) => early.reduce(withRead, held));
+          })
+          .catch(() => undefined);
       })
       .catch((cause: unknown) => {
         if (live) setError(cause instanceof Error ? cause.message : t('Could not load the channel.'));
@@ -334,6 +537,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             if (stop.signal.aborted) return;
             setMessages(said);
             setHappened(inOrder(notices));
+            void fetchGroupChatReads(groupId).then((held) => setReads((early) => early.reduce(withRead, held))).catch(() => undefined);
           }
           first = false;
           await followGroupChat(
@@ -347,10 +551,20 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   return [...held, message].sort((a, b) => a.index - b.index);
                 });
                 if (document.visibilityState === 'visible') void markGroupChatRead(groupId).catch(() => undefined);
+                // A person writing fills the agents' allowance again: what was held back is not any more.
+                if (message.username !== null) setHeld([]);
                 onChangedRef.current();
               },
+              onHeld: (one) => setHeld((now) => [...now.filter((other) => other.agentId !== one.agentId), one]),
               onNotice: (notice) => setHappened((held) => (held.some((one) => one.id === notice.id) ? held : inOrder([...held, notice]))),
-              onWorking: (one) => setWorking((held) => [...held.filter((other) => other.agentId !== one.agentId), one]),
+              onWorking: (one) => {
+                setWorking((held) => [...held.filter((other) => other.agentId !== one.agentId), one]);
+                setReading((now) => (now?.agentId === one.agentId ? null : now));
+              },
+              onReading: setReading,
+              onQueued: setQueued,
+              onRead: (one) => setReads((held) => withRead(held, one)),
+              onReaction: (change) => setMessages((held) => withReaction(held, change)),
               onWork: (frame) =>
                 setWorking((held) =>
                   held.map((one) =>
@@ -359,10 +573,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 ),
               onIdle: (agentId) => {
                 setWorking((held) => held.filter((one) => one.agentId !== agentId));
+                setReading((now) => (now?.agentId === agentId ? null : now));
                 setMenu((open) => (open?.agentId === agentId ? null : open));
               },
               onNote: (kind, agentId, name, reason) => {
                 const who = name ?? t('An agent');
+                // Whatever it decided, it is not reading any more.
+                setReading((now) => (now?.agentId === agentId ? null : now));
                 if (kind === 'passed') note(tf('{name} had nothing to add', { name: who }));
                 else if (kind === 'stopped') note(tf('{name} was stopped', { name: who }));
                 else if (kind === 'held') note(tf('{name} was named by an agent and not woken: agents have answered each other enough until somebody writes', { name: who }));
@@ -418,10 +635,72 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     return () => document.removeEventListener('visibilitychange', seen);
   }, [groupId]);
 
+  /*
+   * The conversation opens at its very end and is kept there while what is drawn grows after
+   * it - read receipts, a picture loading, a long answer's Markdown laid out - until the reader
+   * scrolls up themselves.
+   *
+   * The log is the element that scrolls, so its own box never changes size as lines grow in it:
+   * the observer used to watch it, and never fired. What is watched now is every line in it,
+   * and the log itself for the window or the composer changing its height. And only a scroll the
+   * reader made - wheel, touch, a key, the scrollbar - decides whether it is still pinned: a
+   * scroll event arriving while the thread is still being laid out said "scrolled up" and let go
+   * of it, with the newest line's eye below the fold. Pinned is scrollTop at scrollHeight, the
+   * column's padding included - a zero-height marker scrolled into view left that padding unseen.
+   */
+  const ready = group !== null && messages !== null;
+  useEffect(() => {
+    const scroller = log.current;
+    if (!ready || scroller === null) return undefined;
+    let stuck = true;
+    let gestureUntil = 0;
+    const pin = () => {
+      if (stuck) scroller.scrollTop = scroller.scrollHeight;
+    };
+    pinToEnd.current = () => {
+      stuck = true;
+      pin();
+    };
+    const gesture = () => {
+      gestureUntil = performance.now() + 1000;
+    };
+    const keyed = (event: KeyboardEvent) => {
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) gesture();
+    };
+    const onScroll = () => {
+      if (performance.now() > gestureUntil) return;
+      stuck = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+    };
+    const follow = new ResizeObserver(pin);
+    follow.observe(scroller);
+    [...scroller.children].forEach((line) => follow.observe(line));
+    const arrivals = new MutationObserver((changes) => {
+      changes.forEach((change) => change.addedNodes.forEach((line) => line instanceof Element && follow.observe(line)));
+      pin();
+    });
+    arrivals.observe(scroller, { childList: true });
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    scroller.addEventListener('wheel', gesture, { passive: true });
+    scroller.addEventListener('touchmove', gesture, { passive: true });
+    scroller.addEventListener('pointerdown', gesture, { passive: true });
+    window.addEventListener('keydown', keyed);
+    pin();
+    return () => {
+      pinToEnd.current = () => undefined;
+      follow.disconnect();
+      arrivals.disconnect();
+      scroller.removeEventListener('scroll', onScroll);
+      scroller.removeEventListener('wheel', gesture);
+      scroller.removeEventListener('touchmove', gesture);
+      scroller.removeEventListener('pointerdown', gesture);
+      window.removeEventListener('keydown', keyed);
+    };
+  }, [groupId, ready]);
+
   // The newest line in view as lines arrive.
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'end' });
-  }, [messages?.length, working.length, happened.length]);
+    pinToEnd.current();
+  }, [messages?.length, working.length, happened.length, answers.length]);
 
   // A click anywhere closes the right-click menu.
   useEffect(() => {
@@ -441,7 +720,69 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     fetchGroupChatCandidates(workspaceId).then(setCandidates).catch(() => setCandidates({ people: [], agents: [] }));
   }, [workspaceId]);
 
+  /*
+   * What the composer offers besides @, read once per workspace as the one-to-one chat reads it: the slash
+   * commands, the skills a marked word can name, the agents whose skills those are, and whether - and after
+   * how long a pause - a completion is asked for. Any of them failing leaves its menu out rather than the box.
+   */
+  useEffect(() => {
+    setCommands([]);
+    setSkillOffers([]);
+    setWorkspaceAgents([]);
+    setMarker(null);
+    setCompletionPause(null);
+    if (workspaceId === null) return undefined;
+    let abandoned = false;
+    fetchChatCommands(workspaceId).then((held) => !abandoned && setCommands(held)).catch(() => undefined);
+    fetchSkillOffers(workspaceId).then((held) => !abandoned && setSkillOffers(held)).catch(() => undefined);
+    fetchWorkspaceAgents(workspaceId, 0, 200).then((held) => !abandoned && setWorkspaceAgents(held.content)).catch(() => undefined);
+    fetchWorkspace(workspaceId)
+      .then((held) => {
+        if (abandoned || held === null) return;
+        setMarker(held.commandMarker ?? held.commandMarkerDefault);
+        setCompletionPause(held.completionAvailable ? held.completionPauseMillis : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      abandoned = true;
+    };
+  }, [workspaceId]);
+
+  // The reaction picker closes on a click anywhere else, and on Escape.
+  useEffect(() => {
+    if (picking === null) return undefined;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
+      if (event.target instanceof Element && event.target.closest('[data-reaction-picker]') !== null) return;
+      setPicking(null);
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('keydown', close);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', close);
+    };
+  }, [picking]);
+
+  /** Puts [emoji] on the message at [index] for the reader, or takes theirs back; the answer is the message's reactions now. */
+  async function react(index: number, emoji: string, on: boolean) {
+    setPicking(null);
+    try {
+      const now = await reactToGroupChatMessage(groupId, index, emoji, on);
+      setMessages((held) => held?.map((one) => (one.index === index ? { ...one, reactions: now.map((r) => ({ ...r, agentId: r.agentId === null ? null : String(r.agentId) })) } : one)) ?? held);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not react to that.'));
+    }
+  }
+
   const members = group?.members ?? [];
+  const facesKey = members.map((one) => `${one.agentId ?? ''}:${one.icon ?? ''}:${one.providerType ?? ''}`).join('\n');
+  const faces = useMemo(
+    () => new Map(members.filter((one) => one.agentId !== null).map((one) => [one.agentId as string, { icon: one.icon, providerType: one.providerType }])),
+    // By what they are, not by the list's identity, which is new on every read of the group chat.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [facesKey],
+  );
   const options = useMemo((): Offer[] => {
     if (suggest === null) return [];
     const query = suggest.query.toLowerCase();
@@ -461,6 +802,113 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       .map((one) => ({ kind: 'agent', agentId: one.id, name: one.name }));
     return [...inIt, ...people, ...agents].slice(0, 8);
   }, [suggest, members, me, candidates, group?.direct]);
+
+  /*
+   * The slash commands the draft asks for, as a one-to-one chat offers them: only at the very start of the
+   * box, since mid-sentence a slash is a path or "and/or". The server's own commands - start a workflow,
+   * file an issue, the recent runs, what is scheduled - which act in the workspace as the person typing and
+   * answer only them. `/goal` is a one-to-one chat's own and is not offered: a channel has no goal.
+   */
+  const offered =
+    !commandsShut && draft.startsWith('/') && !draft.slice(1).includes(' ')
+      ? commands.filter((one) => one.name.startsWith(draft.slice(1).toLowerCase()))
+      : [];
+  const chosen = offered.length === 0 ? null : offered[Math.max(0, Math.min(commandAt, offered.length - 1))];
+
+  /*
+   * The skills a word starting with the workspace's marker can name: every skill some agent of the channel
+   * reaches, once each. The agent that answers reads the command as it reads one in a one-to-one chat, its
+   * briefing telling it to load the skill. Not the progress commands: those are read by the one-to-one
+   * chat's turn and by a workflow's, and nothing in a channel's turn reads them.
+   */
+  const mentionKey = members.map((one) => `${one.kind}:${one.agentId ?? ''}:${one.mention}`).join('\n');
+  const reachable = useMemo(() => {
+    const seen = new Set<string>();
+    const found: SkillOffer[] = [];
+    members
+      .filter((one) => one.kind === 'AGENT')
+      .map((one) => workspaceAgents.find((agent) => agent.id === one.agentId))
+      .filter((agent): agent is Agent => agent !== undefined)
+      .forEach((agent) =>
+        reachableSkills(skillOffers, agent).forEach((offer) => {
+          if (seen.has(offer.key.toLowerCase())) return;
+          seen.add(offer.key.toLowerCase());
+          found.push(offer);
+        }),
+      );
+    return found;
+    // members by what they are, not by the list's identity, which is new on every read of the group chat.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mentionKey, workspaceAgents, skillOffers]);
+  const skillWord = commandsShut || offered.length > 0 ? null : skillWordAt(draft, caret, marker);
+  const skillsOffered = skillWord === null ? [] : reachable.filter((one) => one.key.toLowerCase().startsWith(skillWord.prefix));
+  const skillChosen = skillsOffered.length === 0 ? null : skillsOffered[Math.max(0, Math.min(skillAt, skillsOffered.length - 1))];
+  /** The @ menu, while neither of the others is open: one menu at a time, and the keys go to it. */
+  const mentionsOpen = suggest !== null && options.length > 0 && offered.length === 0 && skillsOffered.length === 0;
+  const menuOpen = offered.length > 0 || skillsOffered.length > 0 || mentionsOpen;
+
+  /*
+   * Sentence completion, as the one-to-one composer has it: asked after a pause, only with the caret at the
+   * end of what is typed and no menu open, and drawn grey after it for Tab to take and Escape to put away.
+   */
+  const { setSuggestion, rest: stillSuggested } = useInlineCompletion({
+    pause: completionPause,
+    text: draft,
+    ready: !sending && !menuOpen && caret === draft.length,
+    scope: groupId,
+    ask: (asked, signal) => fetchGroupChatCompletion(groupId, asked, signal),
+  });
+  const ghost = caret === draft.length && !menuOpen && !sending ? stillSuggested(draft) : null;
+  /** The draft cut at the members it names, so the overlay can tint each @mention as the box is typed in. */
+  const draftPieces = useMemo(() => splitMentions(draft, members.map((one) => one.mention)), [draft, mentionKey]);
+  const draftNames = draftPieces.some((one) => one.mention !== null);
+  /** The copy over the box is drawn for a suggestion to finish the sentence, or for a mention to tint. */
+  const overlaid = ghost !== null || draftNames;
+
+  /** The members' names set apart where a message says them with @, the reader's own more strongly. */
+  const marks = useMemo<MentionMarks>(
+    () => ({ names: members.map((one) => one.mention), mine: [me], className: styles.mention, mineClassName: styles.mentionMine }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mentionKey, me],
+  );
+
+  /** Writes the word under the caret as the skill's command, and leaves the caret after it. */
+  function completeSkill(skill: SkillOffer) {
+    if (skillWord === null || marker === null) return;
+    const word = `${marker}${skill.key} `;
+    const after = draft.slice(skillWord.end).replace(/^[ \t]/, '');
+    setDraft(draft.slice(0, skillWord.start) + word + after);
+    caretAfter.current = skillWord.start + word.length;
+    setCaret(caretAfter.current);
+    setSkillAt(-1);
+  }
+
+  /** Fills the box with the command, to be read and then sent: one that acts acts on the second Enter. */
+  function completeCommand(command: ChatCommand) {
+    const next = `/${command.name}${command.argument === null ? '' : ' '}`;
+    setDraft(next);
+    caretAfter.current = next.length;
+    setCaret(next.length);
+    setCommandAt(-1);
+  }
+
+  /**
+   * Runs what was typed where it is one of the server's commands, as the person typing, and shows the
+   * answer to them alone - it is not said in the channel, which reads only what people and agents say.
+   */
+  async function runCommand(line: string): Promise<boolean> {
+    if (!line.startsWith('/') || group === null) return false;
+    const [head, ...rest] = line.slice(1).split(' ');
+    if (!commands.some((one) => one.name.toLowerCase() === head.toLowerCase())) return false;
+    setDraft('');
+    setCommandAt(-1);
+    const answer = await runChatCommand(group.workspaceId, head, rest.join(' ').trim() || null).then(
+      (said) => commandAnswer(head, said),
+      (cause: unknown) => (cause instanceof Error ? cause.message : t('The command could not be run.')),
+    );
+    setAnswers((held) => [...held, { id: ++noteId.current, said: line, answer }]);
+    return true;
+  }
 
   function readSuggest(text: string, caret: number) {
     const found = mentionAt(text, caret);
@@ -526,12 +974,53 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     composer.current?.setSelectionRange(place, place);
   }, [draft]);
 
+  /*
+   * The grey copy laid exactly over the box, so a suggestion starts where the typed text ends. After the
+   * box has grown to what is typed, since a suggestion longer than that grows it further, within the room
+   * the box may take.
+   */
+  useLayoutEffect(() => {
+    const box = composer.current;
+    const over = ghostRef.current;
+    if (box === null) return;
+    if (over === null) {
+      // The suggestion is gone: back to the height of what is typed.
+      box.style.height = '20px';
+      box.style.height = `${Math.min(box.scrollHeight, Math.max(60, Math.round(window.innerHeight / 3)))}px`;
+      return;
+    }
+    over.style.left = `${box.offsetLeft}px`;
+    over.style.top = `${box.offsetTop}px`;
+    over.style.width = `${box.clientWidth}px`;
+    over.style.height = 'auto';
+    const most = Math.max(60, Math.round(window.innerHeight / 3));
+    if (over.scrollHeight > box.clientHeight) box.style.height = `${Math.min(over.scrollHeight, most)}px`;
+    over.style.height = `${box.clientHeight}px`;
+    over.scrollTop = box.scrollTop;
+  }, [ghost, draft, overlaid]);
+
   async function send() {
     const text = draft.trim();
     if (text === '' || sending) return;
     setSending(true);
     setError(null);
     try {
+      // A command is carried out, not said: nobody in the channel is told, and the answer is the sender's.
+      if (await runCommand(text)) return;
+      /*
+       * A word after a slash that is no command is said to be none, as a one-to-one chat says it, rather than
+       * sent to everybody as a typo. A path - a second slash in the first word - is a message, and so is a
+       * skill command where this workspace's marker is the slash.
+       */
+      const slashed = /^\/([A-Za-z][\w-]*)(\s|$)/.exec(text);
+      if (slashed !== null && commands.length > 0 && !(marker === '/' && reachable.some((one) => one.key.toLowerCase() === slashed[1].toLowerCase()))) {
+        setDraft('');
+        setAnswers((held) => [
+          ...held,
+          { id: ++noteId.current, said: text, answer: tf('There is no /{name}. Try: {commands}', { name: slashed[1], commands: commands.map((one) => `/${one.name}`).join(', ') }) },
+        ]);
+        return;
+      }
       const said = await sendGroupChatMessage(groupId, text);
       // Whatever was typed while it went is the next message, not something to throw away.
       setDraft((now) => (now.trim() === text ? '' : now));
@@ -545,7 +1034,67 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   }
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
-    if (suggest !== null && options.length > 0) {
+    /*
+     * One menu is open at a time - the slash commands, the skills, or @ - and while one is, the arrows,
+     * Enter, Tab and Escape are its. Escape puts the slash and skill menus away until something more is
+     * typed, without clearing the line; it closes @ until the next @.
+     */
+    if (offered.length > 0) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setCommandAt((at) => (Math.max(at, 0) + step + offered.length) % offered.length);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setCommandAt(-1);
+        setCommandsShut(true);
+        return;
+      }
+      // Typed in full, Enter is the second Enter and runs it; the first only completes it.
+      const typedInFull = event.key === 'Enter' && chosen !== null && chosen.argument === null && draft.slice(1).toLowerCase() === chosen.name.toLowerCase();
+      if ((event.key === 'Enter' || event.key === 'Tab') && chosen !== null && !typedInFull) {
+        event.preventDefault();
+        completeCommand(chosen);
+        return;
+      }
+    }
+    if (skillsOffered.length > 0) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setSkillAt((at) => (Math.max(at, 0) + step + skillsOffered.length) % skillsOffered.length);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSkillAt(-1);
+        setCommandsShut(true);
+        return;
+      }
+      if ((event.key === 'Enter' || event.key === 'Tab') && skillChosen !== null) {
+        event.preventDefault();
+        completeSkill(skillChosen);
+        return;
+      }
+    }
+    // A suggestion is taken with Tab and put away with Escape, as the menus complete and close.
+    if (ghost !== null && event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.preventDefault();
+      const taken = draft + ghost;
+      setDraft(taken);
+      caretAfter.current = taken.length;
+      setCaret(taken.length);
+      setSuggestion(null);
+      return;
+    }
+    if (ghost !== null && event.key === 'Escape') {
+      event.preventDefault();
+      setSuggestion(null);
+      return;
+    }
+    if (mentionsOpen && suggest !== null) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         const step = event.key === 'ArrowDown' ? 1 : -1;
@@ -604,9 +1153,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
 
   const people = members.filter((one) => one.kind === 'PERSON');
   const agentsIn = members.filter((one) => one.kind === 'AGENT');
+  const seen = seenAt(reads, messages, me);
 
   return (
-    /* The same two boxes a direct message is drawn in, so the bar, the column and the composer land where they do there. */
+    <MemberFaces.Provider value={faces}>
+    {/* The same two boxes a direct message is drawn in, so the bar, the column and the composer land where they do there. */}
     <div className={chat.chatRow}>
     <div className={`${chat.chat} ${styles.page}`} data-testid="group-chat">
       <header className={styles.header}>
@@ -626,9 +1177,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           <span className={styles.faces} aria-hidden="true" data-testid="group-chat-faces">
             {/* Yourself is left out of a direct conversation's faces: the face there is who it is with. */}
             {members.filter((one) => !group.direct || one.username !== me).slice(0, 5).map((one) => (
-              <span key={`${one.kind}:${one.id}`} className={one.kind === 'AGENT' ? styles.faceAgent : styles.face} title={one.name}>
-                {initialsOf(one.name)}
-              </span>
+              one.kind === 'AGENT' && one.agentId !== null ? (
+                <AgentAvatar key={`${one.kind}:${one.id}`} className={styles.faceAgent} title={one.name} {...(faces.get(one.agentId) ?? {})} />
+              ) : (
+                <span key={`${one.kind}:${one.id}`} className={one.kind === 'AGENT' ? styles.faceAgent : styles.face} title={one.name}>
+                  {initialsOf(one.name)}
+                </span>
+              )
             ))}
             {members.length > 5 && <span className={styles.faceMore}>+{members.length - 5}</span>}
           </span>
@@ -662,7 +1217,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         />
       )}
 
-      <div className={chat.log} data-testid="group-chat-messages">
+      {/* A reaction, a chip or a button pressed in the conversation leaves the caret in the message box. */}
+      <div ref={log} className={chat.log} data-testid="group-chat-messages" onMouseDown={keepComposerFocus}>
         {/* A channel opens on the line saying who started it; one older than notices says it has nothing yet. */}
         {messages.length === 0 && !group.direct && happened.length === 0 && (
           <p className={styles.empty}>{t('Nothing has been said yet. Name an agent with @ to have it answer.')}</p>
@@ -679,36 +1235,74 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             <FragmentWithFailures key={message.index} failures={failures.filter((one) => one.after === message.index)} before={before}>
             {/* Drawn as a one-to-one chat draws its lines: your own as a bubble on the right, everybody else's - people and agents - on the left under their name. */}
             <div
-              className={`${mine ? chat.userRow : chat.assistantRow} ${forMe ? styles.forMe : ''}`}
+              className={`${mine ? chat.userRow : chat.assistantRow} ${styles.reactable} ${forMe ? styles.forMe : ''}`}
               data-testid="group-chat-message"
               data-author={message.username ?? `agent:${message.agentId ?? ''}`}
+              data-index={message.index}
               data-for-me={forMe ? 'true' : undefined}
             >
+              {/* Shown on hover: a reaction, chosen from a short row with the rest behind "more". */}
+              <div className={mine ? styles.reactAnchorMine : styles.reactAnchor} data-reaction-picker="">
+                <button
+                  type="button"
+                  className={picking?.index === message.index ? styles.reactButtonOpen : styles.reactButton}
+                  aria-label={t('Add a reaction')}
+                  title={t('Add a reaction')}
+                  aria-expanded={picking?.index === message.index}
+                  data-testid="group-chat-react"
+                  onClick={() => setPicking(picking?.index === message.index ? null : { index: message.index, more: false })}
+                >
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                    <circle cx="7" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                    <path d="M4.9 9.9c.5.8 1.2 1.2 2.1 1.2s1.6-.4 2.1-1.2" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                    <circle cx="5.2" cy="7" r=".8" fill="currentColor" />
+                    <circle cx="8.8" cy="7" r=".8" fill="currentColor" />
+                    <path d="M13 1.5v4M11 3.5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                  </svg>
+                </button>
+                {picking?.index === message.index && (
+                  <ReactionPicker
+                    more={picking.more}
+                    onMore={() => setPicking({ index: message.index, more: true })}
+                    onPick={(emoji) => {
+                      const held = message.reactions.some((one) => one.emoji === emoji && one.kind === 'PERSON' && one.username === me);
+                      void react(message.index, emoji, !held);
+                    }}
+                  />
+                )}
+              </div>
               {mine ? (
                 <div className={chat.userBody}>
                   {when !== null && <span className={chat.sentAt}>{when}</span>}
                   <div className={chat.userLine}>
                     <span className={chat.userAvatar} aria-hidden="true">{initialsOf(message.authorName)}</span>
-                    <div className={chat.userBubble}>{message.content}</div>
+                    <div className={chat.userBubble} data-testid="group-chat-text"><MentionedText text={message.content} names={marks.names} me={me} /></div>
                   </div>
                 </div>
               ) : (
                 <>
-                  <span className={chat.assistantAvatar} aria-hidden="true">
-                    {message.agentId !== null ? <img src={cpuIcon} alt="" width={16} height={16} /> : <span className={styles.personInitials}>{initialsOf(message.authorName)}</span>}
-                  </span>
+                  {message.agentId !== null ? (
+                    <AgentAvatar className={chat.assistantAvatar} {...(faces.get(message.agentId) ?? {})} />
+                  ) : (
+                    <span className={chat.assistantAvatar} aria-hidden="true">
+                      <span className={styles.personInitials}>{initialsOf(message.authorName)}</span>
+                    </span>
+                  )}
                   <div className={chat.assistantBody}>
                     <span className={chat.assistantName}>
                       {message.authorName}
                       {when !== null && <span className={`${chat.sentAt} ${styles.inlineTime}`}>{when}</span>}
                     </span>
-                    <div className={chat.assistantText}>
-                      <Markdown>{message.content}</Markdown>
+                    <div className={`${chat.assistantText} ${styles.markdownText}`} data-testid="group-chat-text">
+                      {/* Markdown with the members' @-names set apart, outside code: `@Helper` in backticks stays code. */}
+                      <Markdown mentions={marks}>{message.content}</Markdown>
                     </div>
                   </div>
                 </>
               )}
             </div>
+            <ReactionChips reactions={message.reactions} mine={mine} me={me} onToggle={(emoji, on) => void react(message.index, emoji, on)} />
+            <SeenBy reads={seen.get(message.index) ?? []} mine={mine} me={me} />
             </FragmentWithFailures>
           );
         })}
@@ -724,10 +1318,29 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           .map((one) => (
             <FailureRow key={one.id} failure={one} />
           ))}
+        {/* A command's answer, for the person who ran it alone: nobody else in the channel sees it. */}
+        {answers.map((one) => (
+          <section key={`answer:${one.id}`} className={styles.commandAnswer} data-testid="group-chat-command-answer">
+            <header className={styles.commandAnswerHead}>
+              <span>{t('Only you can see this')}</span>
+              <code className={styles.commandAnswerSaid}>{one.said}</code>
+              <button type="button" className={styles.linkButton} onClick={() => setAnswers((held) => held.filter((other) => other.id !== one.id))}>
+                {t('Dismiss')}
+              </button>
+            </header>
+            <div className={styles.markdownText}>
+              <Markdown>{one.answer}</Markdown>
+            </div>
+          </section>
+        ))}
+        {held.map((one) => (
+          <p key={`held-${one.agentId}`} className={styles.note} data-testid="group-chat-held" data-agent={one.agentId}>
+            {heldText(one)}
+          </p>
+        ))}
         {notes.map((one) => (
           <p key={one.id} className={styles.note} data-testid="group-chat-note">{one.text}</p>
         ))}
-        <div ref={bottom} />
       </div>
 
       {watched !== null && (
@@ -759,8 +1372,15 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         </section>
       )}
 
-      {working.length > 0 && (
+      {(working.length > 0 || reading !== null || queued.length > 0) && (
         <div className={styles.workingBar} data-testid="group-chat-working">
+          {/* Deciding whether a message is for it, before it writes or passes. */}
+          {reading !== null && !working.some((one) => one.agentId === reading.agentId) && (
+            <span className={styles.readingAgent} data-testid="group-chat-reading-agent" data-agent-id={reading.agentId}>
+              <span className={styles.dots} aria-hidden="true"><span /><span /><span /></span>
+              {tf('{name} is reading…', { name: reading.name })}
+            </span>
+          )}
           {working.map((one) => (
             <button
               key={one.agentId}
@@ -776,6 +1396,14 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               {tf('{name} is working…', { name: one.name })}
             </button>
           ))}
+          {/* Named or woken with others, behind whoever is working: they answer one at a time. */}
+          {queued
+            .filter((one) => !working.some((other) => other.agentId === one.agentId))
+            .map((one) => (
+              <span key={`queued:${one.agentId}`} className={styles.waitingAgent} data-testid="group-chat-waiting-agent" data-agent-id={one.agentId}>
+                {tf('{name} is waiting to answer', { name: one.name })}
+              </span>
+            ))}
         </div>
       )}
 
@@ -823,7 +1451,78 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             composer.current?.focus();
           }}
         >
-        {suggest !== null && options.length > 0 && (
+        {/* The server's commands, at the start of the box: drawn as the one-to-one chat draws them. */}
+        {offered.length > 0 && (
+          <div className={chat.commandMenu} role="listbox" aria-label={t('Commands')} data-testid="group-chat-commands">
+            {offered.map((one, at) => (
+              <button
+                key={one.name}
+                type="button"
+                role="option"
+                aria-selected={one.name === chosen?.name}
+                className={one.name === chosen?.name ? chat.commandOn : chat.command}
+                data-testid="group-chat-command"
+                onMouseEnter={() => setCommandAt(at)}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  completeCommand(one);
+                  composer.current?.focus();
+                }}
+              >
+                <span className={chat.commandName}>/{one.name}</span>
+                <span className={chat.commandSummary}>{one.summary}</span>
+                {one.argument !== null && <span className={chat.commandArgument}>{one.argument}</span>}
+                {one.warning !== null && <span className={chat.commandWarning}>{one.warning}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        {/* The skills a word starting with the marker can name: those the channel's agents reach. */}
+        {skillsOffered.length > 0 && (
+          <div className={chat.commandMenu} role="listbox" aria-label={t('Skills')} data-testid="group-chat-skills">
+            {skillsOffered.map((one, at) => (
+              <button
+                key={one.key}
+                type="button"
+                role="option"
+                aria-selected={one.key === skillChosen?.key}
+                className={one.key === skillChosen?.key ? chat.commandOn : chat.command}
+                data-testid="group-chat-skill"
+                onMouseEnter={() => setSkillAt(at)}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  completeSkill(one);
+                  composer.current?.focus();
+                }}
+              >
+                <span className={chat.commandName}>
+                  {marker}
+                  {one.key}
+                </span>
+                <span className={chat.commandSummary}>{one.name}</span>
+                {one.description !== null && <span className={chat.commandDetail}>{one.description}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        {overlaid && (
+          <div ref={ghostRef} className={chat.composerGhost} aria-hidden="true" data-testid={ghost !== null ? 'group-chat-ghost' : 'group-chat-marks'}>
+            <span className={chat.composerGhostTyped}>
+              {/* The typed words, invisible so the box's own are what is read; a mention gets the tint a command gets in a chat. */}
+              {draftPieces.map((piece, index) =>
+                piece.mention === null ? (
+                  <Fragment key={index}>{piece.text}</Fragment>
+                ) : (
+                  <span key={index} className={chat.composerCommand} data-composer-mention="">
+                    {piece.text}
+                  </span>
+                ),
+              )}
+            </span>
+            {ghost !== null && <span className={chat.composerGhostWords} data-testid="group-chat-suggestion">{ghost}</span>}
+          </div>
+        )}
+        {mentionsOpen && suggest !== null && (
           <ul className={styles.suggestions} role="listbox" data-testid="group-chat-mentions">
             {options.map((one, at) => {
               const agent = one.kind === 'member' ? one.member.kind === 'AGENT' : one.kind === 'agent';
@@ -865,9 +1564,15 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           data-testid="group-chat-input"
           onChange={(event) => {
             setDraft(event.target.value);
+            setCaret(event.target.selectionStart ?? event.target.value.length);
+            setSkillAt(-1);
+            // Typing is somebody starting again, so a menu put away for the last word does not stay away for this one.
+            setCommandsShut(false);
             readSuggest(event.target.value, event.target.selectionStart ?? event.target.value.length);
           }}
+          onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? draft.length)}
           onKeyDown={onKeyDown}
+          onPaste={pasteAsCode}
           onBlur={() => window.setTimeout(() => setSuggest(null), 150)}
         />
         <button
@@ -905,6 +1610,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       />
     </div>
     </div>
+    </MemberFaces.Provider>
   );
 }
 
@@ -1103,17 +1809,199 @@ function FragmentWithFailures({
 
 /** An agent that could not answer, in its own row - its avatar and name on the left, as its answer would have been - said as an error. */
 function FailureRow({ failure }: { failure: { agentId: string; name: string; reason: string } }) {
+  const face = useContext(MemberFaces).get(failure.agentId);
   return (
     <div className={chat.assistantRow} data-testid="group-chat-failure" data-author={`agent:${failure.agentId}`}>
-      <span className={chat.assistantAvatar} aria-hidden="true">
-        <img src={cpuIcon} alt="" width={16} height={16} />
-      </span>
+      <AgentAvatar className={chat.assistantAvatar} {...(face ?? {})} />
       <div className={chat.assistantBody}>
         <span className={chat.assistantName}>{failure.name}</span>
         <p className={styles.failure} role="alert">
           {tf('{name} could not answer: {reason}', { name: failure.name, reason: failure.reason })}
         </p>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Who has read up to a message: one quiet eye under it - with how many, where more than one has - for
+ * every member whose newest read is this message, so each is counted once, at the furthest they have got.
+ * Who they are is a popover the eye opens: on hover, on keyboard focus, and on a tap where there is no
+ * hover - every reader, with their face, their name and when they read it; the reader themselves last, as "You".
+ */
+function SeenBy({ reads, mine, me }: { reads: GroupChatRead[]; mine: boolean; me: string }) {
+  const faces = useContext(MemberFaces);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const holder = useRef<HTMLDivElement>(null);
+  /** How the last press came: a mouse click must not close what its own hover opened. */
+  const pressedBy = useRef<string>('mouse');
+
+  // A tap opened it, so a tap anywhere else closes it - there is no pointer leaving to do that.
+  useEffect(() => {
+    if (!pinned) return;
+    const away = (event: PointerEvent) => {
+      if (holder.current !== null && !holder.current.contains(event.target as Node)) setPinned(false);
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [pinned]);
+
+  if (reads.length === 0) return null;
+  const open = hovered || focused || pinned;
+  const said = tf('Seen by {count}', { count: reads.length });
+  return (
+    <div ref={holder} className={mine ? styles.seenMine : styles.seen} data-testid="group-chat-seen">
+      {/* Hover is the holder's, so the pointer can go from the eye onto the list it opened and keep it. */}
+      <span
+        className={styles.seenHolder}
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse') setHovered(true);
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === 'mouse') setHovered(false);
+        }}
+      >
+        <button
+          type="button"
+          className={styles.seenEye}
+          aria-label={said}
+          aria-expanded={open}
+          data-testid="group-chat-seen-eye"
+          data-count={reads.length}
+          data-members={reads.map((one) => (one.kind === 'AGENT' ? `agent:${one.agentId ?? ''}` : (one.username ?? ''))).join(' ')}
+          onPointerDown={(event) => {
+            pressedBy.current = event.pointerType;
+          }}
+          onFocus={(event) => setFocused(event.currentTarget.matches(':focus-visible'))}
+          onBlur={() => setFocused(false)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !open) return;
+            event.stopPropagation();
+            setFocused(false);
+            setPinned(false);
+          }}
+          onClick={(event) => {
+            // A key press (detail 0) or a tap toggles it; a mouse has its hover for that.
+            if (event.detail === 0 || pressedBy.current !== 'mouse') setPinned(!pinned);
+          }}
+        >
+          <svg className={styles.seenEyeMark} viewBox="0 0 16 16" width={14} height={14} aria-hidden="true">
+            <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+            <circle cx="8" cy="8" r="2" fill="currentColor" />
+          </svg>
+          {reads.length > 1 && <span className={styles.seenCount}>{reads.length}</span>}
+        </button>
+        {open && (
+          <span className={mine ? styles.seenPopoverMine : styles.seenPopover} role="tooltip" data-testid="group-chat-seen-popover">
+            <span className={styles.seenHeading}>{t('Seen by')}</span>
+            {/* The list scrolls, not the popover: the popover's hover bridge below it would make it scroll by itself. */}
+            <span className={styles.seenList}>
+            {reads.map((one) => (
+              <span
+                key={one.memberId}
+                className={styles.seenReader}
+                data-testid="group-chat-seen-reader"
+                data-member={one.kind === 'AGENT' ? `agent:${one.agentId ?? ''}` : (one.username ?? '')}
+                data-self={isMe(one, me) ? 'true' : undefined}
+              >
+                {one.kind === 'AGENT' ? (
+                  <AgentAvatar className={styles.seenAgent} size={22} testId="group-chat-seen-face" {...(faces.get(one.agentId ?? '') ?? {})} />
+                ) : (
+                  <span className={styles.seenFace} data-testid="group-chat-seen-face" aria-hidden="true">
+                    {initialsOf(one.name)}
+                  </span>
+                )}
+                <span className={styles.seenName}>{isMe(one, me) ? t('You') : one.name}</span>
+                {one.at !== null && (
+                  <span className={styles.seenTime} title={moment(one.at)}>
+                    {formatAt(new Date(one.at), { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                )}
+              </span>
+            ))}
+            </span>
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The reactions under a message as chips, one per emoji in the order it was first put on - "👍 2" - each
+ * naming who in its title. The reader's own are marked, and a click puts theirs on or takes it back.
+ */
+function ReactionChips({
+  reactions,
+  mine,
+  me,
+  onToggle,
+}: {
+  reactions: GroupChatReaction[];
+  /** Under the reader's own message, which is drawn on the right. */
+  mine: boolean;
+  me: string;
+  onToggle: (emoji: string, on: boolean) => void;
+}) {
+  if (reactions.length === 0) return null;
+  const grouped = new Map<string, GroupChatReaction[]>();
+  reactions.forEach((one) => grouped.set(one.emoji, [...(grouped.get(one.emoji) ?? []), one]));
+  return (
+    <div className={mine ? styles.reactionsMine : styles.reactions} data-testid="group-chat-reactions">
+      {[...grouped.entries()].map(([emoji, who]) => {
+        const held = who.some((one) => one.kind === 'PERSON' && one.username === me);
+        const names = who.map((one) => one.name).join(', ');
+        const said = tf('{names} reacted with {emoji}', { names, emoji });
+        return (
+          <button
+            key={emoji}
+            type="button"
+            className={held ? styles.reactionChipMine : styles.reactionChip}
+            title={said}
+            aria-label={said}
+            aria-pressed={held}
+            data-testid="group-chat-reaction"
+            data-emoji={emoji}
+            data-count={who.length}
+            data-mine={held ? 'true' : undefined}
+            onClick={() => onToggle(emoji, !held)}
+          >
+            <span className={styles.reactionEmoji}>{emoji}</span>
+            <span className={styles.reactionCount}>{who.length}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The short row of reactions, and "more" opening a page of the common ones; choosing one closes it. */
+function ReactionPicker({ more, onMore, onPick }: { more: boolean; onMore: () => void; onPick: (emoji: string) => void }) {
+  return (
+    <div className={more ? styles.reactionPickerMore : styles.reactionPicker} role="dialog" aria-label={t('Add a reaction')} data-testid="group-chat-reaction-picker">
+      <div className={styles.reactionQuick}>
+        {QUICK_REACTIONS.map((emoji) => (
+          <button key={emoji} type="button" className={styles.reactionOption} onClick={() => onPick(emoji)} data-testid="group-chat-reaction-option" data-emoji={emoji} title={emoji}>
+            {emoji}
+          </button>
+        ))}
+        {!more && (
+          <button type="button" className={styles.reactionMoreButton} onClick={onMore} data-testid="group-chat-reaction-more" title={t('More reactions')} aria-label={t('More reactions')}>
+            …
+          </button>
+        )}
+      </div>
+      {more && (
+        <div className={styles.reactionGrid} data-testid="group-chat-reaction-grid">
+          {MORE_REACTIONS.map((emoji) => (
+            <button key={emoji} type="button" className={styles.reactionOption} onClick={() => onPick(emoji)} data-testid="group-chat-reaction-option" data-emoji={emoji} title={emoji}>
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

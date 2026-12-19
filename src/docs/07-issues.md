@@ -407,7 +407,7 @@ The query is written the way Jira's **JQL** is:
 | `number` | its number | `number in (4, 7)` |
 | `created`, `updated`, `commented` | when | `updated >= -7d`, `created >= startOfWeek()` |
 
-Clauses combine with `AND`, `OR`, `NOT` and brackets, and `ORDER BY` sorts
+An optional leading `WHERE` may introduce the filter. Clauses combine with `AND`, `OR`, `NOT` and brackets, and `ORDER BY` sorts
 (`ORDER BY updated DESC, number`). A date is `2026-12-01`, a time from now
 (`-7d`, `-2w`, `-3h`), `now()`, `startOfDay()`, `startOfWeek()` or
 `startOfMonth()`. The query is not on the board itself: **Board settings**

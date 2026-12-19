@@ -19,6 +19,7 @@ import helpIcon from '../assets/circle-help.svg';
 import scanIcon from '../assets/scan-search.svg';
 import type { MarkdownProps } from './Markdown';
 import { CopyButton } from './CopyButton';
+import { pasteAsCode } from './pastedCode';
 import { ResizeHandle, useDragSize, useWindowHeight } from './DragSize';
 import { PAGES } from '../navigation';
 import { pageSubject } from '../session/pageSubject';
@@ -745,6 +746,7 @@ export function QuickChat({ workspacePath, userName }: QuickChatProps) {
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={onKeyDown}
+              onPaste={pasteAsCode}
               placeholder={t('Ask about this page…')}
               rows={2}
               aria-label={t('Ask about this page')}

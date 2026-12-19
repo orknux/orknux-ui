@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { answerRequest, answerRequestWith, dismissRequest, type InteractionRequest } from '../api/interactions';
+import { answerRequest, answerRequestWith, dismissRequest, CONNECTION_OFFER_KIND, type InteractionRequest } from '../api/interactions';
+import { ConnectionOfferCard } from './ConnectionOfferCard';
 import { t } from '../i18n';
 import { Markdown } from './Markdown';
 import styles from './InteractionCard.module.css';
@@ -28,6 +29,38 @@ function labelled(label: string): string {
   }
 }
 
+/**
+ * What sort of grant an item of a grant request is - "skill catalog", "MCP
+ * server" - as the person reads it. The server says it in English, the way
+ * `labelled` takes its labels; a kind nobody listed here is shown as it came.
+ */
+function itemKind(kind: string): string {
+  switch (kind) {
+    case 'built-in tool':
+      return t('built-in tool');
+    case 'workspace tool':
+      return t('workspace tool');
+    case 'plugin tool':
+      return t('plugin tool');
+    case 'MCP server':
+      return t('MCP server');
+    case 'Orknux access':
+      return t('Orknux access');
+    case 'connection':
+      return t('connection');
+    case 'box':
+      return t('box');
+    case 'skill catalog':
+      return t('skill catalog');
+    case 'model for subagents':
+      return t('model for subagents');
+    case 'agent to ask':
+      return t('agent to ask');
+    default:
+      return kind;
+  }
+}
+
 interface InteractionCardProps {
   request: InteractionRequest;
   /** Called with the request as the server answered it, so the caller can redraw what it changed. */
@@ -41,6 +74,15 @@ interface InteractionCardProps {
  * give way to what became of it.
  */
 export function InteractionCard({ request, onAnswered }: InteractionCardProps) {
+  // An agent's offer of a connection is a form to fill in, not a row of buttons.
+  if (request.kind === CONNECTION_OFFER_KIND && request.connectionOffer !== null && request.connectionOffer !== undefined) {
+    return <ConnectionOfferCard request={request} offer={request.connectionOffer} onAnswered={onAnswered} />;
+  }
+  return <QuestionCard request={request} onAnswered={onAnswered} />;
+}
+
+/** Every other kind: the question, what it is about, and its options. */
+function QuestionCard({ request, onAnswered }: InteractionCardProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ticked, setTicked] = useState<string[]>([]);
@@ -63,7 +105,8 @@ export function InteractionCard({ request, onAnswered }: InteractionCardProps) {
     open && request.dismissible ? (
       <button
         type="button"
-        className={styles.option}
+        // Not an answer, so not drawn as one: a quiet word at the row's far end.
+        className={styles.dismiss}
         disabled={busy}
         onClick={() => void send(() => dismissRequest(request.id))}
         data-interaction-dismiss=""
@@ -114,7 +157,11 @@ export function InteractionCard({ request, onAnswered }: InteractionCardProps) {
           {request.items.map((item) => (
             <li key={item.name} className={styles.item} data-interaction-item={item.name}>
               <span className={styles.itemName}>{item.name}</span>
-              {item.kind !== null && <span className={styles.itemKind}>{item.kind}</span>}
+              {item.kind !== null && (
+                <span className={styles.itemKind} data-interaction-item-kind={item.kind}>
+                  {itemKind(item.kind)}
+                </span>
+              )}
               {item.description !== null && <span className={styles.itemDescription}>{item.description}</span>}
             </li>
           ))}

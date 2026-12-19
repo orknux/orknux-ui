@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 
 import { fetchUseReport, fetchUseSessions } from '../../api/useReports';
 import type { UseOrder, UseReport as Report, UseReportKind, UseRow, UseSession } from '../../api/useReports';
+import { tokenCount } from '../../api/chat';
+import { shortTokens } from '../../api/usage';
 import type { UsageFilter } from '../../api/usage';
 import { fetchWorkspaces } from '../../api/workspaces';
 import type { Workspace } from '../../api/workspaces';
@@ -28,7 +30,7 @@ function wordsOf(kind: UseReportKind) {
   return kind === 'tools'
     ? {
         heading: t('Tools'),
-        hint: t('Which agents called which tool, read from the sessions they were called in. Open a row for its sessions.'),
+        hint: t('Which agents called which tool, read from the sessions they were called in, and the tokens it cost: what the model wrote to call it (output), what its answers put into the conversation, which the model reads as input on every later round, and what its description and schema add to every request it is offered in (input). Tokens are estimated from characters, four to a token. Open a row for its sessions.'),
         subject: t('Tool'),
         uses: t('Calls'),
         subjects: t('Tools used'),
@@ -61,7 +63,16 @@ export function UseReport({ kind }: { kind: UseReportKind }) {
   /** Tools only: where the tools come from, as an origin's key; empty for all. */
   const [origin, setOrigin] = useState('');
   const [typed, setTyped, searching] = useSearch();
-  const [order, ascending, sortBy] = useTableSort<UseOrder>(`${kind}-report`, 'USES', false, ['USES', 'SESSIONS', 'LAST_AT']);
+  const [order, ascending, sortBy] = useTableSort<UseOrder>(`${kind}-report`, 'USES', false, [
+    'USES',
+    'SESSIONS',
+    'LAST_AT',
+    'RESULT_TOKENS',
+    'AVERAGE_RESULT_TOKENS',
+    'DEFINITION_TOKENS',
+  ]);
+  /** The Tools report alone counts tokens: a box's output is not put into a prompt by the box. */
+  const tokens = kind === 'tools';
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(PAGE_SIZES[1]);
   const [report, setReport] = useState<Report | null>(null);
@@ -136,7 +147,24 @@ export function UseReport({ kind }: { kind: UseReportKind }) {
           </Picker>
           <ReportExport
             name={words.heading}
-            columns={[words.subject, ...(kind === 'tools' ? [t('Type')] : []), t('Agent'), t('Workspace'), words.uses, t('Sessions'), t('Last used')]}
+            columns={[
+              words.subject,
+              ...(kind === 'tools' ? [t('Type')] : []),
+              t('Agent'),
+              t('Workspace'),
+              words.uses,
+              t('Sessions'),
+              ...(tokens
+                ? [
+                    t('Call tokens (output, estimated)'),
+                    t('Call tokens per call (output, estimated)'),
+                    t('Answer tokens (input, estimated)'),
+                    t('Answer tokens per call (input, estimated)'),
+                    t('Definition tokens (input, every request, estimated)'),
+                  ]
+                : []),
+              t('Last used'),
+            ]}
             rows={async () =>
               (
                 await everyPage(async (at, size) => {
@@ -150,6 +178,15 @@ export function UseReport({ kind }: { kind: UseReportKind }) {
                 row.workspaceName ?? '',
                 row.uses,
                 row.sessions,
+                ...(tokens
+                  ? [
+                      row.callTokens,
+                      row.averageCallTokens === null ? null : Math.round(row.averageCallTokens * 10) / 10,
+                      row.resultTokens,
+                      row.averageResultTokens === null ? null : Math.round(row.averageResultTokens * 10) / 10,
+                      row.definitionTokens,
+                    ]
+                  : []),
                 row.lastAt,
               ])
             }
@@ -162,6 +199,17 @@ export function UseReport({ kind }: { kind: UseReportKind }) {
           <Tile label={words.uses} value={String(report.uses)}>{t('in this period')}</Tile>
           <Tile label={words.subjects} value={String(report.subjects)}>{t('different ones')}</Tile>
           <Tile label={t('Agents')} value={String(report.agents)}>{t('that used them')}</Tile>
+          {/* An older server sends no callTokens; the tile waits for one that does. */}
+          {tokens && report.callTokens != null && (
+            <Tile label={t('Call tokens')} value={shortTokens(report.callTokens)} exact={report.callTokens}>
+              {t('output: what the model wrote to call tools, estimated from characters, four to a token')}
+            </Tile>
+          )}
+          {tokens && report.resultTokens !== null && (
+            <Tile label={t('Answer tokens')} value={shortTokens(report.resultTokens)} exact={report.resultTokens}>
+              {t('input: what the tools sent back, read on every later round, estimated from characters, four to a token')}
+            </Tile>
+          )}
         </div>
       )}
 
@@ -175,13 +223,22 @@ export function UseReport({ kind }: { kind: UseReportKind }) {
             <thead>
               <tr>
                 {([
-                  ['SUBJECT', words.subject, false],
-                  ['AGENT', t('Agent'), false],
-                  ['WORKSPACE', t('Workspace'), false],
-                  ['USES', words.uses, true],
-                  ['SESSIONS', t('Sessions'), true],
-                  ['LAST_AT', t('Last used'), true],
-                ] as const).map(([column, label, numeric]) => (
+                  ['SUBJECT', words.subject, false, undefined],
+                  ['AGENT', t('Agent'), false, undefined],
+                  ['WORKSPACE', t('Workspace'), false, undefined],
+                  ['USES', words.uses, true, undefined],
+                  ['SESSIONS', t('Sessions'), true, undefined],
+                  ...(tokens
+                    ? ([
+                        ['CALL_TOKENS', t('Call tokens (output)'), true, t('What the model wrote to call the tool - its arguments. Output tokens, estimated from characters at four to a token.')],
+                        ['AVERAGE_CALL_TOKENS', t('Output per call'), true, t('Call tokens divided by the number of calls.')],
+                        ['RESULT_TOKENS', t('Answer tokens (input)'), true, t('What the tool sent back, read by the model as input on every later round. Estimated from characters at four to a token.')],
+                        ['AVERAGE_RESULT_TOKENS', t('Input per call'), true, t('Answer tokens divided by the number of calls.')],
+                        ['DEFINITION_TOKENS', t('Definition tokens (input, every request)'), true, t("What the tool's description and schema add to every request it is offered in - input, paid again on each request whether or not the tool is called. Estimated from characters at four to a token.")],
+                      ] as const)
+                    : []),
+                  ['LAST_AT', t('Last used'), true, undefined],
+                ] as const).map(([column, label, numeric, help]) => (
                   <th key={column} className={numeric ? styles.number : undefined}>
                     <ColumnHeader
                       label={label}
@@ -190,6 +247,7 @@ export function UseReport({ kind }: { kind: UseReportKind }) {
                       ascending={ascending}
                       onSort={sortBy}
                       className={numeric ? styles.headRight : styles.headLeft}
+                      help={help}
                     />
                   </th>
                 ))}
@@ -241,11 +299,35 @@ export function UseReport({ kind }: { kind: UseReportKind }) {
                       </td>
                       <td className={styles.number}>{row.uses}</td>
                       <td className={styles.number}>{row.sessions}</td>
+                      {tokens && (
+                        <>
+                          <td className={styles.number} title={tokenCount(row.callTokens ?? 0)} data-testid="use-call-tokens">
+                            {shortTokens(row.callTokens ?? 0)}
+                          </td>
+                          <td className={styles.number} data-testid="use-average-call-tokens">
+                            {shortTokens(row.averageCallTokens ?? 0)}
+                          </td>
+                          <td className={styles.number} title={tokenCount(row.resultTokens ?? 0)} data-testid="use-result-tokens">
+                            {shortTokens(row.resultTokens ?? 0)}
+                          </td>
+                          <td className={styles.number} data-testid="use-average-tokens">
+                            {shortTokens(row.averageResultTokens ?? 0)}
+                          </td>
+                          {/* Read off the tool array a session sent; a row none of whose sessions kept one has nothing to read. */}
+                          <td
+                            className={row.definitionTokens === null ? `${styles.number} ${styles.muted}` : styles.number}
+                            title={row.definitionTokens === null ? t('No session behind this row kept the tool list it was offered in.') : tokenCount(row.definitionTokens)}
+                            data-testid="use-definition-tokens"
+                          >
+                            {row.definitionTokens === null ? '—' : shortTokens(row.definitionTokens)}
+                          </td>
+                        </>
+                      )}
                       <td className={`${styles.number} ${styles.muted}`}>{formatDate(row.lastAt)}</td>
                     </tr>
                     {opened && (
                       <tr className={styles.detailRow}>
-                        <td colSpan={6}>
+                        <td colSpan={tokens ? 11 : 6}>
                           <UseSessions kind={kind} filter={filter} row={row} usesLabel={words.sessionUses} />
                         </td>
                       </tr>

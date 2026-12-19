@@ -226,3 +226,30 @@
   outline: none;
   border-color: var(--color-accent-brand);
 }
+
+/*
+ * Dismiss: putting the question away, not one of its answers. No box and the muted colour, pushed to the
+ * row's far end, so it is never read as a fifth choice beside the real ones.
+ */
+.dismiss {
+  margin-left: auto;
+  padding: var(--space-6) var(--space-8);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-6);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.dismiss:hover:not(:disabled),
+.dismiss:focus-visible {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+}
+
+.dismiss:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

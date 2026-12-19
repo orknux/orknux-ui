@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import {
   authLabel,
@@ -31,7 +31,7 @@ import { Loader } from '../../components/Loader';
 import { ordered, useTableSort } from '../../components/tableSort';
 import { McpServerDialog } from '../../components/McpServerDialog';
 import { PrivateMcpServers } from './PrivateMcpServers';
-import { WorkspaceConnectionDialog } from '../../components/WorkspaceConnectionDialog';
+import { WorkspaceConnectionDialog, type ConnectionPrefill } from '../../components/WorkspaceConnectionDialog';
 import { CompactPagination } from '../../components/CompactPagination';
 import { SearchBox, SearchRow } from '../../components/SearchBox';
 import { useSearch } from '../../components/useSearch';
@@ -203,6 +203,27 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
   const shownConnections = slice<WorkspaceConnection>(arrangedConnections, connectionPage, connectionSize);
   const [addingServer, setAddingServer] = useState(false);
   const [addingConnection, setAddingConnection] = useState(false);
+  /*
+   * A connection somebody was sent here to add - an agent outside a chat
+   * answers connection_offer with this page and `?connection=new&type=...` -
+   * opens the Add dialog filled in, and the parameters are taken off so a
+   * reload does not open it again.
+   */
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [prefilled, setPrefilled] = useState<ConnectionPrefill | undefined>(undefined);
+  useEffect(() => {
+    if (searchParams.get('connection') !== 'new') return;
+    setPrefilled({
+      type: searchParams.get('type') ?? undefined,
+      name: searchParams.get('name') ?? undefined,
+      url: searchParams.get('url') ?? undefined,
+      description: searchParams.get('description') ?? undefined,
+    });
+    setAddingConnection(true);
+    setSearchParams({}, { replace: true });
+    // Once, as the page is reached with them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   /** Which card's Use a template dialog is open, if either. Issue #646. */
   const [templating, setTemplating] = useState<IntegrationKind | null>(null);
   /** What a used template made, under the card that used it, with what now needs a credential. */
@@ -735,11 +756,16 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
       />
       <WorkspaceConnectionDialog
         open={addingConnection}
+        initial={prefilled}
         admin={session.admin}
         workspaceId={workspaceId}
-        onClose={() => setAddingConnection(false)}
+        onClose={() => {
+          setAddingConnection(false);
+          setPrefilled(undefined);
+        }}
         onCreated={() => {
           setAddingConnection(false);
+          setPrefilled(undefined);
           load();
         }}
       />

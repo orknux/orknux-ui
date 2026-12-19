@@ -1,9 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 import { fetchAssignees } from '../api/issues';
 import type { Assignee } from '../api/issues';
 import styles from './MarkdownEditor.module.css';
+import { splitMentions } from './mentionMarks';
+import { pasteAsCode } from './pastedCode';
 import { t } from '../i18n';
 
 export interface MarkdownEditorProps {
@@ -20,6 +22,12 @@ export interface MarkdownEditorProps {
    * everywhere else, and an ordinary text paste is untouched either way.
    */
   onPaste?: (event: ReactClipboardEvent<HTMLTextAreaElement>) => void;
+  /**
+   * The names an `@` can be followed by - people by name and username, and
+   * agents - tinted behind the typed text as they are written, the way a
+   * channel's composer tints them. Left out, nothing is tinted.
+   */
+  mentionNames?: readonly string[];
 }
 
 /** What the toolbar does, in the order a hand reaches for it. */
@@ -134,8 +142,12 @@ export function MarkdownEditor({
   ariaLabel,
   rows = 4,
   onPaste,
+  mentionNames,
 }: MarkdownEditorProps) {
   const area = useRef<HTMLTextAreaElement>(null);
+  /** The tint layer behind the box, scrolled with it so a mark stays on its word. */
+  const marks = useRef<HTMLDivElement>(null);
+  const typed = mentionNames === undefined || mentionNames.length === 0 ? null : splitMentions(value, mentionNames);
   const list = useRef<HTMLDivElement>(null);
   /** Where the @ that opened the list is, or null when nothing is being mentioned. */
   const [mentioning, setMentioning] = useState<{ at: number; search: string } | null>(null);
@@ -332,9 +344,34 @@ export function MarkdownEditor({
         <span className={styles.hint}>{t('Markdown · @ to mention')}</span>
       </div>
 
+      <div className={styles.field}>
+      {/*
+        The mentions, tinted behind the box: the same text, invisible, in the
+        same font, padding and wrapping as the textarea, so each tint lands under
+        the name the box itself draws and the caret stays where it is. The box
+        is see-through and draws every glyph; this draws only the tints.
+      */}
+      {typed !== null && (
+        <div ref={marks} className={styles.marks} aria-hidden="true" data-testid="markdown-editor-marks">
+          {typed.map((piece, index) =>
+            piece.mention === null ? (
+              <Fragment key={index}>{piece.text}</Fragment>
+            ) : (
+              <span key={index} className={styles.typedMention} data-editor-mention={piece.mention}>
+                {piece.text}
+              </span>
+            ),
+          )}
+          {/* A last empty line still takes its height, as it does in the box. */}
+          {'\n​'}
+        </div>
+      )}
       <textarea
         ref={area}
         className={styles.area}
+        onScroll={(event) => {
+          if (marks.current !== null) marks.current.scrollTop = event.currentTarget.scrollTop;
+        }}
         value={value}
         rows={rows}
         placeholder={placeholder}
@@ -346,9 +383,14 @@ export function MarkdownEditor({
         aria-activedescendant={open ? `${rowId}-${at}` : undefined}
         onChange={(event) => onType(event.target.value)}
         onKeyDown={onKey}
-        onPaste={onPaste}
+        onPaste={(event) => {
+          // The page's own handler first: a pasted screenshot is an attachment, and it says so by taking the event.
+          onPaste?.(event);
+          pasteAsCode(event);
+        }}
         onBlur={() => window.setTimeout(() => setMentioning(null), 150)}
       />
+      </div>
 
       {open && (
         <div

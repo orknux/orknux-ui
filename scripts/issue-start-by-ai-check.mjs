@@ -224,6 +224,98 @@ if (going.said.startsWith('Working on it')) {
 
 await page.screenshot({ path: shot('issue-start-by-ai-check.png'), fullPage: true });
 
+// --- the agent's announcement in the thread ----------------------------------
+
+/*
+ * What the agent says in the thread when it is set to work. Three things the
+ * screen once got wrong: the agent was drawn as two letters of its name rather
+ * than as the provider it is on; who pressed the button was plain text where
+ * an `@name` is drawn as a mention everywhere else; and "follow it" has to be
+ * a link to the task, the same task the side panel offers. Read off a reload,
+ * so it is what the server wrote and not what the press left in memory.
+ */
+await page.reload({ waitUntil: 'domcontentloaded' });
+const announcement = page.locator('article[id^="comment-"]', { hasText: 'Started by AI' }).first();
+await announcement.waitFor({ timeout: 20_000 });
+// The mention marks and the faces arrive with the workspace's people, a moment after the thread.
+await announcement.locator('[data-mention]').first().waitFor({ timeout: 10_000 }).catch(() => {});
+await page.locator('[data-testid="issue-task-link"]').first().waitFor({ timeout: 20_000 });
+const told = await announcement.evaluate((article) => {
+  const face = article.querySelector('[data-testid="issue-comment-face"]');
+  const follow = [...article.querySelectorAll('a')].find((one) => one.textContent?.trim() === 'follow it');
+  return {
+    face: face?.getAttribute('data-agent-avatar') ?? null,
+    faceText: face?.textContent?.trim() ?? '',
+    mentions: [...article.querySelectorAll('[data-mention]')].map((one) => one.textContent?.trim() ?? ''),
+    href: follow?.getAttribute('href') ?? null,
+  };
+});
+check(
+  // A provider with no drawn mark (llama.cpp) shows its initials badge - still the provider's face, not a person's.
+  told.face === 'provider',
+  "the agent's comment is drawn with its provider's mark, not initials",
+  `the agent's comment face was ${told.face === null ? `initials "${told.faceText}"` : told.face}`,
+);
+check(
+  told.mentions.length > 0 && told.mentions.every((one) => one.startsWith('@')),
+  `who pressed the button is drawn as a mention: ${told.mentions.join(', ')}`,
+  'the announcement named who pressed the button as plain text, with no mention drawn',
+);
+const sidePanelTask = await page.locator('[data-testid="issue-task-link"]').first().getAttribute('href');
+check(
+  told.href !== null && /^https?:\/\/[^/]+\/workspace\/\d+\/tasks\/\d+$/.test(told.href),
+  `"follow it" is an absolute link to the task: ${told.href}`,
+  `"follow it" linked to ${told.href ?? 'nothing'}`,
+);
+check(
+  told.href !== null && sidePanelTask !== null && told.href.endsWith(sidePanelTask),
+  'the comment and the side panel link the same task',
+  `the comment linked ${told.href} and the side panel ${sidePanelTask}`,
+);
+
+// --- a mention while it is typed --------------------------------------------
+
+/*
+ * The comment box offers people and agents after an @, and tints a name it
+ * knows while it is being written, as a channel's composer does. The tint is
+ * a layer under the textarea, so what is asserted is where it is drawn: on
+ * the box, on the line the name is on, as wide as a name - a layer whose
+ * metrics drifted from the box's would put it somewhere else.
+ */
+const composer = page.getByLabel('Add a comment');
+await composer.click();
+await composer.pressSequentially(`@${AGENT.slice(0, 12)}`);
+const offered = page.locator('[role="listbox"][aria-label="Mention someone"] [role="option"]', { hasText: AGENT });
+await offered.first().waitFor({ timeout: 10_000 }).catch(() => {});
+check(
+  (await offered.count()) > 0,
+  'typing @ in the comment box offers the agent by name',
+  'the comment box offered no agent after @',
+);
+await composer.fill(`@${AGENT} hi`);
+const tint = page.locator('[data-testid="markdown-editor-marks"] [data-editor-mention]').first();
+await tint.waitFor({ state: 'attached', timeout: 10_000 }).catch(() => {});
+const drawn = await page.evaluate(() => {
+  const box = document.querySelector('textarea[aria-label="Add a comment"]');
+  const mark = box?.parentElement?.querySelector('[data-editor-mention]');
+  if (!box || !mark) return null;
+  const outer = box.getBoundingClientRect();
+  const at = mark.getBoundingClientRect();
+  return {
+    text: mark.textContent,
+    width: at.width,
+    height: at.height,
+    inside: at.left >= outer.left - 1 && at.right <= outer.right + 1 && at.top >= outer.top - 1 && at.bottom <= outer.bottom + 1,
+    firstLine: at.top - outer.top < 40,
+  };
+});
+check(
+  drawn !== null && drawn.text === `@${AGENT}` && drawn.width > 20 && drawn.height > 8 && drawn.inside && drawn.firstLine,
+  `the mention is tinted where the box draws it, while typing (${JSON.stringify(drawn)})`,
+  `the typed mention was not tinted on the box: ${JSON.stringify(drawn)}`,
+);
+await composer.fill('');
+
 // --- and the link goes where it says ----------------------------------------
 
 await link.click();

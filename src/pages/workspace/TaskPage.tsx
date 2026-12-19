@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 
+import { costAmount, startChat, tokensSpent } from '../../api/chat';
+import { fetchWorkspace } from '../../api/workspaces';
 import { fetchLlmSessionEvents, fetchSessionScratchpad, fetchSessionScratchpads } from '../../api/llmSessions';
 import type { LlmSessionEvent, SessionScratchpad, SessionScratchpadContent } from '../../api/llmSessions';
 import type { SessionUser } from '../../api/session';
@@ -22,6 +24,7 @@ import { timeAgo } from '../../api/tools';
 import { AppShell } from '../../components/AppShell';
 import { AutoRefresh } from '../../components/AutoRefresh';
 import { CallLine } from '../../components/CallLine';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
 import { Markdown } from '../../components/Markdown';
@@ -29,7 +32,7 @@ import { Thinking } from '../../components/Thinking';
 import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { shellUser } from '../../session/user';
 import styles from './TaskPage.module.css';
-import { t } from '../../i18n';
+import { t, tf } from '../../i18n';
 import { zoned } from '../../session/timeZone';
 
 export interface TaskPageProps {
@@ -106,8 +109,34 @@ function excerpt(title: string): string {
   return `${cut.slice(0, space > 24 ? space : 44).trimEnd()}…`;
 }
 
+/**
+ * What a task has spent, in the words the chat's line uses: "19,383,678 tokens
+ * (16,299,530 cached) · $0.83". The money only where a model carried a price -
+ * an unpriced run says its tokens and no "$0" - with a "+" where some of its
+ * calls had none. Null before anything was spent.
+ */
+function spentLine(spent: Task['spent']): string | null {
+  if (spent == null) return null;
+  const tokens = tokensSpent(spent.inputTokens + spent.outputTokens, spent.cachedInputTokens);
+  if (tokens === null) return null;
+  const cost = spent.cost !== null && Number(spent.cost) > 0 ? costAmount(Number(spent.cost)) : null;
+  return cost === null ? tokens : `${tokens} · ${cost}${spent.partlyUnpriced ? '+' : ''}`;
+}
+
 export function TaskPage({ session, onSignOut }: TaskPageProps) {
   const { workspaceId = '', taskId = '' } = useParams();
+  const navigate = useNavigate();
+  /** Whether this workspace shows what a session has cost - the session page's own switch. */
+  const [costShown, setCostShown] = useState(true);
+  useEffect(() => {
+    if (workspaceId === '') return;
+    fetchWorkspace(workspaceId)
+      .then((found) => setCostShown(found?.sessionCostShown ?? true))
+      .catch(() => setCostShown(true));
+  }, [workspaceId]);
+  /** Continue in chat asked about: the chat writes into the task's session, which the workspace reads. */
+  const [askContinue, setAskContinue] = useState(false);
+  const [continueError, setContinueError] = useState<string | null>(null);
 
   const [task, setTask] = useState<Task | null>(null);
   const [log, setLog] = useState<LlmSessionEvent[]>([]);
@@ -246,6 +275,8 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
 
   const waiting = task === null ? null : openRequest(task);
   const over = task !== null && OVER.includes(task.status);
+  /** Waiting for the person: nothing is writing into its session, so it may be carried on in chat - stopped first. */
+  const waitingForYou = task !== null && task.status === 'WAITING';
   /** What has been said to it and not yet put in front of the agent. */
   const unread = task === null ? [] : task.messages.filter((one) => one.readAt === null);
 
@@ -359,6 +390,59 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
               </FieldHint>
             </span>
             {task.startedAt !== null && ` · started ${timeAgo(task.startedAt)}`}
+            {/*
+              What it has cost so far, beside what it has spent in turns and
+              time - the stream's state frames carry it as it moves, and the
+              timer's refresh reads it again.
+            */}
+            {costShown && spentLine(task.spent) !== null && (
+              <>
+                {' · '}
+                <span data-testid="task-spent">{spentLine(task.spent)}</span>
+              </>
+            )}
+            {task.sessionId !== null && (
+              <>
+                {' · '}
+                <Link
+                  className={styles.sessionLink}
+                  to={`/workspace/${workspaceId}/sessions/${task.sessionId}`}
+                  data-testid="task-session"
+                >
+                  {tf('Session #{id}', { id: String(task.sessionId) })}
+                </Link>
+                {' '}
+                {/*
+                  The session page's Continue in chat, from here: a chat bound to
+                  the task's session, holding what was already said and writing
+                  what is said next back into it. Only once the task has stopped -
+                  the chat is seeded from the session when it opens and a task
+                  still working would go on writing into the same session beside
+                  it, two conversations in one transcript.
+                */}
+                <button
+                  type="button"
+                  className={styles.continue}
+                  data-testid="task-continue"
+                  disabled={!over && !waitingForYou}
+                  title={
+                    over
+                      ? undefined
+                      : waitingForYou
+                        ? t('Stops the task, then carries its conversation on in a chat.')
+                        : t('Available once the task has stopped. Until then, say something to it below.')
+                  }
+                  onClick={() => setAskContinue(true)}
+                >
+                  {t('Continue in chat')}
+                </button>
+              </>
+            )}
+          </p>
+        )}
+        {continueError !== null && (
+          <p className={`${styles.notice} ${styles.noticeError}`} role="alert">
+            {continueError}
           </p>
         )}
       </header>
@@ -422,7 +506,13 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
                   </FieldHint>
                 </span>
               </p>
-              <p className={styles.asks}>{waiting.asks}</p>
+              {/*
+                What the agent wrote, so markdown - links, bold, code and lists
+                drawn rather than shown as the asterisks it typed.
+              */}
+              <div className={styles.asks} data-testid="task-asks">
+                <Markdown issuesIn={workspaceId}>{waiting.asks}</Markdown>
+              </div>
 
               {/*
                 How long it will stand here, which is the one thing a parked
@@ -759,6 +849,26 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
           )}
         </>
       )}
+      <ConfirmDialog
+        subject={askContinue && task !== null ? task.title : null}
+        kind="continueShared"
+        onClose={() => setAskContinue(false)}
+        onConfirm={async () => {
+          if (task === null || task.sessionId === null) return;
+          setContinueError(null);
+          try {
+            // A task waiting for its person is stopped first, so the chat is the only thing writing into the session.
+            if (task.status === 'WAITING') await stopTask(task.id);
+            // The agent is left for the server to read off the session, as the session page does.
+            const chat = await startChat(workspaceId, task.title, undefined, String(task.sessionId));
+            setAskContinue(false);
+            navigate(`/chat/${chat.id}`);
+          } catch (cause) {
+            setAskContinue(false);
+            setContinueError(cause instanceof Error ? cause.message : t('That conversation could not be continued.'));
+          }
+        }}
+      />
     </AppShell>
   );
 }

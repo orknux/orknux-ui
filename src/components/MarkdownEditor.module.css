@@ -42,7 +42,22 @@
   color: var(--color-text-muted);
 }
 
+/*
+ * The box and the tints behind it, stacked in one grid cell rather than
+ * positioned: a positioned wrapper would become the box's offset parent, and
+ * the mention list is placed from the box's offsets within the editor.
+ */
+.field {
+  display: grid;
+}
+
+.field > * {
+  grid-area: 1 / 1;
+}
+
 .area {
+  width: 100%;
+  min-width: 0;
   padding: var(--space-12);
   background: none;
   border: 0;
@@ -51,6 +66,34 @@
   font-size: var(--text-md);
   color: var(--color-text-primary);
   resize: vertical;
+  scrollbar-gutter: stable;
+}
+
+/*
+ * The same text as the box, invisible, under it. Every property that decides
+ * where a glyph lands - font, size, padding, wrapping, the scrollbar's room -
+ * is the box's, or the tints drift off the names as the lines break.
+ * `contain: size` so a long text cannot stretch the cell: the box decides the
+ * height, and this is scrolled with it.
+ */
+.marks {
+  contain: size;
+  overflow: hidden;
+  padding: var(--space-12);
+  font: inherit;
+  font-size: var(--text-md);
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  scrollbar-gutter: stable;
+}
+
+/* A mention as it is typed: the tint a channel's composer gives one. */
+.typedMention {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-accent-brand) 28%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent-brand) 28%, transparent);
 }
 
 /*

@@ -193,6 +193,20 @@
   background-color: var(--color-accent-brand);
 }
 
+/* A provider's vendor mark: drawn in the text colour, so it follows the same two states as the icons. */
+.resultLogo {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-muted);
+}
+
+.resultAt .resultLogo {
+  color: var(--color-accent-brand);
+}
+
 /*
  * Takes the free space, so the icon stays left and the section stays right — and
  * clips rather than wraps, because these are workflow and memory names now, and a

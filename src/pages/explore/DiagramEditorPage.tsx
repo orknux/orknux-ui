@@ -3306,7 +3306,7 @@ export function DiagramEditorPage({ session, onSignOut }: DiagramEditorPageProps
 
   return (
     <AppShell
-      title={t('Diagram editor')}
+      title={diagram?.name || t('Diagram editor')}
       user={shellUser(session)}
       workspacePath={`/workspace/${workspaceId}`}
       showAdmin={session.admin}

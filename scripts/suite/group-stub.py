@@ -47,6 +47,14 @@ class Stub(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        # Only the model list: anything else is a 404, as on a real chat server. Answering every
+        # address made Orknux take this for stable-diffusion.cpp's server (it asks /sdcpp/v1/capabilities)
+        # and save the provider as that type.
+        if not self.path.rstrip("/").endswith("/models"):
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         body = json.dumps({"data": [{"id": "stub-group", "object": "model"}]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")

@@ -1,0 +1,85 @@
+/*
+ * An agent's face: round, on the surface with a ring, so a vendor's mark - drawn
+ * in the text's colour - reads on either theme as the chip it replaced did.
+ */
+.frame {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  color: var(--color-text-primary);
+}
+
+/* Where a page frames it itself, only the colour the mark is drawn in. */
+.ink {
+  color: var(--color-text-primary);
+}
+
+/* A provider with no mark of its own draws its initials; inside a round face, without the badge's square. */
+.frame > [data-provider-logo],
+.ink > [data-provider-logo] {
+  border: none;
+  font-weight: 600;
+}
+
+/*
+ * Each vendor in its own colour, the mark drawn in it on a faint wash of it, so a list of chats reads at a
+ * glance by who answers. Gemini's mark brings its own gradient; a vendor not named here keeps the text's colour.
+ */
+.frame:has([data-provider-logo]),
+.ink:has([data-provider-logo]) {
+  --brand: var(--color-text-primary);
+}
+
+.frame:has([data-provider-logo='ANTHROPIC']),
+.ink:has([data-provider-logo='ANTHROPIC']) {
+  --brand: #d97757;
+}
+
+.frame:has([data-provider-logo='GEMINI']),
+.ink:has([data-provider-logo='GEMINI']) {
+  --brand: #4c8df6;
+}
+
+.frame:has([data-provider-logo='AZURE_OPENAI']),
+.ink:has([data-provider-logo='AZURE_OPENAI']) {
+  --brand: #3b9bea;
+}
+
+.frame:has([data-provider-logo='LLAMA_CPP']),
+.ink:has([data-provider-logo='LLAMA_CPP']) {
+  --brand: #f0a04b;
+}
+
+.frame:has([data-provider-logo='OLLAMA']),
+.ink:has([data-provider-logo='OLLAMA']) {
+  --brand: #e5e7eb;
+}
+
+.frame:has([data-provider-logo='STABLE_DIFFUSION_CPP']),
+.frame:has([data-provider-logo='STABLE_DIFFUSION_WEBUI']),
+.ink:has([data-provider-logo='STABLE_DIFFUSION_CPP']),
+.ink:has([data-provider-logo='STABLE_DIFFUSION_WEBUI']) {
+  --brand: #a78bfa;
+}
+
+.frame:has([data-provider-logo='SYSTEM_ONE']),
+.ink:has([data-provider-logo='SYSTEM_ONE']) {
+  --brand: #34d399;
+}
+
+.frame:has([data-provider-logo]) {
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 16%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--color-border));
+}
+
+/* A face a page frames itself takes the same wash, over the page's own frame. */
+.ink:has([data-provider-logo]) {
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 16%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--color-border));
+}

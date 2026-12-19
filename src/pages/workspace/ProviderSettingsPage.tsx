@@ -38,6 +38,8 @@ import { t } from '../../i18n';
 import { withScheme } from '../../components/address';
 import { Select } from '../../components/Select';
 import { useInterruptible } from '../../components/useInterruptible';
+import { useHoverHint } from '../../components/HoverHint';
+import { ProviderLogo } from '../../components/ProviderLogo';
 
 export interface ProviderSettingsPageProps {
   session: SessionUser;
@@ -46,12 +48,14 @@ export interface ProviderSettingsPageProps {
 
 // The type says what the endpoint speaks, not who is answering at it, which is
 // why there is no entry here for a provider we have not heard of. Anything that
-// speaks the OpenAI shape at an address of its own - a local server, a gateway,
-// Google's OpenAI-compatible surface - is OpenAI with its own endpoint typed
-// below, and that is exactly what the "Custom" this replaces was sending.
+// speaks the OpenAI shape at an address of its own - a local server, a gateway -
+// is OpenAI with its own endpoint typed below, and that is exactly what the
+// "Custom" this replaces was sending.
 const PROVIDER_TYPES: ProviderType[] = [
   'OPENAI',
   'ANTHROPIC',
+  // Google's own OpenAI-compatible surface, with Google's address filled in.
+  'GEMINI',
   'AZURE_OPENAI',
   'OLLAMA',
   // OpenAI-shaped, and also asked how far it has read a prompt - minutes of nothing otherwise. Issue #627.
@@ -83,6 +87,22 @@ function toNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/**
+ * The address a hosted vendor serves everybody at, which the form fills in by
+ * itself. Only these: every other type's hint is an example - a resource name
+ * of yours, a port on your machine - and filling one in would be a guess.
+ */
+export function knownEndpoint(type: ProviderType): string | null {
+  switch (type) {
+    case 'OPENAI':
+    case 'ANTHROPIC':
+    case 'GEMINI':
+      return endpointHint(type);
+    default:
+      return null;
+  }
+}
+
 /** What each type's endpoint usually looks like, as a hint and nothing more. */
 function endpointHint(type: ProviderType): string {
   switch (type) {
@@ -90,6 +110,9 @@ function endpointHint(type: ProviderType): string {
       return 'https://api.openai.com/v1';
     case 'ANTHROPIC':
       return 'https://api.anthropic.com/v1';
+    // Google's OpenAI-compatible surface, which is the one the server speaks to Gemini.
+    case 'GEMINI':
+      return 'https://generativelanguage.googleapis.com/v1beta/openai';
     case 'AZURE_OPENAI':
       return 'https://myinstance.openai.azure.com';
     case 'OLLAMA':
@@ -124,9 +147,11 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
   const { variables, refresh: refreshVariables } = useWorkspaceVariables(workspaceId);
 
   const [provider, setProvider] = useState<ModelProvider | null>(null);
-  const [name, setName] = useState('');
+  // A new provider starts named after its starting type, as its address starts as that type's; see the type picker.
+  const [name, setName] = useState(() => (providerId === undefined ? providerTypeLabel('OPENAI') : ''));
   const [type, setType] = useState<ProviderType>('OPENAI');
-  const [endpoint, setEndpoint] = useState('');
+  // A new provider starts on OpenAI, so with OpenAI's address; an existing one is loaded over it.
+  const [endpoint, setEndpoint] = useState(() => (providerId === undefined ? (knownEndpoint('OPENAI') ?? '') : ''));
   const [authMethod, setAuthMethod] = useState<ProviderAuthMethod>('API_KEY');
   const [apiVersion, setApiVersion] = useState(API_VERSIONS[0]);
   const [deploymentName, setDeploymentName] = useState('');
@@ -517,6 +542,16 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
    * finished, so Create stays on.
    */
   const changed = useDirty(values(), [adding ? null : loaded]);
+  const { hintFor, hint } = useHoverHint();
+  // Why Test Connection cannot run yet, said on hover; null when it can.
+  const testBlocked =
+    name.trim() === '' && endpoint.trim() === ''
+      ? t('Fill in the Display Name and the API Endpoint first.')
+      : name.trim() === ''
+        ? t('Fill in the Display Name first.')
+        : endpoint.trim() === ''
+          ? t('Fill in the API Endpoint first.')
+          : null;
 
   return (
     <AppShell
@@ -568,8 +603,21 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
                     id="provider-type"
                     className={`${styles.input} ${styles.select}`}
                     value={type}
-                    onChange={(picked) => setType(picked as ProviderType)}
+                    onChange={(picked) => {
+                      const next = picked as ProviderType;
+                      // The vendor's own address follows the type, unless somebody typed one of their own:
+                      // an empty box, or the address the last type filled in, is replaced.
+                      const filled = endpoint.trim() === '' || PROVIDER_TYPES.some((other) => knownEndpoint(other) === endpoint.trim());
+                      if (filled) setEndpoint(knownEndpoint(next) ?? '');
+                      // And the name follows it the same way: an empty one, or the last type's own label, becomes
+                      // this type's ("Google Gemini"); a name somebody typed is theirs and stays.
+                      const named = name.trim() === '' || PROVIDER_TYPES.some((other) => providerTypeLabel(other) === name.trim());
+                      if (named) setName(providerTypeLabel(next));
+                      setType(next);
+                    }}
                     chevron={false}
+                    prefix={<ProviderLogo type={type} />}
+                    optionPrefix={(option) => <ProviderLogo type={option as ProviderType} />}
                   >
                     {PROVIDER_TYPES.map((option) => (
                       <option key={option} value={option}>
@@ -701,7 +749,7 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
               Every type that can draw edits through the same standard interface, so every one of them asks;
               it was offered on two, and could not be set on a WebUI, llama.cpp, Ollama or Azure provider.
             */}
-            {type !== 'ANTHROPIC' && type !== 'SYSTEM_ONE' && (
+            {type !== 'ANTHROPIC' && type !== 'SYSTEM_ONE' && type !== 'GEMINI' && (
               <div className={styles.fieldRow}>
                 <div className={styles.field}>
                   <span className={styles.labelWithHint}>
@@ -1205,17 +1253,25 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
               </>
             )}
           </div>
-          {/* Beside Discard and Save, where every other action on what was typed is. */}
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            onClick={() => void handleTest()}
-            disabled={!testing && (name.trim() === '' || endpoint.trim() === '')}
-            aria-busy={testing}
-            data-status-action=""
+          {/* Beside Discard and Save, where every other action on what was typed is.
+              A disabled button gets no pointer events, so the hint saying why is on a span around it. */}
+          <span
+            className={styles.testHold}
+            data-testid="provider-test-hold"
+            {...(testBlocked ? hintFor(testBlocked) : {})}
           >
-            {testing ? t('Stop testing') : t('Test Connection')}
-          </button>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={() => void handleTest()}
+              disabled={!testing && testBlocked !== null}
+              aria-busy={testing}
+              data-status-action=""
+            >
+              {testing ? t('Stop testing') : t('Test Connection')}
+            </button>
+          </span>
+          {hint}
           <DiscardButton onDiscard={discard} disabled={saving || !changed} />
       <ConfirmDialog
         subject={confirmingRemove ? (provider?.name ?? name) : null}

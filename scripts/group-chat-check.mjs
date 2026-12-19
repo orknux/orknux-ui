@@ -137,10 +137,16 @@ const quiet = await page.evaluate(() => {
     // From where the conversation's content starts: a notice sits on the left, as the messages do, not centred.
     left: Math.abs(box.left - (log.left + pad)),
     hintLeft: hint ? Math.abs(hint.getBoundingClientRect().left - (log.left + pad)) : 0,
+    // Set apart from a message: an outline, a fill of its own and the info mark.
+    border: parseFloat(css.borderTopWidth) || 0,
+    filled: css.backgroundColor !== 'rgba(0, 0, 0, 0)' && css.backgroundColor !== 'transparent',
+    mark: line.querySelector('[data-notice-mark]') !== null,
   };
 });
 record(quiet !== null && quiet.size <= 13 && quiet.left <= 2 && quiet.hintLeft <= 2 && quiet.align !== 'center',
   `drawn quietly: small and on the left where the messages start (${JSON.stringify(quiet)})`);
+record(quiet !== null && quiet.border >= 1 && quiet.filled && quiet.mark,
+  `and set apart from a message - outlined, filled, with the info mark (${JSON.stringify(quiet)})`);
 
 /* -------------------------------------------------------- the section */
 

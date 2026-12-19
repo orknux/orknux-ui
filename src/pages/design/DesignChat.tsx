@@ -11,6 +11,7 @@ import rotateIcon from '../../assets/rotate-cw.svg';
 import sendIcon from '../../assets/send.svg';
 import { Loader } from '../../components/Loader';
 import { Markdown } from '../../components/Markdown';
+import { pasteAsCode } from '../../components/pastedCode';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { CopyButton } from '../../components/CopyButton';
 import { Select } from '../../components/Select';
@@ -400,6 +401,7 @@ export function DesignChat(props: DesignChatProps) {
               from a spreadsheet - which carries both - still pastes the words.
             */
             onPaste={(event) => {
+              if (pasteAsCode(event)) return;
               if (!files.allowed) return;
               const pasted = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'));
               if (pasted.length === 0 || event.clipboardData.getData('text/plain') !== '') return;

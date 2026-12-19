@@ -355,6 +355,23 @@
   min-height: 0;
 }
 
+/*
+ * The log and, on its right, the side panel (ChatSidePanel). Only the log's
+ * row: the title bar above and the composer below keep the chat's whole width
+ * whether the panel is open or not.
+ */
+.logRow {
+  position: relative;
+  display: flex;
+  flex: 1 0 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.logRow > .log {
+  min-width: 0;
+}
+
 /* Over the whole conversation while files are dragged across it: where they go if let go. */
 .dropZone {
   position: absolute;
@@ -611,15 +628,24 @@
   color: var(--color-text-primary);
 }
 
+/* As tall as the window allows, up to about fourteen rows: at 280px a workspace of agents and models was a five-row slot. */
 .pickerList {
   display: flex;
   flex-direction: column;
-  max-height: 280px;
+  max-height: min(560px, calc(100vh - 200px));
   overflow-y: auto;
+}
+
+/* An entry and, beside it, the pin that keeps it at the top of the list. */
+.pickerRow {
+  display: flex;
+  align-items: stretch;
 }
 
 .pickerEntry,
 .pickerEntryCurrent {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-8);
@@ -654,6 +680,40 @@
 .pickerEntry:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/*
+ * Out of sight until the row is hovered or the pin is reached by keyboard, so a
+ * long list is not a column of pins; a pinned one stays drawn, in the accent,
+ * because that is how somebody sees at a glance what they pinned.
+ */
+.pickerPin {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.pickerRow:hover .pickerPin,
+.pickerPin:focus-visible,
+.pickerPinOn {
+  opacity: 1;
+}
+
+.pickerPin:hover {
+  background: var(--color-border);
+}
+
+/* A touch screen has no hover to reveal it with. */
+@media (hover: none) {
+  .pickerPin {
+    opacity: 1;
+  }
 }
 
 .pickerNote {
@@ -730,6 +790,96 @@
   --event-pad-y: var(--space-6);
   --event-pad-x: var(--space-10);
   --event-gap: var(--space-6);
+}
+
+/* The chat's goal: a card at the messages' reading width, the status and progress on top, the review below. */
+.goalCard {
+  max-width: 80ch;
+  margin: var(--space-8) 0;
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-violet);
+  border-radius: var(--radius-8);
+  background: var(--color-violet-soft);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.goalHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  flex-wrap: wrap;
+}
+
+.goalLabel {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.goalStatus {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-violet);
+  border: 1px solid currentColor;
+}
+
+.goalStatus[data-goal-status="MET"] {
+  color: var(--color-success);
+}
+
+.goalStatus[data-goal-status="EXHAUSTED"],
+.goalStatus[data-goal-status="NOT_MET_YET"] {
+  color: var(--color-warning, #f59e0b);
+}
+
+.goalStatus[data-goal-status="STOPPED"] {
+  color: var(--color-text-muted);
+}
+
+.goalCount {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.goalBar {
+  width: 80px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.goalBarFill {
+  display: block;
+  height: 100%;
+  background: var(--color-violet);
+}
+
+.goalWhat {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.goalUntil {
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+
+.goalFeedback {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: 1.55;
+  color: var(--color-text-primary);
+  white-space: pre-wrap;
 }
 
 .goalLine {
@@ -985,6 +1135,8 @@
   transition: opacity 120ms ease;
 }
 
+.personInTurn:hover .rowActions,
+.personInTurn:focus-within .rowActions,
 .userRow:hover .rowActions,
 .userRow:focus-within .rowActions,
 .assistantRow:hover .rowActions,
@@ -1277,6 +1429,49 @@
 
 .composerGhostTyped {
   color: transparent;
+}
+
+/* A command in what is typed: a tint behind the word, which the box above still draws. */
+.composerCommand {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-accent-brand) 28%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent-brand) 28%, transparent);
+}
+
+/*
+ * A fenced block in what is typed: a band the width of the box behind its
+ * lines, with an edge on the left. No padding, margin or border - anything
+ * that takes room moves where the lines break, and the overlay's lines must
+ * break where the textarea's do. The edge is a shadow for that reason.
+ */
+.composerCode {
+  display: block;
+  background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-accent-brand) 60%, transparent);
+}
+
+/*
+ * A fence's backticks: covered solid, in exactly the block's colour - the band over the box - so they
+ * are gone rather than dimmed. Only the backticks: what follows them on the line stays readable.
+ * The text in the overlay stays (transparent) so the line keeps its width and nothing moves.
+ */
+.composerFence {
+  position: relative;
+  background: color-mix(in srgb, var(--color-text-primary) 7%, var(--color-surface-raised));
+}
+
+.composerFence[data-label]::after {
+  content: attr(data-label);
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .composerGhostWords {
@@ -2249,10 +2444,9 @@ button.attachmentName {
   justify-content: flex-end;
 }
 
-/* A question in the thread sits in the message column: past the avatar, no wider than an answer. */
-.requestRow {
-  max-width: calc(80ch + 48px);
-  padding-left: 48px;
+/* A card drawn on its own, as its asker's line: no wider than a card among the lines. */
+.requestBody {
+  max-width: 80ch;
 }
 
 /* And among a turn's calls, inside the answer, no wider than its text. */
@@ -2690,4 +2884,28 @@ button.attachmentName {
   margin: 0;
   font-weight: 600;
   color: var(--color-text);
+}
+
+/* Puts a finished goal away; at the header's far end, quiet until pointed at. */
+.goalDismiss {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: var(--radius-4, 4px);
+  cursor: pointer;
+}
+
+.goalDismiss:hover,
+.goalDismiss:focus-visible {
+  color: var(--color-text);
+  background: var(--color-surface-hover, rgba(255, 255, 255, 0.06));
+}
+
+/* Holds an agent's face in the chat list's row of faces; the face inside keeps the row's overlap. */
+.faceHolder {
+  display: contents;
 }

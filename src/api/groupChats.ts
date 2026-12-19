@@ -1,3 +1,4 @@
+import type { ProviderType } from './models';
 import { graphql } from './client';
 import { payloadOf, readEventStream } from './sse';
 
@@ -20,6 +21,10 @@ export interface GroupChatMember {
   replies: GroupChatReplies | null;
   /** What follows @ to name them: a person's username, an agent's name. */
   mention: string;
+  /** An agent's model's kind of provider, drawn as its face; null for a person, absent from a server before it. */
+  providerType?: ProviderType | null;
+  /** An agent's own icon, which wins over the provider's mark; null for a person or where none was chosen. */
+  icon?: string | null;
 }
 
 export interface GroupChat {
@@ -43,6 +48,25 @@ export interface GroupChatMessage {
   agentId: string | null;
   authorName: string;
   at: string | null;
+  /** The emoji put on it, in the order they were put on: one per member per emoji. */
+  reactions: GroupChatReaction[];
+}
+
+/** One emoji one member - a person or an agent - put on a message. */
+export interface GroupChatReaction {
+  emoji: string;
+  kind: 'PERSON' | 'AGENT';
+  username: string | null;
+  agentId: string | null;
+  /** What they were called when they reacted. */
+  name: string;
+  at: string;
+}
+
+/** A reaction put on ([on]) or taken back, as the `reaction` frame tells it, with the message's place. */
+export interface GroupChatReactionChange extends GroupChatReaction {
+  index: number;
+  on: boolean;
 }
 
 export type GroupChatNoticeKind = 'STARTED' | 'ADDED' | 'REMOVED' | 'LEFT' | 'RENAMED' | 'REPLIES';
@@ -75,8 +99,14 @@ export interface GroupChatCandidates {
 }
 
 const GROUP_FIELDS =
-  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct members { id kind username agentId name replies mention }';
-const MESSAGE_FIELDS = 'index content username agentId authorName at';
+  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct members { id kind username agentId name replies mention providerType icon }';
+const REACTION_FIELDS = 'emoji kind username agentId name at';
+const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} }`;
+
+/** A message as this page holds it: one from a frame or an older answer may come without its reactions. */
+function withReactions(message: GroupChatMessage): GroupChatMessage {
+  return { ...message, reactions: (message.reactions ?? []).map((one) => ({ ...one, agentId: one.agentId === null ? null : String(one.agentId) })) };
+}
 const NOTICE_FIELDS = 'id index kind actorUsername actorName people agents detail at text';
 
 export async function fetchGroupChats(workspaceId: string): Promise<GroupChat[]> {
@@ -115,7 +145,59 @@ export async function fetchGroupChatMessages(id: string): Promise<GroupChatMessa
     `query GroupChatMessages($id: ID!) { groupChatMessages(id: $id) { ${MESSAGE_FIELDS} } }`,
     { id },
   );
-  return data.groupChatMessages;
+  return data.groupChatMessages.map(withReactions);
+}
+
+/**
+ * Puts [emoji] on the message at [index], or with [on] false takes the caller's own back; the message's
+ * reactions as they now are. Every page following the group chat hears it as a `reaction` frame.
+ */
+export async function reactToGroupChatMessage(groupChatId: string, index: number, emoji: string, on: boolean): Promise<GroupChatReaction[]> {
+  const data = await graphql<{ reactToGroupChatMessage: GroupChatReaction[] }>(
+    `mutation ReactToGroupChatMessage($groupChatId: ID!, $index: Int!, $emoji: String!, $on: Boolean!) {
+       reactToGroupChatMessage(groupChatId: $groupChatId, messageIndex: $index, emoji: $emoji, on: $on) { ${REACTION_FIELDS} }
+     }`,
+    { groupChatId, index, emoji, on },
+  );
+  return data.reactToGroupChatMessage;
+}
+
+/**
+ * How the sentence being typed in a group chat might go on: only the words that would follow [text], or
+ * null where there is nothing to suggest. The group chat's sentence completion, as a chat's is; nothing is
+ * written into it.
+ */
+export async function fetchGroupChatCompletion(id: string, text: string, signal?: AbortSignal): Promise<string | null> {
+  const data = await graphql<{ groupChatCompletion: string | null }>(
+    'query GroupChatCompletion($id: ID!, $text: String!) { groupChatCompletion(id: $id, text: $text) }',
+    { id, text },
+    signal,
+  );
+  return data.groupChatCompletion;
+}
+
+/**
+ * How far one member - a person or an agent - has read: the newest message's index, and when they got
+ * there. An agent has read a message once its turn took it in, whether it answered, passed or judged it
+ * was not for it.
+ */
+export interface GroupChatRead {
+  memberId: string;
+  kind: 'PERSON' | 'AGENT';
+  username: string | null;
+  agentId: string | null;
+  name: string;
+  index: number;
+  at: string | null;
+}
+
+/** Where every member of a group chat has read up to: one entry per member who has read anything. */
+export async function fetchGroupChatReads(id: string): Promise<GroupChatRead[]> {
+  const data = await graphql<{ groupChatReads: GroupChatRead[] }>(
+    `query GroupChatReads($id: ID!) { groupChatReads(id: $id) { memberId kind username agentId name index at } }`,
+    { id },
+  );
+  return data.groupChatReads;
 }
 
 /** What happened in a group chat, in order, each placed among the messages by its index. */
@@ -193,7 +275,7 @@ export async function sendGroupChatMessage(id: string, text: string): Promise<Gr
     `mutation SendGroupChatMessage($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { ${MESSAGE_FIELDS} } }`,
     { id, text },
   );
-  return data.sendGroupChatMessage;
+  return withReactions(data.sendGroupChatMessage);
 }
 
 export async function markGroupChatRead(id: string): Promise<void> {
@@ -233,6 +315,24 @@ export interface GroupWorking {
   frames: GroupWorkFrame[];
 }
 
+/** An agent named by its id and name: one reading a message, or one waiting to answer. */
+export interface GroupAgentRef {
+  agentId: string;
+  name: string;
+}
+
+/**
+ * An agent named by another agent and not woken, because the agents had spent the answers to each other a
+ * person's message allows: who it was, who named it, and how many answers they had - null from a server
+ * that did not say.
+ */
+export interface GroupHeld {
+  agentId: string;
+  name: string | null;
+  by: string | null;
+  allowance: number | null;
+}
+
 /** The server refused to let this reader follow the group chat; following again would be refused too. */
 export class FollowRefused extends Error {}
 
@@ -246,8 +346,18 @@ export interface GroupChatStreamHandlers {
   onIdle: (agentId: string) => void;
   /** Something said about an agent that is not a message: passed, stopped, failed, or held back by the allowance. */
   onNote: (kind: 'passed' | 'stopped' | 'failed' | 'held', agentId: string, name: string | null, reason: string | null) => void;
+  /** An agent named by an agent and not woken; given to [onNote] as `held` where this is not handled. */
+  onHeld?: (held: GroupHeld) => void;
   /** Who is in it, or what it is called, changed: read it again. */
   onMembers: () => void;
+  /** An agent is deciding whether a person's message is for it (null: nobody is, now) - "is reading". */
+  onReading?: (reading: GroupAgentRef | null) => void;
+  /** The agents waiting to answer behind the one working, in order - the whole list each time it changes. */
+  onQueued?: (queued: GroupAgentRef[]) => void;
+  /** Somebody's read receipt moved. */
+  onRead?: (read: GroupChatRead) => void;
+  /** Somebody put an emoji on a message, or took one back. */
+  onReaction?: (change: GroupChatReactionChange) => void;
   /** It was deleted, or the reader was taken out of it. */
   onGone: () => void;
 }
@@ -274,10 +384,27 @@ export async function followGroupChat(id: string, handlers: GroupChatStreamHandl
     switch (frame.event) {
       case 'state':
         handlers.onState(((payload.working as GroupWorking[] | undefined) ?? []).map((one) => ({ ...one, frames: one.frames ?? [] })));
+        // A server older than read receipts sends neither list; nothing is reading or waiting there, as far as it says.
+        handlers.onReading?.(((payload.reading as GroupAgentRef[] | undefined) ?? [])[0] ?? null);
+        handlers.onQueued?.((payload.queued as GroupAgentRef[] | undefined) ?? []);
+        break;
+      case 'reading':
+        handlers.onReading?.({ agentId: text('agentId') ?? '', name: text('name') ?? '' });
+        break;
+      case 'queued':
+        handlers.onQueued?.(((payload.agents as GroupAgentRef[] | undefined) ?? []).map((one) => ({ agentId: String(one.agentId), name: one.name ?? '' })));
+        break;
+      case 'read':
+        handlers.onRead?.(payload as unknown as GroupChatRead);
         break;
       case 'message':
-        handlers.onMessage(payload as unknown as GroupChatMessage);
+        handlers.onMessage(withReactions(payload as unknown as GroupChatMessage));
         break;
+      case 'reaction': {
+        const change = payload as unknown as GroupChatReactionChange;
+        handlers.onReaction?.({ ...change, agentId: change.agentId === null || change.agentId === undefined ? null : String(change.agentId) });
+        break;
+      }
       case 'notice': {
         const notice = payload as unknown as GroupChatNotice;
         handlers.onNotice({ ...notice, id: String(notice.id), people: notice.people ?? [], agents: notice.agents ?? [] });
@@ -292,10 +419,21 @@ export async function followGroupChat(id: string, handlers: GroupChatStreamHandl
       case 'idle':
         handlers.onIdle(text('agentId') ?? '');
         break;
+      case 'held':
+        if (handlers.onHeld !== undefined) {
+          handlers.onHeld({
+            agentId: text('agentId') ?? '',
+            name: text('name'),
+            by: text('by'),
+            allowance: typeof payload.allowance === 'number' ? payload.allowance : null,
+          });
+          break;
+        }
+        handlers.onNote(frame.event, text('agentId') ?? '', text('name'), text('reason'));
+        break;
       case 'passed':
       case 'stopped':
       case 'failed':
-      case 'held':
         handlers.onNote(frame.event, text('agentId') ?? '', text('name'), text('reason'));
         break;
       case 'members':

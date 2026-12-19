@@ -7,6 +7,9 @@
  *   boxes    - the same, where any box was opened in the period; otherwise it says none was
  *   columns  - each row names its workspace, as a link; an agent that still
  *              exists is a link to its settings, and a box to its page
+ *   tokens   - Tools draws the tokens each tool's results took and what its
+ *              definition costs, as numbers (or a dash for an unknown definition),
+ *              sortable, with a tile for the total; Boxes draws none of it
  *   type     - Tools has a Type filter listing where its tools come from, with
  *              counts; choosing one leaves only rows of that type
  *   export   - every report - Usage, Ratings, Errors, Flags, Tools, Boxes -
@@ -56,6 +59,38 @@ async function opened(kind) {
   record(kind === 'tools' && icons.length === 0 ? true : icons.length > 0 && icons.every((one) => one.text === '' && one.icon && one.tab === '_blank'), `${kind}: a ${kind === 'tools' ? 'tool' : 'box'} with a page has the grants lists' arrow, opening a new tab (${icons.length})`);
   const named = await card.locator('[data-testid="use-agent-link"], [data-testid="use-workspace-link"]').evaluateAll((all) => all.map((one) => (one.textContent ?? '').trim()));
   record(named.length > 0 && named.every((one) => one !== ''), `${kind}: an agent's and a workspace's name is the link itself (${named.slice(0, 2).join(', ')})`);
+  /* Tokens: the Tools report alone, estimated from characters - what the model wrote to call (output), what came back (input), the declaration (input). */
+  const TOKEN_HEAD = /call tokens|answer tokens|per call|definition/;
+  const tokenHeads = heads.filter((one) => TOKEN_HEAD.test(one));
+  if (kind === 'tools') {
+    record(
+      tokenHeads.length === 5 &&
+        /^call tokens \(output\)/.test(tokenHeads[0]) && /^output per call/.test(tokenHeads[1]) &&
+        /^answer tokens \(input\)/.test(tokenHeads[2]) && /^input per call/.test(tokenHeads[3]) &&
+        /^definition tokens \(input, every request\)/.test(tokenHeads[4]),
+      `tools: Call tokens (output), Output per call, Answer tokens (input), Input per call and Definition tokens (input, every request), in that order (${tokenHeads.join(' | ')})`,
+    );
+    const cells = await card
+      .locator('[data-testid="use-call-tokens"], [data-testid="use-average-call-tokens"], [data-testid="use-result-tokens"], [data-testid="use-average-tokens"], [data-testid="use-definition-tokens"]')
+      .evaluateAll((all) => all.map((one) => (one.textContent ?? '').trim()));
+    record(cells.length === count * 5 && cells.every((one) => /^(\d+(\.\d)?[KM]?|—)$/.test(one)), `tools: every row draws its five token cells as numbers (${cells.slice(0, 10).join(', ')})`);
+    const sortable = await card.locator('thead th[aria-sort], thead th [aria-sort]').evaluateAll((all) => all.map((one) => (one.textContent ?? '').trim().toLowerCase()));
+    record(sortable.filter((one) => TOKEN_HEAD.test(one)).length === 5, `tools: the token columns sort (${sortable.join(' | ')})`);
+    // Each token heading says in its help which side of the model it is: output for the call, input for the answer and the declaration.
+    const helps = await card.locator('thead th [data-help]').evaluateAll((all) => all.map((one) => ({ head: (one.textContent ?? '').trim().toLowerCase(), help: one.getAttribute('data-help') ?? '' })));
+    const helpOf = (pattern) => helps.find((one) => pattern.test(one.head))?.help ?? '';
+    record(/wrote to call the tool.*output tokens/i.test(helpOf(/^call tokens/)), `tools: Call tokens' help says it is what the model wrote, output (${helpOf(/^call tokens/)})`);
+    record(/sent back.*input on every later round/i.test(helpOf(/^answer tokens/)), `tools: Answer tokens' help says the model reads it as input on every later round (${helpOf(/^answer tokens/)})`);
+    record(/every request.*input/i.test(helpOf(/^definition/)), `tools: Definition's help says it is input on every request (${helpOf(/^definition/)})`);
+    const titled = await card.locator('thead th button[data-help]').first().getAttribute('title');
+    record(titled !== null && titled.startsWith(helps[0]?.help ?? '\u0000'), `tools: hovering a token heading shows its help (${(titled ?? '').slice(0, 60)})`);
+    const tile = (await card.innerText()).replace(/\s+/g, ' ');
+    record(/Call tokens.*output.*estimated from characters/i.test(tile), 'tools: a tile totals the call tokens, says they are output and estimated from characters');
+    record(/Answer tokens.*input.*estimated from characters/i.test(tile), 'tools: a tile totals the answer tokens, says they are input and estimated from characters');
+  } else {
+    record(tokenHeads.length === 0, `boxes: no token columns (${heads.join(' | ')})`);
+    record((await card.locator('thead th [data-help]').count()) === 0, 'boxes: no heading carries token help');
+  }
   if (kind === 'boxes') {
     const boxes = await card.getByTestId('use-subject-link').evaluateAll((all) => all.map((one) => one.getAttribute('href')));
     record(boxes.length > 0 && boxes.every((href) => /^\/admin\/boxes\/[^/]+$/.test(href)), `boxes: a box is a link to its page (${boxes[0]})`);
@@ -101,6 +136,13 @@ async function exported(kind, testId) {
       ? bytes.length > 0 && bytes.toString('utf8').replace(/^\uFEFF/, '').split(/\r?\n/)[0].includes(',')
       : bytes.length > 0 && bytes[0] === 0x50 && bytes[1] === 0x4b;
     record(ok, `export: ${kind} downloads as .${format} (${download?.suggestedFilename() ?? 'nothing'}, ${bytes.length} bytes)`);
+    if (kind === 'tools' && format === 'csv') {
+      const header = bytes.toString('utf8').replace(/^\uFEFF/, '').split(/\r?\n/)[0];
+      record(
+        /Call tokens \(output, estimated\)/.test(header) && /Answer tokens \(input, estimated\)/.test(header) && /Definition tokens \(input, every request, estimated\)/.test(header),
+        `export: the tools CSV carries the token columns, output and input (${header})`,
+      );
+    }
   }
   record((await box.locator('button').count()) === 1, `export: ${kind}'s Export is one button, its formats in a menu`);
   if (testId !== undefined) {

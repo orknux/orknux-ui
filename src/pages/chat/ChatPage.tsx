@@ -9,6 +9,7 @@ import {
   CALL_ROLE,
   THOUGHT_ROLE,
   chooseChatAgent,
+  chooseChatModel,
   chooseChatClaudeCode,
   fetchClaudeCodeChat,
   deleteChat,
@@ -34,11 +35,13 @@ import {
   spendKnown,
   thinkingTime,
   tokenCount,
+  tokensSpent,
   writingParts,
   readingShare,
   fetchChatGoal,
   startChatGoal,
   stopChatGoal,
+  dismissChatGoal,
   fetchChatFailure,
 } from '../../api/chat';
 import type {
@@ -68,12 +71,15 @@ import {
   uploadAttachments,
 } from '../../api/attachments';
 import type { Attachment } from '../../api/attachments';
+import { AgentAvatar, type AgentFace } from '../../components/AgentAvatar';
+import { ProviderLogo } from '../../components/ProviderLogo';
 import { AttachmentSound } from '../../components/AttachmentSound';
 import { AttachmentViewer } from '../../components/AttachmentViewer';
 import { CallLine } from '../../components/CallLine';
 import { ClaudeCodeGuide, ClaudeCodeSteps } from '../../components/ClaudeCodeGuide';
 import { ASK_EVERY_MS } from '../../components/NotificationBell';
 import { InteractionCard, PLAN_KIND, placeRequests } from '../../components/InteractionCard';
+import { keepComposerFocus } from '../../components/keepComposerFocus';
 import { ChatModeSwitch } from './ChatModeSwitch';
 import { fetchSessionRequests, type InteractionRequest } from '../../api/interactions';
 import { Thinking } from '../../components/Thinking';
@@ -89,6 +95,8 @@ import { fetchWorkspaceAgents } from '../../api/agents';
 import type { Agent } from '../../api/agents';
 import { fetchChatReviews, fetchSessionReviewsOffered } from '../../api/ratings';
 import { fetchCommandRunsOffered } from '../../api/commands';
+import { commandPieces, hasFence } from './commandMarks';
+import { ComposerMarks } from './ComposerMarks';
 import type { CommandRunOffer } from '../../api/commands';
 import type { ChatReview } from '../../api/ratings';
 import type { SessionUser } from '../../api/session';
@@ -103,6 +111,8 @@ import plusIcon from '../../assets/plus.svg';
 import micIcon from '../../assets/mic.svg';
 import refreshCwIcon from '../../assets/refresh-cw.svg';
 import searchIcon from '../../assets/search.svg';
+import pinIcon from '../../assets/pin.svg';
+import pinFilledIcon from '../../assets/pin-filled.svg';
 // Grey, not red: it sits in the title bar beside search and rename as one
 // action among several, and the confirm is where the warning belongs.
 import trashIcon from '../../assets/trash-grey.svg';
@@ -122,12 +132,15 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ReviewDialog } from '../../components/ReviewDialog';
 import { setSidebarCollapsed, useSidebarCollapsed } from '../../session/sidebar';
 import { useInstallation } from '../../session/installation';
+import { togglePinnedAnswerer, usePinnedAnswerers } from '../../session/pinnedAnswerers';
 import { shellUser } from '../../session/user';
 import { rememberWorkspace, useLastWorkspaceId } from '../../session/lastWorkspace';
 import { FieldHint } from '../../components/FieldHint';
 import { copyText } from '../../components/clipboard';
 import { OpenDefinitionIcon } from '../../components/OpenDefinitionIcon';
+import { ChatSidePanel, PanelMark, useChatSidePanel } from './ChatSidePanel';
 import { ChatWidgets } from '../../components/ChatWidgets';
+import { pasteAsCode } from '../../components/pastedCode';
 import { actOnChatWidget, fetchChatWidgets, removeChatWidget, type ChatWidget } from '../../api/widgets';
 import { PromptMeter, SpeedMeter, speedText } from './speedMeter';
 import styles from './ChatPage.module.css';
@@ -225,18 +238,34 @@ function progressLevelName(level: ProgressCommand['level']): string {
   }
 }
 
-/** What the picker offers: an agent, the person's own Claude Code, or a person to talk to directly. */
+/** What the picker offers: an agent, the person's own Claude Code, a model to talk to directly, or a person. */
 interface PickerEntry {
   id: string;
   label: string;
   /** A person's username, which a search finds them by as well as by their name. */
   hint?: string;
   enabled: boolean;
-  kind: 'agent' | 'claude' | 'person';
+  kind: 'agent' | 'claude' | 'model' | 'person';
+  /** An agent's or a model's face, drawn before its name. */
+  face?: AgentFace;
+  /** Pinned by this person: listed first, under its own heading, whatever it is. */
+  pinned?: boolean;
+}
+
+/**
+ * Which heading a picker entry falls under; Claude Code sits with the agents, as something that answers.
+ * Whatever the person pinned sits above them all, agent or model alike: that is what pinning is for.
+ */
+function pickerGroup(entry: PickerEntry): 'pinned' | 'agents' | 'models' | 'people' {
+  if (entry.pinned === true) return 'pinned';
+  return entry.kind === 'person' ? 'people' : entry.kind === 'model' ? 'models' : 'agents';
 }
 
 /** How a person's id in the picker starts; never an agent's id, which are numbers. */
 const PERSON_ENTRY = 'person:';
+
+/** How a model's id in the picker starts: choosing one answers the chat with that model's plain agent. */
+const MODEL_ENTRY = 'model:';
 
 /** Past this many rows, the picker's agents and people each get a heading. */
 const PICKER_HEADINGS_FROM = 8;
@@ -394,12 +423,14 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
   const [pickerSearch, setPickerSearch] = useState('');
+  /** The agents and models this browser pinned to the top of the picker. */
+  const pins = usePinnedAnswerers();
   /*
    * "My Claude Code": the person's own Claude Code answering, through the
    * Orknux channel plugin. Offered only in the local editions; null until the
    * server has said, and treated as not offered while it has not.
    */
-  const [claudeCode, setClaudeCode] = useState<{ available: boolean; connected: boolean } | null>(null);
+  const [claudeCode, setClaudeCode] = useState<{ available: boolean; connected: boolean; files?: boolean } | null>(null);
   /*
    * Asked again every half minute, as the corner does elsewhere: the chat page
    * has no corner (it is the composer's), so the header says whether the
@@ -437,6 +468,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [goal, setGoal] = useState<ChatGoal | null>(null);
   /** The workspace's models, for `/goal ... reviewer <model>` and its completion; read once per workspace. */
   const [goalModels, setGoalModels] = useState<Model[]>([]);
+  /** The chat models the picker offers to talk to directly: the same list, less those switched off. */
+  const chatModels = useMemo(() => goalModels.filter((one) => one.enabled), [goalModels]);
   /** Which row of the slash menu is under the caret. */
   const [commandAt, setCommandAt] = useState(-1);
   /*
@@ -467,6 +500,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   /** Where to put the caret once a completed word has been drawn into the box. */
   const caretAfter = useRef<number | null>(null);
   const [sending, setSending] = useState(false);
+  /** The panel on the right: what this conversation asked and the boxes it ran commands in. */
+  const sidePanel = useChatSidePanel(session.username);
 
   /*
    * Asked whenever the chat comes to rest on a question of the person's: a
@@ -538,6 +573,10 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   }, [currentId, sending]);
   /** Whether the person wrote into the turn now running; the history then holds it where the agent read it. */
   const wroteDuringTurn = useRef(false);
+  /** Whether a turn was running when the effect that puts a turn away last ran: a chat merely opened is not a turn ending. */
+  const turnWasOn = useRef(false);
+  /** My Claude Code has not picked up what was sent yet: busy elsewhere, or not listening. Cleared once it has. */
+  const [claudeUnread, setClaudeUnread] = useState(false);
   /** A message written as the turn ended, too late for it: sent as a turn of its own once the page is free. */
   const sendAfterTurn = useRef<{ text: string; files: typeof attached } | null>(null);
   /**
@@ -562,9 +601,16 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    * that came too late for the turn goes now as a turn of its own.
    */
   useEffect(() => {
-    if (sending) return;
+    if (sending) {
+      turnWasOn.current = true;
+      return;
+    }
+    const turnEnded = turnWasOn.current;
+    turnWasOn.current = false;
     // Nothing is waiting for a step once there is no turn to take it.
     queued.current = [];
+    setClaudeUnread(false);
+    const claudeCodeChat = current?.answeredBy === 'CLAUDE_CODE';
     let settled: Promise<unknown> = stopping.current;
     if (wroteDuringTurn.current && currentId !== null) {
       wroteDuringTurn.current = false;
@@ -572,7 +618,29 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       settled = readBack(currentId)
         .then((held) => {
           setMessages(held);
-          setWorking(NOTHING_YET);
+          /*
+           * My Claude Code's history holds what was said and nothing it did, so only the person's lines leave the
+           * working - they are in the thread now - and the tools it ran stay under the answer, as an agent's do.
+           */
+          setWorking((was) => (claudeCodeChat ? { ...was, calls: was.calls.filter((call) => call.person === undefined) } : NOTHING_YET));
+        })
+        .catch(() => undefined);
+    } else if (turnEnded && claudeCodeChat && currentId !== null) {
+      /*
+       * My Claude Code can answer twice: the first reply ends the turn, and one that lands while the turn is still
+       * being put away is written into the thread but not followed here - the server will not draw a second turn
+       * beside the first. So the thread is read back as a turn ends, and that reply is there without a reload.
+       */
+      const read = currentId;
+      settled = readBack(read)
+        .then((held) => {
+          if (openChat.current !== read) return;
+          // What is on screen, with what arrived since on the end - so the answer keeps the time it took - or the thread as held where they differ.
+          setMessages((present) =>
+            held.length >= present.length && present.every((message, index) => message.role === held[index].role && message.content === held[index].content)
+              ? [...present, ...held.slice(present.length)]
+              : held,
+          );
         })
         .catch(() => undefined);
     }
@@ -771,6 +839,25 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     setFind('');
     setFindAt(0);
   };
+
+  /*
+   * Ctrl+F (Cmd+F) opens the chat's own find, as the magnifier does: the browser's would search only what
+   * happens to be drawn, and the desktop app has none at all. Pressed again in the box, it selects what is typed.
+   */
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'f') return;
+      if (currentId === null || currentId === undefined) return;
+      event.preventDefault();
+      setFinding(true);
+      window.setTimeout(() => {
+        findRef.current?.focus();
+        findRef.current?.select();
+      }, 0);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [currentId]);
 
   /**
    * What to mark a turn with: the one being looked at, one of the others that
@@ -1282,11 +1369,13 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
      * good.
      */
     const following = new AbortController();
+    /* The woken turn followed last, so the next wait starts after it and misses none that came between. */
+    const woken: { after?: number } = {};
     fetchChatMessages(currentId)
       .then(async (held) => {
         if (!live) return;
         setMessages(held);
-        await followAnswer(currentId, following, () => live);
+        await followAnswer(currentId, following, () => live, false, woken);
         /*
          * Then wait for a turn nobody on this page asked for: a watcher firing
          * or a reminder coming due wakes the agent on the server, and its answer
@@ -1299,7 +1388,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
           const leave = () => one.abort();
           following.signal.addEventListener('abort', leave);
           const began = Date.now();
-          const picked = await followAnswer(currentId, one, () => live, true);
+          const picked = await followAnswer(currentId, one, () => live, true, woken);
           following.signal.removeEventListener('abort', leave);
           // A wait that ended at once is a server that is not there; do not ask it again in a loop.
           if (!picked && Date.now() - began < 1_000) await new Promise((done) => setTimeout(done, 5_000));
@@ -1558,8 +1647,18 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   }, [draft, attached, currentId]);
 
   const current = sessions?.find((entry) => entry.id === currentId) ?? null;
-  // Who answers, drawn as who it is: a chat with the person's own Claude Code shows Claude's mark, not a chip.
-  const answererIcon = current?.answeredBy === 'CLAUDE_CODE' ? claudeLogo : cpuIcon;
+  /*
+   * Who answers, drawn as who it is: a chat with the person's own Claude Code shows Claude's mark, an agent
+   * its own icon where it chose one, and otherwise the mark of the provider its model is on - a plain
+   * model's chat included - with the chip only where none of that is known.
+   */
+  /** Each agent's own icon, for the chat list's faces; most have none. */
+  const agentIcons = useMemo(() => new Map(agents.filter((one) => one.icon).map((one) => [one.id, one.icon as string])), [agents]);
+  const answererAgent = current?.agentId == null ? undefined : agents.find((one) => one.id === current.agentId);
+  const answererFace: AgentFace =
+    current?.answeredBy === 'CLAUDE_CODE'
+      ? { claudeCode: true }
+      : { icon: answererAgent?.icon ?? null, providerType: current?.providerType ?? answererAgent?.providerType ?? null };
   /*
    * A review is offered only once there is something to review: the server
    * refuses a chat with no session and no answer, so the entry would only lead
@@ -1606,6 +1705,15 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       .catch(() => undefined);
   }, [requestsSession]);
   useEffect(loadRequests, [loadRequests, messages.length, finishedCalls]);
+  /*
+   * The loader of the render now, for a stream's handlers made by an earlier
+   * one: My Claude Code's question arrives as a `requested` frame, often on a
+   * turn followed since the chat was opened.
+   */
+  const latestLoadRequests = useRef(loadRequests);
+  useEffect(() => {
+    latestLoadRequests.current = loadRequests;
+  }, [loadRequests]);
   /*
    * A plan answered can take the chat out of plan mode on the server, so the
    * switch in the composer reads the chat back rather than guessing. #653.
@@ -1691,6 +1799,27 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    * inside another (a picture carried into the answer) is not a line of its
    * own here either.
    */
+  /*
+   * A turn that asked the person and ended saying nothing, as it was told to:
+   * the question's card is the turn, and the line is drawn as nothing - not
+   * while it is the answer being written, which is where "Waiting for …" goes.
+   * Nothing is drawn of it, so nothing may be drawn inside it either: no card
+   * placed in it and no turn's header on it - where one was, a My Claude Code
+   * question answered vanished from the page, and the turn after it lost its
+   * name.
+   */
+  const unsaid = (index: number) => {
+    const message = messages[index];
+    return (
+      message !== undefined &&
+      message.role === 'assistant' &&
+      message.compaction == null &&
+      message.content.trim() === '' &&
+      (message.thinking ?? '').trim() === '' &&
+      message.takes.length === 0 &&
+      !(index === messages.length - 1 && (sending || anyWorking(working)))
+    );
+  };
   const turnHead = new Set<number>();
   /** Each line of a turn, by the turn's first line. */
   const turnOf = new Map<number, number>();
@@ -1712,7 +1841,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
         close();
         return;
       }
-      if (carried.has(at)) return;
+      if (carried.has(at) || unsaid(at)) return;
       if (message.role === THOUGHT_ROLE && (message.thinking ?? '').trim() === '') return;
       turn.push(at);
     });
@@ -1738,9 +1867,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   /** The one header of a turn whose first line is a call or a thought, drawn above it. */
   const turnHeader = (index: number) => (
     <div className={styles.assistantRow} data-turn-line={index}>
-      <span className={styles.assistantAvatar} aria-hidden="true">
-        <img src={answererIcon} alt="" width={16} height={16} />
-      </span>
+      <AgentAvatar className={styles.assistantAvatar} {...answererFace} />
       <div className={styles.assistantBody}>
         <span className={styles.assistantName} data-turn-header="">
           {turnName(index)}
@@ -1778,10 +1905,79 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    */
   const requestsInAnswer = new Map<number, typeof answeredRequests>();
   for (const [at, placed] of [...placedRequests]) {
-    if (messages[at]?.role !== 'assistant') continue;
+    if (messages[at]?.role !== 'assistant' || unsaid(at)) continue;
     requestsInAnswer.set(at, placed);
     placedRequests.delete(at);
   }
+  /*
+   * The answer being written has no time yet, so a question answered before it
+   * began fell to the very end - under "Waiting for My Claude Code…", the turn
+   * its own answer had started. It was asked before that turn: drawn above it.
+   */
+  {
+    const live = messages.length - 1;
+    const atEnd = placedRequests.get(messages.length);
+    if (atEnd !== undefined && live >= 0 && messages[live].role === 'assistant' && messages[live].at === null && (sending || anyWorking(working))) {
+      placedRequests.set(live, [...(placedRequests.get(live) ?? []), ...atEnd]);
+      placedRequests.delete(messages.length);
+    }
+  }
+  /*
+   * A card drawn on its own - between lines, at the end, or open above the
+   * composer - is said by somebody, and is drawn as their line: avatar, name
+   * and when it was asked. A My Claude Code question with no reply before it
+   * sat under the person's message as nobody's. Only where what is drawn just
+   * before it is not already a line of the same asker's, so a card after its
+   * answer, or a second card after a first, carries no second header.
+   */
+  const askerOf = (request: InteractionRequest) =>
+    current?.answeredBy === 'CLAUDE_CODE'
+      ? t('My Claude Code')
+      : (request.askedBy ?? current?.agentName ?? current?.modelName ?? 'assistant');
+  const cardHeaded = new Set<string>();
+  {
+    let drawnLast: string | null = null;
+    const cards = (list: InteractionRequest[]) =>
+      list.forEach((request) => {
+        if (drawnLast !== askerOf(request)) cardHeaded.add(request.id);
+        drawnLast = askerOf(request);
+      });
+    messages.forEach((message, index) => {
+      cards(placedRequests.get(index) ?? []);
+      if (carried.has(index) || unsaid(index)) return;
+      if (message.role === THOUGHT_ROLE && (message.thinking ?? '').trim() === '') return;
+      drawnLast = message.role === 'user' || message.compaction != null ? null : turnName(index);
+    });
+    cards(placedRequests.get(messages.length) ?? []);
+    cards(openRequests);
+  }
+  /** A card drawn on its own, as its asker's line; see [cardHeaded]. */
+  const cardLine = (request: InteractionRequest, openAtBottom = false) => {
+    const headed = cardHeaded.has(request.id);
+    return (
+      <div
+        key={`request-${request.id}`}
+        className={headed ? styles.assistantRow : `${styles.assistantRow} ${styles.turnContinued}`}
+        data-request-line={request.id}
+        data-request-open-bottom={openAtBottom ? '' : undefined}
+      >
+        {headed ? (
+          <AgentAvatar className={styles.assistantAvatar} {...answererFace} />
+        ) : (
+          <span className={styles.assistantAvatarSpace} aria-hidden="true" />
+        )}
+        <div className={`${styles.assistantBody} ${styles.requestBody}`}>
+          {headed && (
+            <span className={styles.assistantName} data-turn-header="" data-request-header="">
+              {askerOf(request)}
+            </span>
+          )}
+          {headed && sentAt(request.createdAt) !== null && <span className={styles.sentAt}>{sentAt(request.createdAt)}</span>}
+          <InteractionCard request={request} onAnswered={answeredRequest} />
+        </div>
+      </div>
+    );
+  };
   /*
    * The questions of the turn on screen, each given one place among its calls:
    * before the first call the page heard of after it was asked, or after the
@@ -2115,14 +2311,36 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     // An agent with no model chosen cannot answer, so it is offered switched
     // off rather than left out: somebody looking for it should find it and be
     // told why it will not do, not wonder where it went.
+    // Beside each agent, whose model it runs on - the provider, as a model's row says it - so two agents
+    // called alike can be told apart and searching "anthropic" finds the agents on it too.
+    const providerOf = new Map(goalModels.map((model) => [model.id, model.providerName]));
     const entries: PickerEntry[] = agents.map((agent) => ({
       id: agent.id,
       label: agent.name,
+      hint: agent.modelId === null ? undefined : providerOf.get(agent.modelId),
       enabled: agent.enabled && agent.modelId !== null,
       kind: 'agent',
+      face: {
+        icon: agent.icon,
+        providerType: agent.providerType ?? goalModels.find((model) => model.id === agent.modelId)?.providerType ?? null,
+      },
     }));
     // First, where it is offered: the person's own Claude Code is not one of the workspace's agents.
     if (claudeCodeOffered) entries.unshift({ id: CLAUDE_CODE_ENTRY, label: t('My Claude Code'), enabled: true, kind: 'claude' });
+    /*
+     * Then the workspace's chat models, to talk to directly: the chat answers
+     * on the model alone, with no agent, no tools and no instructions.
+     */
+    chatModels.forEach((model) =>
+      entries.push({
+        id: `${MODEL_ENTRY}${model.id}`,
+        label: model.name,
+        hint: model.providerName,
+        enabled: true,
+        kind: 'model',
+        face: { providerType: model.providerType ?? null },
+      }),
+    );
     /*
      * Then the people: choosing one opens a direct conversation with them -
      * the one already there, if there is one - rather than changing who
@@ -2133,10 +2351,38 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     people.forEach((one) =>
       entries.push({ id: `${PERSON_ENTRY}${one.username}`, label: one.displayName || one.username, hint: one.username, enabled: true, kind: 'person' }),
     );
-    return needle === ''
-      ? entries
-      : entries.filter((entry) => entry.label.toLowerCase().includes(needle) || (entry.hint ?? '').toLowerCase().includes(needle));
-  }, [agents, pickerSearch, claudeCodeOffered, people]);
+    const found =
+      needle === ''
+        ? entries
+        : entries.filter((entry) => entry.label.toLowerCase().includes(needle) || (entry.hint ?? '').toLowerCase().includes(needle));
+    /*
+     * What this person pinned goes first, in the order it was pinned. Searching
+     * keeps them there: a pin says "these are the ones I mean", and they would
+     * be no use if typing moved them back into the crowd. A pin on something
+     * that is gone (a deleted agent) matches no entry and is never drawn; and
+     * a person cannot be pinned - choosing one opens a conversation, it does
+     * not say who answers.
+     */
+    const pinnedFirst = found
+      .filter((entry) => entry.kind !== 'person' && pins.includes(entry.id))
+      .map((entry) => ({ ...entry, pinned: true }))
+      .sort((a, b) => pins.indexOf(a.id) - pins.indexOf(b.id));
+    return [...pinnedFirst, ...found.filter((entry) => entry.kind === 'person' || !pins.includes(entry.id))];
+  }, [agents, chatModels, goalModels, pickerSearch, claudeCodeOffered, people, pins]);
+
+  /** The picker's entry for whoever answers this chat: a chat on a model is marked on its model. */
+  const currentPickerEntry = useMemo(() => {
+    if (current === null) return null;
+    if (current.answeredBy === 'CLAUDE_CODE') return CLAUDE_CODE_ENTRY;
+    return current.agentId === null && current.modelId !== null ? `${MODEL_ENTRY}${current.modelId}` : current.agentId;
+  }, [current]);
+
+  /*
+   * Headings once the list is long, and always where there are models in it:
+   * a model and an agent of the same name are different things to talk to.
+   */
+  const pickerGroups = new Set(pickerEntries.map((entry) => pickerGroup(entry)));
+  const pickerHeadings = pickerGroups.size > 1 && (pickerEntries.length > PICKER_HEADINGS_FROM || pickerGroups.has('models') || pickerGroups.has('pinned'));
 
   async function guard(work: () => Promise<void>) {
     setError(null);
@@ -2154,7 +2400,24 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       return;
     }
     await guard(async () => {
-      const created = await startChat(workspaceId, t('New chat'));
+      /*
+       * From a chat on a model, the new one is on that model too: the server
+       * opens a chat nobody named on the last agent, because a chat on a model
+       * is also what a deleted agent leaves behind, and only this page knows
+       * the model was picked. And with no agent that can answer but a chat
+       * model there is, it is opened on that model: left to the server, a
+       * workspace nobody has chatted in would find nobody to open it on.
+       */
+      const fromModel =
+        current !== null && current.agentId === null && current.answeredBy !== 'CLAUDE_CODE' && current.modelId !== null
+          ? chatModels.find((one) => one.id === current.modelId)?.id
+          : undefined;
+      const onModel =
+        fromModel ??
+        (!claudeCodeConnected && !agents.some((one) => one.enabled && one.modelId !== null) && chatModels.length > 0
+          ? chatModels[0].id
+          : undefined);
+      const created = await startChat(workspaceId, t('New chat'), undefined, undefined, onModel);
       await loadSessions(created.id);
       /*
        * A new chat is for typing into: its composer takes the focus once it has
@@ -2224,7 +2487,9 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     counted &&
     agentCatalogue.failure === null &&
     !claudeCodeConnected &&
-    !agents.some((one) => one.enabled && one.modelId !== null);
+    !agents.some((one) => one.enabled && one.modelId !== null) &&
+    // A chat model is something to chat to as well: "+ New" opens on its plain agent.
+    chatModels.length === 0;
 
   /** The workspaces this visit has already started a chat in by itself, so a failed start is not tried again. */
   const autoStarted = useRef(new Set<string>());
@@ -2624,7 +2889,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    */
   function watchWorking(voiced?: VoicedTurn): Pick<
     ChatStreamHandlers,
-    'onProduced' | 'onMeasured' | 'onPromptRead' | 'onThinking' | 'onThought' | 'onDrew' | 'onFiled' | 'onWidgets' | 'onSaid' | 'onPersonRead' | 'onSession' | 'onTitleFailed' | 'onTitling' | 'onTitlingAbandoned' | 'onTitled' | 'onWriting' | 'onWaiting' | 'onCall' | 'onCalled' | 'onCompacting' | 'onCompacted'
+    'onProduced' | 'onMeasured' | 'onPromptRead' | 'onThinking' | 'onThought' | 'onDrew' | 'onFiled' | 'onWidgets' | 'onSaid' | 'onPersonRead' | 'onSession' | 'onTitleFailed' | 'onTitling' | 'onTitlingAbandoned' | 'onTitled' | 'onWriting' | 'onWaiting' | 'onCall' | 'onCalled' | 'onCompacting' | 'onCompacted' | 'onClaudeCodeUnread' | 'onRequested'
   > {
     return {
       onProduced: (chars) => speedMeter.current.add(chars, Date.now()),
@@ -2849,6 +3114,10 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
         }));
       },
       onWriting: (writing) => setWorking((held) => ({ ...held, writing })),
+      /* My Claude Code has not taken the message yet, and then has: said under the turn until it is. */
+      onClaudeCodeUnread: (unread) => setClaudeUnread(unread),
+      /* My Claude Code asked something: its card, drawn as an agent's question is, without waiting for a reload. */
+      onRequested: () => latestLoadRequests.current(),
       onWaiting: (waiting) =>
         setWorking((held) => ({ ...held, waiting: waiting === null ? null : { ...waiting, until: Date.now() + waiting.seconds * 1000 } })),
       // The call it was writing has arrived, so the line saying so goes.
@@ -3031,6 +3300,28 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     // Words or a file: a picture sent on its own is a message.
     if (currentId === null || (typed.trim() === '' && attached.length === 0)) return;
 
+    /*
+     * Files to the person's own Claude Code go only through a plugin that
+     * downloads them. One older than that is refused here, before the composer
+     * is cleared, so the words and the files are still there to send another
+     * way; the status is asked afresh first, so a plugin updated a moment ago
+     * is not refused off a half-minute-old answer. The server refuses the
+     * same, in the same words, for anything that gets past this.
+     */
+    if (current?.answeredBy === 'CLAUDE_CODE' && attached.length > 0 && claudeCode?.connected === true && claudeCode.files !== true) {
+      const now = await fetchClaudeCodeChat().catch(() => null);
+      if (now !== null) setClaudeCode(now);
+      if (now?.connected === true && now.files !== true) {
+        // The server's ChatClaudeCodeFilesException, word for word.
+        setError(
+          t(
+            'Files cannot be sent to your Claude Code from here. Put the file where Claude Code can read it on your computer, and tell it where. Or update the Orknux plugin in Claude Code (/plugin marketplace update orknux, then start Claude Code again): a newer one takes files.',
+          ),
+        );
+        return;
+      }
+    }
+
     // A command is carried out rather than said to the model: the model has no
     // way to run a workflow, and asking it to would be asking it to answer as
     // though it had.
@@ -3104,11 +3395,15 @@ ${named}`;
     /*
      * Said while the agent is working: not a second turn, but a message the
      * turn reads at its next round, so the agent can change course without being
-     * stopped. Drawn at once among what the turn is doing, where it was said. A
-     * chat with no agent answers in one call and has no round to read it in, so
-     * there it waits as before.
+     * stopped. Drawn at once among what the turn is doing, where it was said - in
+     * a chat on a model too, which answers through the same rounds as an agent.
+     * A chat with neither has no round to read it in, so there it waits as
+     * before. My Claude Code is the exception: it queues what
+     * it is sent while busy and reads it in order, so a message goes to it at
+     * once, and no second turn is opened.
      */
-    if (sending && current?.agentId != null) {
+    const toClaudeCode = current?.answeredBy === 'CLAUDE_CODE';
+    if (sending && (current?.agentId != null || current?.modelId != null || toClaudeCode)) {
       const text = said;
       // Pictures and files go with it: the agent is told where they are kept, and a picture how to look at it.
       const files = going;
@@ -3128,8 +3423,21 @@ ${named}`;
         setError(cause instanceof Error ? cause.message : t('Could not send that.'));
         return null;
       });
-      // Waiting for the agent's next step, where Send now can still take it back.
-      if (taken === true) queued.current = [...queued.current, { shown, typed, files }];
+      /*
+       * Refused - Claude Code not connected, or files a plugin that size cannot take: it was not sent and the
+       * server wrote nothing, so it is not drawn as said, and what was typed comes back to be sent again.
+       */
+      if (taken === null && toClaudeCode) {
+        setWorking((held) => {
+          const at = held.calls.map((call) => call.person === shown && call.personRead !== true).lastIndexOf(true);
+          return at < 0 ? held : { ...held, calls: held.calls.filter((_, index) => index !== at) };
+        });
+        setDraft((now) => (now.trim() === '' ? typed : now));
+        setAttached((now) => (now.length === 0 ? files : now));
+        return;
+      }
+      // Waiting for the agent's next step, where Send now can still take it back; Claude Code's has no step to wait for.
+      if (taken === true && !toClaudeCode) queued.current = [...queued.current, { shown, typed, files }];
       // The turn ended before it arrived: it goes as a turn of its own, once this one is put away.
       if (taken === false) sendAfterTurn.current = { text: typed, files };
       return;
@@ -3434,7 +3742,13 @@ ${named}`;
    * stopped or failed - because the server keeps nothing of an answer that did
    * not, and the half drawn here is not what the chat says.
    */
-  async function followAnswer(id: string, followed: AbortController, open: () => boolean, wait = false): Promise<boolean> {
+  async function followAnswer(
+    id: string,
+    followed: AbortController,
+    open: () => boolean,
+    wait = false,
+    woken?: { after?: number },
+  ): Promise<boolean> {
     let picked = false;
     let finished = false;
     let failure: string | null = null;
@@ -3442,7 +3756,8 @@ ${named}`;
       await followChat(
         id,
         {
-          onFollowing: () => {
+          onFollowing: (seq) => {
+            if (woken !== undefined && seq !== undefined) woken.after = seq;
             if (!open()) return;
             picked = true;
             asking.current = followed;
@@ -3480,6 +3795,7 @@ ${named}`;
         },
         followed.signal,
         wait,
+        woken?.after,
       );
     } catch (cause) {
       if (!givenUp(cause)) failure = cause instanceof Error ? cause.message : t('The model did not answer.');
@@ -3644,6 +3960,24 @@ ${named}`;
 
   /** What is drawn after the caret: only for the text it was asked for, or that text typed on along it, with the caret at its end. */
   const ghost = caret === draft.length && !menuOpen && !sending ? stillSuggested(draft) : null;
+  /*
+   * The commands in what is typed, marked as the menus show them: "/goal …" read as plain words, so nothing said
+   * the line would be taken as a command. Drawn by the same overlay as the suggestion, behind the words.
+   */
+  const pieces = useMemo(
+    () => commandPieces(
+      draft,
+      new Set(allCommands.map((one) => one.name.toLowerCase())),
+      marker,
+      new Set([...progressOffered, ...reachableSkills(skillOffers, chatAgent)].map((one) => one.key.toLowerCase())),
+    ),
+    // allCommands is rebuilt each render; its names follow `commands`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [draft, commands, marker, progressOffered, skillOffers, chatAgent],
+  );
+  const commandMarked = pieces.some((one) => one.command);
+  /** A fenced block in what is typed, drawn by the same overlay as a band behind its lines. */
+  const codeMarked = hasFence(draft);
 
   /*
    * Suggested replies under the latest answer.
@@ -3720,7 +4054,7 @@ ${named}`;
     over.scrollTop = box.scrollTop;
     // fitComposer reads only refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ghost, draft]);
+  }, [ghost, draft, commandMarked, codeMarked]);
 
   /*
    * The row the arrows reached, kept in sight. The menus scroll past eight or
@@ -3905,12 +4239,8 @@ ${named}`;
   }
 
   /**
-   * What the picker offers is who answers next, and an agent answers by
-   * supplying its own model, so choosing one settles both.
-   *
-   * One call where there used to be two. `chooseChatModel` was the other, and
-   * it took the agent off and left the model — a chat on a bare model made in
-   * one press, which is the thing issue #295 removed.
+   * What the picker offers is who answers next: an agent, which supplies its
+   * own model, or a model to talk to directly, with no agent at all.
    */
   async function handleChoose(id: string) {
     if (currentId === null) return;
@@ -3919,7 +4249,8 @@ ${named}`;
       return;
     }
     await guard(async () => {
-      if (id === CLAUDE_CODE_ENTRY) await chooseChatClaudeCode(currentId);
+      if (id.startsWith(MODEL_ENTRY)) await chooseChatModel(currentId, id.slice(MODEL_ENTRY.length));
+      else if (id === CLAUDE_CODE_ENTRY) await chooseChatClaudeCode(currentId);
       else await chooseChatAgent(currentId, id);
       await loadSessions(currentId);
     });
@@ -4014,13 +4345,16 @@ ${named}`;
    * A button labelled with the turn's progress and refusing the press would be
    * the same message lost that voice mode was just taught to keep.
    *
-   * In a chat with an agent it says Send again as soon as something is typed
+   * In a chat with an agent - or with My Claude Code, which is sent it at once -
+   * it says Send again as soon as something is typed
    * mid-turn, because then pressing it writes into the turn; until then it
    * keeps saying what the turn is doing.
    */
   const sendLabel =
     // A file alone is something to send too: dropped mid-turn, the button went on saying Waiting… until a word was typed.
-    voice || !sending || (current?.agentId != null && (draft.trim() !== '' || attached.length > 0))
+    voice ||
+    !sending ||
+    ((current?.agentId != null || current?.modelId != null || current?.answeredBy === 'CLAUDE_CODE') && (draft.trim() !== '' || attached.length > 0))
       ? 'Send'
       : answering
         ? t('Answering…')
@@ -4202,6 +4536,7 @@ ${named}`;
                   onPin={() => void handlePin(entry)}
                   onRename={() => void handleRename(entry)}
                   onDelete={() => handleDelete(entry)}
+                  agentIcon={entry.agentId === null ? null : (agentIcons.get(entry.agentId) ?? null)}
                 />
               ))}
             </div>
@@ -4255,7 +4590,11 @@ ${named}`;
                         <Faces
                           faces={one.members
                             .filter((member) => member.username !== session.username)
-                            .map((member) => ({ agent: member.kind === 'AGENT', name: member.name }))}
+                            .map((member) => ({
+                              agent: member.kind === 'AGENT',
+                              name: member.name,
+                              face: { icon: member.icon, providerType: member.providerType },
+                            }))}
                         />
                         <span className={unseen > 0 ? `${styles.sessionTitle} ${styles.sessionTitleUnread}` : styles.sessionTitle}>{one.title}</span>
                         {unseen > 0 && (
@@ -4279,6 +4618,7 @@ ${named}`;
                   onPin={() => void handlePin(entry)}
                   onRename={() => void handleRename(entry)}
                   onDelete={() => handleDelete(entry)}
+                  agentIcon={entry.agentId === null ? null : (agentIcons.get(entry.agentId) ?? null)}
                 />
                 );
               })}
@@ -4396,12 +4736,7 @@ ${named}`;
    * tokens a local server mostly never read again. Issue #627.
    */
   const spentCached = current?.spentCachedInputTokens ?? 0;
-  const spentPart =
-    spentTokens === 0
-      ? null
-      : spentCached > 0
-        ? tf('{tokens} tokens ({cached} cached)', { tokens: tokenCount(spentTokens), cached: tokenCount(spentCached) })
-        : `${tokenCount(spentTokens)} ${t('tokens')}`;
+  const spentPart = tokensSpent(spentTokens, spentCached);
   const drawnPart =
     spentPictures === 0
       ? null
@@ -4435,6 +4770,23 @@ ${named}`;
       {tf('Waiting for {name}…', { name: current?.answeredBy === 'CLAUDE_CODE' ? t('My Claude Code') : (current?.agentName ?? current?.modelName ?? t('the model')) })}
     </p>
   );
+  /*
+   * What My Claude Code is doing while the turn waits, from its hooks: the
+   * message not picked up yet - busy elsewhere, or not listening - or the tool
+   * it is running now. Its tools are drawn among the turn's working as well;
+   * this is the one line that says what is happening at this moment.
+   */
+  const runningTool = [...working.calls].reverse().find((call) => call.tool !== '' && call.result === null);
+  const claudeLine =
+    !sending || current?.answeredBy !== 'CLAUDE_CODE' ? null : claudeUnread ? (
+      <p className={styles.waiting} data-claude-unread="">
+        {t("Claude Code hasn't picked this up yet. It may be busy with something else, or not listening.")}
+      </p>
+    ) : runningTool !== undefined ? (
+      <p className={styles.waiting} data-claude-activity="">
+        {tf('Claude Code is running {tool}…', { tool: runningTool.tool.replace(/^mcp__.*__/, '') })}
+      </p>
+    ) : null;
   return (
     <AppShell
       user={shellUser(session)}
@@ -4576,6 +4928,12 @@ ${named}`;
                 {current.answeredBy === 'CLAUDE_CODE' && (
                   <img src={claudeLogo} alt="" width={16} height={16} className={styles.claudeMark} data-testid="chat-claude-mark" />
                 )}
+                {/* A chat on a model, with no agent: the mark of the provider it is on, beside its name. */}
+                {current.answeredBy !== 'CLAUDE_CODE' && current.agentId === null && current.providerType && (
+                  <span className={styles.claudeMark} data-testid="chat-model-mark">
+                    <ProviderLogo type={current.providerType} size={16} />
+                  </span>
+                )}
                 <span className={current.modelName === null && current.answeredBy !== 'CLAUDE_CODE' ? styles.modelUnset : styles.modelName}>
                   {current.answeredBy === 'CLAUDE_CODE' ? t('My Claude Code') : (current.agentName ?? current.modelName ?? t('Choose a model'))}
                 </span>
@@ -4619,6 +4977,13 @@ ${named}`;
                 already on one keeps working, and the button above still shows
                 its model's name — read off the chat as `modelName`, not out of
                 a list — so what this offers is the agents it could be handed to.
+
+                The models came back as a group of their own: a model chosen
+                here hands the chat to that model alone (`chooseChatModel`) - no
+                agent, no tools, no instructions - answered through the same
+                loop as an agent's turn, so it is recorded, read mid-turn and
+                woken the same way. For a while it was a hidden agent per model,
+                which put a row nobody made on the Agents list for each.
               */}
               {pickerOpen && (
                 <div className={styles.picker}>
@@ -4667,22 +5032,30 @@ ${named}`;
                       className={styles.pickerEmpty}
                       empty={t('No agents in this workspace yet.')}
                     />
-                    {pickerEntries.length === 0 && (agents.length > 0 || people.length > 0) && (
+                    {pickerEntries.length === 0 && (agents.length > 0 || chatModels.length > 0 || people.length > 0) && (
                       <p className={styles.pickerEmpty}>{t('Nothing by that name.')}</p>
                     )}
                     {pickerEntries.map((entry, at) => (
                       <Fragment key={entry.id}>
                       {/* Headings only where the list is long enough to need finding a way around. */}
-                      {pickerEntries.length > PICKER_HEADINGS_FROM &&
-                        pickerEntries.some((one) => one.kind === 'person') &&
-                        pickerEntries.some((one) => one.kind !== 'person') &&
-                        (at === 0 || (entry.kind === 'person') !== (pickerEntries[at - 1].kind === 'person')) && (
-                          <p className={styles.pickerHeading} data-testid="chat-picker-heading">{entry.kind === 'person' ? t('People') : t('Agents')}</p>
+                      {pickerHeadings &&
+                        (at === 0 || pickerGroup(entry) !== pickerGroup(pickerEntries[at - 1])) && (
+                          <p className={styles.pickerHeading} data-testid="chat-picker-heading">
+                            {pickerGroup(entry) === 'pinned'
+                              ? t('Pinned')
+                              : pickerGroup(entry) === 'people'
+                                ? t('People')
+                                : pickerGroup(entry) === 'models'
+                                  ? t('Models')
+                                  : t('Agents')}
+                          </p>
                         )}
+                      {/* A row of its own: a pin button cannot sit inside the entry's button. */}
+                      <div className={styles.pickerRow} data-picker-row={entry.id}>
                       <button
                         type="button"
                         className={[
-                          entry.id === (current.answeredBy === 'CLAUDE_CODE' ? CLAUDE_CODE_ENTRY : current.agentId)
+                          entry.id === currentPickerEntry
                             ? styles.pickerEntryCurrent
                             : styles.pickerEntry,
                           entry.id === pickerFocus ? styles.pickerEntryFocused : '',
@@ -4697,9 +5070,13 @@ ${named}`;
                         onClick={() => void handleChoose(entry.id)}
                       >
                         {entry.id === CLAUDE_CODE_ENTRY && <img src={claudeLogo} alt="" width={14} height={14} className={styles.claudeMark} />}
+                        {entry.face !== undefined && <AgentAvatar size={22} {...entry.face} />}
                         {entry.label}
                         {entry.kind === 'person' && entry.hint !== undefined && entry.hint !== entry.label && (
                           <span className={styles.pickerNote}>@{entry.hint}</span>
+                        )}
+                        {(entry.kind === 'model' || entry.kind === 'agent') && entry.hint !== undefined && (
+                          <span className={styles.pickerNote} data-picker-provider="">{entry.hint}</span>
                         )}
                         {!entry.enabled && <span className={styles.pickerNote}>{t('inactive')}</span>}
                         {/* Which it is, at a glance: an agent answers this chat, a person opens a conversation with them. */}
@@ -4709,11 +5086,31 @@ ${named}`;
                               <img src={claudeLogo} alt="" width={12} height={12} />
                               Claude Code
                             </span>
+                          ) : entry.kind === 'model' ? (
+                            <span className={styles.pickerClaudeTag} data-kind-tag="MODEL" title={t('The model on its own: no tools, no skills, no instructions.')}>
+                              <img src={cpuIcon} alt="" width={12} height={12} />
+                              {t('Model')}
+                            </span>
                           ) : (
                             <KindTag agent={entry.kind === 'agent'} />
                           )}
                         </span>
                       </button>
+                      {/* Agents, models and Claude Code can be pinned; a person cannot, since choosing one answers nothing. */}
+                      {entry.kind !== 'person' && (
+                        <button
+                          type="button"
+                          className={entry.pinned === true ? `${styles.pickerPin} ${styles.pickerPinOn}` : styles.pickerPin}
+                          data-picker-pin={entry.id}
+                          aria-pressed={entry.pinned === true}
+                          aria-label={entry.pinned === true ? tf('Unpin {name}', { name: entry.label }) : tf('Pin {name}', { name: entry.label })}
+                          title={entry.pinned === true ? t('Unpin') : t('Pin to the top')}
+                          onClick={() => togglePinnedAnswerer(entry.id)}
+                        >
+                          <img src={entry.pinned === true ? pinFilledIcon : pinIcon} alt="" width={14} height={14} />
+                        </button>
+                      )}
+                      </div>
                       </Fragment>
                     ))}
                   </div>
@@ -4757,6 +5154,20 @@ ${named}`;
               )}
             </div>
             <div className={styles.titleActions}>
+              {/* Only while the panel has something in it: with no subagent and no box there is no panel to toggle. */}
+              {sidePanel.filled && (
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  onClick={sidePanel.toggle}
+                  title={sidePanel.open ? t('Hide subagents and boxes') : t('Show subagents and boxes')}
+                  aria-label={sidePanel.open ? t('Hide subagents and boxes') : t('Show subagents and boxes')}
+                  aria-expanded={sidePanel.open}
+                  data-chat-side-toggle="header"
+                >
+                  <PanelMark />
+                </button>
+              )}
               <button
                 type="button"
                 className={styles.iconButton}
@@ -4913,12 +5324,15 @@ ${named}`;
             </div>
           )}
 
+          <div className={styles.logRow}>
           <div
             className={styles.log}
             ref={(box) => {
               logRef.current = box;
               setLogBox(box);
             }}
+            // A button pressed in the conversation - Accept, copy, a suggested reply - leaves the caret in the composer.
+            onMouseDown={keepComposerFocus}
           >
             {messages.length === 0 && (
               <p className={styles.logEmpty}>Nothing said yet. What is typed below starts the conversation.</p>
@@ -4929,11 +5343,7 @@ ${named}`;
               {(placedReviews.get(index) ?? []).map(({ review, taken }) => (
                 <ReviewLine key={`review-${review.id}-${taken}`} review={review} taken={taken} />
               ))}
-              {(placedRequests.get(index) ?? []).map((request) => (
-                <div key={`request-${request.id}`} className={styles.requestRow}>
-                  <InteractionCard request={request} onAnswered={answeredRequest} />
-                </div>
-              ))}
+              {(placedRequests.get(index) ?? []).map((request) => cardLine(request))}
               {/*
                 A call is not a turn and is not drawn as one: it was made
                 between two of them, by the agent, and the page it was carried
@@ -4982,11 +5392,7 @@ ${named}`;
                   />
                 </div>
                 </>
-              ) : message.role === THOUGHT_ROLE && (message.thinking ?? '').trim() === '' ? null : message.role === 'assistant' &&
-                message.content.trim() === '' &&
-                (message.thinking ?? '').trim() === '' &&
-                message.takes.length === 0 &&
-                !(index === messages.length - 1 && (sending || anyWorking(working))) ? (
+              ) : message.role === THOUGHT_ROLE && (message.thinking ?? '').trim() === '' ? null : unsaid(index) ? (
                 /*
                   A turn that asked the person and ended saying nothing, as it
                   was told to: the question's card is the turn, and an empty
@@ -5098,9 +5504,7 @@ ${named}`;
                   data-turn-line={turnOf.get(index)}
                 >
                   {turnHead.has(index) ? (
-                    <span className={styles.assistantAvatar} aria-hidden="true">
-                      <img src={answererIcon} alt="" width={16} height={16} />
-                    </span>
+                    <AgentAvatar className={styles.assistantAvatar} {...answererFace} />
                   ) : (
                     <span className={styles.assistantAvatarSpace} aria-hidden="true" />
                   )}
@@ -5122,6 +5526,7 @@ ${named}`;
                     )}
                     {/* The answer not begun yet: said here, under its name, rather than as a second message with the same icon. */}
                     {waitingNow && index === messages.length - 1 && waitingLine}
+                    {index === messages.length - 1 && claudeLine}
                     {/* Only the answer just given has a time behind it. */}
                     {/* The time of the turn that wrote this answer, on that answer: a new turn's answer shows none until its own. */}
                     {message.spend !== undefined && index === messages.length - 1 && (
@@ -5257,13 +5662,31 @@ ${named}`;
                               <div key={call.at} className={styles.personInTurn} data-person-in-turn="">
                                 <div className={styles.personInTurnText}>{call.person}</div>
                                 {filesOf(call.personFiles ?? [], 'user')}
+                                {/* Copied like any message of the person's: once read it is part of the turn, but still theirs. */}
+                                <div className={styles.rowActions} data-person-in-turn-actions="">
+                                  {copySaid(-1 - Number(call.at))}
+                                  <button
+                                    type="button"
+                                    className={styles.rowAction}
+                                    onClick={() => void copy(call.person ?? '', -1 - Number(call.at))}
+                                    title={t('Copy')}
+                                    aria-label={t('Copy this message')}
+                                  >
+                                    <img src={copyIcon} alt="" width={14} height={14} />
+                                  </button>
+                                </div>
                                 {/* Queued until the agent's next step takes it in: a model reading a long prompt can take minutes to get there. */}
                                 <span className={styles.personInTurnNote} data-person-read={call.personRead === true ? 'true' : 'false'}>
-                                  {call.personRead === true
-                                    ? t('Read by the agent')
-                                    : t('Queued - the agent reads it at its next step')}
-                                  {/* Or now, as a turn of its own: the agent's answer stops, keeping what it did. */}
-                                  {call.personRead !== true && sending && (
+                                  {/* My Claude Code queues it itself and reads it in order; "taken" is the plugin having it. */}
+                                  {current?.answeredBy === 'CLAUDE_CODE'
+                                    ? call.personRead === true
+                                      ? t('Delivered to Claude Code')
+                                      : t('Sent to Claude Code - it reads it when it is free')
+                                    : call.personRead === true
+                                      ? t('Read by the agent')
+                                      : t('Queued - the agent reads it at its next step')}
+                                  {/* Or now, as a turn of its own: the agent's answer stops, keeping what it did. Claude Code has it already. */}
+                                  {call.personRead !== true && sending && current?.answeredBy !== 'CLAUDE_CODE' && (
                                     <button
                                       type="button"
                                       className={styles.sendNow}
@@ -5446,7 +5869,8 @@ ${named}`;
                         </button>
                       </span>
                     )}
-                    {isTurnAnswer(index) && (
+                    {/* Not while the answer is still being written: Copy, Speak and Again under "Writing…" act on nothing yet. */}
+                    {isTurnAnswer(index) && !(index === messages.length - 1 && sending) && (
                     <div className={styles.rowActions}>
                       <button
                         type="button"
@@ -5542,18 +5966,23 @@ ${named}`;
 
             {/* Where the chat's goal stands, under everything said: its turns are this conversation's. */}
             {goal !== null && (
-              <p className={styles.goalLine} data-goal-line={goal.status}>
-                {goalLine(goal)}
-              </p>
+              <GoalCard
+                goal={goal}
+                onDismiss={
+                  goal.status === 'RUNNING' || currentId === null
+                    ? undefined
+                    : () => {
+                        const chat = currentId;
+                        setGoal(null);
+                        void dismissChatGoal(chat).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : t('Could not dismiss the goal.')));
+                      }
+                }
+              />
             )}
             {(placedReviews.get(messages.length) ?? []).map(({ review, taken }) => (
                 <ReviewLine key={`review-${review.id}-${taken}`} review={review} taken={taken} />
               ))}
-            {(placedRequests.get(messages.length) ?? []).map((request) => (
-              <div key={`request-${request.id}`} className={styles.requestRow}>
-                <InteractionCard request={request} onAnswered={answeredRequest} />
-              </div>
-            ))}
+            {(placedRequests.get(messages.length) ?? []).map((request) => cardLine(request))}
 
             {/*
               Only until the model actually starts. The answer streams into an
@@ -5565,20 +5994,25 @@ ${named}`;
               wait has visibly stopped being a wait.
             */}
             {/* A row of its own only where the empty answer draws none; otherwise the wait is said inside that answer's row. */}
-            {waitingNow && carried.has(messages.length - 1) && (
+            {(waitingNow || claudeLine !== null) && carried.has(messages.length - 1) && (
               <div className={styles.assistantRow}>
-                <span className={styles.assistantAvatar} aria-hidden="true">
-                  <img src={answererIcon} alt="" width={16} height={16} />
-                </span>
-                {waitingLine}
+                <AgentAvatar className={styles.assistantAvatar} {...answererFace} />
+                {waitingNow && waitingLine}
+                {claudeLine}
               </div>
             )}
             {/* A question still waiting for an answer is the last thing in the chat, so it cannot be scrolled past. */}
-            {openRequests.map((request) => (
-              <div key={`request-${request.id}`} className={styles.requestRow} data-request-open-bottom="">
-                <InteractionCard request={request} onAnswered={answeredRequest} />
-              </div>
-            ))}
+            {openRequests.map((request) => cardLine(request, true))}
+          </div>
+          {/* Beside the log and not beside the chat, so the title bar and the composer keep their width. */}
+          <ChatSidePanel
+            chatId={current.id}
+            open={sidePanel.open}
+            wide={sidePanel.wide}
+            onToggle={sidePanel.toggle}
+            signal={messages}
+            running={sending}
+          />
           </div>
 
           {errorBanner}
@@ -5903,12 +6337,16 @@ ${named}`;
                   ))}
                 </div>
               )}
-              {ghost !== null && (
+              {(ghost !== null || commandMarked || codeMarked) && (
                 <div ref={ghostRef} className={styles.composerGhost} aria-hidden="true" data-testid="chat-composer-ghost">
-                  <span className={styles.composerGhostTyped}>{draft}</span>
-                  <span className={styles.composerGhostWords} data-testid="chat-composer-suggestion">
-                    {ghost}
+                  <span className={styles.composerGhostTyped}>
+                    <ComposerMarks draft={draft} pieces={pieces} />
                   </span>
+                  {ghost !== null && (
+                    <span className={styles.composerGhostWords} data-testid="chat-composer-suggestion">
+                      {ghost}
+                    </span>
+                  )}
                 </div>
               )}
               <textarea
@@ -5916,6 +6354,10 @@ ${named}`;
                 ref={composerRef}
                 className={styles.composerInput}
                 value={draft}
+                // The overlay follows the box when it scrolls, or a band drawn for a long paste slides off its lines.
+                onScroll={(event) => {
+                  if (ghostRef.current !== null) ghostRef.current.scrollTop = event.currentTarget.scrollTop;
+                }}
                 onChange={(event) => {
                   setDraft(event.target.value);
                   setCaret(event.target.selectionStart);
@@ -5932,6 +6374,8 @@ ${named}`;
                   which carries both - still pastes the words.
                 */
                 onPaste={(event) => {
+                  // Code or terminal output is fenced; see pastedCode.ts.
+                  if (pasteAsCode(event)) return;
                   if (!attachmentsAllowed) return;
                   const pasted = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'));
                   if (pasted.length === 0 || event.clipboardData.getData('text/plain') !== '') return;
@@ -6185,7 +6629,7 @@ ${named}`;
               <button
                 type="submit"
                 className={styles.sendButton}
-                disabled={(draft.trim() === '' && attached.length === 0) || (sending && !voice && current.agentId === null)}
+                disabled={(draft.trim() === '' && attached.length === 0) || (sending && !voice && current.agentId === null && current.modelId === null && current.answeredBy !== 'CLAUDE_CODE')}
               >
                 {sendLabel}
               </button>
@@ -6264,9 +6708,12 @@ function SessionRow({
   onPin,
   onRename,
   onDelete,
+  agentIcon = null,
 }: {
   entry: ChatSession;
   current: boolean;
+  /** Its agent's own icon, which its face draws before the provider's mark. */
+  agentIcon?: string | null;
   /** Whether the window is in front of somebody; the open chat counts as read only then. */
   looking?: boolean;
   pinnedRow?: boolean;
@@ -6306,8 +6753,8 @@ function SessionRow({
         <Faces
           faces={[
             entry.answeredBy === 'CLAUDE_CODE'
-              ? { agent: true, name: t('My Claude Code'), icon: claudeLogo }
-              : { agent: true, name: entry.agentName ?? entry.modelName ?? t('Model') },
+              ? { agent: true, name: t('My Claude Code'), face: { claudeCode: true } }
+              : { agent: true, name: entry.agentName ?? entry.modelName ?? t('Model'), face: { icon: agentIcon, providerType: entry.providerType ?? null } },
           ]}
         />
         <span className={unread > 0 ? `${styles.sessionTitle} ${styles.sessionTitleUnread}` : styles.sessionTitle}>
@@ -6357,16 +6804,23 @@ function SessionRow({
  * Small faces of who a chat is with, on the left of its row: an agent or a model as its chip, a person as
  * their initials, up to three overlapping and the rest counted. Yourself is left out - you are in every one.
  */
-function Faces({ faces }: { faces: { agent: boolean; name: string; icon?: string }[] }) {
+function Faces({ faces }: { faces: { agent: boolean; name: string; face?: AgentFace }[] }) {
   if (faces.length === 0) return null;
   const shown = faces.slice(0, 3);
   const more = faces.length - shown.length;
   return (
     <span className={styles.faces} title={faces.map((one) => one.name).join(', ')} data-testid="chat-row-faces">
       {shown.map((one, at) => (
-        <span key={at} className={one.agent ? `${styles.face} ${styles.faceAgent}` : styles.face} data-face={one.agent ? 'agent' : 'person'}>
-          {one.agent ? <img src={one.icon ?? cpuIcon} alt="" width={10} height={10} /> : faceInitials(one.name)}
-        </span>
+        one.agent ? (
+          /* Through the shared face, so the provider's mark comes in its own colour on a wash of it, a size up from 10px. */
+          <span key={at} data-face="agent" className={styles.faceHolder}>
+            <AgentAvatar className={`${styles.face} ${styles.faceAgent}`} size={26} {...(one.face ?? {})} />
+          </span>
+        ) : (
+          <span key={at} className={styles.face} data-face="person">
+            {faceInitials(one.name)}
+          </span>
+        )
       ))}
       {more > 0 && <span className={`${styles.face} ${styles.faceMore}`}>+{more}</span>}
     </span>
@@ -6474,6 +6928,51 @@ function goalCommand(): ChatCommand {
     argument: t('what to achieve until when it is met [max turns] [reviewer model] - or stop'),
     warning: null,
   };
+}
+
+/**
+ * Where the chat's goal stands, under the conversation: what it is, how far it got, and the reviewer's words.
+ * It was one long line in small print across the whole window, the review run into the counts.
+ */
+/** [onDismiss] is given only for a finished goal: a running one is stopped, never tidied away. */
+function GoalCard({ goal, onDismiss }: { goal: ChatGoal; onDismiss?: () => void }) {
+  const feedback = (goal.lastFeedback ?? '').trim();
+  const status =
+    goal.status === 'RUNNING'
+      ? feedback === '' ? t('Working') : t('Not met yet')
+      : goal.status === 'MET'
+        ? t('Met')
+        : goal.status === 'EXHAUSTED'
+          ? t('Not met')
+          : t('Stopped');
+  const done = Math.min(goal.iteration, goal.maxIterations);
+  return (
+    <section className={styles.goalCard} data-goal-line={goal.status} data-testid="chat-goal">
+      <header className={styles.goalHead}>
+        <span className={styles.goalLabel}>{t('Goal')}</span>
+        <span className={styles.goalStatus} data-goal-status={goal.status === 'RUNNING' && feedback !== '' ? 'NOT_MET_YET' : goal.status}>
+          {status}
+        </span>
+        <span className={styles.goalCount}>{tf('iteration {i} of {n}', { i: goal.iteration, n: goal.maxIterations })}</span>
+        <span className={styles.goalBar} aria-hidden="true">
+          <span className={styles.goalBarFill} style={{ width: `${(100 * done) / Math.max(1, goal.maxIterations)}%` }} />
+        </span>
+        {onDismiss && (
+          <button type="button" className={styles.goalDismiss} onClick={onDismiss} aria-label={t('Dismiss the goal')} title={t('Dismiss the goal')} data-goal-dismiss="">
+            ×
+          </button>
+        )}
+      </header>
+      <p className={styles.goalWhat}>
+        {goal.goal}
+        {/* Only where it says something the goal does not: "/goal X" alone keeps X as both. */}
+        {goal.condition.trim() !== '' && goal.condition.trim().toLowerCase() !== goal.goal.trim().toLowerCase() && (
+          <span className={styles.goalUntil}> {tf('until {condition}', { condition: goal.condition })}</span>
+        )}
+      </p>
+      {feedback !== '' && <p className={styles.goalFeedback} data-testid="chat-goal-feedback">{feedback}</p>}
+    </section>
+  );
 }
 
 /** One line saying where a goal stands, as the conversation shows it. */

@@ -63,7 +63,7 @@ function register(): void {
   monaco.languages.setMonarchTokensProvider(LANGUAGE, {
     ignoreCase: true,
     fields: FIELDS,
-    keywords: ['and', 'or', 'not', 'in', 'is', 'empty', 'null', 'order', 'by', 'asc', 'desc'],
+    keywords: ['where', 'and', 'or', 'not', 'in', 'is', 'empty', 'null', 'order', 'by', 'asc', 'desc'],
     tokenizer: {
       root: [
         [/"([^"\\]|\\.)*"?/, 'string'],
@@ -119,7 +119,11 @@ function register(): void {
         suggestions = last === 'by' || last === ','
           ? SORTABLE.map((one) => item(one, Kind.Field))
           : [item('ASC', Kind.Keyword), item('DESC', Kind.Keyword), item(',', Kind.Operator)];
-      } else if (last === undefined || last === 'and' || last === 'or' || last === 'not' || (last === '(' && clauseField === null)) {
+      } else if (last === undefined) {
+        suggestions = [...FIELDS.map((one) => item(one, Kind.Field, t('field'))), item('WHERE', Kind.Keyword), item('NOT', Kind.Keyword), item('ORDER BY', Kind.Keyword)];
+      } else if (last === 'where') {
+        suggestions = [...FIELDS.map((one) => item(one, Kind.Field, t('field'))), item('NOT', Kind.Keyword)];
+      } else if (last === 'and' || last === 'or' || last === 'not' || (last === '(' && clauseField === null)) {
         suggestions = [...FIELDS.map((one) => item(one, Kind.Field, t('field'))), item('NOT', Kind.Keyword), item('ORDER BY', Kind.Keyword)];
       } else if (FIELDS.includes(last)) {
         suggestions = (OPERATORS[last] ?? []).map((one) => item(one, Kind.Operator, undefined, one === 'in' || one === 'not in' ? `${one} (` : one));
@@ -147,7 +151,7 @@ function fieldOfClause(tokens: string[]): string | null {
   for (let at = tokens.length - 1; at >= 0; at -= 1) {
     const one = tokens[at].toLowerCase();
     if (FIELDS.includes(one)) return one;
-    if (one === 'and' || one === 'or' || one === ')') return null;
+    if (one === 'where' || one === 'and' || one === 'or' || one === ')') return null;
   }
   return null;
 }

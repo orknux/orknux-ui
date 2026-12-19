@@ -54,6 +54,8 @@ export interface SelectProps {
   prefix?: ReactNode;
   /** Off where the page already draws the chevron beside the box. */
   chevron?: boolean;
+  /** Drawn before a row's words in the open list, e.g. a vendor's logo - the box's own is [prefix]. */
+  optionPrefix?: (value: string) => ReactNode;
   'aria-label'?: string;
   'aria-labelledby'?: string;
   'aria-describedby'?: string;
@@ -135,6 +137,7 @@ export function Select(props: SelectProps) {
     required,
     title,
     prefix,
+    optionPrefix,
     chevron = true,
     onFocus,
     onMouseDown,
@@ -442,6 +445,7 @@ export function Select(props: SelectProps) {
                       }}
                       onClick={() => choose(row)}
                     >
+                      {optionPrefix && <span className={styles.optionPrefix} aria-hidden="true">{optionPrefix(row.value)}</span>}
                       <span className={styles.optionName}>{row.label}</span>
                       {current && (
                         <svg className={styles.tick} width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">

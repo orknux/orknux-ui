@@ -204,3 +204,11 @@ button:where(.trigger):disabled {
   text-overflow: ellipsis;
   pointer-events: none;
 }
+
+/* A row's mark before its words, lined up down the list. */
+.optionPrefix {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-right: var(--space-8);
+}

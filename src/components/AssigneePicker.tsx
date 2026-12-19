@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ASSIGNEE_KIND_LABEL, fetchAssignees } from '../api/issues';
 import type { Assignee, AssigneeKind } from '../api/issues';
 import { initialsOf } from '../api/users';
+import { AgentAvatar } from './AgentAvatar';
 import styles from './AssigneePicker.module.css';
 import { t } from '../i18n';
 
@@ -165,9 +166,7 @@ export function AssigneePicker({
           <span className={styles.nobody}>{placeholder}</span>
         ) : (
           <>
-            <span className={styles.avatar} aria-hidden="true">
-              {initialsOf(chosen.name)}
-            </span>
+            <AssigneeFace who={chosen} className={styles.avatar} />
             <span className={styles.names}>
               <span className={styles.name}>{chosen.name}</span>
               <span className={styles.hint}>
@@ -226,9 +225,7 @@ export function AssigneePicker({
                 setOpen(false);
               }}
             >
-              <span className={styles.avatar} aria-hidden="true">
-                {initialsOf(candidate.name)}
-              </span>
+              <AssigneeFace who={candidate} className={styles.avatar} />
               <span className={styles.names}>
                 <span className={styles.name}>{candidate.name}</span>
                 <span className={styles.hint}>
@@ -240,5 +237,29 @@ export function AssigneePicker({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * A person's initials, or an agent's - or a model's - own face: the provider
+ * mark every chat draws it with, so the picker and the thread agree on who it is.
+ */
+export function AssigneeFace({ who, className, size = 28 }: { who: Assignee; className: string; size?: number }) {
+  if (who.kind !== 'USER') {
+    return (
+      <AgentAvatar
+        className={className}
+        size={size}
+        title={who.name}
+        testId="assignee-face"
+        providerType={who.providerType}
+        icon={who.icon}
+      />
+    );
+  }
+  return (
+    <span className={className} aria-hidden="true">
+      {initialsOf(who.name)}
+    </span>
   );
 }

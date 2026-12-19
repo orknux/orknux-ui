@@ -943,7 +943,7 @@ export function WireframeEditorPage({ session, onSignOut }: WireframeEditorPageP
 
   return (
     <AppShell
-      title={t('Wireframe editor')}
+      title={wireframe?.name || t('Wireframe editor')}
       user={shellUser(session)}
       workspacePath={`/workspace/${workspaceId}`}
       showAdmin={session.admin}

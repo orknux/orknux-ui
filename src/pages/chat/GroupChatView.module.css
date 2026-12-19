@@ -49,9 +49,11 @@
   gap: var(--space-12);
 }
 
+/* Side by side with a little room between, not overlapped: overlapping, the agents' marks read as one smudge. */
 .faces {
   display: flex;
   align-items: center;
+  gap: var(--space-4);
 }
 
 .face,
@@ -60,14 +62,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  margin-left: -6px;
+  /* 32px, up from 26: the initials at 26 read as specks beside the Members button. */
+  width: 32px;
+  height: 32px;
   border: 2px solid var(--color-surface);
   border-radius: var(--radius-full);
   background: var(--color-surface-raised);
   color: var(--color-text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -218,40 +220,60 @@
   overflow-wrap: anywhere;
 }
 
+/* An agent that passed or was stopped: on the left where the messages start, as the notices are. */
 .note {
   margin: 0;
-  align-self: center;
+  align-self: flex-start;
+  text-align: left;
   font-size: var(--text-xs);
   color: var(--color-text-muted);
   font-style: italic;
 }
 
 /*
- * What happened in the channel - somebody added, somebody leaving, a new name - said quietly between the
- * messages: on the left where the messages start, small and muted, with no avatar or bubble, so it never
- * reads as somebody speaking.
+ * What happened in the channel - somebody added, somebody leaving, a new name - said between the
+ * messages on the left where they start, small, with no avatar. A plain muted line still read as a
+ * short message, so it is an outlined pill with an info mark: never somebody speaking.
  */
 .notice {
-  margin: 0;
+  margin: var(--space-4) 0;
   align-self: flex-start;
-  max-width: 100%;
+  max-width: min(100%, 640px);
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-6);
+  padding: 3px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
   text-align: left;
   font-size: var(--text-xs);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   overflow-wrap: anywhere;
 }
 
+/* The info mark in front of a notice: a ring with an i, in the notice's own colour. */
+.noticeMark {
+  flex: none;
+  align-self: center;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-muted);
+}
+
 .noticeTime {
-  margin-left: var(--space-6);
+  flex: none;
+  color: var(--color-text-muted);
   font-size: var(--text-2xs);
   opacity: 0.8;
 }
 
 /* What to do in a channel nothing has been said in yet, under the line that says it was started. */
 .hint {
-  margin: 0;
+  margin: var(--space-4) 0 0;
   align-self: flex-start;
   text-align: left;
+  font-style: italic;
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
@@ -281,6 +303,177 @@
 .workingButton:hover {
   background: var(--color-surface-hover);
   color: var(--color-text-primary);
+}
+
+/* Reading and waiting are said beside working, quieter: nothing to click yet, since no turn has begun. */
+.readingAgent,
+.waitingAgent {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-10);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-full);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---- Read receipts: who has read up to a message, as one eye that opens the list ---- */
+
+/*
+ * Tucked under the message it belongs to - into the column's gap - and lined up with its text: past
+ * the avatar on the left for everybody else's, at the right edge for your own.
+ */
+.seen,
+.seenMine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: calc(var(--space-16) * -1);
+}
+
+.seen {
+  padding-left: calc(32px + var(--space-16));
+}
+
+.seenMine {
+  justify-content: flex-end;
+}
+
+/* Above the messages after it, so the list it opens is not painted under the next one. */
+.seenHolder {
+  position: relative;
+  z-index: 3;
+  display: inline-flex;
+}
+
+/* Quiet until it is wanted: muted, no frame, the height the faces used to take. */
+.seenEye {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 4px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: default;
+}
+
+.seenEye:hover,
+.seenEye[aria-expanded='true'] {
+  background: var(--color-surface-hover);
+  color: var(--color-text-secondary);
+}
+
+.seenEye:focus-visible {
+  outline: 2px solid var(--color-accent-brand);
+  outline-offset: 1px;
+}
+
+.seenEyeMark {
+  flex: none;
+}
+
+.seenCount {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Opens upwards: the newest message - where most receipts are - sits at the bottom of the column. */
+.seenPopover,
+.seenPopoverMine {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 220px;
+  max-width: 340px;
+  padding: var(--space-8);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-menu);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.seenPopover {
+  left: 0;
+}
+
+.seenPopoverMine {
+  right: 0;
+}
+
+/* The gap between the eye and the list, kept part of the list so the pointer crossing it does not close it. */
+.seenPopover::after,
+.seenPopoverMine::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 8px;
+}
+
+.seenHeading {
+  padding: 0 var(--space-4) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.seenReader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 2px var(--space-4);
+  min-width: 0;
+}
+
+.seenName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seenTime {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.seenFace,
+.seenAgent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.seenAgent {
+  border-radius: 4px;
 }
 
 .dots {
@@ -725,4 +918,250 @@
  */
 .composerHeight {
   min-height: calc(32px + 2 * var(--space-10) + 2px);
+}
+
+/*
+ * An agent's words are Markdown, and the chat's assistantText keeps every line
+ * break as written (white-space: pre-wrap) - right for plain text, wrong here:
+ * the line breaks the Markdown renderer puts between paragraphs, headings and
+ * list items each drew as an empty line, so every block had a gap above and
+ * below it, more the longer the answer.
+ */
+.markdownText {
+  white-space: normal;
+}
+
+/* ---- @Name in a message, set apart as Slack sets a mention apart; the reader's own name more strongly ---- */
+
+.mention {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgb(29 155 209 / 18%);
+  color: #6cc4ea;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mentionMine {
+  background: var(--color-amber-soft);
+  color: var(--color-amber);
+  box-shadow: inset 0 0 0 1px var(--color-amber);
+}
+
+/* ---- Reactions: the button a hovered message shows, its picker, and the chips under the message ---- */
+
+.reactable {
+  position: relative;
+}
+
+.reactAnchor,
+.reactAnchorMine {
+  position: absolute;
+  top: -10px;
+  z-index: 15;
+}
+
+.reactAnchor {
+  right: 0;
+}
+
+/*
+ * On the reader's own message, in the row before their face, level with the bubble: up in the corner
+ * it covered the time above the bubble. First in the right-aligned row, so it sits left of the face.
+ */
+.reactAnchorMine {
+  position: static;
+  order: -1;
+  align-self: center;
+  margin-right: var(--space-8);
+}
+
+.reactButton,
+.reactButtonOpen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.reactable:hover .reactButton,
+.reactable:focus-within .reactButton,
+.reactButtonOpen {
+  opacity: 1;
+}
+
+.reactButton:hover,
+.reactButtonOpen {
+  color: var(--color-text-primary);
+  background: var(--color-surface-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reactButton,
+  .reactButtonOpen {
+    transition: none;
+  }
+}
+
+.reactionPicker,
+.reactionPickerMore {
+  position: absolute;
+  top: calc(100% + var(--space-4));
+  right: 0;
+  z-index: 40;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-menu);
+}
+
+.reactionPickerMore {
+  width: 340px;
+}
+
+.reactionQuick {
+  display: flex;
+  gap: 2px;
+}
+
+.reactionGrid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 2px;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.reactionOption,
+.reactionMoreButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-6);
+  background: none;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.reactionMoreButton {
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.reactionOption:hover,
+.reactionMoreButton:hover {
+  background: var(--color-surface-hover);
+}
+
+.reactions,
+.reactionsMine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  /* Tucked a few pixels under the message: the log puts --space-24 between its rows, and this takes all but 4px of it back. */
+  margin-top: calc(var(--space-4) - var(--space-24));
+}
+
+/* Under the words, past the avatar, as the read receipts are. */
+.reactions {
+  padding-left: calc(32px + var(--space-16));
+}
+
+/*
+ * Flush with the bubble's right edge. The reader's face is on the bubble's left, not its right, so
+ * the 40px this kept clear for it left the chips stranded short of the bubble they answer.
+ */
+.reactionsMine {
+  justify-content: flex-end;
+}
+
+.reactionChip,
+.reactionChipMine {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.reactionChip:hover {
+  background: var(--color-surface-hover);
+}
+
+.reactionChipMine {
+  border-color: var(--color-accent-brand);
+  background: var(--color-accent-brand-soft);
+  color: var(--color-text-primary);
+}
+
+.reactionEmoji {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.reactionCount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* ---- A slash command's answer, for the person who ran it alone ---- */
+
+.commandAnswer {
+  margin: var(--space-4) 0;
+  padding: var(--space-8) var(--space-12);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-6);
+  background: var(--color-surface);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.commandAnswerHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin-bottom: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.commandAnswerSaid {
+  font-family: var(--font-mono);
+  color: var(--color-text-secondary);
+}
+
+.commandAnswerHead button {
+  margin-left: auto;
+}
+
+/* The readers: a list that only scrolls past about a dozen of them. */
+.seenList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: 360px;
+  overflow-y: auto;
 }

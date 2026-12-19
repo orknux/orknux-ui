@@ -17,6 +17,11 @@ export interface ColumnHeaderProps<Order extends string> {
   onSort?: (order: Order) => void;
   /** The table's own class for this column's width and alignment. */
   className: string;
+  /**
+   * What the column holds, in a sentence, for a heading too short to say it -
+   * shown on hovering the heading, ahead of how to order by it.
+   */
+  help?: string;
 }
 
 /**
@@ -43,9 +48,10 @@ export function ColumnHeader<Order extends string>({
   ascending = true,
   onSort,
   className,
+  help,
 }: ColumnHeaderProps<Order>) {
   if (order === undefined || onSort === undefined) {
-    return <span className={`${className} ${styles.heading}`}>{label}</span>;
+    return <span className={`${className} ${styles.heading}`} title={help}>{label}</span>;
   }
 
   const sorted = current === order;
@@ -72,10 +78,12 @@ export function ColumnHeader<Order extends string>({
         className={sorted ? `${styles.press} ${styles.pressOn}` : styles.press}
         onClick={() => onSort(order)}
         title={
-          sorted
+          (help === undefined ? '' : `${help}\n\n`) +
+          (sorted
             ? `${label}: ${ascending ? 'A to Z' : 'Z to A'}. Press to turn it round.`
-            : `Order by ${label}`
+            : `Order by ${label}`)
         }
+        data-help={help}
       >
         {label}
       </button>

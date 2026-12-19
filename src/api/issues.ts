@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 
+import type { ProviderType } from './models';
 import { graphql } from './client';
 import { t } from '../i18n';
 import { refuseOversized, sendUpload } from './uploads';
@@ -149,6 +150,10 @@ export interface Assignee {
   name: string;
   /** The second line: a username, a provider, or what kind of thing it is. */
   hint: string;
+  /** For an agent or a model, the kind of provider it is on - drawn as its face. Absent for a person. */
+  providerType?: ProviderType | null;
+  /** For an agent, the node icon it chose. */
+  icon?: string | null;
 }
 
 /**
@@ -447,7 +452,7 @@ export async function fetchIssueHistory(
  */
 const ROW_FIELDS =
   'id workspaceId number title status type { id workspaceId name issues } reporter ' +
-  'assignee { kind id name hint } labels createdAt lastModifiedAt lastCommentAt lastModifiedBy';
+  'assignee { kind id name hint providerType icon } labels createdAt lastModifiedAt lastCommentAt lastModifiedBy';
 
 const ATTACHMENT_FIELDS = 'id filename contentType sizeBytes uploadedBy uploadedAt mine';
 
@@ -460,7 +465,7 @@ const RELATION_FIELDS = 'id kind issueId number title status linkedBy linkedAt';
 const FULL_FIELDS = `
   id workspaceId number title description status reporter
   type { id workspaceId name issues }
-  assignee { kind id name hint }
+  assignee { kind id name hint providerType icon }
   labels
   attachments { ${ATTACHMENT_FIELDS} }
   links { ${LINK_FIELDS} }
@@ -659,7 +664,7 @@ export async function removeIssueStatus(id: string): Promise<boolean> {
 export async function fetchAssignees(workspaceId: string, search?: string): Promise<Assignee[]> {
   const data = await graphql<{ issueAssignees: Assignee[] }>(
     `query ($workspaceId: ID!, $search: String) {
-       issueAssignees(workspaceId: $workspaceId, search: $search) { kind id name hint }
+       issueAssignees(workspaceId: $workspaceId, search: $search) { kind id name hint providerType icon }
      }`,
     { workspaceId, search: search || null },
   );

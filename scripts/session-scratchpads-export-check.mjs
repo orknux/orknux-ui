@@ -7,10 +7,17 @@
  *
  * Uses a session already on the server and two pads of the check's own, under
  * names nobody else would choose, which it removes again.
+ *
+ * Copy to clipboard, beside Download: pressed, the clipboard holds the
+ * transcript as readable text - one block per line, "[hh:mm:ss] actor: ..." -
+ * not CSV, and it holds this session's own lines, read here through GraphQL.
+ * The context is granted the clipboard so the asynchronous API answers and
+ * what was copied can be read back.
  */
 import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
 
 const { browser, context, page, graphql } = await open({ viewport: { width: 1400, height: 1000 }, context: { acceptDownloads: true } });
+await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(BASE).origin }).catch(() => {});
 
 const listed = await graphql('query ($w: ID!) { llmSessions(workspaceId: $w, page: 0, size: 50) { content { id keyPrefix } } }', { w: WORKSPACE })
   .catch(() => null);
@@ -45,11 +52,23 @@ if (chosen === null) {
     if (there) {
       const { readFileSync } = await import('node:fs');
       const dialog = page.locator('[data-scratchpad-export-dialog]');
+      let noteChecked = false;
       /** Opens the dialog, sets it as asked, downloads: the zip's entry names, and what the file was called. */
       async function exported({ untick = [], flat = false, transcript = true } = {}) {
         await button.click();
         const opened = await dialog.waitFor({ timeout: 5_000 }).then(() => true, () => false);
         if (!opened) return null;
+        // The transcript's note sits just under its checkbox, lined up with its words - not at the far right.
+        if (!noteChecked) {
+          noteChecked = true;
+          const placed = await dialog.evaluate((box) => {
+            const check = box.querySelector('[data-session-export-transcript]')?.closest('label')?.getBoundingClientRect();
+            const note = box.querySelector('[data-session-export-transcript]')?.closest('label')?.nextElementSibling?.getBoundingClientRect();
+            return check && note ? { gap: Math.round(note.top - check.bottom), indent: Math.round(note.left - check.left) } : null;
+          });
+          record(placed !== null && placed.gap <= 8 && placed.indent >= 0 && placed.indent <= 40,
+            `the transcript's note sits under its checkbox (${JSON.stringify(placed)})`);
+        }
         const pads = dialog.locator('[data-session-export-pads]');
         if ((await pads.count()) === 0) return null;
         await pads.check();
@@ -59,6 +78,47 @@ if (chosen === null) {
         const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }), dialog.locator('[data-scratchpad-export-download]').click()]);
         const bytes = readFileSync(await download.path());
         return { name: download.suggestedFilename(), bytes, inside: entries(bytes) };
+      }
+
+      /* ---- Copy to clipboard: the transcript as text, the session's own lines in it ---- */
+      const lines = await graphql('query ($s: ID!) { llmSessionEvents(sessionId: $s, page: 0, size: 5, ascending: true) { totalElements content { kind actor content } } }', { s: id })
+        .then((data) => data.llmSessionEvents)
+        .catch(() => null);
+      await button.click();
+      const opened = await dialog.waitFor({ timeout: 5_000 }).then(() => true, () => false);
+      const copyButton = dialog.locator('[data-session-export-copy]');
+      record(opened && (await copyButton.count()) === 1, 'the Export dialog has Copy to clipboard beside Download');
+      if (opened && (await copyButton.count()) === 1) {
+        // Beside Download, on its row.
+        const row = await dialog.evaluate((box) => {
+          const copy = box.querySelector('[data-session-export-copy]')?.getBoundingClientRect();
+          const download = box.querySelector('[data-scratchpad-export-download]')?.getBoundingClientRect();
+          return copy && download ? { dy: Math.round(Math.abs(copy.top - download.top)), left: copy.right <= download.left + 1 } : null;
+        });
+        record(row !== null && row.dy <= 4 && row.left, `Copy sits on Download's row, before it (${JSON.stringify(row)})`);
+        await page.evaluate(() => navigator.clipboard.writeText('before the copy')).catch(() => {});
+        await copyButton.click();
+        const said = await dialog.locator('[data-session-export-copied], [data-session-export-copy-fallback], [data-session-export-copy-error]')
+          .first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+        const copiedNote = await dialog.locator('[data-session-export-copied]').count();
+        record(said && copiedNote === 1, 'Copy says it copied');
+        // Every line: a long tool answer is shortened in the copy, never a reason to leave lines out.
+        const note = copiedNote === 1 ? await dialog.locator('[data-session-export-copied]').innerText() : '';
+        record(!/cut short/.test(note), `and copied every line (${JSON.stringify(note)})`);
+        const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+        console.log(`clipboard: ${clip.length} chars, starting ${JSON.stringify(clip.slice(0, 160))}`);
+        record(clip !== 'before the copy' && /^(— \d{4}-\d{2}-\d{2} —\n)?\[\d{2}:\d{2}:\d{2}\] /.test(clip),
+          'the clipboard holds readable text, a block per line with its time - not CSV');
+        record(!clip.startsWith('\uFEFF') && !clip.startsWith('"at","kind"'), 'and not the CSV header');
+        const theirs = (lines?.content ?? []).filter((line) => line.kind !== 'AGENT_DETAILS');
+        const missingActors = theirs.filter((line) => !clip.includes(`] ${line.actor}`)).map((line) => line.actor);
+        record(theirs.length === 0 || missingActors.length === 0,
+          `each of the session's first lines is there by who said it (${theirs.length} read, missing: ${missingActors.join(', ') || 'none'})`);
+        const firstSaid = theirs.find((line) => line.kind !== 'TOOL' && (line.content ?? '').trim() !== '');
+        const firstWords = (firstSaid?.content ?? '').trim().split('\n')[0].slice(0, 40);
+        record(firstSaid === undefined || clip.includes(firstWords), `with what they said (${JSON.stringify(firstWords)})`);
+        await dialog.locator('button', { hasText: 'Cancel' }).click().catch(() => page.keyboard.press('Escape'));
+        await dialog.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
       }
 
       const both = await exported();

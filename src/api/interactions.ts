@@ -1,4 +1,5 @@
 import { graphql } from './client';
+import type { ConnectionType, NewWorkspaceConnectionInput } from './integrations';
 
 /** One answer on offer: `id` is what is sent back, `label` what the button says. */
 export interface InteractionOption {
@@ -39,6 +40,49 @@ export interface InteractionRequest {
   text: string | null;
   /** Whether it may be closed without an answer: an agent's own question may, a yes-or-no request may not. */
   dismissible: boolean;
+  /** What a `connection.offer` request proposes; null for every other kind. */
+  connectionOffer: ConnectionOffer | null;
+}
+
+/** The kind of request an agent's offer of a connection is, drawn as a form rather than as buttons. */
+export const CONNECTION_OFFER_KIND = 'connection.offer';
+
+/** One setting or header of an offer, by the name the agent's tool gives it. */
+export interface ConnectionOfferValue {
+  name: string;
+  value: string;
+}
+
+/**
+ * A connection an agent offers to set up: everything but the credential, which
+ * it only names. The person fills that in on the card, and the agent never sees it.
+ */
+export interface ConnectionOffer {
+  /** Where it would be made. */
+  workspaceId: string;
+  type: ConnectionType;
+  name: string;
+  /** An HTTP connection's base URL, or a mail or SMS server's host. */
+  address: string | null;
+  description: string | null;
+  /** authType, httpPaths, httpMethods, port, security, username, from, folder, clientId, tenantId. */
+  settings: ConnectionOfferValue[];
+  headers: ConnectionOfferValue[];
+  /** secret, appToken, userToken: the fields the person fills in. */
+  credentials: string[];
+  why: string;
+  /** How the person gets the credential, in the agent's words. */
+  how: string | null;
+  agentId: string | null;
+  agentName: string | null;
+  /** Whether the person reading may add connections here; where not, the card says so and links the Integrations page. */
+  mayCreate: boolean;
+  /** Whether Create also gives the connection to the agent. */
+  mayGrant: boolean;
+  /** The Integrations page with the proposal filled in. */
+  integrationsUrl: string;
+  /** The connection made, once it was. */
+  connectionId: string | null;
 }
 
 /** One thing a request is about: a tool asked for, with what sort of tool it is and what it does. */
@@ -49,7 +93,8 @@ export interface InteractionItem {
 }
 
 const FIELDS =
-  'id kind askedBy question options { id label style description } items { name kind description } chosen chosenBy chosenAt outcome createdAt multiple allowsText text dismissible';
+  'id kind askedBy question options { id label style description } items { name kind description } chosen chosenBy chosenAt outcome createdAt multiple allowsText text dismissible ' +
+  'connectionOffer { workspaceId type name address description settings { name value } headers { name value } credentials why how agentId agentName mayCreate mayGrant integrationsUrl connectionId }';
 
 export async function fetchSessionRequests(sessionId: string): Promise<InteractionRequest[]> {
   const data = await graphql<{ sessionRequests: InteractionRequest[] }>(
@@ -88,4 +133,18 @@ export async function dismissRequest(id: string): Promise<InteractionRequest> {
     { id },
   );
   return data.dismissRequest;
+}
+
+/**
+ * An offered connection's Create: the connection as the person filled it in,
+ * made as the Integrations page makes one, and given to the agent where they may.
+ */
+export async function createOfferedConnection(id: string, input: NewWorkspaceConnectionInput): Promise<InteractionRequest> {
+  const data = await graphql<{ createOfferedConnection: InteractionRequest }>(
+    `mutation CreateOfferedConnection($id: ID!, $input: CreateWorkspaceConnectionInput!) {
+       createOfferedConnection(id: $id, input: $input) { ${FIELDS} }
+     }`,
+    { id, input },
+  );
+  return data.createOfferedConnection;
 }

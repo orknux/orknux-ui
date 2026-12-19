@@ -106,9 +106,36 @@ the item itself through the workspace's Orknux tools; in Ask AI it is under
 
 Two rules hold it inside Anthropic's terms and are not relaxed. Orknux never
 holds or uses a Claude credential: Claude Code makes every model call, signed
-in however you signed it in, and Orknux carries text and nothing else. And it
+in however you signed it in, and Orknux carries what you write and the files
+you send, and nothing else. And it
 is a person's conversation, never a model provider: no agent, workflow,
 trigger or schedule runs on it.
+
+**Files.** Attach files to a message as in any chat, up to the same size
+limit, and the plugin downloads them onto the computer Claude Code runs on —
+into a folder for that chat under `~/.orknux/claude-files/` — and tells Claude
+where each one is, so it reads them from there. Each file goes as a link that
+works once, for half an hour (**Admin › Settings › Limits** sets how long), and
+only for your own plugin, signed in as you. A file already in that folder is
+never written over: a second `report.pdf` is saved as `report (2).pdf`.
+Downloaded files are removed a week later, the next time the plugin starts. A
+plugin from before 1.1.0 does not take files, and the chat says so rather than
+send them; update it with `/plugin marketplace update orknux` and start Claude
+Code again. A message sent while Claude Code is not connected keeps its files,
+and **Send it again** sends them with it.
+
+**From Slack.** In a direct message with the Orknux bot, write `!claude` and
+the thread it starts goes to your Claude Code instead of to the agent — or
+`!claude` and a message, which is sent as the first one. Write it inside a
+thread to switch that thread. Only your own replies in it are sent, only to
+your own Claude Code, and its answers come back into the thread; an approval it
+wants is posted there with **Allow** and **Deny**, which only you can press.
+`!claude off` (or `!claude=off`) hands the thread back to the agent. Your Slack
+account has to be linked to Orknux first — the bot offers the **Link my
+account** button if it is not — and in a channel `!claude` is refused, because
+everybody there would be talking to your Claude Code. If Claude Code is not
+connected, the thread says how to start it and stays switched, so send your
+message again once it is running.
 
 Press the **Claude Code** pill for the guide: install Bun and the plugin, start
 Claude Code with the Orknux channel, and paste the pairing link into the

@@ -209,6 +209,15 @@
   color: var(--color-danger);
 }
 
+/* Why the model pattern typed could not be used, under its box; no wider than the box, so the heading's column keeps its shape. */
+.patternError {
+  margin: 0;
+  max-width: 320px;
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+}
+
 .tableBox {
   overflow-x: auto;
   border: 1px solid var(--color-border);
