@@ -1167,3 +1167,118 @@
   max-height: 360px;
   overflow-y: auto;
 }
+
+/* Threads in channels: the panel beside the channel, and the count under a message that opened one. */
+.threadPanel {
+  display: flex;
+  flex: 0 0 360px;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.threadHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-12) var(--space-16);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.threadTitle {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.threadClose {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.threadClose:hover {
+  color: var(--color-text-primary);
+}
+
+.threadLog {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-height: 0;
+  padding: var(--space-16);
+  overflow-y: auto;
+}
+
+.threadMessage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+/* The message the thread hangs under is set apart from its replies. */
+.threadMessage[data-root='true'] {
+  padding-bottom: var(--space-16);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.threadAuthor {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.threadTime {
+  margin-left: var(--space-8);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.threadComposer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-16);
+  border-top: 1px solid var(--color-border);
+}
+
+.threadLink,
+.threadLinkMine {
+  align-self: flex-start;
+  margin-top: calc(var(--space-4) - var(--space-24));
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-accent-brand);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.threadLink {
+  margin-left: calc(32px + var(--space-16));
+}
+
+.threadLinkMine {
+  align-self: flex-end;
+}
+
+.threadLink:hover,
+.threadLinkMine:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 900px) {
+  .threadPanel {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    flex-basis: auto;
+  }
+}
