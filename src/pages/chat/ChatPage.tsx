@@ -111,6 +111,8 @@ import plusIcon from '../../assets/plus.svg';
 import micIcon from '../../assets/mic.svg';
 import refreshCwIcon from '../../assets/refresh-cw.svg';
 import searchIcon from '../../assets/search.svg';
+import pinIcon from '../../assets/pin.svg';
+import pinFilledIcon from '../../assets/pin-filled.svg';
 // Grey, not red: it sits in the title bar beside search and rename as one
 // action among several, and the confirm is where the warning belongs.
 import trashIcon from '../../assets/trash-grey.svg';
@@ -130,6 +132,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ReviewDialog } from '../../components/ReviewDialog';
 import { setSidebarCollapsed, useSidebarCollapsed } from '../../session/sidebar';
 import { useInstallation } from '../../session/installation';
+import { togglePinnedAnswerer, usePinnedAnswerers } from '../../session/pinnedAnswerers';
 import { shellUser } from '../../session/user';
 import { rememberWorkspace, useLastWorkspaceId } from '../../session/lastWorkspace';
 import { FieldHint } from '../../components/FieldHint';
@@ -245,11 +248,17 @@ interface PickerEntry {
   kind: 'agent' | 'claude' | 'model' | 'person';
   /** An agent's or a model's face, drawn before its name. */
   face?: AgentFace;
+  /** Pinned by this person: listed first, under its own heading, whatever it is. */
+  pinned?: boolean;
 }
 
-/** Which heading a picker entry falls under; Claude Code sits with the agents, as something that answers. */
-function pickerGroup(kind: PickerEntry['kind']): 'agents' | 'models' | 'people' {
-  return kind === 'person' ? 'people' : kind === 'model' ? 'models' : 'agents';
+/**
+ * Which heading a picker entry falls under; Claude Code sits with the agents, as something that answers.
+ * Whatever the person pinned sits above them all, agent or model alike: that is what pinning is for.
+ */
+function pickerGroup(entry: PickerEntry): 'pinned' | 'agents' | 'models' | 'people' {
+  if (entry.pinned === true) return 'pinned';
+  return entry.kind === 'person' ? 'people' : entry.kind === 'model' ? 'models' : 'agents';
 }
 
 /** How a person's id in the picker starts; never an agent's id, which are numbers. */
@@ -414,6 +423,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
   const [pickerSearch, setPickerSearch] = useState('');
+  /** The agents and models this browser pinned to the top of the picker. */
+  const pins = usePinnedAnswerers();
   /*
    * "My Claude Code": the person's own Claude Code answering, through the
    * Orknux channel plugin. Offered only in the local editions; null until the
@@ -2340,10 +2351,24 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     people.forEach((one) =>
       entries.push({ id: `${PERSON_ENTRY}${one.username}`, label: one.displayName || one.username, hint: one.username, enabled: true, kind: 'person' }),
     );
-    return needle === ''
-      ? entries
-      : entries.filter((entry) => entry.label.toLowerCase().includes(needle) || (entry.hint ?? '').toLowerCase().includes(needle));
-  }, [agents, chatModels, goalModels, pickerSearch, claudeCodeOffered, people]);
+    const found =
+      needle === ''
+        ? entries
+        : entries.filter((entry) => entry.label.toLowerCase().includes(needle) || (entry.hint ?? '').toLowerCase().includes(needle));
+    /*
+     * What this person pinned goes first, in the order it was pinned. Searching
+     * keeps them there: a pin says "these are the ones I mean", and they would
+     * be no use if typing moved them back into the crowd. A pin on something
+     * that is gone (a deleted agent) matches no entry and is never drawn; and
+     * a person cannot be pinned - choosing one opens a conversation, it does
+     * not say who answers.
+     */
+    const pinnedFirst = found
+      .filter((entry) => entry.kind !== 'person' && pins.includes(entry.id))
+      .map((entry) => ({ ...entry, pinned: true }))
+      .sort((a, b) => pins.indexOf(a.id) - pins.indexOf(b.id));
+    return [...pinnedFirst, ...found.filter((entry) => entry.kind === 'person' || !pins.includes(entry.id))];
+  }, [agents, chatModels, goalModels, pickerSearch, claudeCodeOffered, people, pins]);
 
   /** The picker's entry for whoever answers this chat: a chat on a model is marked on its model. */
   const currentPickerEntry = useMemo(() => {
@@ -2356,8 +2381,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    * Headings once the list is long, and always where there are models in it:
    * a model and an agent of the same name are different things to talk to.
    */
-  const pickerGroups = new Set(pickerEntries.map((entry) => pickerGroup(entry.kind)));
-  const pickerHeadings = pickerGroups.size > 1 && (pickerEntries.length > PICKER_HEADINGS_FROM || pickerGroups.has('models'));
+  const pickerGroups = new Set(pickerEntries.map((entry) => pickerGroup(entry)));
+  const pickerHeadings = pickerGroups.size > 1 && (pickerEntries.length > PICKER_HEADINGS_FROM || pickerGroups.has('models') || pickerGroups.has('pinned'));
 
   async function guard(work: () => Promise<void>) {
     setError(null);
@@ -5014,11 +5039,19 @@ ${named}`;
                       <Fragment key={entry.id}>
                       {/* Headings only where the list is long enough to need finding a way around. */}
                       {pickerHeadings &&
-                        (at === 0 || pickerGroup(entry.kind) !== pickerGroup(pickerEntries[at - 1].kind)) && (
+                        (at === 0 || pickerGroup(entry) !== pickerGroup(pickerEntries[at - 1])) && (
                           <p className={styles.pickerHeading} data-testid="chat-picker-heading">
-                            {pickerGroup(entry.kind) === 'people' ? t('People') : pickerGroup(entry.kind) === 'models' ? t('Models') : t('Agents')}
+                            {pickerGroup(entry) === 'pinned'
+                              ? t('Pinned')
+                              : pickerGroup(entry) === 'people'
+                                ? t('People')
+                                : pickerGroup(entry) === 'models'
+                                  ? t('Models')
+                                  : t('Agents')}
                           </p>
                         )}
+                      {/* A row of its own: a pin button cannot sit inside the entry's button. */}
+                      <div className={styles.pickerRow} data-picker-row={entry.id}>
                       <button
                         type="button"
                         className={[
@@ -5063,6 +5096,21 @@ ${named}`;
                           )}
                         </span>
                       </button>
+                      {/* Agents, models and Claude Code can be pinned; a person cannot, since choosing one answers nothing. */}
+                      {entry.kind !== 'person' && (
+                        <button
+                          type="button"
+                          className={entry.pinned === true ? `${styles.pickerPin} ${styles.pickerPinOn}` : styles.pickerPin}
+                          data-picker-pin={entry.id}
+                          aria-pressed={entry.pinned === true}
+                          aria-label={entry.pinned === true ? tf('Unpin {name}', { name: entry.label }) : tf('Pin {name}', { name: entry.label })}
+                          title={entry.pinned === true ? t('Unpin') : t('Pin to the top')}
+                          onClick={() => togglePinnedAnswerer(entry.id)}
+                        >
+                          <img src={entry.pinned === true ? pinFilledIcon : pinIcon} alt="" width={14} height={14} />
+                        </button>
+                      )}
+                      </div>
                       </Fragment>
                     ))}
                   </div>

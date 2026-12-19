@@ -29,6 +29,17 @@ Claude Code session answering, through the Orknux channel plugin, with Orknux
 carrying the words and nothing else. What it is, how it is connected and the
 two rules it keeps are in [Your browser and your computer](/docs/21-your-computer).
 
+**Pin the ones you use.** Hover a row in that dropdown and a pin appears at its
+right edge; press it and the agent, model or Claude Code goes to the top, under
+a **Pinned** heading, in the order you pinned them. A pinned row keeps its
+filled pin and stays at the top while you search, so the few you actually talk
+to are never further than a click away however long the workspace's list is.
+Press the filled pin to let it go. Pins are yours and this browser's: they are
+kept in the browser rather than on the server, so a colleague's list does not
+move when you pin, and on another device you pin again. People in the list
+cannot be pinned, since choosing one opens a conversation instead of changing
+who answers.
+
 **Ask for a diagram and you get one.** Where the workspace has chosen a
 text-to-image model, the agent is offered a tool that draws from a description
 — so a picture is something you ask for in the conversation rather than a mode
