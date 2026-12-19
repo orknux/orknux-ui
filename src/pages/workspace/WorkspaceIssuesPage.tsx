@@ -25,6 +25,7 @@ import { initialsOf } from '../../api/users';
 import plusIcon from '../../assets/plus.svg';
 import searchIcon from '../../assets/search.svg';
 import { AppShell } from '../../components/AppShell';
+import { AssigneeFace } from '../../components/AssigneePicker';
 import { CompactPagination } from '../../components/CompactPagination';
 import { Loader } from '../../components/Loader';
 import { SortControl } from '../../components/SortControl';
@@ -597,9 +598,13 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
                   {issue.assignee === null ? (
                     <span className={styles.nobody}>—</span>
                   ) : (
-                    <span className={styles.avatar} title={`${issue.assignee.name} · ${issue.assignee.hint}`}>
-                      {initialsOf(issue.assignee.name)}
-                    </span>
+                    issue.assignee.kind === 'USER' ? (
+                      <span className={styles.avatar} title={`${issue.assignee.name} · ${issue.assignee.hint}`}>
+                        {initialsOf(issue.assignee.name)}
+                      </span>
+                    ) : (
+                      <AssigneeFace who={issue.assignee} className={styles.avatar} />
+                    )
                   )}
                 </span>
               </Link>

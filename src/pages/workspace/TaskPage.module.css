@@ -32,6 +32,35 @@
   font-weight: 600;
 }
 
+.sessionLink {
+  color: var(--color-text-secondary);
+}
+
+.sessionLink:hover {
+  color: var(--color-text-primary);
+}
+
+/* The session page's Continue in chat, drawn small enough to sit in the line. */
+.continue {
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-6);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.continue:hover:not(:disabled) {
+  color: var(--color-text-primary);
+}
+
+.continue:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 .state[data-state='WAITING'] {
   color: var(--color-amber);
 }
@@ -135,7 +164,17 @@
   padding: var(--space-8) var(--space-16) 0;
   font-size: var(--text-md);
   color: var(--color-text-body);
-  white-space: pre-wrap;
+}
+
+/* The question is markdown now; kept as tight as the plain line it was. */
+.asks p,
+.asks ul,
+.asks ol {
+  margin: 0 0 var(--space-6);
+}
+
+.asks > div > :last-child {
+  margin-bottom: 0;
 }
 
 /*

@@ -511,6 +511,42 @@ export function sessionTranscriptCsvUrl(sessionId: string, search: string, kinds
   return `/api/sessions/${sessionId}/transcript.csv${tail === '' ? '' : `?${tail}`}`;
 }
 
+/** A session's transcript as text to paste, and how many lines the server's cap left out of it. */
+export interface SessionTranscriptText {
+  text: string;
+  /** Lines past Admin -> Settings' cap, not in [text]; 0 where it is whole. */
+  leftOut: number;
+  /** Tool arguments and answers too long to copy whole, shortened in [text] with how much was left out. */
+  shortened: number;
+}
+
+/**
+ * The transcript as readable text - `[21:15:12] Builder: Found it`, one block
+ * per line - narrowed by the same search and kinds as the CSV and concealed by
+ * the same rules, since the server reads both from one source. Times are read
+ * in the browser's zone, so they are the ones the page shows. Null where the
+ * session is not there for this person.
+ */
+export async function fetchSessionTranscriptText(
+  sessionId: string,
+  search: string,
+  kinds: readonly LlmSessionEventKind[],
+): Promise<SessionTranscriptText | null> {
+  const query = new URLSearchParams();
+  if (search.trim() !== '') query.set('search', search.trim());
+  for (const kind of kinds) query.append('kinds', kind);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (zone) query.set('zone', zone);
+  const response = await fetch(`/api/sessions/${sessionId}/transcript.txt?${query.toString()}`, { credentials: 'same-origin' });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const count = (name: string) => {
+    const said = Number(response.headers.get(name) ?? '0');
+    return Number.isFinite(said) ? said : 0;
+  };
+  return { text: await response.text(), leftOut: count('X-Transcript-Lines-Left-Out'), shortened: count('X-Transcript-Fields-Shortened') };
+}
+
 /** What goes into a session's export .zip: its transcript, as filtered, and its pads - some by name, or all; folders kept or dropped; its own only, or the family's too. */
 export interface ScratchpadExportChoice {
   /** The pads to include; undefined for every one. */

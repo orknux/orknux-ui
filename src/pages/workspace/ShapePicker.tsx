@@ -22,6 +22,11 @@ const OUTLINES: Record<NodeShape | 'DEFAULT', string> = {
  * The node panel's Shape: every outline drawn as a tile, the current one lit,
  * so the choice is made by looking rather than by reading a list of names.
  * A radio group - arrows move between the tiles, as in any other.
+ *
+ * The tiles wrap rather than share one row. Nine in a row of the narrow panel
+ * left each a sliver, the drawing too small to tell and the name cut to "H…",
+ * so the tiles keep a size of their own, the name is written in full under the
+ * drawing, and it is the tile's title and accessible name too.
  */
 export function ShapePicker({
   id,
@@ -52,15 +57,18 @@ export function ShapePicker({
             tabIndex={chosen ? 0 : -1}
             className={chosen ? `${styles.tile} ${styles.tileChosen}` : styles.tile}
             data-shape-choice={one.shape ?? 'DEFAULT'}
+            title={one.label}
+            aria-label={one.label}
             onClick={() => onChoose(one.shape)}
             onKeyDown={(event) => {
               const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
-              if (step === 0) return;
+              const target =
+                event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1 : step === 0 ? -1 : (index + step + choices.length) % choices.length;
+              if (target < 0) return;
               event.preventDefault();
-              const next = choices[(index + step + choices.length) % choices.length];
-              onChoose(next.shape);
+              onChoose(choices[target].shape);
               const tiles = event.currentTarget.parentElement?.querySelectorAll('button');
-              (tiles?.[(index + step + choices.length) % choices.length] as HTMLButtonElement | undefined)?.focus();
+              (tiles?.[target] as HTMLButtonElement | undefined)?.focus();
             }}
           >
             <svg className={styles.outline} viewBox="0 0 64 36" aria-hidden="true">
@@ -76,7 +84,7 @@ export function ShapePicker({
                 </>
               )}
             </svg>
-            <span className={styles.name}>{one.label}</span>
+            <span className={styles.name} aria-hidden="true">{one.label}</span>
           </button>
         );
       })}

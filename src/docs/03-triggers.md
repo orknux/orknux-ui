@@ -165,6 +165,14 @@ variables, and give the trigger's URL to the repository. Pull requests, review
 comments and pushes then start workflows, and the plugin names what arrived so a
 condition can tell one from another.
 
+The webhook is half of it. With a GitHub token in its settings the plugin also
+gives agents and workflows GitHub's API: searching code and commits, reading
+files, pull requests and their reviews, build status and checks, commenting -
+and, from 3.1.0, GitHub Actions: a repository's runs, a run's jobs and the step
+that failed, a job's log (its end, the lines matching a pattern, or only the
+failed step), a run's artifacts, and re-running the jobs that failed. Its
+README lists each one and the token access it needs.
+
 Teams is the same shape with one thing to know: it has no equivalent of Slack's
 socket, so the receiving half needs this installation to be reachable from
 Microsoft. A message starts a workflow by way of a Teams outgoing webhook aimed

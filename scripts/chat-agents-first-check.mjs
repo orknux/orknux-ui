@@ -11,16 +11,18 @@
  * #295 finished that argument. A bare model is an agent with the instructions,
  * the skills, the grants and the memory taken off, and putting it in a tab
  * beside the agents said it was the other half of a choice. There was no choice.
- * So the Models tab is gone, and with it the two mutations that moved a chat
- * back onto a bare model.
+ * So the Models tab is gone.
  *
- * What is measured here is therefore the absence of a control, which is a thing
- * worth measuring carefully: a check that only looked for the agents would have
- * passed for the whole time the Models tab was there beside them. So the
- * assertions are that the agents are offered, that there is no tab strip at all,
- * and — read off the schema rather than the screen, because that is where a
- * removal either happened or did not — that neither `chooseChatModel` nor a null
- * `chooseChatAgent` is still a call anybody can make.
+ * The models came back since, as a group in the same list rather than a tab -
+ * a chat on a model is a chat with that model and no agent, put there by
+ * `chooseChatModel`, which chat-plain-model-check measures. What is measured
+ * here is the absence of the tab strip, which is a thing worth measuring
+ * carefully: a check that only looked for the agents would have passed for the
+ * whole time the Models tab was there beside them. So the assertions are that
+ * the agents are offered, that there is no tab strip at all, and - read off the
+ * schema rather than the screen - that neither a `chooseChatModel` naming no
+ * model nor a null `chooseChatAgent` is a call anybody can make: a chat is
+ * handed to something, never to nothing.
  *
  * The chat it reads is made by this check and deleted again. What a chat is
  * pointed at is the whole of what this measures, and reading whichever chat
@@ -60,9 +62,12 @@ if (await drawn(page, 'the chat')) {
     const box = document.querySelector('[class*="_picker"]');
     return {
       tabs: [...document.querySelectorAll('[role="tab"]')].map((tab) => (tab.textContent ?? '').trim()),
-      entries: [...document.querySelectorAll('[class*="_pickerEntry"]')].map((entry) =>
-        (entry.textContent ?? '').trim(),
-      ),
+      // The words of each entry, not its face: a provider's badge draws initials ("L" for llama.cpp) before the name.
+      entries: [...document.querySelectorAll('[class*="_pickerEntry"]')].map((entry) => {
+        const words = entry.cloneNode(true);
+        words.querySelectorAll('[data-agent-avatar], [data-provider-logo]').forEach((face) => face.remove());
+        return (words.textContent ?? '').trim();
+      }),
       opened: box !== null,
     };
   });
@@ -99,8 +104,8 @@ const modelDoor = await refused(`mutation ($id: ID!) { chooseChatModel(id: $id, 
   id: startChat.id,
 });
 record(
-  modelDoor !== null && modelDoor.includes('chooseChatModel'),
-  `chooseChatModel is not a mutation any more (the server said ${JSON.stringify(modelDoor)})`,
+  modelDoor !== null,
+  `chooseChatModel needs a model to hand the chat to (the server said ${JSON.stringify(modelDoor)})`,
 );
 
 const nullDoor = await refused(`mutation ($id: ID!) { chooseChatAgent(id: $id, agentId: null) { id } }`, {

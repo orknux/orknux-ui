@@ -1108,6 +1108,11 @@ export function WorkspaceSettingsPage({ session, onSignOut }: WorkspaceSettingsP
       scrollContent
       sidebar={<WorkspaceSidebar workspaceId={workspaceId} />}
     >
+      <header className={styles.header}>
+        <div className={styles.titleRow}>
+          <h1 className={styles.title}>{t('Workspace Settings')}</h1>
+        </div>
+      </header>
       <div className={menuStyles.withMenu}>
       <SectionMenu within={sectionsRef} />
       <div className={menuStyles.sections} ref={sectionsRef}>
@@ -1119,11 +1124,6 @@ export function WorkspaceSettingsPage({ session, onSignOut }: WorkspaceSettingsP
         server names the setting in its sentence, which is what lets one line
         stand for a page of fields. Issue #452.
       */}
-      <header className={styles.header}>
-        <div className={styles.titleRow}>
-          <h1 className={styles.title}>{t('Workspace Settings')}</h1>
-        </div>
-      </header>
 
       {/*
         Two things this page had no way to say. Until the workspace arrives

@@ -1,5 +1,6 @@
 /**
- * Three lists narrowed by type: providers and models on the Models page,
+ * Lists narrowed by type: providers and models on the Models page - models
+ * by provider too, each provider wearing its logo -
  * connections on Integrations - and the providers table now says each row's
  * type, which it never did.
  *
@@ -41,6 +42,20 @@ const typed = await page.locator('[data-provider-type]').count();
 record(typed > 0 && typed === drawnRows, `every provider row says its type (${typed} of ${drawnRows} rows)`);
 await sieve('providers', 'provider-type-filter', 'data-provider-type');
 await sieve('models', 'model-kind-filter', 'data-model-kind');
+await sieve('models by provider', 'model-provider-filter', 'data-model-provider');
+// Each provider row and each model's provider wears its vendor's mark, or its initials where there is none.
+const logos = await page.locator('section').first().locator('[class*="rowOpens"] [data-provider-logo]').count();
+record(logos > 0 && logos === drawnRows, `every provider row has its logo (${logos} of ${drawnRows} rows)`);
+// And a vendor's mark is drawn, not a filled square: the mask it used to be failed to load and left
+// only the box's own fill. Now it is an SVG on a transparent box.
+const marks = await page.locator('section').first().locator('[data-provider-logo="OPENAI"], [data-provider-logo="ANTHROPIC"], [data-provider-logo="OLLAMA"], [data-provider-logo="GEMINI"]').evaluateAll((all) =>
+  all.map((one) => ({ svg: one.querySelector('svg path') !== null, background: getComputedStyle(one).backgroundColor })));
+record(marks.length === 0 || marks.every((one) => one.svg && (one.background === 'rgba(0, 0, 0, 0)' || one.background === 'transparent')),
+  `every vendor mark is drawn as its shape, not a filled square (${JSON.stringify(marks.slice(0, 3))})`);
+const modelRows = await page.locator('[data-model-provider]').count();
+record(modelRows === (await page.locator('[data-model-kind]').count()), `every model row names its provider (${modelRows})`);
+const modelLogos = await page.locator('[data-model-provider] [data-provider-logo]').count();
+record(modelRows === 0 || modelLogos === modelRows, `every model's provider has its logo (${modelLogos} of ${modelRows})`);
 
 /* ---- Integrations: connections by kind ---- */
 

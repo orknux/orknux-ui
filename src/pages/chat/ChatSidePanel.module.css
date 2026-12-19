@@ -1,0 +1,442 @@
+/*
+ * Beside the log, inside the row the log sits in - so the title bar above and
+ * the composer below keep the whole width of the chat, and what the panel
+ * takes is the log's empty right-hand side.
+ */
+.panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-20);
+  position: relative;
+  width: 300px;
+  min-height: 0;
+  padding: var(--space-16);
+  overflow-y: auto;
+  border-left: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+/* Collapsed on a wide window: a thin rail that keeps the way back in reach. */
+.rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: 32px;
+  padding-top: var(--space-12);
+  border-left: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+/* The whole rail's top is one button: a chevron back out, the panel's mark, and what is behind it counted. */
+.railButton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+  width: 28px;
+  padding: var(--space-6) 0;
+  border: 0;
+  border-radius: var(--radius-6);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.railButton:hover,
+.railButton:focus-visible {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.railChevron {
+  display: flex;
+}
+
+.railCount {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+/* The open panel's way to fold away: on its first heading, at the right, where a panel's close button is looked for. */
+.collapse {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: none;
+  cursor: pointer;
+}
+
+.collapse:hover,
+.collapse:focus-visible {
+  background: var(--color-surface-hover);
+}
+
+.collapse:hover .mark,
+.collapse:focus-visible .mark,
+.railButton:hover .mark,
+.railButton:focus-visible .mark {
+  color: var(--color-text-primary);
+}
+
+/* The panel's mark, in the header and on the rail: the colour the header's other icons are drawn in. */
+.mark {
+  display: block;
+  color: var(--color-text-secondary);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.count {
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  font-size: var(--text-2xs);
+  color: var(--color-text-secondary);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-danger);
+}
+
+.list,
+.sessions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sessions {
+  gap: var(--space-2);
+  padding-left: var(--space-16);
+}
+
+.boxItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  padding: var(--space-4) 0;
+}
+
+.rowText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name,
+.secondary,
+.command {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.secondary {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.tokens {
+  flex: none;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.sessionRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.command {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--color-text-secondary);
+}
+
+.open {
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: var(--color-text-muted);
+  opacity: 0.8;
+}
+
+.open:hover {
+  color: var(--color-accent);
+  opacity: 1;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+}
+
+.dotSmall {
+  width: 6px;
+  height: 6px;
+}
+
+.dotWorking {
+  background: var(--color-success);
+  box-shadow: 0 0 0 3px var(--color-success-soft);
+}
+
+.dotWaiting {
+  background: var(--color-amber);
+}
+
+.dotDone {
+  background: var(--color-text-secondary);
+}
+
+.dotFailed {
+  background: var(--color-danger);
+}
+
+.dotIdle {
+  background: var(--color-border);
+}
+
+/* A phone has no side to take: opened there, the panel lies over the log. */
+@media (max-width: 900px) {
+  .panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 15;
+    width: min(300px, 85vw);
+  }
+}
+
+/* The panel's left edge, which widens it when dragged towards the conversation. */
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 2;
+}
+
+.resizer:hover,
+.resizer:focus-visible {
+  background: color-mix(in srgb, var(--color-accent-brand) 45%, transparent);
+  outline: none;
+}
+
+/* A subagent: its row, which opens out to its newest steps when clicked. */
+.subagentItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rowButton {
+  border-radius: var(--radius-6);
+  cursor: pointer;
+}
+
+.rowButton:hover {
+  background: var(--color-surface-hover);
+}
+
+.rowButton:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+/* What it is doing now, in one line: a call's argument in the code face, cut with an ellipsis like the rest. */
+.doing {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.doingTool {
+  color: var(--color-text-secondary);
+}
+
+.doingArgument {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-4);
+  padding: 0 0 0 var(--space-8);
+  border-left: 1px solid var(--color-border);
+  list-style: none;
+  /* A dozen steps at most; past a few it scrolls, and follows the newest while it is at its end. */
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.stepsNote {
+  margin: 0 0 var(--space-4);
+  padding-left: var(--space-8);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.stepMark {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-text-muted);
+}
+
+.stepText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stepHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  font-size: var(--text-xs);
+}
+
+.stepTitle,
+.stepTool {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+.stepTool {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+}
+
+.stepTime {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+/* Two lines at most: a list for glancing at, with the session page one click away for the rest. */
+.stepSummary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.stepSummaryCode {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+}
+
+/* A step still going: a call waiting for its tool, or reasoning still arriving. */
+.pulse {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-success);
+  animation: step-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes step-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 var(--color-success-soft);
+  }
+  50% {
+    opacity: 0.45;
+    box-shadow: 0 0 0 3px var(--color-success-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}

@@ -40,6 +40,7 @@ import { shellUser } from '../../session/user';
 import styles from './AdminReportsPage.module.css';
 import { ErrorsReport } from './ErrorsReport';
 import { FlagsReport } from './FlagsReport';
+import { ModelUsageReportView } from './ModelUsageReport';
 import { RatingsReport } from './RatingsReport';
 import { UseReport } from './UseReport';
 import { RecordingOff } from './RecordingOff';
@@ -57,11 +58,11 @@ const PEOPLE_PAGE_SIZES = [10, 25, 50];
 const SESSIONS_PER_PAGE = 5;
 const SESSION_PAGE_SIZES = [5, 10, 25];
 
-type ReportKind = 'usage' | 'ratings' | 'errors' | 'flags' | 'tools' | 'boxes';
+type ReportKind = 'usage' | 'models' | 'ratings' | 'errors' | 'flags' | 'tools' | 'boxes';
 
 /** A report the address names, or null for one it does not. */
 function reportOf(named: string | null): ReportKind | null {
-  return named === 'usage' || named === 'ratings' || named === 'errors' || named === 'flags' || named === 'tools' || named === 'boxes' ? named : null;
+  return named === 'usage' || named === 'models' || named === 'ratings' || named === 'errors' || named === 'flags' || named === 'tools' || named === 'boxes' ? named : null;
 }
 
 /**
@@ -112,6 +113,7 @@ export function AdminReportsPage({ session, onSignOut }: AdminReportsPageProps) 
           <h1 className={styles.title}>{t('Reports')}</h1>
           <Picker label={t('Report')} value={kind} onChange={(value) => pick(value as ReportKind)}>
             <option value="usage">{t('Usage')}</option>
+            <option value="models">{t('Models')}</option>
             <option value="ratings">{t('Ratings')}</option>
             <option value="errors">{t('Errors')}</option>
             <option value="flags">{t('Flags')}</option>
@@ -120,7 +122,7 @@ export function AdminReportsPage({ session, onSignOut }: AdminReportsPageProps) 
           </Picker>
         </div>
       </header>
-      {kind === 'usage' ? <UsageReportView /> : kind === 'ratings' ? <RatingsReport /> : kind === 'flags' ? <FlagsReport /> : kind === 'tools' || kind === 'boxes' ? <UseReport key={kind} kind={kind} /> : <ErrorsReport />}
+      {kind === 'usage' ? <UsageReportView /> : kind === 'models' ? <ModelUsageReportView /> : kind === 'ratings' ? <RatingsReport /> : kind === 'flags' ? <FlagsReport /> : kind === 'tools' || kind === 'boxes' ? <UseReport key={kind} kind={kind} /> : <ErrorsReport />}
     </AppShell>
   );
 }

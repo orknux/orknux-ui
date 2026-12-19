@@ -104,11 +104,36 @@ try {
     .then(() => true)
     .catch(() => false);
   record(met, 'it follows the goal to met without a reload');
-  const text = (await line.textContent()) ?? '';
-  record(text.startsWith('Goal met after 2 of 3 turns'), `and says so (${text})`);
+  // A card: the status as a pill, the count, and the reviewer's words as body text at reading size.
+  const card = await page.evaluate(() => {
+    const one = document.querySelector('[data-goal-line]');
+    const feedback = one?.querySelector('[data-testid="chat-goal-feedback"]');
+    return {
+      status: one?.querySelector('[data-goal-status]')?.textContent ?? null,
+      count: one?.textContent?.includes('iteration 2 of 3') ?? false,
+      size: feedback ? parseFloat(getComputedStyle(feedback).fontSize) : 0,
+      width: one ? Math.round(one.getBoundingClientRect().width) : 0,
+    };
+  });
+  record(card.status === 'Met' && card.count, `and says so: Met, iteration 2 of 3 (${JSON.stringify(card)})`);
+  record(card.size >= 14 && card.width <= 900, `the review is readable - body-size text at reading width (${JSON.stringify(card)})`);
 
   const { chatGoal } = await graphql(`query($id: ID!) { chatGoal(chatId: $id) { status iteration } }`, { id: CHAT });
   record(chatGoal?.status === 'MET' && chatGoal.iteration === 2, `the server agrees: ${JSON.stringify(chatGoal)}`);
+
+  // A finished goal can be put away: the card goes, and stays gone after a reload.
+  const dismiss = page.locator('[data-goal-line] [data-goal-dismiss]');
+  record((await dismiss.count()) === 1, 'a finished goal has a dismiss button');
+  if ((await dismiss.count()) === 1) {
+    await dismiss.click();
+    await page.waitForTimeout(500);
+    record((await page.locator('[data-goal-line]').count()) === 0, 'dismissing it takes the card away');
+    await page.reload();
+    await page.waitForTimeout(2500);
+    record((await page.locator('[data-goal-line]').count()) === 0, 'and it stays away after a reload');
+    const after = await graphql(`query($id: ID!) { chatGoal(chatId: $id) { status } }`, { id: CHAT });
+    record(after.chatGoal === null, `the server no longer answers it (${JSON.stringify(after.chatGoal)})`);
+  }
 } finally {
   await graphql('mutation($id: ID!) { deleteChat(id: $id) }', { id: CHAT }).catch(() => undefined);
   await sweep();

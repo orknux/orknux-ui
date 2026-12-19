@@ -1,5 +1,7 @@
 import { graphql } from './client';
 import { fetchDiagramNodeIndex, fetchDiagrams } from './diagrams';
+import { providerTypeLabel } from './models';
+import type { ProviderType } from './models';
 
 /**
  * The things in a workspace that have names, for finding them by one.
@@ -22,12 +24,15 @@ export type EntityKind =
   | 'Variable'
   | 'Memory'
   | 'Model'
+  | 'Provider'
   | 'Skill'
   | 'Tool'
   | 'Issue'
   | 'Document'
   | 'Diagram'
-  | 'Diagram node';
+  | 'Diagram node'
+  | 'Channel'
+  | 'Direct message';
 
 export interface NamedEntity {
   kind: EntityKind;
@@ -49,6 +54,12 @@ export interface NamedEntity {
    * second should still find it.
    */
   also?: string;
+  /**
+   * What a model provider is spoken to as, so its row can say so and carry the
+   * vendor's mark - the type is what tells "Anthropic" the provider from the
+   * two models reached through it.
+   */
+  providerType?: ProviderType;
 }
 
 /*
@@ -173,6 +184,44 @@ const QUERIES: { kind: EntityKind; query: string; read: (data: any) => NamedEnti
         catalog: one.providerName,
         // Findable by what the API is given as well as by what it is called.
         also: one.modelId,
+      })),
+  },
+  {
+    /*
+     * The providers the models are reached through, by name and by what kind
+     * of server each is: somebody typing "anthropic" or "llama" means the
+     * provider as often as a model on it, and a provider called "Work" is
+     * still found by its vendor. The raw type is matched too, so `llama_cpp`
+     * finds what is shown as llama.cpp.
+     */
+    kind: 'Provider',
+    query: `query PaletteProviders($workspaceId: ID!) {
+      modelProviders(workspaceId: $workspaceId) { id name type }
+    }`,
+    read: (data) =>
+      data.modelProviders.map((one: Named & { type: ProviderType }) => ({
+        kind: 'Provider' as const,
+        id: one.id,
+        name: one.name,
+        providerType: one.type,
+        also: `${providerTypeLabel(one.type)} ${one.type.toLowerCase()} ${one.type.toLowerCase().replace(/_/g, ' ')}`,
+      })),
+  },
+  {
+    /*
+     * The group chats the person is in: channels by their title, and a direct conversation by who it is
+     * with. Not a workspace page of their own - they open in Chat.
+     */
+    kind: 'Channel',
+    query: `query PaletteChannels($workspaceId: ID!) {
+      groupChats(workspaceId: $workspaceId) { id title direct }
+    }`,
+    read: (data) =>
+      data.groupChats.map((one: { id: string; title: string; direct: boolean }) => ({
+        kind: one.direct ? ('Direct message' as const) : ('Channel' as const),
+        id: one.id,
+        name: one.title,
+        also: one.direct ? 'direct message dm chat' : 'channel group chat',
       })),
   },
   {

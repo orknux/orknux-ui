@@ -1,3 +1,4 @@
+import type { ProviderType } from './models';
 import type { ChatWidget } from './widgets';
 import type { Attachment } from './attachments';
 import { graphql } from './client';
@@ -18,6 +19,8 @@ export interface ChatSession {
   pinned: boolean;
   modelId: string | null;
   modelName: string | null;
+  /** The kind of provider that model is on, drawn as the answerer's face; absent from a server before it. */
+  providerType?: ProviderType | null;
   createdAt: string;
   lastMessageAt: string | null;
   /** Answers that arrived since its owner last had it open; nought where there are none. */
@@ -215,7 +218,7 @@ export interface ChatAnswer extends ChatSpend {
 }
 
 const SESSION_FIELDS =
-  'id workspaceId title pinned modelId modelName createdAt lastMessageAt unreadCount agentId agentName llmSessionId sharedSession ' +
+  'id workspaceId title pinned modelId modelName providerType createdAt lastMessageAt unreadCount agentId agentName llmSessionId sharedSession ' +
   'spentInputTokens spentOutputTokens spentCachedInputTokens spentPictures mode answeredBy';
 
 export async function fetchChatSessions(workspaceId: string): Promise<ChatSession[]> {
@@ -330,10 +333,13 @@ export async function startChat(
   title?: string,
   agentId?: string,
   llmSessionId?: string,
+  /** A chat model to talk to directly, in place of an agent: the chat answers on the model alone. */
+  modelId?: string,
 ): Promise<ChatSession> {
   const data = await graphql<{ startChat: ChatSession }>(
     `mutation StartChat($input: StartChatInput!) { startChat(input: $input) { ${SESSION_FIELDS} } }`,
-    { input: { workspaceId, title, agentId, llmSessionId } },
+    // modelId only where one is named: a server older than it refuses the field.
+    { input: { workspaceId, title, agentId, llmSessionId, ...(modelId === undefined ? {} : { modelId }) } },
   );
   return data.startChat;
 }
@@ -438,11 +444,30 @@ export async function chooseChatAgent(id: string, agentId: string): Promise<Chat
   return data.chooseChatAgent;
 }
 
+/**
+ * Hands the chat to one of the workspace's chat models, to talk to directly:
+ * no agent, no tools, no instructions - what the model says and nothing else.
+ */
+export async function chooseChatModel(id: string, modelId: string): Promise<ChatSession> {
+  const data = await graphql<{ chooseChatModel: ChatSession }>(
+    `mutation ChooseChatModel($id: ID!, $modelId: ID!) {
+       chooseChatModel(id: $id, modelId: $modelId) { ${SESSION_FIELDS} }
+     }`,
+    { id, modelId },
+  );
+  return data.chooseChatModel;
+}
+
 /** Whether My Claude Code is offered here, and whether the caller's Claude Code is connected now. */
 export interface ClaudeCodeChatStatus {
   available: boolean;
   reason: string | null;
   connected: boolean;
+  /**
+   * Whether the plugin connected now downloads a message's files. False for an
+   * older plugin: a message with files to it is refused, as it always was.
+   */
+  files: boolean;
 }
 
 /**
@@ -465,7 +490,7 @@ export async function askClaudeCode(
 }
 
 export async function fetchClaudeCodeChat(): Promise<ClaudeCodeChatStatus> {
-  const data = await graphql<{ claudeCodeChat: ClaudeCodeChatStatus }>('query { claudeCodeChat { available reason connected } }');
+  const data = await graphql<{ claudeCodeChat: ClaudeCodeChatStatus }>('query { claudeCodeChat { available reason connected files } }');
   return data.claudeCodeChat;
 }
 
@@ -600,6 +625,13 @@ export interface ChatStreamHandlers {
   onSession?: (id: string) => void;
   /** The agent has read something the person wrote while it was working. */
   onPersonRead?: (text: string) => void;
+  /**
+   * My Claude Code has not picked the message up yet (true) - busy elsewhere, or
+   * no longer listening - and then that it has (false). Older servers send neither.
+   */
+  onClaudeCodeUnread?: (unread: boolean) => void;
+  /** A question was put in the chat - My Claude Code's `ask` - so its questions are read again. Older servers never send it. */
+  onRequested?: () => void;
   /** The chat could not be named by its model, and why - said for a moment, it is not part of the answer. */
   onTitleFailed?: (reason: string) => void;
   /** The chat's model is being asked for a title, which takes a moment after the answer. */
@@ -655,9 +687,11 @@ export interface ChatStreamHandlers {
   onError: (reason: string) => void;
   /**
    * Following a chat found an answer being written, and what follows is it,
-   * from its first frame. Only `followChat` hears this.
+   * from its first frame. Only `followChat` hears this. `woken` numbers a turn
+   * the server started by itself, for the next wait to start after; an older
+   * server says nothing.
    */
-  onFollowing?: () => void;
+  onFollowing?: (woken?: number) => void;
 }
 
 /**
@@ -775,14 +809,21 @@ export async function followChat(
    * firing, a reminder coming due - rather than answering idle at once.
    */
   wait = false,
+  /**
+   * With `wait`: the `woken` of the turn followed last, so one the server
+   * started and finished between this wait and the last - a reply and a
+   * question My Claude Code sent one after the other - is not missed.
+   */
+  after?: number,
 ): Promise<boolean> {
-  const response = await fetch(`/api/chats/${id}/follow${wait ? '?wait=true' : ''}`, { credentials: 'same-origin', signal });
+  const query = wait ? `?wait=true${after === undefined ? '' : `&after=${after}`}` : '';
+  const response = await fetch(`/api/chats/${id}/follow${query}`, { credentials: 'same-origin', signal });
   let following = false;
   await readToTheEnd(id, response, {
     ...handlers,
-    onFollowing: () => {
+    onFollowing: (woken) => {
       following = true;
-      handlers.onFollowing?.();
+      handlers.onFollowing?.(woken);
     },
   }, signal, () => following);
   return following;
@@ -1056,6 +1097,10 @@ async function read(
       processed?: number;
       /** A `widgets` frame: the chat's widgets as they now stand. */
       widgets?: ChatWidget[];
+      /** A `claudeCodeUnread` frame: whether My Claude Code has yet to pick the message up. */
+      unread?: boolean;
+      /** A `following` frame for a turn the server started by itself: its number. */
+      woken?: number;
     }>(frame);
     if (payload === null) return;
 
@@ -1074,7 +1119,7 @@ async function read(
       handlers.onWaiting?.(null);
     }
 
-    if (frame.event === 'following') handlers.onFollowing?.();
+    if (frame.event === 'following') handlers.onFollowing?.(payload.woken);
     else if (frame.event === 'chunk' && payload.text !== undefined) {
       handlers.onProduced?.(payload.text.length);
       handlers.onChunk(payload.text);
@@ -1108,6 +1153,8 @@ async function read(
     }
     else if (frame.event === 'said' && payload.text !== undefined) handlers.onSaid?.(payload.text);
     else if (frame.event === 'personRead' && payload.text !== undefined) handlers.onPersonRead?.(payload.text);
+    else if (frame.event === 'claudeCodeUnread' && typeof payload.unread === 'boolean') handlers.onClaudeCodeUnread?.(payload.unread);
+    else if (frame.event === 'requested') handlers.onRequested?.();
     else if (frame.event === 'titleFailed' && payload.reason !== undefined) handlers.onTitleFailed?.(String(payload.reason));
     else if (frame.event === 'answered') handlers.onAnswered?.();
     else if (frame.event === 'titling') handlers.onTitling?.();
@@ -1272,6 +1319,18 @@ export function tokenCount(tokens: number): string {
 }
 
 /**
+ * "19,383,678 tokens (16,299,530 cached)", or null on nought - the chat's line
+ * and a task's header say what was spent in the same words. Null rather than
+ * "0 tokens", because nought also covers a provider that reported no counts.
+ */
+export function tokensSpent(tokens: number, cached: number): string | null {
+  if (tokens === 0) return null;
+  return cached > 0
+    ? tf('{tokens} tokens ({cached} cached)', { tokens: tokenCount(tokens), cached: tokenCount(cached) })
+    : `${tokenCount(tokens)} ${t('tokens')}`;
+}
+
+/**
  * 0.00214 -> "$0.0021", and anything under the fourth place said in words.
  *
  * Four places rather than the two the metrics card uses: one answer at ordinary
@@ -1384,6 +1443,15 @@ export async function startChatGoal(
     { chatId, input },
   );
   return data.startChatGoal;
+}
+
+/** Puts the chat's finished goal away, so its card is no longer drawn; refused while it runs. */
+export async function dismissChatGoal(chatId: string): Promise<boolean> {
+  const data = await graphql<{ dismissChatGoal: boolean }>(
+    `mutation DismissChatGoal($chatId: ID!) { dismissChatGoal(chatId: $chatId) }`,
+    { chatId },
+  );
+  return data.dismissChatGoal;
 }
 
 /** Stops the chat's running goal; answers it as it now stands, or null where there was none. */

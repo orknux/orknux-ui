@@ -12,10 +12,11 @@ import type { DiscoveredModel, Model, ModelKind, ModelProvider } from '../api/mo
 import chevronDown12Icon from '../assets/chevron-down-12.svg';
 import { FieldHint } from './FieldHint';
 import styles from './Dialog.module.css';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
 import { MissingFields, needed } from './MissingFields';
 import { withScheme } from './address';
 import { Select } from './Select';
+import { ProviderLogo } from './ProviderLogo';
 
 export interface ModelDialogProps {
   open: boolean;
@@ -64,6 +65,35 @@ function hostOf(url: string): string {
   }
 }
 
+/**
+ * The boxes a pick fills by itself: the name from the id, the window and the
+ * output from what the provider listed, and nothing per token for a model a
+ * llama.cpp server is itself. Prices are otherwise typed by hand.
+ */
+type AutoField = 'name' | 'contextWindow' | 'maxOutput' | 'inputCost' | 'outputCost';
+
+/** A number as a box shows it, or empty for none. */
+function shown(value: number | null | undefined): string {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+/**
+ * Whether a listed model belongs with the kind being added: its guess is that
+ * kind, or - for a chat model - there is no guess, which is what most chat
+ * models' ids say.
+ */
+function fitsKind(candidate: DiscoveredModel, kind: ModelKind): boolean {
+  const guess = candidate.kindGuess ?? null;
+  return guess === kind || (guess === null && kind === 'CHAT');
+}
+
+/** What a listed model of another kind is marked with in the picker. */
+function kindMark(candidate: DiscoveredModel): string {
+  const guess = candidate.kindGuess ?? null;
+  if (guess === 'OTHER') return t('not a model to chat with');
+  return modelKindLabel(guess ?? 'CHAT');
+}
+
 /** Blank is "not recorded", which is different from zero. */
 function optionalNumber(value: string): number | null {
   const trimmed = value.replace(/[,\s]/g, '');
@@ -97,6 +127,7 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
   const [inputCost, setInputCost] = useState('');
   const [outputCost, setOutputCost] = useState('');
   const [cachedCost, setCachedCost] = useState('');
+  const [writeCost, setWriteCost] = useState('');
   const [voice, setVoice] = useState('');
   const [imageCost, setImageCost] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -182,28 +213,77 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
     };
   }, [open, audio, providerId]);
 
-  /** Picking one fills the id, and the name when nobody has typed one yet. */
+  /** Picking one fills the id; what follows from the id is filled below. */
   function choose(picked: string) {
     if (picked === '') return;
     setModelId(picked);
-    if (name.trim() === '') setName(suggestName(picked));
   }
 
   /*
-   * What the provider said about the model whose id is in the box - picked or
-   * typed - fills what nobody has typed: the context a llama.cpp server runs
-   * it with, and nothing per token for a model the server is itself. A field
-   * somebody filled is theirs and is left alone.
+   * What a pick filled by itself, per box. A box still holding what was put
+   * there - or nothing - is the form's to change again when the next model is
+   * picked; one holding anything else was typed and is the person's. The bug
+   * this replaced filled only empty boxes, so a second pick kept the first
+   * one's name and prices beside the second one's id.
+   */
+  const autoFilled = useRef<Partial<Record<AutoField, string>>>({});
+  const current: Record<AutoField, string> = { name, contextWindow, maxOutput, inputCost, outputCost };
+  const values = useRef(current);
+  values.current = current;
+  const setters: Record<AutoField, (value: string) => void> = {
+    name: setName,
+    contextWindow: setContextWindow,
+    maxOutput: setMaxOutput,
+    inputCost: setInputCost,
+    outputCost: setOutputCost,
+  };
+
+  /** Puts [value] in a box the person has not typed in, and remembers it was put there. */
+  function autoFill(field: AutoField, value: string) {
+    const held = values.current[field];
+    const put = autoFilled.current[field];
+    if (held.trim() !== '' && held !== put) return;
+    autoFilled.current[field] = value;
+    if (held !== value) setters[field](value);
+  }
+
+  /*
+   * The name follows the id at once - as typed or as picked - and is the
+   * person's from the moment they type one of their own.
    */
   useEffect(() => {
-    const known = offered?.find((candidate) => candidate.modelId === modelId.trim());
-    if (known === undefined) return;
-    if (known.contextWindow !== null) setContextWindow((was) => (was.trim() === '' ? String(known.contextWindow) : was));
-    if (known.selfHosted) {
-      setInputCost((was) => (was.trim() === '' ? '0' : was));
-      setOutputCost((was) => (was.trim() === '' ? '0' : was));
-    }
-  }, [modelId, offered]);
+    autoFill('name', modelId.trim() === '' ? '' : suggestName(modelId.trim()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modelId]);
+
+  /*
+   * The model in the box - picked or typed - fills the rest from what the
+   * provider listed about it: the context a llama.cpp server runs it with and
+   * nothing per token for a model that server is itself; the window and output
+   * Anthropic's Models API and Google's model list say. A box this filled for
+   * an earlier model is filled again, emptied where the new one has nothing; a
+   * box somebody typed in is left.
+   */
+  useEffect(() => {
+    if (!open || audio || draws || makesVideo) return;
+    const id = modelId.trim();
+    const known = offered?.find((candidate) => candidate.modelId === id);
+    const free = known?.selfHosted === true;
+    autoFill('contextWindow', shown(known?.contextWindow));
+    autoFill('maxOutput', shown(known?.maxOutput));
+    autoFill('inputCost', free ? '0' : '');
+    autoFill('outputCost', free ? '0' : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, audio, draws, makesVideo, modelId, offered]);
+
+  /*
+   * The provider's list with the models of the chosen Type first and the
+   * rest marked with what they probably are: Gemini lists embeddings, picture
+   * and video makers and research agents beside its chat models, and its ids
+   * are the only thing that says which is which.
+   */
+  const fitting = offered?.filter((candidate) => fitsKind(candidate, kind)) ?? [];
+  const others = offered?.filter((candidate) => !fitsKind(candidate, kind)) ?? [];
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -221,6 +301,8 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
       setInputCost('');
       setOutputCost('');
       setCachedCost('');
+      setWriteCost('');
+      autoFilled.current = {};
       setVoice('');
       setImageCost('');
       setError(null);
@@ -284,14 +366,15 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
           name: name.trim(),
           modelId: modelId.trim(),
           kind,
-          contextWindow: optionalNumber(contextWindow),
-          maxOutput: optionalNumber(maxOutput),
+          contextWindow: draws || makesVideo ? null : optionalNumber(contextWindow),
+          maxOutput: draws || makesVideo ? null : optionalNumber(maxOutput),
           // An image model is billed per picture and reports no tokens, so the
           // two per-million prices are not offered for one and nothing is sent
           // for them. Sent, they would cost every picture at nought.
           inputCostPerMillion: draws || makesVideo ? null : optionalNumber(inputCost),
           outputCostPerMillion: draws || makesVideo ? null : optionalNumber(outputCost),
           cachedInputCostPerMillion: draws || makesVideo ? null : optionalNumber(cachedCost),
+          cacheWriteCostPerMillion: draws || makesVideo ? null : optionalNumber(writeCost),
           // Only meaningful on a speech model, and blank means "the provider's
           // own" rather than a name this would have to invent.
           voice: kind === 'SPEECH' ? (voice.trim() === '' ? null : voice.trim()) : null,
@@ -411,6 +494,8 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
                   onChange={(picked) => setProviderId(picked)}
                   required
                   chevron={false}
+                  prefix={<ProviderLogo type={usable.find((provider) => provider.id === providerId)?.type} />}
+                  optionPrefix={(id) => <ProviderLogo type={usable.find((provider) => provider.id === id)?.type} />}
                 >
                   {usable.map((provider) => (
                     <option key={provider.id} value={provider.id}>
@@ -431,7 +516,7 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
                 name="modelName"
                 className={styles.input}
                 type="text"
-                placeholder={t("Claude 3.5 Sonnet")}
+                placeholder={t('What people will see it called')}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 autoFocus
@@ -487,7 +572,7 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
                       ? 'whisper-1'
                       : draws
                         ? 'gpt-image-1'
-                        : 'claude-3-5-sonnet-20241022'
+                        : t('As the provider names it')
                 }
                 value={modelId}
                 onChange={(event) => setModelId(event.target.value)}
@@ -514,13 +599,23 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
                   aria-label={t('Models the provider offers')}
                   chevron={false}
                 >
-                  <option value="">Choose from {offered.length} the provider offers…</option>
-                  {offered.map((candidate) => (
+                  <option value="">{tf('Choose from {count} the provider offers…', { count: offered.length })}</option>
+                  {fitting.map((candidate) => (
                     <option key={candidate.modelId} value={candidate.modelId} disabled={candidate.added}>
                       {candidate.modelId}
-                      {candidate.added ? ' — already added' : ''}
+                      {candidate.added ? ` — ${t('already added')}` : ''}
                     </option>
                   ))}
+                  {others.length > 0 && (
+                    <optgroup label={t('Probably another kind')}>
+                      {others.map((candidate) => (
+                        <option key={candidate.modelId} value={candidate.modelId} disabled={candidate.added}>
+                          {candidate.modelId} — {kindMark(candidate)}
+                          {candidate.added ? ` — ${t('already added')}` : ''}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </Select>
                 <img src={chevronDown12Icon} alt="" width={12} height={12} />
               </div>
@@ -601,7 +696,7 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
                 className={`${styles.input} ${styles.inputMono}`}
                 type="text"
                 inputMode="numeric"
-                placeholder="200000"
+                placeholder={t('Not recorded')}
                 value={contextWindow}
                 onChange={(event) => setContextWindow(event.target.value)}
               />
@@ -617,7 +712,7 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
                 className={`${styles.input} ${styles.inputMono}`}
                 type="text"
                 inputMode="numeric"
-                placeholder="8192"
+                placeholder={t('Not recorded')}
                 value={maxOutput}
                 onChange={(event) => setMaxOutput(event.target.value)}
               />
@@ -636,7 +731,7 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
                 className={`${styles.input} ${styles.inputMono}`}
                 type="text"
                 inputMode="decimal"
-                placeholder="3.00"
+                placeholder={t('Not recorded')}
                 value={inputCost}
                 onChange={(event) => setInputCost(event.target.value)}
               />
@@ -654,7 +749,7 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
                 className={`${styles.input} ${styles.inputMono}`}
                 type="text"
                 inputMode="decimal"
-                placeholder="15.00"
+                placeholder={t('Not recorded')}
                 value={outputCost}
                 onChange={(event) => setOutputCost(event.target.value)}
               />
@@ -675,6 +770,24 @@ export function ModelDialog({ open, workspaceId, providers, onClose, onCreated }
                 placeholder={t('Input price')}
                 value={cachedCost}
                 onChange={(event) => setCachedCost(event.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="model-write-cost">
+              {t('Cache write $ / million tokens')}
+            </label>
+            <div className={styles.inputWrapper}>
+              <input
+                id="model-write-cost"
+                name="cacheWriteCostPerMillion"
+                className={`${styles.input} ${styles.inputMono}`}
+                type="text"
+                inputMode="decimal"
+                placeholder={t('Input price')}
+                value={writeCost}
+                onChange={(event) => setWriteCost(event.target.value)}
               />
             </div>
           </div>

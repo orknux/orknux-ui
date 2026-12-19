@@ -24,6 +24,32 @@ console.log(`filed #${number}`);
 const trash = page.locator('button[aria-label="Delete this issue"]');
 const dialog = page.locator('dialog[open]');
 
+// Delete is the size of Move and Save beside it: the same height and a word, not a lone bin.
+await trash.waitFor({ timeout: 15_000 });
+const sized = await page.evaluate(() => {
+  const del = document.querySelector('button[aria-label="Delete this issue"]');
+  const save = [...document.querySelectorAll('button')].find((one) => /^(Save|Zapisz)$/.test((one.textContent ?? '').trim()));
+  const a = del?.getBoundingClientRect();
+  const b = save?.getBoundingClientRect();
+  return { delete: a ? [Math.round(a.width), Math.round(a.height)] : null, save: b ? [Math.round(b.width), Math.round(b.height)] : null, words: (del?.textContent ?? '').trim() };
+});
+console.log(`${sized.delete !== null && sized.save !== null && Math.abs(sized.delete[1] - sized.save[1]) <= 1 && sized.words !== '' ? 'PASS' : 'FAIL'}: Delete is as tall as Save and says what it does (${JSON.stringify(sized)})`);
+
+// Share, beside Move, offers Copy link: the issue's whole address, said back once copied.
+const share = page.locator('[data-issue-share]');
+let shareOk = false;
+let shareSaid = '';
+if ((await share.count()) === 1) {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);
+  await share.click();
+  await page.locator('[data-issue-copy-link]').click({ timeout: 3_000 }).catch(() => undefined);
+  await page.waitForTimeout(400);
+  shareSaid = (await page.locator('[data-issue-share-notice]').innerText().catch(() => '')).trim();
+  const copied = await page.evaluate(() => navigator.clipboard.readText().catch(() => '')).catch(() => '');
+  shareOk = /Link copied|Skopiowano link/.test(shareSaid) ? copied.startsWith('http') && copied.endsWith(`/issues/${url.split('/').pop()}`) : shareSaid.startsWith('http');
+}
+console.log(`${shareOk ? 'PASS' : 'FAIL'}: Share next to Move copies the issue's link (said "${shareSaid}")`);
+
 await trash.click();
 await page.waitForTimeout(400);
 const asks = await dialog.isVisible().catch(() => false);

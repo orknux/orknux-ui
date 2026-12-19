@@ -1,3 +1,4 @@
+import type { ProviderType } from './models';
 import { graphql } from './client';
 import type { PageOf } from './client';
 import { t } from '../i18n';
@@ -22,6 +23,8 @@ export interface Agent {
   modelId: string | null;
   /** What that model is called, or null when it has been removed. */
   modelName: string | null;
+  /** The kind of provider that model is on, drawn as the agent's face; absent from a server before it. */
+  providerType?: ProviderType | null;
   mcpServers: string[];
   /**
    * Whether it may ask orknux about orknux.
@@ -50,6 +53,11 @@ export interface Agent {
    */
   hiddenSkills: string[];
   requiredSkills: string[];
+  /**
+   * The skills written out in full in its system turn: the Embedded state. In
+   * force like Always, with nothing to load; a skill is in at most one of the two.
+   */
+  embeddedSkills: string[];
   /**
    * Which tools it may call, by name: the workspace's, the plugins', and the
    * server's own built-ins.
@@ -178,7 +186,7 @@ export interface SessionMemoryBudget {
 }
 
 const AGENT_FIELDS =
-  'id workspaceId name type description systemPrompt enabled modelId modelName mcpServers orknuxAccess mayAskForTools memoryCatalogs secretCatalogs variableCatalogs recipeVariables { parameter catalog variable kind variableId literal boxRef } skillCatalogs hiddenSkills requiredSkills tools connectionIds agentIds boxLabels maxTools requiredTools delegatedTools blockedTools creatableModelIds icon memoryShare maxRounds maxSubagentsAtOnce reasoningEffort chattiness initiative';
+  'id workspaceId name type description systemPrompt enabled modelId modelName providerType mcpServers orknuxAccess mayAskForTools memoryCatalogs secretCatalogs variableCatalogs recipeVariables { parameter catalog variable kind variableId literal boxRef } skillCatalogs hiddenSkills requiredSkills embeddedSkills tools connectionIds agentIds boxLabels maxTools requiredTools delegatedTools blockedTools creatableModelIds icon memoryShare maxRounds maxSubagentsAtOnce reasoningEffort chattiness initiative';
 
 /**
  * What switches one of the server's own tools on an agent. Issue #444.
@@ -399,6 +407,8 @@ export async function updateAgent(
     skillCatalogs?: string[];
     hiddenSkills?: string[];
     requiredSkills?: string[];
+    /** Written out in its system turn; a skill named here leaves requiredSkills on the server. */
+    embeddedSkills?: string[];
     /** Which tools it may call; left out, the grant is unchanged. */
     tools?: string[];
     /** Which of the workspace's connections it may name; left out, the grant is unchanged. */

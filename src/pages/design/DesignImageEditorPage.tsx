@@ -1741,7 +1741,7 @@ export function DesignImageEditorPage({ session, onSignOut }: DesignImageEditorP
 
   return (
     <AppShell
-      title={t('Image editor')}
+      title={picture?.name || t('Image editor')}
       user={shellUser(session)}
       workspacePath={`/workspace/${workspaceId}`}
       showAdmin={session.admin}

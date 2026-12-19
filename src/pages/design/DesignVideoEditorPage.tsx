@@ -350,7 +350,7 @@ export function DesignVideoEditorPage({ session, onSignOut }: DesignVideoEditorP
 
   return (
     <AppShell
-      title={t('Video editor')}
+      title={video?.name || t('Video editor')}
       user={shellUser(session)}
       workspacePath={`/workspace/${workspaceId}`}
       showAdmin={session.admin}

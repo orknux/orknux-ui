@@ -41,4 +41,18 @@ record(rows.length > 0 && rows.every((one) => one.faces && one.left && one.small
 const channelFaces = await page.locator('[data-testid="group-chat-row"] [data-testid="chat-row-faces"]').count();
 record(channelFaces === 0, `a channel's row draws no faces (${channelFaces})`);
 await graphql('mutation($id: ID!) { deleteChat(id: $id) }', { id: made.startChat.id }).catch(() => undefined);
+// A provider's face in the chat list is drawn in that vendor's colour on a wash of it, not grey on grey.
+const branded = await page.evaluate(() => {
+  const face = [...document.querySelectorAll('[data-testid="chat-row-faces"] [data-agent-avatar="provider"]')][0];
+  if (!face) return null;
+  const style = getComputedStyle(face);
+  const person = document.querySelector('[data-testid="chat-row-faces"] [data-face="person"]');
+  const text = getComputedStyle(document.body).color;
+  return { kind: face.querySelector('[data-provider-logo]')?.getAttribute('data-provider-logo'), color: style.color, background: style.backgroundColor, text, personBackground: person ? getComputedStyle(person).backgroundColor : null };
+});
+record(
+  branded !== null && branded.color !== branded.text && branded.background !== branded.personBackground,
+  `a provider's face in the chat list is in its vendor's colour on a wash of it (${JSON.stringify(branded)})`,
+);
+
 await finish(browser);

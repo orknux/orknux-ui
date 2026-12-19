@@ -30,6 +30,8 @@ const PL: Record<string, string> = {
   GroupChatNotFound: 'Nie ma czatu grupowego o identyfikatorze {id}',
   GroupChatTitleInvalid: 'Czat grupowy potrzebuje nazwy',
   GroupChatMessageEmpty: 'Nie ma czego wysłać',
+  GroupChatMessageNotFound: 'W tym czacie grupowym nie ma wiadomości {index}',
+  GroupChatReactionInvalid: 'Reakcja to jedno emoji, na przykład 👍',
   GroupChatPersonUnknown: 'Nie można dodać {username}: nie ma takiej osoby, która może otworzyć tę przestrzeń roboczą',
   GroupChatMemberNotFound: 'W tym czacie grupowym nie ma uczestnika o identyfikatorze {id}',
   GroupChatLastPerson: 'Ostatnia osoba nie może opuścić czatu grupowego; zamiast tego usuń go',
@@ -83,6 +85,8 @@ const PL: Record<string, string> = {
   DesignVideoExportUnfinished: 'Wyeksportować można tylko gotowy film.',
   DesignVideoExportTooLarge: 'Eksport przekroczył {most} MB, ile może mieć eksport.',
   DesignVideoExportTimedOut: 'Eksport trwał dłużej niż {seconds} s, ile może trwać eksport.',
+  ModelPatternInvalid: 'Filtr modelu nie jest wyrażeniem regularnym, którego ten serwer może użyć: {reason}',
+  ModelPatternTooSlow: 'Filtr modelu wciąż dopasowywał po {seconds} s, więc został zatrzymany. Grupa, która może nie dopasować niczego, powtórzona - jak (a|a?) sześćdziesiąt razy - każe próbować każdego podziału tekstu; zapisz ją bez pustej alternatywy.',
   DesignVideoExportFailed: 'Nie udało się wyeksportować filmu jako {format}: {reason}',
   InstallationAddressInvalid:
     '{url} nie jest adresem, pod którym można dotrzeć do tej instalacji. Podaj adres http lub https, na przykład https://orknux.example.com.',
@@ -114,6 +118,8 @@ const PL: Record<string, string> = {
 
   ActionNameTaken: 'Akcja o nazwie „{name}” już istnieje w tej przestrzeni roboczej',
   AgentNameTaken: 'Agent o nazwie „{name}” już istnieje w tej przestrzeni roboczej',
+  ChatModelNotChat: '{model} nie odpowiada na pytania',
+  ChatModelUnreachable: 'Z modelem o identyfikatorze {id} nie można rozmawiać w tej przestrzeni roboczej',
   ConditionNameTaken: 'Warunek o nazwie „{name}” już istnieje w tej przestrzeni roboczej',
   FunctionNameTaken: 'Funkcja o nazwie „{name}” już istnieje w tej przestrzeni roboczej',
   ImportNameTaken: 'Ten import zawiera już coś o nazwie „{name}”',
@@ -298,6 +304,7 @@ const PL: Record<string, string> = {
   ChatMessageEmpty: 'Nie ma czego wysłać',
   ChatAnswering: 'Ten czat już odpowiada; spróbuj, gdy skończy.',
   ChatCannotBeToldMidTurn: 'Model tego czatu odpowiada jednym wywołaniem i nie przeczyta niczego w trakcie; wyślij, gdy odpowiedź będzie gotowa.',
+  ChatClaudeCodeNotConnected: 'Twój Claude Code nie jest połączony, więc to nie zostało wysłane.',
   ChatModelNotChosen: 'Ten czat nie ma modelu, który mógłby odpowiedzieć; wybierz najpierw jeden',
   ChatPictureModelNotChosen:
     'Ta przestrzeń robocza nie ma modelu obrazu. Wybierz jeden w ustawieniach czatu przestrzeni ' +
@@ -502,6 +509,9 @@ const PL: Record<string, string> = {
   InteractionOptionUnknown: '{option} nie jest jedną z odpowiedzi na to pytanie.',
   InteractionAlreadyAnswered: 'Na pytanie {id} już odpowiedziano.',
   InteractionAnswerInvalid: 'Ta odpowiedź nie pasuje do pytania.',
+  ConnectionOfferForbidden: 'Nie możesz dodawać połączeń w obszarze roboczym, w którym złożono tę propozycję, więc nie możesz jej przyjąć. Może je dodać ktoś, kto pracuje w tym obszarze, na jego stronie Integracje.',
+  SkillCatalogGrantForbidden: 'Nie możesz zmieniać ustawień agenta {agent}, więc nie możesz przyznać mu katalogu umiejętności. Może to przyjąć ktoś, kto może go zmieniać, albo dodać katalog w sekcji Umiejętności na stronie ustawień agenta.',
+  SubagentGrantForbidden: 'Nie możesz zmieniać ustawień agenta {agent}, więc nie możesz pozwolić mu tworzyć podagentów na modelach ani pytać innych agentów. Może to przyjąć ktoś, kto może go zmieniać, albo dodać je na stronie ustawień agenta.',
   BoxSessionIdleOutOfRange: '{seconds} to nie jest liczba sekund bezczynności sesji w skrzynce. Wybierz od 60 do 86400.',
   BoxEditUndoStepsOutOfRange: '{steps} to nie jest liczba zmian w skrzynce do cofnięcia. Wybierz od 0 do 100.',
 
@@ -615,6 +625,7 @@ const PL: Record<string, string> = {
   ResearchStageNotInRun: 'Przebieg tego badania nie ma kroku {stage}, od którego można by zacząć',
   ResearchNothingToRestart: 'Każdy krok tego badania się zakończył; wskaż, od którego kroku zacząć',
   ResearchRestartRefused: 'Nie można uruchomić badania ponownie od tego miejsca: {reason}',
+  ChatGoalRunning: 'Cel wciąż trwa - najpierw go zatrzymaj, potem odrzuć.',
   ChatGoalNoAgent: 'Nad celem musi pracować agent. Najpierw wybierz agenta dla tej rozmowy.',
   ChatGoalEmpty: 'Napisz, jaki jest cel.',
   ChatGoalConditionMissing: 'Napisz po „until”, kiedy cel jest osiągnięty - to właśnie ocenia recenzent.',

@@ -159,6 +159,17 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
 record((await page.locator('input[aria-label="Find in this chat"]').count()) === 0, 'Escape shuts the find strip');
 
+// Ctrl+F opens the chat's own find, with its box focused, as the magnifier does.
+await page.locator('#chat-composer').click().catch(() => undefined);
+await page.keyboard.press('Control+f');
+await page.waitForTimeout(300);
+const byKey = await page.evaluate(() => {
+  const box = document.querySelector('input[aria-label="Find in this chat"]');
+  return { open: box !== null, focused: box !== null && document.activeElement === box };
+});
+record(byKey.open && byKey.focused, `Ctrl+F opens the find strip with its box focused (${JSON.stringify(byKey)})`);
+await page.keyboard.press('Escape');
+
 /* ---- the delete asks ---- */
 const remove = page.locator('button[aria-label="Delete this chat"]');
 await remove.click();

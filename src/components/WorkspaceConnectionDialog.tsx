@@ -48,6 +48,16 @@ export interface WorkspaceConnectionDialogProps {
   onCreated: (connection: WorkspaceConnection) => void;
   /** Whether the person may load plugins, which is where more kinds of connection come from. */
   admin?: boolean;
+  /** What to start with instead of an empty form: a connection an agent offered somewhere a card could not be drawn. */
+  initial?: ConnectionPrefill;
+}
+
+/** The fields a link to the Integrations page may fill in; see `connection_offer`. */
+export interface ConnectionPrefill {
+  type?: string;
+  name?: string;
+  url?: string;
+  description?: string;
 }
 
 const TYPES: ConnectionType[] = ['SLACK', 'TEAMS', 'SMTP', 'IMAP', 'SMPP', 'REDDIT', 'HTTP'];
@@ -108,7 +118,7 @@ const IMAP_SECURITY: { value: MailSecurity; label: string; port: number }[] = [
  * server writes all three itself for a Slack connection and ignores whatever
  * arrives in them, so a form that demanded a URL was demanding it for nothing.
  */
-export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreated, admin = false }: WorkspaceConnectionDialogProps) {
+export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreated, admin = false, initial }: WorkspaceConnectionDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   /** The form's column, whose height the guide beside it starts at. */
   const fieldsRef = useRef<HTMLDivElement>(null);
@@ -179,10 +189,11 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
     if (dialog === null) return;
 
     if (open && !dialog.open) {
-      setName('');
-      setDescription('');
-      setChoice('');
-      setUrl('');
+      setName(initial?.name ?? '');
+      setDescription(initial?.description ?? '');
+      // Only a core kind: anything else is a link somebody edited, and the menu starts unchosen.
+      setChoice((TYPES as string[]).includes(initial?.type ?? '') ? (initial?.type ?? '') : '');
+      setUrl(initial?.url ?? '');
       setAuthType('BEARER_TOKEN');
       secret.clear();
       appToken.clear();

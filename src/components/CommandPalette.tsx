@@ -6,7 +6,12 @@ import { fetchWorkspaceEntities } from '../api/palette';
 import { goToPages, goToPluginPages, goToSections, isModuleOff, namesOneThing, quickActions, sectionAt, switchedOffAt } from '../navigation';
 import type { ModulesOff } from '../navigation';
 import type { EntityKind, NamedEntity } from '../api/palette';
+import { providerTypeLabel } from '../api/models';
+import type { ProviderType } from '../api/models';
+import { ProviderLogo } from './ProviderLogo';
 import activityIcon from '../assets/activity.svg';
+import hashIcon from '../assets/hash.svg';
+import messageCircleIcon from '../assets/message-circle.svg';
 import bellIcon from '../assets/bell.svg';
 import bookIcon from '../assets/book.svg';
 import botIcon from '../assets/bot.svg';
@@ -61,6 +66,8 @@ interface Command {
   snippet?: string;
   /** Done here rather than gone to: a row about the page open now, such as pinning it. `to` is then only its key. */
   run?: () => void;
+  /** A model provider's row: drawn with the vendor's mark, the one its own pages carry, instead of `icon`. */
+  logo?: ProviderType;
 }
 
 /**
@@ -81,12 +88,16 @@ const KIND_ICON: Record<EntityKind, string> = {
   Variable: lockKeyholeIcon,
   Memory: memoryIcon,
   Model: databaseIcon,
+  // Only what a provider would be drawn as without its type; its row carries the vendor's mark.
+  Provider: databaseIcon,
   Skill: bookIcon,
   Tool: toolIcon,
   Issue: bugIcon,
   Document: fileTextIcon,
   Diagram: networkIcon,
   'Diagram node': networkIcon,
+  Channel: hashIcon,
+  'Direct message': messageCircleIcon,
 };
 
 /** How many are worth showing at once; the rest are found by typing more. */
@@ -112,12 +123,16 @@ const EDIT_PATH: Record<EntityKind, (workspace: string, id: string) => string> =
   Variable: (workspace) => `${workspace}/variables`,
   Memory: (workspace, id) => `${workspace}/memory/${id}`,
   Model: (workspace, id) => `${workspace}/models/${id}`,
+  Provider: (workspace, id) => `${workspace}/models/providers/${id}`,
   Skill: (workspace, id) => `${workspace}/skills/${id}`,
   Tool: (workspace, id) => `${workspace}/tools/${id}`,
   Document: (workspace, id) => `${workspace}/design/documents/${id}`,
   Diagram: (workspace, id) => `${workspace}/explore/diagrams/${id}`,
   // The diagram, opened on the node: the id carries both.
   'Diagram node': (workspace, id) => `${workspace}/explore/diagrams/${id}`,
+  // In Chat rather than under the workspace: a channel's page is the chat page's.
+  Channel: (_workspace, id) => `/chat/group/${id}`,
+  'Direct message': (_workspace, id) => `/chat/group/${id}`,
 };
 
 /**
@@ -353,9 +368,17 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
       label: entity.name,
       // "Variable in Defaults" — the kind, and which catalogue when two catalogues
       // may hold the same name.
-      where: entity.catalog === undefined ? entity.kind : `${entity.kind} in ${entity.catalog}`,
+      // A provider says what it is spoken to as - "Provider · Anthropic" - which is
+      // what tells it from the models reached through it.
+      where:
+        entity.providerType !== undefined
+          ? `${entity.kind} · ${providerTypeLabel(entity.providerType)}`
+          : entity.catalog === undefined
+            ? entity.kind
+            : `${entity.kind} in ${entity.catalog}`,
       to: EDIT_PATH[entity.kind](workspace, entity.id),
       icon: KIND_ICON[entity.kind],
+      logo: entity.providerType,
       // Matched, not shown: a model found by the id its provider knows it by.
       also: entity.also,
     }));
@@ -651,11 +674,17 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
                  * data URIs whose attributes are single-quoted, and an unquoted
                  * url() token cannot contain a quote character.
                  */}
-                <span
-                  className={styles.resultIcon}
-                  style={{ maskImage: `url("${one.icon}")`, WebkitMaskImage: `url("${one.icon}")` }}
-                  aria-hidden="true"
-                />
+                {one.logo !== undefined ? (
+                  <span className={styles.resultLogo} aria-hidden="true">
+                    <ProviderLogo type={one.logo} size={14} />
+                  </span>
+                ) : (
+                  <span
+                    className={styles.resultIcon}
+                    style={{ maskImage: `url("${one.icon}")`, WebkitMaskImage: `url("${one.icon}")` }}
+                    aria-hidden="true"
+                  />
+                )}
                 <span className={styles.resultLabel}>
                   {one.label}
                   {one.snippet !== undefined && one.snippet !== '' && (

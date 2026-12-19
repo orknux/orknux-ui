@@ -340,3 +340,11 @@
     padding: var(--space-12) var(--space-16);
   }
 }
+
+/* A provider's name with its logo before it. */
+.withLogo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}

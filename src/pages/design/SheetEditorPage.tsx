@@ -1817,7 +1817,7 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
 
   return (
     <AppShell
-      title={t('Sheet editor')}
+      title={sheet?.name || t('Sheet editor')}
       user={shellUser(session)}
       workspacePath={`/workspace/${workspaceId}`}
       showAdmin={session.admin}

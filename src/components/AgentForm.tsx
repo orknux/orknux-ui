@@ -234,6 +234,8 @@ interface GrantableSkill {
   description: string | null;
   /** The skill's page, or null for one a plugin brought. */
   link: string | null;
+  /** Its page's length less the frontmatter: what Embedded writes into the agent's instructions. */
+  characters: number;
 }
 
 interface GrantableCatalog {
@@ -476,6 +478,13 @@ interface GrantListProps<Item> {
   marked?: string[];
   onMark?: (marked: string[]) => void;
   /**
+   * Which granted rows are Embedded: written out in full where the agent is
+   * briefed, after Always in the cycle. Only on the skills list, where the
+   * caller passes [onEmbed]. A row is in at most one of this and `marked`.
+   */
+  embedded?: string[];
+  onEmbed?: (embedded: string[]) => void;
+  /**
    * Why this row cannot be switched here, or null where it can.
    *
    * The built-ins that come with a wider grant - the memories with the memory
@@ -602,6 +611,8 @@ export function GrantList<Item>({
   onChange,
   marked,
   onMark,
+  embedded,
+  onEmbed,
   fixedOf,
   unavailableOf,
   countedOf,
@@ -766,7 +777,7 @@ export function GrantList<Item>({
    * are names in the grant list like anything else - except a row that is
    * fixed, which reads the grant it comes with and cannot be pressed.
    */
-  type ToolState = 'hide' | 'offer' | 'always' | 'delegate' | 'block';
+  type ToolState = 'hide' | 'offer' | 'always' | 'embed' | 'delegate' | 'block';
   const toolState = (row: { item: Item; value: string; ticked: boolean; fixed: string | null }): ToolState => {
     if (row.fixed === null && (delegated?.includes(row.value) ?? false)) return 'delegate';
     if (row.fixed === null && !row.ticked && (blocked?.includes(row.value) ?? false)) return 'block';
@@ -774,6 +785,7 @@ export function GrantList<Item>({
     // A fixed row is carried whenever the grant it comes with is on - there is
     // no mark to read - so its on-state is Always, never Offer. Issue #444.
     if (row.fixed !== null) return 'always';
+    if (onEmbed !== undefined && (embedded?.includes(row.value) ?? false)) return 'embed';
     return (marked?.includes(row.value) ?? false) ? 'always' : 'offer';
   };
   const cycleTool = (row: { item: Item; value: string; ticked: boolean; fixed: string | null; unavailable: string | null }) => {
@@ -791,6 +803,16 @@ export function GrantList<Item>({
       // Offer -> Always.
       touch(row.value);
       onMark?.([...(marked ?? []), row.value]);
+    } else if (state === 'always' && onEmbed !== undefined) {
+      // Always -> Embedded: the mark moves, since a row holds one of the two.
+      touch(row.value);
+      onMark?.((marked ?? []).filter((one) => one !== row.value));
+      onEmbed([...(embedded ?? []), row.value]);
+    } else if (state === 'embed') {
+      // Embedded -> Hide, dropping the mark with the grant.
+      touch(row.value);
+      onEmbed?.((embedded ?? []).filter((one) => one !== row.value));
+      onChange(granted.filter((one) => one !== row.value));
     } else if (state === 'block') {
       // Blocked -> Hide: a person may grant it again from there.
       touch(row.value);
@@ -821,6 +843,7 @@ export function GrantList<Item>({
     hide: t('Hide'),
     offer: t('Offer'),
     always: t('Always'),
+    embed: t('Embedded'),
     delegate: t('Delegate'),
     block: t('Blocked'),
   };
@@ -828,11 +851,14 @@ export function GrantList<Item>({
     hide: t('Hidden — the agent cannot use this. Click to offer it.'),
     offer: t('Offered — available, loaded when a job needs it once a tool limit is set. Click to always carry it.'),
     always:
-      onDelegate !== undefined
+      onEmbed !== undefined
+        ? t('Always — in force: the agent loads its page before its first answer. Click to embed it instead.')
+        : onDelegate !== undefined
         ? t('Always — carried in front of the model every turn, once a tool limit is set. Click to delegate it.')
         : onBlock !== undefined
           ? t('Always — carried in front of the model every turn, once a tool limit is set. Click to block it.')
           : t('Always — carried in front of the model every turn, once a tool limit is set. Click to hide it.'),
+    embed: t('Embedded — its whole page is written into the agent\'s instructions, so it is in force with nothing to load. Click to hide it.'),
     delegate:
       onBlock === undefined
         ? t('Delegated — the agent cannot use this itself, but may give it to an agent it creates. Click to hide it.')
@@ -843,6 +869,7 @@ export function GrantList<Item>({
     hide: own.stateHide,
     offer: own.stateOffer,
     always: own.stateAlways,
+    embed: own.stateEmbed,
     delegate: own.stateDelegate,
     block: own.stateBlock,
   };
@@ -1014,6 +1041,7 @@ export function GrantList<Item>({
             >
               <option value="all">{t('Any status')}</option>
               <option value="always">{t('Always')}</option>
+              {onEmbed !== undefined && <option value="embed">{t('Embedded')}</option>}
               <option value="offer">{t('Offer')}</option>
               {onDelegate !== undefined && <option value="delegate">{t('Delegate')}</option>}
               <option value="hide">{t('Hide')}</option>
@@ -1385,6 +1413,8 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
   /** Which skills inside those catalogs are out of reach, and which are always loaded. Issue #480. */
   const [hiddenSkills, setHiddenSkills] = useState<string[]>(agent.hiddenSkills);
   const [requiredSkills, setRequiredSkills] = useState<string[]>(agent.requiredSkills);
+  // Older servers of this major do not answer the field: read as none.
+  const [embeddedSkills, setEmbeddedSkills] = useState<string[]>(agent.embeddedSkills ?? []);
   const [tools, setTools] = useState<string[]>(agent.tools);
   /** Which of the workspace's connections it may name, by id - see the grant list below. */
   const [connectionIds, setConnectionIds] = useState<string[]>(agent.connectionIds);
@@ -1584,6 +1614,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
               plugin: null,
               description: skill.description,
               link: `/workspace/${workspaceId}/skills/${skill.skillId}`,
+              characters: skill.characters ?? 0,
             }
           : {
               id: `ps:${skill.catalog}:${skill.key}`,
@@ -1606,6 +1637,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
                 skill.catalog === BUILT_IN_SKILLS
                   ? null
                   : `/workspace/${workspaceId}/skills?catalog=${encodeURIComponent(`plugin:${skill.catalog}`)}&q=${encodeURIComponent(skill.name)}`,
+              characters: skill.characters ?? 0,
             },
       ),
     [workspaceId],
@@ -2057,6 +2089,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
     skillCatalogs,
     hiddenSkills,
     requiredSkills,
+    embeddedSkills,
     tools,
     connectionIds,
     agentIds,
@@ -2113,6 +2146,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
       setSkillCatalogs(withoutBuiltInSkills(updated.skillCatalogs));
       setHiddenSkills(updated.hiddenSkills);
       setRequiredSkills(updated.requiredSkills);
+      setEmbeddedSkills(updated.embeddedSkills ?? []);
       setTools(updated.tools);
       setConnectionIds(updated.connectionIds);
       setAgentIds(updated.agentIds);
@@ -2626,11 +2660,26 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
           styles={styles}
           catalogue={skillsCatalogue}
           empty={t('No skills in this workspace yet.')}
-          hint={t('Every skill in the catalogs above, and what happens to each. Hide: the agent cannot see or load it, even though its catalog is granted. Offer: it is listed for the agent, which loads it when it applies — this is what every skill does unless you say otherwise. Always: its whole page is in front of the model every turn, for instructions that are how this agent works rather than something to read when it applies. Always costs that page on every turn.')}
+          hint={t("Every skill in the catalogs above, and what happens to each. Hide: the agent cannot see or load it, even though its catalog is granted. Offer: it is listed for the agent, which loads it when it applies — this is what every skill does unless you say otherwise. Always: it is in force, and the agent loads its page before its first answer in every conversation. Embedded: its whole page is written into the agent's instructions, so it is in force with nothing to load; each costs its size, shown beside it, on every turn.")}
           keyOf={(skill) => skill.id}
           nameOf={(skill) => skill.name}
           storedAs={(skill) => skill.key}
-          metaOf={(skill) => skill.plugin ?? skill.catalog}
+          /*
+            An embedded skill says what it costs: its page is written into
+            every system turn, and the server cuts the total at a limit, so the
+            size is what somebody marking a third one needs to see.
+          */
+          metaOf={(skill) =>
+            embeddedSkills.includes(skill.key) ? (
+              <>
+                {skill.plugin ?? skill.catalog}
+                {' · '}
+                <span data-embedded-size={skill.key}>{tf('{count} characters', { count: skill.characters })}</span>
+              </>
+            ) : (
+              (skill.plugin ?? skill.catalog)
+            )
+          }
           titleOf={(skill) => skill.description}
           linkOf={(skill) => skill.link}
           groupOf={(skill) => skill.plugin ?? null}
@@ -2646,9 +2695,12 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
             setHiddenSkills(inScopeSkills.filter((id) => !wanted.has(id)));
             // A skill nobody can see is not one to put in front of the model.
             setRequiredSkills((held) => held.filter((id) => wanted.has(id)));
+            setEmbeddedSkills((held) => held.filter((id) => wanted.has(id)));
           }}
           marked={requiredSkills}
           onMark={setRequiredSkills}
+          embedded={embeddedSkills}
+          onEmbed={setEmbeddedSkills}
           /*
             A skill whose catalog is not granted is out of scope: it reads Hide
             and no press can change that, so it says so rather than looking like

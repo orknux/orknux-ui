@@ -5,7 +5,18 @@ import type { UsageFilter } from './usage';
 export type UseReportKind = 'tools' | 'boxes';
 
 /** What a heading of the Tools or Boxes table orders by. */
-export type UseOrder = 'USES' | 'SUBJECT' | 'AGENT' | 'WORKSPACE' | 'SESSIONS' | 'LAST_AT';
+export type UseOrder =
+  | 'USES'
+  | 'SUBJECT'
+  | 'AGENT'
+  | 'WORKSPACE'
+  | 'SESSIONS'
+  | 'LAST_AT'
+  | 'RESULT_TOKENS'
+  | 'AVERAGE_RESULT_TOKENS'
+  | 'DEFINITION_TOKENS'
+  | 'CALL_TOKENS'
+  | 'AVERAGE_CALL_TOKENS';
 
 /** One tool (or box) and one agent: how often, in how many sessions, and when last. */
 export interface UseRow {
@@ -29,6 +40,21 @@ export interface UseRow {
   /** Tools only: a workspace's own tool, for a link. */
   toolId: string | null;
   toolWorkspaceId: string | null;
+  /**
+   * Tools only, and estimates from characters at four to a token: what the
+   * results put into conversations, in all and per call, and what the tool's
+   * declaration adds to each request it is offered in - null where no session
+   * behind the row kept the tool array that declared it.
+   */
+  resultTokens: number | null;
+  averageResultTokens: number | null;
+  definitionTokens: number | null;
+  /**
+   * Tools only, estimated the same way: what the model wrote to make the calls -
+   * their arguments, output tokens - in all and per call.
+   */
+  callTokens: number | null;
+  averageCallTokens: number | null;
 }
 
 /** One place the period's tools come from: built in, a workspace's own, a plugin, or MCP servers. */
@@ -45,6 +71,10 @@ export interface UseReport {
   agents: number;
   rows: UseRow[];
   origins: UseOrigin[];
+  /** Tools only: the estimated tokens every call's result put into its conversation, across pages. */
+  resultTokens: number | null;
+  /** Tools only: the estimated tokens the model wrote to make every call, across pages. */
+  callTokens: number | null;
 }
 
 /** One session behind a row, with how often in it. */
@@ -75,7 +105,7 @@ export async function fetchUseReport(
   const data = await graphql<Record<string, UseReport>>(
     `query($filter: UsageReportFilter, $page: Int, $size: Int, $order: UseOrder, $ascending: Boolean) {
        ${name}(filter: $filter, page: $page, size: $size, order: $order, ascending: $ascending) {
-         total uses subjects agents origins { key label uses } rows { subject agent uses sessions lastAt workspaceId workspaceName agentId agentWorkspaceId boxRef origin originLabel toolId toolWorkspaceId }
+         total uses subjects agents resultTokens callTokens origins { key label uses } rows { subject agent uses sessions lastAt workspaceId workspaceName agentId agentWorkspaceId boxRef origin originLabel toolId toolWorkspaceId resultTokens averageResultTokens definitionTokens callTokens averageCallTokens }
        }
      }`,
     { filter, page, size, order, ascending },

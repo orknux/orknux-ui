@@ -29,6 +29,8 @@ import { commandLine } from './shellGrammar';
 import { ImageZoom } from './ImageZoom';
 import type { Picture } from './ImageZoom';
 import { rehypeIssueLinks } from './issueLinks';
+import { rehypeMentions } from './mentionMarks';
+import type { MentionMarks } from './mentionMarks';
 import { markTree } from './Highlighted';
 import { normaliseMath } from './markdownMath';
 import { normaliseLinks } from './markdownLinks';
@@ -127,6 +129,12 @@ export interface MarkdownProps {
    * language, every block is drawn with Copy alone.
    */
   runnable?: CommandRunOffer;
+  /**
+   * The `@Name`s to set apart as mentions, outside code and links: a group
+   * chat's members. Left out everywhere else. Kept by reference, like every
+   * prop here, so a caller passes the same object while the names stay.
+   */
+  mentions?: MentionMarks;
 }
 
 /**
@@ -296,6 +304,7 @@ function MarkdownBody({
   pictureLinks = false,
   lineBreaks = true,
   runnable,
+  mentions,
 }: MarkdownProps) {
   /** Which picture is open over the page, or null while none is. */
   const [zoomed, setZoomed] = useState<Picture | null>(null);
@@ -360,8 +369,9 @@ function MarkdownBody({
       [rehypeKatex, { throwOnError: false, trust: false, strict: 'ignore' }],
       [rehypeHighlight, { detect: false, languages: LANGUAGES }],
       ...(issuesIn === undefined ? [] : [rehypeIssueLinks(issuesIn)]),
+      ...(mentions === undefined ? [] : [rehypeMentions(mentions)]),
     ],
-    [issuesIn],
+    [issuesIn, mentions],
   );
 
   /*
@@ -395,7 +405,12 @@ function MarkdownBody({
            * and a ctrl-click still opens a tab, because it is a real anchor.
            */
           a: ({ children: text, ...props }) => {
-            const here = typeof props.href === 'string' && props.href.startsWith('/');
+            // A path, or a whole address on this origin - what the server writes where the same text
+            // also reaches a model, such as the task an issue's Start by AI announcement links to.
+            const here =
+              typeof props.href === 'string' &&
+              ((props.href.startsWith('/') && !props.href.startsWith('//')) ||
+                props.href.startsWith(`${window.location.origin}/`));
             return here ? (
               <a {...props}>{text}</a>
             ) : (

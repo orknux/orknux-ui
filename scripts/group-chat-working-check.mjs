@@ -135,7 +135,8 @@ const dead = new URL(STUB);
 dead.port = '1';
 const deadProvider = (
   await graphql('mutation ($input: CreateModelProviderInput!) { createModelProvider(input: $input) { id } }', {
-    input: { workspaceId: WORKSPACE, name: `${PREFIX}DeadProvider${stamp}`, endpoint: dead.origin, secret: 'sk-scratch' },
+    // Anthropic's kind, so its row draws Anthropic's mark: nothing listens there whichever kind it is.
+    input: { workspaceId: WORKSPACE, name: `${PREFIX}DeadProvider${stamp}`, type: 'ANTHROPIC', endpoint: dead.origin, secret: 'sk-scratch' },
   })
 ).createModelProvider;
 const deadModel = (
@@ -174,7 +175,9 @@ const failure = async () =>
     const logBox = log.getBoundingClientRect();
     return {
       text: reason.textContent,
-      inRow: row !== null && (row.textContent ?? '').includes(name) && row.querySelector('img') !== null,
+      // Its face: the chip, or since agents are drawn as their provider, that provider's mark.
+      inRow: row !== null && (row.textContent ?? '').includes(name) && row.querySelector('img, [data-agent-avatar]') !== null,
+      anthropic: row?.querySelector('[data-agent-avatar="provider"] [data-provider-logo="ANTHROPIC"] svg path') != null,
       below: r.top >= said.getBoundingClientRect().bottom - 1,
       left: Math.round(r.left - logBox.left),
       danger: getComputedStyle(reason).color,
@@ -187,6 +190,7 @@ record(
   failed !== null && failed.inRow && failed.below && failed.left < 80,
   `an agent that could not answer says so in its own row, with its name, on the left and under the line it was answering (${JSON.stringify(failed)})`,
 );
+record(failed?.anthropic === true, `and its face there is its model's provider: Anthropic's mark (${JSON.stringify(failed)})`);
 
 await sweep();
 await finish(browser);

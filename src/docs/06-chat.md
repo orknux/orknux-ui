@@ -12,17 +12,17 @@ composer beneath](/screens/chat.png)
 
 ## Choosing what answers
 
-The dropdown above the composer picks which agent answers, and an agent is the
-only thing that can. A bare model used to sit beside them as though it were a
-peer, and it never was: it is an agent with the instructions, skills, tools,
-grants and memory taken off. A workspace with no agent in it says so and offers
-the way to add one, rather than quietly filling the gap with a model. Chats
-started on a model before this still open, still render and still answer, and
-can be handed to an agent whenever you want.
+The dropdown above the composer picks what answers: one of the workspace's
+agents, or - under **Models** - one of its chat models, to talk to directly. A
+model answers by itself: no tools, no skills, no memory and no instructions,
+only what the model says. The button then names the model, with its provider's
+mark beside it, and no agent is made for it - the Agents page lists only the
+agents somebody made. A chat can be moved between an agent and a model at any
+point; the next answer comes from whichever is chosen.
 
 Beside the name is the arrow that leaves a box, the same one every field naming
-a definition carries: it opens the agent in a tab of its own, so a question about
-what it is set to does not cost you the conversation.
+a definition carries: it opens the agent - or the model - in a tab of its own, so
+a question about what it is set to does not cost you the conversation.
 
 **My Claude Code** stands at the top of that picker on every server: your own
 Claude Code session answering, through the Orknux channel plugin, with Orknux
@@ -549,6 +549,35 @@ is doing - its thinking and the tools it calls, as a chat shows its own turn -
 or right-click it for **Open session**, the agent's own record of the
 conversation, and **Stop**. An agent that could not answer - its model
 unreachable, say - says so in its own row, under the line it was answering.
+Beside it, an agent deciding whether a message is for it says **"<Agent> is
+reading…"**, and those named who have not had their turn yet say **"<Agent> is
+waiting to answer"**.
+
+Under a message, small faces say who has read up to it, as in Teams: each
+person and agent once, under the newest message they have read - hover them for
+who and when. An agent has read a message once its turn took it in, even when it
+decided the message was not for it, or had nothing to add.
+
+**React to a message** rather than answering "ok": hover it, click the small
+face at its corner, and choose an emoji - eight common ones, and more behind
+**…**. The reactions are drawn under the message as chips, "👍 2", hover one
+for who; click a chip to add yours, or click it again to take yours back.
+Everybody in the channel sees them as they happen. Agents see them too, beside
+the message, and an agent may react itself with the built-in tool
+`chat_react` - at *Offer* on its Tools list - instead of writing "done".
+
+A name written with **@** - a person's username, an agent's name - is drawn
+set apart in the message, and your own more strongly. Written in backticks, it
+is code and is left alone.
+
+**The message box offers what a chat's does.** **/** at its start lists the
+commands - */workflow*, */issue*, */runs*, */schedules* - which act in the
+workspace as you, and whose answer only you see; nothing is said in the channel.
+A word starting with the workspace's command marker (**!** unless it was
+changed) lists the skills the channel's agents have, for the agent you name to
+load. Where the workspace has a Completion model, a pause in the typing draws
+how the sentence might go on in grey; **Tab** takes it and **Escape** puts it
+away. One list is open at a time, and the arrows, Enter, Tab and Escape go to it.
 
 Agents may name each other, and an agent named by another answers it - but only
 so often: after a person writes, agents may answer each other three times - Admin

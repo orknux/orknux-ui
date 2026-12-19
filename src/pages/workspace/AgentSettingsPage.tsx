@@ -104,10 +104,6 @@ export function AgentSettingsPage({ session, onSignOut }: AgentSettingsPageProps
       scrollContent
       sidebar={<WorkspaceSidebar workspaceId={workspaceId} />}
     >
-      {/* The form is one long card of fields, so the menu lists its fields, and the cards below it. */}
-      <div className={menuStyles.withMenu}>
-      <SectionMenu within={sectionsRef} entries="[data-menu-entry]" />
-      <div className={menuStyles.sections} ref={sectionsRef}>
       <header className={styles.headerBlock}>
         <p className={styles.breadcrumbs}>
           <BackLink to={`/workspace/${workspaceId}/agents`} label={t('Agents')} />
@@ -121,6 +117,10 @@ export function AgentSettingsPage({ session, onSignOut }: AgentSettingsPageProps
           <h1 className={styles.pageTitle}>{t('Agent Settings')}</h1>
         </div>
       </header>
+      {/* The form is one long card of fields, so the menu lists its fields, and the cards below it. */}
+      <div className={menuStyles.withMenu}>
+      <SectionMenu within={sectionsRef} entries="[data-menu-entry]" />
+      <div className={menuStyles.sections} ref={sectionsRef}>
 
       {loadError !== null ? (
         <section className={styles.card}>

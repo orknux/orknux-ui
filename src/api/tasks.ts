@@ -1,6 +1,6 @@
 import { whileLookedAt } from '../session/visibility';
 import { graphql } from './client';
-import type { LlmSessionEventKind } from './llmSessions';
+import type { LlmSessionEventKind, SessionSpend } from './llmSessions';
 import { payloadOf, readEventStream } from './sse';
 import { t } from '../i18n';
 
@@ -18,7 +18,8 @@ export type TaskCapability =
   | 'TOOL'
   | 'MCP_SERVER'
   | 'SKILL_CATALOG'
-  | 'MEMORY_CATALOG';
+  | 'MEMORY_CATALOG'
+  | 'BOX';
 
 export type TaskRequestKind = 'PERMISSION' | 'QUESTION';
 
@@ -107,6 +108,8 @@ export interface Task {
   requests: TaskRequest[];
   grants: TaskGrant[];
   messages: TaskMessage[];
+  /** What its session has spent so far; the numbers its session's page shows. Null before it has one. */
+  spent: SessionSpend | null;
 }
 
 export interface TaskPage {
@@ -141,6 +144,7 @@ export const CAPABILITY_LABEL: Record<TaskCapability, string> = {
   MCP_SERVER: 'an MCP server',
   SKILL_CATALOG: 'a skill catalog',
   MEMORY_CATALOG: 'a memory catalog',
+  BOX: 'a box',
 };
 
 /** What was asked for, as one phrase: "orknux", "a tool, weather". */
@@ -190,6 +194,7 @@ const TASK_FIELDS = `
   requests { ${REQUEST_FIELDS} }
   grants { ${GRANT_FIELDS} }
   messages { ${MESSAGE_FIELDS} }
+  spent { inputTokens outputTokens cachedInputTokens cost partlyUnpriced }
 `;
 
 /** What the tasks list can be put in the order of; see `TASK_ORDERS` on the server. */

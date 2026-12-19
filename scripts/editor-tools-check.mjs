@@ -5,7 +5,10 @@
  *               their labels follow, held still it rests, and thrown it glides
  *               on and settles
  *   shape       the panel's Shape picks the card's outline, it is saved, and
- *               the card is drawn with it
+ *               the card is drawn with it; each tile is wide enough to tell
+ *               (40px and more), its name is written in full rather than cut
+ *               to "H…", it carries that name as title and aria-label, and
+ *               the arrow keys move the choice
  *   joint tool  a toolbox button and its keystroke switch it; while on, one
  *               click on a line puts a joint there, on a flow line and on a
  *               dependency line alike
@@ -270,6 +273,50 @@ try {
     drawnTiles.length === 9 && new Set(drawnTiles.map((one) => one.path)).size === 9 && drawnTiles[0].checked === 'true',
     `Shape offers each outline as a drawing, Default checked (${drawnTiles.map((one) => one.name).join(', ')})`,
   );
+  // Nine tiles in one row of the narrow panel were slivers, each name cut to its first letter and no
+  // tooltip to say the rest. A tile now has room for its drawing, and its name is whole and said on hover.
+  const tileBoxes = await tiles.evaluateAll((all) =>
+    all.map((one) => {
+      const name = one.querySelector('[class*="name"]');
+      const outline = one.querySelector('svg');
+      return {
+        key: one.getAttribute('data-shape-choice'),
+        width: Math.round(one.getBoundingClientRect().width),
+        height: Math.round(one.getBoundingClientRect().height),
+        top: Math.round(one.getBoundingClientRect().top),
+        drawing: Math.round(outline?.getBoundingClientRect().width ?? 0),
+        cut: name === null || name.scrollWidth > name.clientWidth + 1 || name.scrollHeight > name.clientHeight + 1,
+        text: name?.textContent?.trim() ?? '',
+        title: one.getAttribute('title') ?? '',
+        label: one.getAttribute('aria-label') ?? '',
+      };
+    }),
+  );
+  record(
+    tileBoxes.length === 9 && tileBoxes.every((one) => one.width >= 40 && one.drawing >= 32),
+    `every shape tile is at least 40px wide with a drawing of 32px and more (${tileBoxes.map((one) => `${one.key} ${one.width}/${one.drawing}`).join(', ')})`,
+  );
+  // Compact: no taller than 60px, and the nine fit on three rows or fewer of the panel - not five rows of big cards.
+  const rows = new Set(tileBoxes.map((one) => one.top)).size;
+  record(
+    tileBoxes.every((one) => one.height <= 60) && rows <= 3,
+    `the tiles are compact - at most 60px tall, on ${rows} rows (${tileBoxes.map((one) => `${one.key} ${one.height}`).join(', ')})`,
+  );
+  record(
+    tileBoxes.every((one) => !one.cut && one.text !== '' && !one.text.includes('…')),
+    `and no tile's name is cut (${JSON.stringify(tileBoxes.filter((one) => one.cut || one.text.includes('…')))})`,
+  );
+  record(
+    tileBoxes.every((one) => one.title !== '' && one.title === one.text && one.label === one.text),
+    `and each says its full name as title and aria-label (${tileBoxes.map((one) => `${one.title}|${one.label}`).join(', ')})`,
+  );
+  await page.locator('#node-shape [data-shape-choice="DEFAULT"]').focus();
+  await page.keyboard.press('ArrowRight');
+  const walked = await page.evaluate(() => ({
+    checked: document.querySelector('#node-shape [role="radio"][aria-checked="true"]')?.getAttribute('data-shape-choice'),
+    focused: document.activeElement?.getAttribute('data-shape-choice'),
+  }));
+  record(walked.checked === 'RECTANGLE' && walked.focused === 'RECTANGLE', `ArrowRight from Default checks and focuses Rectangle (${JSON.stringify(walked)})`);
   await page.locator('#node-shape [data-shape-choice="HEXAGON"]').click();
   record((await page.locator('#node-shape [data-shape-choice="HEXAGON"]').getAttribute('aria-checked')) === 'true', 'pressing Hexagon checks it');
   await autosaved(page); // the editor saves as it goes (#645)

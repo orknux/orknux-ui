@@ -2,7 +2,7 @@ import { graphql } from './client';
 import { t } from '../i18n';
 
 /** What the endpoint speaks, not who answers there: anything OpenAI-shaped is OPENAI. */
-export type ProviderType = 'OPENAI' | 'ANTHROPIC' | 'AZURE_OPENAI' | 'OLLAMA' | 'SYSTEM_ONE' | 'LLAMA_CPP' | 'STABLE_DIFFUSION_CPP' | 'STABLE_DIFFUSION_WEBUI';
+export type ProviderType = 'OPENAI' | 'ANTHROPIC' | 'AZURE_OPENAI' | 'OLLAMA' | 'SYSTEM_ONE' | 'LLAMA_CPP' | 'STABLE_DIFFUSION_CPP' | 'STABLE_DIFFUSION_WEBUI' | 'GEMINI';
 
 /** Where a picture edit's mask says the change goes: transparent (the standard), or white (stable-diffusion.cpp). */
 export type EditMask = 'TRANSPARENT' | 'WHITE';
@@ -31,11 +31,19 @@ export const VOICE_KINDS: ModelKind[] = ['TRANSCRIPTION', 'SPEECH', 'IMAGE', 'DE
  * Whether a provider of this type can hold a model of this kind - the pairings
  * the server allows: a decision model only under a decision provider, an
  * upscale model only under a Stable Diffusion WebUI, and nothing else under
- * either of those.
+ * either of those; and no speech, transcription, picture or video model under
+ * Gemini, whose OpenAI-compatible surface serves none of them.
  */
 export function providerHolds(type: ProviderType, kind: ModelKind): boolean {
-  return (type === 'SYSTEM_ONE') === (kind === 'DECISION') && (type === 'STABLE_DIFFUSION_WEBUI') === (kind === 'UPSCALE');
+  return (
+    (type === 'SYSTEM_ONE') === (kind === 'DECISION') &&
+    (type === 'STABLE_DIFFUSION_WEBUI') === (kind === 'UPSCALE') &&
+    !(type === 'GEMINI' && GEMINI_WITHHELD.includes(kind))
+  );
 }
+
+/** The kinds a Gemini provider does not hold - the server's `GEMINI_WITHHELD`, mirrored. */
+const GEMINI_WITHHELD: ModelKind[] = ['TRANSCRIPTION', 'SPEECH', 'IMAGE', 'VIDEO'];
 
 /**
  * Whether this model is one that answers, rather than one that hears, reads or
@@ -133,6 +141,8 @@ export interface Model {
   providerId: string;
   workspaceId: string;
   providerName: string;
+  /** The kind of provider it is on; absent from a server before it. */
+  providerType?: ProviderType | null;
   name: string;
   modelId: string;
   kind: ModelKind;
@@ -211,6 +221,10 @@ export interface DiscoveredModel {
   contextWindow: number | null;
   /** A llama.cpp server's own model, which costs nothing per token. */
   selfHosted: boolean;
+  /** The most it writes in one answer, where its listing says (Anthropic's does); null otherwise. */
+  maxOutput: number | null;
+  /** What kind it probably is: a ModelKind, 'OTHER' for an agent or tool, or null where nothing says. */
+  kindGuess: ModelKind | 'OTHER' | null;
 }
 
 export interface ModelUsageDay {
@@ -249,7 +263,7 @@ const PROVIDER_FIELDS =
   'status lastCheckMessage lastCheckedAt secretSet ' +
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing';
 export const MODEL_FIELDS =
-  'id providerId workspaceId providerName name modelId kind contextWindow maxOutput parallelToolCalls reasoningEffort temperature topP topK minP repeatPenalty enabled ' +
+  'id providerId workspaceId providerName providerType name modelId kind contextWindow maxOutput parallelToolCalls reasoningEffort temperature topP topK minP repeatPenalty enabled ' +
   'tokenLimit resetInterval requestsPerMinute answerLimitMinutes answerLimitMinutesInherited throttleTokensPerSecond throttleRequestsPerSecond acceptRetryAfter ' +
   'inputCostPerMillion outputCostPerMillion cachedInputCostPerMillion cacheWriteCostPerMillion voice skipEmptyLines ' +
   'imageCostPerImage takesVideo takesAudio negativePrompt takesNegativePrompt';
@@ -324,7 +338,7 @@ export async function fetchModel(id: string): Promise<Model | null> {
  */
 export async function fetchDiscoveredModels(providerId: string): Promise<DiscoveredModel[]> {
   const data = await graphql<{ discoveredModels: DiscoveredModel[] }>(
-    `query DiscoveredModels($providerId: ID!) { discoveredModels(providerId: $providerId) { modelId added contextWindow selfHosted } }`,
+    `query DiscoveredModels($providerId: ID!) { discoveredModels(providerId: $providerId) { modelId added contextWindow selfHosted maxOutput kindGuess } }`,
     { providerId },
   );
   return data.discoveredModels;
@@ -415,6 +429,7 @@ export const TYPE_TOOL_CAPS: Record<ProviderType, number> = {
   // OpenAI's own API takes 128; the server says so for a provider pointed at it.
   OPENAI: 200,
   AZURE_OPENAI: 128,
+  GEMINI: 128,
   OLLAMA: 300,
   LLAMA_CPP: 300,
   ANTHROPIC: 256,
@@ -586,6 +601,8 @@ export function providerTypeLabel(type: ProviderType): string {
       return 'OpenAI';
     case 'ANTHROPIC':
       return 'Anthropic';
+    case 'GEMINI':
+      return 'Google Gemini';
     case 'AZURE_OPENAI':
       return t('Azure OpenAI');
     case 'OLLAMA':

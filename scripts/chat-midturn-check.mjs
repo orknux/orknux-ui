@@ -110,6 +110,15 @@ await page.getByText('midturn_first').first().waitFor({ timeout: 10_000 }).catch
 const send = page.locator('form:has(#chat-composer) button[type="submit"]');
 await composer.click();
 await page.keyboard.type(SAID);
+// The answer being written has no Copy under it yet - it showed under "Writing…" with nothing to copy.
+{
+  const lastAnswerCopies = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('[class*="assistantRow"]')];
+    const last = rows[rows.length - 1];
+    return last === undefined ? -1 : last.querySelectorAll('[class*="rowActions"] button').length;
+  });
+  record(lastAnswerCopies === 0, `the answer being written has no Copy yet (${lastAnswerCopies} buttons)`);
+}
 record(!(await send.isDisabled()), `Send stays live while the agent works (it says "${(await send.textContent())?.trim()}")`);
 await page.keyboard.press('Enter');
 await page.waitForTimeout(400);
@@ -137,6 +146,16 @@ await page.waitForTimeout(200);
 await page.evaluate((said) => window.__midturn.read?.(said), SAID);
 await page.waitForTimeout(300);
 record((await note().getAttribute('data-person-read')) === 'true', `and read once the agent has it (${(await note().innerText().catch(() => '')).trim()})`);
+// And it can be copied like any message of the person's: once read it had no Copy at all.
+{
+  const inTurn = page.locator('[data-person-in-turn]').filter({ hasText: SAID }).first();
+  await inTurn.hover();
+  // Past its fade-in: the row's actions come up over 120ms.
+  await page.waitForTimeout(300);
+  const button = inTurn.locator('[data-person-in-turn-actions] button[aria-label="Copy this message"]');
+  const shown = (await button.count()) === 1 && (await button.evaluate((one) => getComputedStyle(one.parentElement).opacity)) === '1';
+  record(shown, 'a read message sent during the turn has Copy on hover');
+}
 const readOrder = await page.evaluate((said) => {
   const all = [...document.querySelectorAll('[data-person-in-turn], [data-testid="call-line"]')];
   return all

@@ -998,7 +998,7 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
 
   return (
     <AppShell
-      title={t('Document editor')}
+      title={held?.name || t('Document editor')}
       user={shellUser(session)}
       workspacePath={`/workspace/${workspaceId}`}
       showAdmin={session.admin}

@@ -28,20 +28,29 @@ each row's type, and both lists - and the connections on Integrations - have a
 ![A provider on its own page: where it is, how it authenticates, and what it
 said when it was last asked](/screens/model-provider.png)
 
-A provider has a **type** of its own: **OpenAI**, **Anthropic**, **Azure
-OpenAI**, **Ollama**, **llama.cpp**, and the *Decision model (Jev format)*
-described under Workflows. It decides how the address is
+A provider has a **type** of its own: **OpenAI**, **Anthropic**, **Google
+Gemini**, **Azure OpenAI**, **Ollama**, **llama.cpp**, and the *Decision model
+(Jev format)* described under Workflows. It decides how the address is
 built and how the key is sent rather than which company answers, so anything
 speaking the OpenAI shape at an address of its own is an **OpenAI** provider
-with that address typed into its endpoint. That is how Google's models are
-reached: the endpoint is
-`https://generativelanguage.googleapis.com/v1beta/openai` with a Gemini key, and
-the model list, chat, streaming and tool calls all behave. There is no Google
-type, and there is no **Custom** one either. Custom said only that we had not
-heard of the service, which sounded like a promise to speak whatever it speaks
-and sent an OpenAI request every time; providers stored as it are OpenAI
-providers on upgrade, endpoint and key untouched, and nothing about the calls
-they make has changed.
+with that address typed into its endpoint. There is no **Custom** type. Custom
+said only that we had not heard of the service, which sounded like a promise to
+speak whatever it speaks and sent an OpenAI request every time; providers stored
+as it are OpenAI providers on upgrade, endpoint and key untouched, and nothing
+about the calls they make has changed.
+
+**Google Gemini** is spoken to through the OpenAI-compatible surface Google
+serves itself, and the form fills its address in:
+`https://generativelanguage.googleapis.com/v1beta/openai`, with a Gemini API
+key. The model list, chat, streaming and tool calls all behave, and the models
+are listed as Google's examples name them - `gemini-2.5-flash` rather than the
+`models/gemini-2.5-flash` the surface answers. A Gemini 3 model's tool calls
+carry a signature of its thinking that has to go back with them, and they do.
+It holds chat models only: that surface has no speech, transcription, picture
+editing or video, so a model of those kinds is refused when it is added. A key
+is always needed. A Gemini provider added as **OpenAI** before the type existed
+goes on working as it did; move it to Google Gemini for the address, the model
+names and the reasoning efforts Google takes.
 
 **Ollama** takes the address the daemon listens on — `http://localhost:11434`,
 which is where an operator naturally points it. Its OpenAI-compatible half lives
@@ -143,7 +152,9 @@ prices, since a model on your own machine costs nothing per token.
 **Reasoning effort**, on a chat model's page, is how long a reasoning model
 thinks before it answers: **None**, **Minimal**, **Low**, **Medium**, **High**,
 **Extra high** or **Max**, offered for OpenAI, OpenAI-compatible, llama.cpp,
-Ollama and Azure models. Left at the default nothing is sent and the model does
+Ollama, Azure and Google Gemini models - Gemini without **Max**, which Google
+does not take, and its **None** only on the 2.5 models, since Gemini 3 always
+thinks. Left at the default nothing is sent and the model does
 what it always did. A llama.cpp server hands the word to the model's own chat
 template, where **None** turns thinking off; Ollama maps it onto its own thinking
 levels. Anthropic models take none. A chat can choose another for its own turns
@@ -174,7 +185,8 @@ call a tool it loaded. **All tools up front** avoids the question altogether.
 an agent's own **Tools carried at once**; the lower of the two wins.
 Left empty it is what the type takes: **200** for an OpenAI provider - an
 OpenAI-compatible server - but 128 where its endpoint is OpenAI's own API, which
-refuses more; **128** for Azure OpenAI, which refuses more too; **300** for
+refuses more; **128** for Azure OpenAI, which refuses more too, and for Google
+Gemini; **300** for
 Ollama and llama.cpp, which refuse no number and read the list at the head of
 the prompt, so it may as well hold a large agent's every tool from the start;
 and **256** for Anthropic. Past it the rest are still found as needed. Set it
@@ -300,6 +312,15 @@ shown to the cent.
 A model with no prices costs nothing on the page - which is right for a model
 on your own hardware, and why a report that mixes priced and unpriced models
 says that some have no price rather than pretending the total is complete.
+
+Prices are typed by hand: no vendor serves its prices as something Orknux
+could read, so it keeps no price list and fills none in. What a provider does
+say about its own models is filled in for you. **Anthropic**'s Models API and
+**Google Gemini**'s model list give each model's context window and max output,
+so picking a model in **Add Model** fills those - and its name - at once, and
+picking another changes them again; **Test Connection** and the **Choose
+from** list fill them into a model already added where they are empty. A
+figure you type is yours and is never written over.
 
 ### Moving models to another workspace
 
@@ -524,6 +545,22 @@ Refused, it is told so and carries on without. Asking grants nothing by itself;
 a person decides every time. That is how an agent holding a Jira tool and no
 Jira connection asks for the connection, and how an agent with no box asks for
 one by its label rather than only saying it has nowhere to run the code.
+
+**A connection nobody has made yet is offered, not explained.** An agent that
+needs one - a GitHub token, a mail server - calls `connection_offer` with the
+kind, a name, the address, the settings that are not secret and the names of
+the credential fields it needs, never their values, with a line on why and on
+how to get the credential. In a chat that is a card: the connection filled in,
+its credential field empty behind an eye - typed there, or pointed at one of
+the workspace's secrets as on the Integrations page - with **Test**, **Create**
+and **Dismiss**. Create makes it exactly as the Integrations page does, with
+the same audit line, and gives it to the agent where you may change the agent;
+the agent is told the connection's name and id, and never what was typed.
+Anything that looks like a credential in what the agent sends is refused before
+anything is shown. Outside a chat - a Slack message, a workflow, a task - there
+is no card to press, so the agent is given a link to the Integrations page with
+the kind, the name and the address filled in, to pass on. It is a row on the
+Tools list, on and at Offer for every agent.
 
 ### What it holds by default
 

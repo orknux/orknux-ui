@@ -66,3 +66,51 @@
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
+
+/* What an option means, just under it and lined up with its words - not at the row's far end, as a list's counts are. */
+.note {
+  /* The dialog's body puts 24px between its items; a note belongs to the option above it, so it closes most of that. */
+  margin: calc((var(--space-24) - var(--space-4)) * -1) 0 0 26px;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* A note with no checkbox above it starts at the edge. */
+.noteAlone {
+  margin-left: 0;
+}
+
+/* Copy to clipboard's answer: green where it is whole, amber where the server's cap cut it. */
+.copyStatus {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.copyDone {
+  color: var(--color-success);
+}
+
+.copyCut {
+  color: var(--color-amber);
+}
+
+.copyFallback {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+/* Where the browser refused the clipboard: the text itself, selected, to copy by hand. */
+.copyArea {
+  min-height: 160px;
+  max-height: 320px;
+  padding: var(--space-8);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  resize: vertical;
+}

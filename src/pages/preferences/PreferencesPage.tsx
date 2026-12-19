@@ -774,18 +774,18 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
       sidebar={null}
     >
       <div className={styles.page}>
+        <div className={styles.headerRow}>
+          <header className={styles.header}>
+            <h1 className={styles.title}>{t('User Preferences')}</h1>
+            <p className={styles.subtitle}>
+              {t('Manage your developer profile, app appearance, models, and security keys.')}
+            </p>
+          </header>
+        </div>
         {/* The sections down the side, read off the headings below, as on every other settings page. */}
         <div className={`${menuStyles.withMenu} ${styles.withMenu}`}>
         <SectionMenu within={sectionsRef} />
         <div className={styles.container} ref={sectionsRef}>
-          <div className={styles.headerRow}>
-            <header className={styles.header}>
-              <h1 className={styles.title}>{t('User Preferences')}</h1>
-              <p className={styles.subtitle}>
-                {t('Manage your developer profile, app appearance, models, and security keys.')}
-              </p>
-            </header>
-          </div>
 
           <section className={styles.card}>
             <h2 className={styles.sectionTitle} id="profile">{t('Profile')}</h2>

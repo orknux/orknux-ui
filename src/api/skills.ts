@@ -249,6 +249,29 @@ export interface SkillOffer {
   description: string | null;
   /** The workspace skill's row id, or null for one a plugin brought. */
   skillId: string | null;
+  /**
+   * How many characters its page is without its frontmatter: what marking it
+   * Embedded writes into the agent's system turn, and what the server counts
+   * against its cap on them. Absent on an offer that is not a skill's page,
+   * such as the composer's progress commands.
+   */
+  characters?: number;
+}
+
+/**
+ * A skill's page less the frontmatter fenced at its top, as the server's
+ * `SkillFormat.body` takes it off before writing an Embedded skill out.
+ */
+export function skillBody(content: string): string {
+  const lines = content.split('\n');
+  const first = lines.findIndex((line) => line.trim() !== '');
+  if (first === -1 || lines[first].trim() !== '---') return content.trim();
+  const closing = lines.slice(first + 1).findIndex((line) => line.trim() === '---');
+  if (closing === -1) return content.trim();
+  return lines
+    .slice(first + closing + 2)
+    .join('\n')
+    .trim();
 }
 
 /** Enabled workspace skills first, then every skill the plugins and the server bring. */
@@ -268,6 +291,7 @@ export async function fetchSkillOffers(workspaceId: string, size = 200): Promise
       plugin: null,
       description: skill.description,
       skillId: skill.id,
+      characters: skillBody(skill.content ?? '').length,
     }));
   for (const offer of brought) {
     for (const skill of offer.skills) {
@@ -278,6 +302,7 @@ export async function fetchSkillOffers(workspaceId: string, size = 200): Promise
         plugin: offer.plugin,
         description: skill.description,
         skillId: null,
+        characters: skillBody(skill.content ?? '').length,
       });
     }
   }

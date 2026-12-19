@@ -425,6 +425,16 @@ export const TESTS = [
      */
   },
   {
+    name: 'model-usage-report-check',
+    what: 'Admin > Reports: Models draws a row per model, sorts by its columns, narrows by a regular expression over the name and model ID, says a bad pattern under its box and keeps the table, and exports',
+    needs: [],
+    /*
+     * Read-only: the rows are whatever the last 30 days recorded, compared with
+     * modelUsageReport, and every pattern is built from a model that is there.
+     * The table half needs usage tracking on and a model called in the period.
+     */
+  },
+  {
     name: 'auto-refresh-steady-check',
     what: 'a list that refreshes itself does not move while it does',
     needs: ['workspace'],
@@ -504,7 +514,7 @@ export const TESTS = [
   },
   {
     name: 'editor-tools-check',
-    what: 'a dragged node and its lines wiggle; Shape outlines a card; the Joint tool and J put joints on flow and dependency lines; Shift-drag drops a new joint with a hint by the pointer; the Add menu says what each node does; panel fields have hints',
+    what: 'a dragged node and its lines wiggle; Shape outlines a card from tiles wide enough to tell, each named in full and titled; the Joint tool and J put joints on flow and dependency lines; Shift-drag drops a new joint with a hint by the pointer; the Add menu says what each node does; panel fields have hints',
     needs: [],
   },
   {
@@ -2301,6 +2311,17 @@ export const TESTS = [
      * again, so what it needs is a workspace with an agent to start one on.
      */
   },
+  {
+    name: 'chat-side-panel-check',
+    what: "the chat's subagents-and-boxes panel is not drawn while it has nothing, takes its room from the log, collapses to a counting rail and remembers it, and keeps up with a working subagent",
+    needs: ['workspace'],
+    /*
+     * Makes its own provider (on a .invalid host, never called), model, agent
+     * and chat, and sweeps them; nothing is sent into the chat. What the panel
+     * holds is stood in for by a route on its two queries, changed between
+     * reads; the polling half waits about 25 seconds in all.
+     */
+  },
 
   {
     name: 'composer-growth-check',
@@ -3571,6 +3592,12 @@ export const TESTS = [
     needs: ['workspace'],
     /* Stubs the upload, so nothing is stored; needs a chat whose model takes attachments. */
   },
+  {
+    name: 'chat-paste-code-check',
+    what: 'code or terminal output pasted into the composer is fenced with its language and drawn as a band over its own lines, Ctrl+Z gives the raw paste back, prose (a report copied from a terminal included) and a Shift-paste are left alone',
+    needs: ['workspace'],
+    /* Fills the open chat's composer and empties it again; nothing is sent. The detector's cases run first, off the source. */
+  },
 
   {
     name: 'chat-midturn-check',
@@ -3579,6 +3606,26 @@ export const TESTS = [
     /*
      * Stubs the stream, the post and the agent on the chat list: no real model
      * can be held mid-turn on cue, and the open chat may have no agent.
+     */
+  },
+  {
+    name: 'claude-code-midturn-check',
+    what: "in a My Claude Code chat, what is written mid-turn goes to Claude Code at once and is drawn in the turn, a refused send puts the words back, its tools and an unread message are said under the turn, and a late second reply appears without a reload",
+    needs: ['workspace'],
+    /*
+     * Stubs the stream, the mid-turn post, the Claude Code status and My Claude
+     * Code on the chat list: nothing is ever sent to anybody's real Claude Code,
+     * which cannot be held mid-turn on cue anyway.
+     */
+  },
+  {
+    name: 'claude-code-question-check',
+    what: "a question My Claude Code asks with its ask tool is drawn mid-turn as an agent's question card - a button per option, own words, Dismiss - without a reload, a refused answer leaves it open, and once answered it has nothing left to press",
+    needs: ['workspace'],
+    /*
+     * Stubs the stream, the questions, the answer, the Claude Code status and
+     * My Claude Code on the chat list: nothing is ever sent to anybody's real
+     * Claude Code.
      */
   },
   {
@@ -3685,6 +3732,17 @@ export const TESTS = [
      * one is pointed at is the whole of what this measures, and reading
      * whichever chat happened to be first would measure whatever somebody last
      * left open.
+     */
+  },
+
+  {
+    name: 'chat-plain-model-check',
+    what: "the picker above a chat offers the workspace's chat models under Models, choosing one puts the chat on that model with no agent - the button names it with its provider's mark - an agent and the model again move it back and forth, and no agent is made for it",
+    needs: ['workspace'],
+    /*
+     * Makes its own provider on a `.invalid` endpoint, its own model and its own
+     * chat, and sweeps them; nothing is said in any chat, so
+     * no model is asked.
      */
   },
 
@@ -3822,6 +3880,16 @@ export const TESTS = [
      * issue" matches nothing at all, because no label and no also-known-as
      * holds that phrase. Left as it is and written down here rather than
      * quietly fixed - one word is what people type into a box this size.
+     */
+  },
+  {
+    name: 'quick-actions-providers-check',
+    what: 'Quick actions finds a model provider by its name and by its type, and Enter opens it',
+    needs: ['workspace'],
+    /*
+     * "anthr" offered the two models on Anthropic and not Anthropic itself:
+     * the box fetched models and never providers. Its own llama.cpp provider
+     * at a `.invalid` address, removed again afterwards.
      */
   },
   {
@@ -4004,6 +4072,24 @@ export const TESTS = [
      * image-parameters-check counts.
      */
     alone: true,
+  },
+  {
+    name: 'pin-editor-title-check',
+    what: "a pinned document and wireframe named after what is open, not 'Document editor'",
+    needs: ['workspace'],
+    // Makes its own document and wireframe and removes only the pins it made.
+  },
+  {
+    name: 'settings-header-above-menu-check',
+    what: "the breadcrumb and title of the five settings pages with a side menu drawn above the menu's search, across the page",
+    needs: ['workspace'],
+    // Reads only.
+  },
+  {
+    name: 'provider-endpoint-fill-check',
+    what: "the provider form filling in Anthropic's and OpenAI's address, keeping one typed, and saying on hover why Test Connection is off",
+    needs: ['workspace'],
+    // Saves nothing; reads only the new-provider form.
   },
   {
     name: 'image-model-new-check',
@@ -4220,6 +4306,32 @@ export const TESTS = [
     what: "person-to-person chats: the new chat's picker offers people beside agents, each row tagged, and choosing one opens a direct conversation under Chats that the other person sees live and that choosing them again reopens",
     needs: ['workspace'],
     /* Makes its own second person, an internal user, and leaves it with no role and an unknown password. */
+  },
+  {
+    name: 'group-chat-read-receipts-check',
+    what: 'read receipts in a channel: one eye (with a count past one) under the newest message each member has read, live, moving on as they read, never under their own message, opening on hover or keyboard focus a list of every reader with face, name and time; the header\'s member faces at least 24px; with a model, one agent working and the next "waiting to answer"',
+    needs: ['workspace'],
+    /*
+     * Makes its own channel and second person, as group-chat-check does. The
+     * agents' half - reading, working and waiting - needs the model of
+     * group-chat-working-check (ORKNUX_GROUP_STUB) and is skipped without it.
+     */
+  },
+  {
+    name: 'group-chat-reactions-check',
+    what: 'reactions in a channel: a hovered message opens a picker, the chip "👍 1" lands under it, live on the other page, "👍 2" when they add theirs, taken back by a second click, "more" opens a grid; @-names are drawn as mention chips, the reader\'s own marked, never inside inline code',
+    needs: ['workspace'],
+    /* Makes its own channel and second person, as group-chat-check does. No model. */
+  },
+  {
+    name: 'group-chat-composer-check',
+    what: "a channel's composer: / offers the server's commands (not /goal) and runs one for the sender alone, the marker offers the channel's agents' skills, @ the names - one menu at a time, the open one taking the keys - and Tab takes a completion where the workspace has a Completion model",
+    needs: ['workspace'],
+    /*
+     * Makes its own channel, agent and model provider - at a .invalid address
+     * nothing calls. The completion half is skipped where the workspace has
+     * no Completion model.
+     */
   },
   {
     name: 'group-chat-working-check',
@@ -5888,6 +6000,16 @@ export const TESTS = [
      */
   },
   {
+    name: 'agent-skill-embedded-check',
+    what: "an agent's skill cycles Offer, Always, Embedded, Hide; an embedded row shows its page's size in characters, less the frontmatter; the save stores it as Embedded and not as Always too",
+    needs: ['workspace'],
+    /*
+     * The briefing's half - the page written out, the rest cut past the cap -
+     * is EmbeddedSkillsTest's. Makes its own catalog, skill and agent, and
+     * removes them.
+     */
+  },
+  {
     name: 'variable-duplicate-check',
     what: 'a variable refused for its name says so under the row that asked, not at the top of the page',
     needs: ['workspace'],
@@ -5985,6 +6107,16 @@ export const TESTS = [
     name: 'model-details-edit-check',
     what: "a model's name, model ID and type are boxes on its page, and Save stores them",
     needs: [],
+  },
+
+  {
+    name: 'model-dialog-pick-check',
+    what: "every pick in Add Model's Choose from list fills the name, context window and max output again except what was typed, fills no price, and puts the chosen Type's models first",
+    needs: [],
+    /*
+     * Makes an Anthropic provider on an `.invalid` address and takes it away;
+     * the provider's listing is answered by a route, so nothing is called.
+     */
   },
 
   {
@@ -6500,6 +6632,18 @@ export const TESTS = [
     what: 'an agent asking for tools shows each one asked for, with its kind and what it does, over Accept and Refuse; and a new agent may ask',
     needs: ['workspace'],
     // The question is canned on its way to the chat page; the agent and the chat are made and removed.
+  },
+  {
+    name: 'chat-keeps-focus-check',
+    what: "pressing Accept on a request or Copy on an answer leaves the caret in the chat's composer with what was typed, while a card's own text box still takes focus",
+    needs: ['workspace'],
+    // Its own chat on a model at a .invalid address; history, requests and the answer are canned, nothing is sent, and all is removed.
+  },
+  {
+    name: 'chat-connection-offer-check',
+    what: "an agent's offer of a connection is a card in the chat, filled in, whose credential sits behind an eye and is sent only by Create; without the right to add one it links the Integrations page",
+    needs: ['workspace'],
+    // The offer, Test and Create are canned; its provider (at a .invalid address), model, agent and chat are made and removed.
   },
   {
     name: 'model-offered-fill-check',
@@ -7081,6 +7225,16 @@ export const TESTS = [
      */
   },
   {
+    name: 'task-header-check',
+    what: 'the task header says what it spent and links its session, Continue in chat opens on that session once it has stopped, and its question is drawn as markdown',
+    needs: ['workspace'],
+    /*
+     * The task is answered in the browser, as task-refresh-check's is: a
+     * session with nineteen million tokens on it is not something a check can
+     * spend, and what is checked is one screen given one answer.
+     */
+  },
+  {
     name: 'task-unread-check',
     what: 'a message a task never read is still on its page after the task ended, and the box is not',
     needs: ['workspace'],
@@ -7202,6 +7356,12 @@ export const TESTS = [
     what: "the chat's agent picker walked with the arrow keys, skipping an inactive agent, and Enter choosing",
     needs: ['workspace'],
     /* Makes three scratch agents of its own on the workspace's chat model, so the order is known. */
+  },
+  {
+    name: 'chat-picker-provider-logo-check',
+    what: "the chat picker draws an agent as its model's provider rather than its node icon, and Gemini's mark in its own gradient with ids unique on the page",
+    needs: ['workspace'],
+    /* Makes three scratch agents on the workspace's chat model; their providers and robot icons are answered in the browser. */
   },
   {
     name: 'chat-working-check',

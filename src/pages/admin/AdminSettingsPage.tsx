@@ -721,31 +721,31 @@ function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageP
       scrollContent
       sidebar={<AdminSidebar active="settings" />}
     >
+      <header className={styles.header}>
+        <div className={styles.titleBlock}>
+          <h1 className={styles.title}>{t('Settings')}</h1>
+          <p className={styles.subtitle}>
+            {t('What this installation allows, for every workspace in it.')}
+          </p>
+        </div>
+        {/*
+          One Save for every number on the page, floating at the foot of
+          the window so it is in view wherever the reader has scrolled.
+
+          There were four - one per field, each beside its own box - and four
+          buttons that do the same verb is four decisions about when to press
+          rather than one. Somebody changing two numbers had to notice that
+          the first had its own button.
+
+          The switches above keep none: a switch that needs saving is a
+          switch that lies about what it is showing, and those take effect as
+          they are flipped.
+        */}
+      </header>
       {/* The sections down the side, read off the headings below: eighteen of them, and the menu is how one is found. */}
       <div className={menuStyles.withMenu}>
       <SectionMenu within={sectionsRef} nested={{ group: 'h3', row: `.${styles.setting}`, label: `.${styles.settingLabel}` }} />
       <section className={styles.card} ref={sectionsRef}>
-        <header className={styles.header}>
-          <div className={styles.titleBlock}>
-            <h1 className={styles.title}>{t('Settings')}</h1>
-            <p className={styles.subtitle}>
-              {t('What this installation allows, for every workspace in it.')}
-            </p>
-          </div>
-          {/*
-            One Save for every number on the page, floating at the foot of
-            the window so it is in view wherever the reader has scrolled.
-
-            There were four - one per field, each beside its own box - and four
-            buttons that do the same verb is four decisions about when to press
-            rather than one. Somebody changing two numbers had to notice that
-            the first had its own button.
-
-            The switches above keep none: a switch that needs saving is a
-            switch that lies about what it is showing, and those take effect as
-            they are flipped.
-          */}
-        </header>
 
         {settings === null && error === null && (
           <p className={styles.notice}>

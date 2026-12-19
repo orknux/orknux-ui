@@ -468,3 +468,9 @@
 .barStatus > span[aria-hidden='true'] {
   flex: none;
 }
+
+/* Holds Test Connection so its hint shows while the button is disabled. */
+.testHold {
+  display: inline-flex;
+  flex-shrink: 0;
+}

@@ -475,6 +475,13 @@
   color: var(--color-danger);
 }
 
+/* A skill written out in full where the agent is briefed: in force, nothing to load. */
+.stateEmbed {
+  border-color: var(--color-cyan);
+  background: var(--color-cyan-soft);
+  color: var(--color-cyan);
+}
+
 /* Held only to hand on to an agent it creates: never the agent's own. */
 .stateDelegate {
   border-color: var(--color-violet);

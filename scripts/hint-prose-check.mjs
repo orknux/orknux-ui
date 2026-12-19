@@ -1020,6 +1020,12 @@ const IN_THE_OPEN = [
     why: 'the third price, for input served from the prompt cache',
   },
   {
+    file: 'src/components/ModelDialog.tsx',
+    says: 'Cache write $ / million tokens',
+    because: 'label',
+    why: 'the fourth price, for input written into the prompt cache, which the vendor lists fill with the other three',
+  },
+  {
     file: 'src/components/MarkdownEditor.tsx',
     says: 'Markdown · @ to mention',
     because: 'label',

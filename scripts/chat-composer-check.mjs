@@ -133,4 +133,16 @@ await page.waitForTimeout(300);
 record(uploads.length === 2, `pasting text uploads nothing (${uploads.length} requests, the pictures' two)`);
 record((await composer.inputValue()) === draft, 'and the page does not take it over');
 
+/* A command typed in the box is marked as one: "/goal ..." read as plain words before. */
+await composer.fill('/goal all changes are implemented and tested');
+await composer.press('End');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+const marked = await page.locator('[data-composer-command]').allInnerTexts().catch(() => []);
+record(marked.length === 1 && marked[0] === '/goal', `a slash command in the box is highlighted (${JSON.stringify(marked)})`);
+await composer.fill('/usr/local is a path');
+await page.waitForTimeout(200);
+record((await page.locator('[data-composer-command]').count()) === 0, 'and a path that is no command is not');
+await composer.fill('');
+
 await finish(browser);

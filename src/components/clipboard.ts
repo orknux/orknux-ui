@@ -35,6 +35,10 @@ export async function copyText(text: string): Promise<boolean> {
  */
 function copyThroughSelection(text: string): boolean {
   const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  // A text box keeps its caret apart from the document's selection: kept here, or a Copy pressed while somebody
+  // typed put them back at the start of what they had written.
+  const box = focused instanceof HTMLTextAreaElement || focused instanceof HTMLInputElement ? focused : null;
+  const caret = box === null ? null : { start: box.selectionStart, end: box.selectionEnd, direction: box.selectionDirection };
   const selection = document.getSelection();
   const ranges: Range[] = [];
   if (selection !== null) {
@@ -64,7 +68,9 @@ function copyThroughSelection(text: string): boolean {
   } finally {
     area.remove();
     focused?.focus({ preventScroll: true });
-    if (selection !== null && ranges.length > 0) {
+    if (box !== null && caret !== null && caret.start !== null && caret.end !== null) {
+      box.setSelectionRange(caret.start, caret.end, caret.direction ?? undefined);
+    } else if (selection !== null && ranges.length > 0) {
       selection.removeAllRanges();
       ranges.forEach((range) => selection.addRange(range));
     }
