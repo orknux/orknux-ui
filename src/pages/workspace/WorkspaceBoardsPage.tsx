@@ -12,6 +12,7 @@ import {
 } from '../../api/boards';
 import type { IssueBoard, IssueBoardDrawn, IssueCard, IssueQueryCheck } from '../../api/boards';
 import {
+  ASSIGNEE_KIND_LABEL,
   addIssueStatus,
   fetchAssignees,
   fetchIssueLabels,
@@ -23,6 +24,7 @@ import {
 } from '../../api/issues';
 import type { IssueStatusDefinition } from '../../api/issues';
 import type { SessionUser } from '../../api/session';
+import { initialsOf } from '../../api/users';
 import { AppShell } from '../../components/AppShell';
 import { BackLink } from '../../components/BackLink';
 import { FieldHint } from '../../components/FieldHint';
@@ -419,7 +421,18 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                         {(card.labels.length > 0 || card.assignee !== null) && (
                           <span className={styles.cardFoot}>
                             {card.labels.map((label) => <span key={label} className={styles.label2}>{label}</span>)}
-                            {card.assignee !== null && <span className={styles.assignee} title={card.assignee}>{card.assignee}</span>}
+                            {card.assignee !== null && (
+                              <span
+                                className={styles.assignee}
+                                data-board-card-assignee
+                                title={card.assigneeKind !== null ? `${card.assignee} · ${t(ASSIGNEE_KIND_LABEL[card.assigneeKind])}` : card.assignee}
+                              >
+                                <span className={styles.assigneeAvatar} aria-hidden="true">
+                                  {initialsOf(card.assignee)}
+                                </span>
+                                <span className={styles.assigneeName}>{card.assignee}</span>
+                              </span>
+                            )}
                           </span>
                         )}
                       </Link>

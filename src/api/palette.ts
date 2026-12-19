@@ -28,6 +28,7 @@ export type EntityKind =
   | 'Skill'
   | 'Tool'
   | 'Issue'
+  | 'Board'
   | 'Document'
   | 'Diagram'
   | 'Diagram node'
@@ -143,6 +144,22 @@ const QUERIES: { kind: EntityKind; query: string; read: (data: any) => NamedEnti
         id: String(one.number),
         name: one.title,
         also: `#${one.number}`,
+      })),
+  },
+  {
+    /*
+     * Issue boards, by name. Plain list like models and documents, so it takes
+     * no `size` argument.
+     */
+    kind: 'Board',
+    query: `query PaletteBoards($workspaceId: ID!) {
+      issueBoards(workspaceId: $workspaceId) { id name }
+    }`,
+    read: (data) =>
+      data.issueBoards.map((one: Named) => ({
+        kind: 'Board' as const,
+        id: one.id,
+        name: one.name,
       })),
   },
   {
