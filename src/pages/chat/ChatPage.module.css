@@ -1409,13 +1409,15 @@
 }
 
 /*
- * A fence's backticks: covered solid, in exactly the block's colour - the band over the box - so they
- * are gone rather than dimmed. Only the backticks: what follows them on the line stays readable.
- * The text in the overlay stays (transparent) so the line keeps its width and nothing moves.
+ * A fence's backticks: drawn faint, not covered. Covering them solid left a three-character gap in the
+ * line, with what was typed after them looking indented (issue #9); a veil of the box's own colour,
+ * over the band, lets them show through at a fraction of their strength instead. Only the backticks:
+ * what follows them on the line is not veiled. The text in the overlay stays (transparent) so the line
+ * keeps its width and nothing moves.
  */
 .composerFence {
   position: relative;
-  background: color-mix(in srgb, var(--color-text-primary) 7%, var(--color-surface-raised));
+  background: color-mix(in srgb, color-mix(in srgb, var(--color-text-primary) 7%, var(--color-surface-raised)) 80%, transparent);
 }
 
 .composerFence[data-label]::after {
