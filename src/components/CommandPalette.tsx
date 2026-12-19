@@ -16,6 +16,7 @@ import codeIcon from '../assets/code.svg';
 import databaseIcon from '../assets/database.svg';
 import fileTextIcon from '../assets/file-text.svg';
 import filterIcon from '../assets/filter.svg';
+import kanbanIcon from '../assets/kanban.svg';
 import lockKeyholeIcon from '../assets/lock-keyhole.svg';
 import memoryIcon from '../assets/memory.svg';
 import networkIcon from '../assets/network.svg';
@@ -84,6 +85,7 @@ const KIND_ICON: Record<EntityKind, string> = {
   Skill: bookIcon,
   Tool: toolIcon,
   Issue: bugIcon,
+  Board: kanbanIcon,
   Document: fileTextIcon,
   Diagram: networkIcon,
   'Diagram node': networkIcon,
@@ -103,6 +105,7 @@ const EDIT_PATH: Record<EntityKind, (workspace: string, id: string) => string> =
   Workflow: (workspace, id) => `${workspace}/workflows/${id}/editor`,
   // By the number people say, which is what the tracker's own addresses use.
   Issue: (workspace, number) => `${workspace}/issues/${number}`,
+  Board: (workspace, id) => `${workspace}/issues/boards?board=${id}`,
   Trigger: (workspace, id) => `${workspace}/triggers/${id}`,
   Action: (workspace, id) => `${workspace}/actions/${id}`,
   Condition: (workspace, id) => `${workspace}/conditions/${id}`,
@@ -134,7 +137,7 @@ const EDIT_PATH: Record<EntityKind, (workspace: string, id: string) => string> =
  */
 const REMEMBERED: string[] = [
   ...new Set(Object.values(EDIT_PATH).map((at) => at('/workspace/:workspaceId', ':id'))),
-].filter(namesOneThing);
+].filter((pattern) => !pattern.includes('?') && namesOneThing(pattern));
 
 /** How long the typing pauses before documents are searched for what was typed, and how much of it there has to be. */
 const DOCUMENT_SEARCH_PAUSE_MS = 200;
@@ -349,7 +352,7 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
     if (workspace === null) return [];
 
     // A thing whose page is switched off is not somewhere to go.
-    return entities.filter((entity) => !switchedOffAt(EDIT_PATH[entity.kind](workspace, entity.id), modulesOff ?? new Set())).map((entity) => ({
+    return entities.filter((entity) => !switchedOffAt(EDIT_PATH[entity.kind](workspace, entity.id).split('?')[0], modulesOff ?? new Set())).map((entity) => ({
       label: entity.name,
       // "Variable in Defaults" — the kind, and which catalogue when two catalogues
       // may hold the same name.
