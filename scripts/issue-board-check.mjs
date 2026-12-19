@@ -4,6 +4,7 @@
  *
  *   draw  - the board's columns are the workspace's statuses, and the issue
  *           its query finds is a card in its status's column
+ *   assignee - an assigned card shows its assignee badge clearly with name and kind
  *   query - the editor says how many issues a query finds, and what is wrong
  *           with one that names a status the workspace has not got
  *   move  - a card dragged to another column is that issue in that status
@@ -25,9 +26,14 @@ import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
 
 const { browser, page, graphql } = await open({ viewport: { width: 1600, height: 1000 } });
 const marker = `zz-board-${Date.now()}`;
+const { issueAssignees = [] } = await graphql(
+  'query($w: ID!) { issueAssignees(workspaceId: $w) { kind id name } }',
+  { w: WORKSPACE },
+).catch(() => ({ issueAssignees: [] }));
+const assignee = issueAssignees[0] ?? null;
 const { createIssue } = await graphql(
-  'mutation($w: ID!, $t: String!, $l: [String!]) { createIssue(input: { workspaceId: $w, title: $t, labels: $l }) { id number status } }',
-  { w: WORKSPACE, t: `Board card ${marker}`, l: [marker] },
+  'mutation($w: ID!, $t: String!, $l: [String!], $ak: AssigneeKind, $ai: String) { createIssue(input: { workspaceId: $w, title: $t, labels: $l, assigneeKind: $ak, assigneeId: $ai }) { id number status } }',
+  { w: WORKSPACE, t: `Board card ${marker}`, l: [marker], ak: assignee?.kind ?? null, ai: assignee?.id ?? null },
 );
 const { createIssueBoard } = await graphql(
   'mutation($w: ID!, $n: String!, $q: String!) { createIssueBoard(workspaceId: $w, name: $n, query: $q) { id } }',
@@ -45,12 +51,29 @@ try {
     record(statuses.length >= 2 && statuses.includes(createIssue.status), `draw: a column per status (${statuses.join(', ')})`);
     const card = page.locator(`[data-board-column="${createIssue.status}"] [data-board-card="${createIssue.number}"]`);
     record((await card.count()) === 1, `draw: the issue is a card in its status's column (${createIssue.status})`);
+    if (assignee !== null) {
+      const badge = card.locator('[data-board-card-assignee]');
+      const shown = (await badge.count()) === 1 ? await badge.innerText() : '';
+      const tip = (await badge.count()) === 1 ? (await badge.getAttribute('title') ?? '') : '';
+      const colour = (await badge.count()) === 1 ? await badge.evaluate((el) => getComputedStyle(el).color) : '';
+      record(
+        shown.includes(assignee.name) && tip.includes(assignee.name) && colour !== 'rgb(113, 113, 122)',
+        `assignee: the card shows ${assignee.name} clearly (${JSON.stringify(shown)}, title=${JSON.stringify(tip)}, color=${colour})`,
+      );
+    }
 
     const target = statuses.find((one) => one !== createIssue.status);
     await card.dragTo(page.locator(`[data-board-column="${target}"]`));
     await page.waitForTimeout(1500);
     record((await statusOf()) === target, `move: dragged to ${target}, the issue is in ${await statusOf()}`);
-    record((await page.locator(`[data-board-column="${target}"] [data-board-card="${createIssue.number}"]`).count()) === 1, 'move: and the card is in that column');
+    const movedCard = page.locator(`[data-board-column="${target}"] [data-board-card="${createIssue.number}"]`);
+    record((await movedCard.count()) === 1, 'move: and the card is in that column');
+    if (assignee !== null) {
+      record(
+        (await movedCard.locator('[data-board-card-assignee]').innerText().catch(() => '')).includes(assignee.name),
+        `assignee: still shown after moving to ${target}`,
+      );
+    }
 
     // The menu on the left: the list first, then this board, marked, and New board there.
     const nav = page.getByTestId('issues-nav');
