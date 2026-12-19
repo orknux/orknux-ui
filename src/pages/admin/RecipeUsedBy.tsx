@@ -8,12 +8,13 @@ import styles from '../../components/UsedBy.module.css';
 import own from './RecipeUsedBy.module.css';
 import { t, tf } from '../../i18n';
 
-function pathOf(use: RecipeUse): string {
+/** Where each use opens: the admin pages, or a workspace's own when the recipe is one of [workspaceId]'s. */
+function pathOf(use: RecipeUse, workspaceId: string | null): string {
   switch (use.kind) {
     case 'RECIPE':
-      return `/admin/recipes/${use.id}`;
+      return workspaceId === null ? `/admin/recipes/${use.id}` : `/workspace/${workspaceId}/boxes/recipes/${use.id}`;
     case 'BOX':
-      return `/admin/boxes/${encodeURIComponent(use.id)}`;
+      return workspaceId === null ? `/admin/boxes/${encodeURIComponent(use.id)}` : `/workspace/${workspaceId}/boxes/${encodeURIComponent(use.id)}`;
     case 'AGENT':
       return `/workspace/${use.workspaceId}/agents/${use.id}/settings`;
   }
@@ -39,7 +40,7 @@ function labelOf(use: RecipeUse): string {
  * is, from the server's answer rather than the generic dependency query,
  * because a recipe is the installation's and reaches across workspaces.
  */
-export function RecipeUsedBy({ uses }: { uses: RecipeUse[] }) {
+export function RecipeUsedBy({ uses, workspaceId = null }: { uses: RecipeUse[]; workspaceId?: string | null }) {
   /*
    * Folded until asked for: the panel is the recipe's details, and a list of
    * every box and agent meeting it pushed Last modified and Delete off the
@@ -72,7 +73,7 @@ export function RecipeUsedBy({ uses }: { uses: RecipeUse[] }) {
         <ul className={styles.list} data-dependants>
           {uses.map((use) => (
             <li className={styles.item} key={`${use.kind}-${use.id}`}>
-              <Link className={own.row} to={pathOf(use)} data-recipe-use={use.kind} data-recipe-use-name={use.name}>
+              <Link className={own.row} to={pathOf(use, workspaceId)} data-recipe-use={use.kind} data-recipe-use-name={use.name}>
                 <span className={own.text}>
                   <span className={own.name}>{use.name}</span>
                   <span className={own.meta}>

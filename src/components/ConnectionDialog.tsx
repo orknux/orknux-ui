@@ -38,6 +38,7 @@ const TYPE_LABELS: Record<ConnectionType, string> = {
   IMAP: t('Email inbox (IMAP)'),
   SMPP: t('Text messages (SMPP)'),
   REDDIT: 'Reddit',
+  TEAMS: t('Microsoft Teams bot'),
   HTTP: t('HTTP endpoint'),
 };
 

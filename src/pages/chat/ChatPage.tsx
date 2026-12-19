@@ -39,15 +39,18 @@ import {
   fetchChatGoal,
   startChatGoal,
   stopChatGoal,
+  fetchChatFailure,
 } from '../../api/chat';
 import type {
   ChatCall,
+  ChatFailure,
   ChatGoal,
   ChatCommand,
   ChatMessage,
   ChatSession,
   ChatSpend,
   ChatStreamHandlers,
+  Waiting,
   Writing,
 } from '../../api/chat';
 import { givenUp } from '../../api/sse';
@@ -68,7 +71,7 @@ import type { Attachment } from '../../api/attachments';
 import { AttachmentSound } from '../../components/AttachmentSound';
 import { AttachmentViewer } from '../../components/AttachmentViewer';
 import { CallLine } from '../../components/CallLine';
-import { ClaudeCodeGuide } from '../../components/ClaudeCodeGuide';
+import { ClaudeCodeGuide, ClaudeCodeSteps } from '../../components/ClaudeCodeGuide';
 import { ASK_EVERY_MS } from '../../components/NotificationBell';
 import { InteractionCard, PLAN_KIND, placeRequests } from '../../components/InteractionCard';
 import { ChatModeSwitch } from './ChatModeSwitch';
@@ -138,7 +141,7 @@ import { isModuleOff } from '../../navigation';
 import { NewGroupChatDialog } from './NewGroupChatDialog';
 import { fetchDirectChats, fetchGroupChat, fetchGroupChatCandidates, fetchGroupChats, startDirectChat } from '../../api/groupChats';
 import type { GroupChat } from '../../api/groupChats';
-import { zoned } from '../../session/timeZone';
+import { formatAt } from '../../session/timeZone';
 import { matches, useSendNowShortcut } from '../../session/shortcut';
 
 export interface ChatPageProps {
@@ -180,17 +183,19 @@ interface Working {
   compacting: boolean;
   /** What the model is writing now - a call being spelled out, or the answer - until the call arrives. */
   writing: Writing | null;
+  /** A provider's rate limit being waited out, and when the turn asks again (epoch millis). */
+  waiting: (Waiting & { until: number }) | null;
 }
 
 /** A turn that has done nothing yet, which is also what a new chat shows. */
 /** How long a short-lived notice stays on screen. */
 const PASSING_MS = 8000;
 
-const NOTHING_YET: Working = { thinking: '', opening: '', openingMillis: null, calls: [], compacting: false, writing: null };
+const NOTHING_YET: Working = { thinking: '', opening: '', openingMillis: null, calls: [], compacting: false, writing: null, waiting: null };
 
 /** Whether there is anything of the working to draw. */
 const anyWorking = (working: Working) =>
-  working.thinking.trim() !== '' || working.calls.length > 0 || working.compacting || working.writing !== null;
+  working.thinking.trim() !== '' || working.calls.length > 0 || working.compacting || working.writing !== null || working.waiting !== null;
 
 /**
  * Chat.
@@ -254,6 +259,10 @@ function unreachable(error: string): boolean {
 /** How often a page showing [UNREACHABLE] asks whether the server is back. */
 const UNREACHABLE_LOOK_MS = 4000;
 
+
+/** The first sentence of the server's answer when the person's Claude Code is not connected (ClaudeCodeChats.NOT_CONNECTED). */
+const CLAUDE_CODE_NOT_CONNECTED = "Your Claude Code isn't connected";
+
 export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<ChatSession[] | null>(null);
@@ -298,6 +307,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     [chatId, navigate],
   );
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  /** Why the chat's last question went unanswered, read from the server, so it is said on any page that opens the chat. */
+  const [failure, setFailure] = useState<ChatFailure | null>(null);
   const [search, setSearch] = useState('');
   /** Off by default: most searches are for a chat by name, not through everything said. */
   const [searchInMessages, setSearchInMessages] = useState(false);
@@ -456,6 +467,26 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   /** Where to put the caret once a completed word has been drawn into the box. */
   const caretAfter = useRef<number | null>(null);
   const [sending, setSending] = useState(false);
+
+  /*
+   * Asked whenever the chat comes to rest on a question of the person's: a
+   * turn that failed on it - a rate limit waited out to the last attempt - is
+   * said under it, on this page or any other that opens the chat later.
+   */
+  const lastRole = messages[messages.length - 1]?.role;
+  useEffect(() => {
+    if (currentId === null || sending || lastRole !== 'user') {
+      setFailure(null);
+      return;
+    }
+    let live = true;
+    void fetchChatFailure(currentId).then((found) => {
+      if (live) setFailure(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [currentId, sending, lastRole, messages.length]);
   /** The model's writing speed: live and estimated during a turn, what the provider measured after one where it said. */
   const [speed, setSpeed] = useState<{ perSecond: number; measured: boolean } | null>(null);
   const speedMeter = useRef(new SpeedMeter());
@@ -758,7 +789,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     if (!showTimestamps || at === null) return null;
     const when = new Date(at);
     if (Number.isNaN(when.getTime())) return null;
-    return when.toLocaleString([], zoned({ month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }));
+    return formatAt(when, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   };
 
   /**
@@ -770,7 +801,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     if (at === null || at === undefined) return undefined;
     const when = new Date(at);
     if (Number.isNaN(when.getTime())) return undefined;
-    return when.toLocaleTimeString([], zoned({ hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    return formatAt(when, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   };
 
     const findMark = (index: number): string | undefined => {
@@ -1527,6 +1558,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   }, [draft, attached, currentId]);
 
   const current = sessions?.find((entry) => entry.id === currentId) ?? null;
+  // Who answers, drawn as who it is: a chat with the person's own Claude Code shows Claude's mark, not a chip.
+  const answererIcon = current?.answeredBy === 'CLAUDE_CODE' ? claudeLogo : cpuIcon;
   /*
    * A review is offered only once there is something to review: the server
    * refuses a chat with no session and no answer, so the entry would only lead
@@ -1706,7 +1739,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const turnHeader = (index: number) => (
     <div className={styles.assistantRow} data-turn-line={index}>
       <span className={styles.assistantAvatar} aria-hidden="true">
-        <img src={cpuIcon} alt="" width={16} height={16} />
+        <img src={answererIcon} alt="" width={16} height={16} />
       </span>
       <div className={styles.assistantBody}>
         <span className={styles.assistantName} data-turn-header="">
@@ -2591,7 +2624,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    */
   function watchWorking(voiced?: VoicedTurn): Pick<
     ChatStreamHandlers,
-    'onProduced' | 'onMeasured' | 'onPromptRead' | 'onThinking' | 'onThought' | 'onDrew' | 'onFiled' | 'onWidgets' | 'onSaid' | 'onPersonRead' | 'onSession' | 'onTitleFailed' | 'onTitling' | 'onTitlingAbandoned' | 'onTitled' | 'onWriting' | 'onCall' | 'onCalled' | 'onCompacting' | 'onCompacted'
+    'onProduced' | 'onMeasured' | 'onPromptRead' | 'onThinking' | 'onThought' | 'onDrew' | 'onFiled' | 'onWidgets' | 'onSaid' | 'onPersonRead' | 'onSession' | 'onTitleFailed' | 'onTitling' | 'onTitlingAbandoned' | 'onTitled' | 'onWriting' | 'onWaiting' | 'onCall' | 'onCalled' | 'onCompacting' | 'onCompacted'
   > {
     return {
       onProduced: (chars) => speedMeter.current.add(chars, Date.now()),
@@ -2816,6 +2849,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
         }));
       },
       onWriting: (writing) => setWorking((held) => ({ ...held, writing })),
+      onWaiting: (waiting) =>
+        setWorking((held) => ({ ...held, waiting: waiting === null ? null : { ...waiting, until: Date.now() + waiting.seconds * 1000 } })),
       // The call it was writing has arrived, so the line saying so goes.
       onCall: (call) =>
         setWorking((held) => ({
@@ -4004,8 +4039,9 @@ ${named}`;
       </p>
     );
 
+  // A turn's failure is said under the question it failed on; the same words in the banner too would be said twice.
   const errorBanner =
-    error === null ? null : (
+    error === null || error === failure?.reason ? null : (
       <p className={styles.error} role="alert">
         <SaidWithLinks text={error} />
       </p>
@@ -4998,6 +5034,19 @@ ${named}`;
                       {shownText(message) !== '' && <div className={styles.userBubble}>{shownText(message)}</div>}
                     </div>
                     {filesOf(filesUnder(message), 'user')}
+                    {index === messages.length - 1 && !sending && failure !== null && (
+                      <div className={styles.unanswered} role="alert" data-chat-failure="">
+                        <p className={styles.unansweredLead}>
+                          {t('No answer: the turn failed.')}{' '}
+                          <button type="button" className={styles.unansweredRetry} onClick={() => void handleRegenerate()}>
+                            {t('Ask again')}
+                          </button>
+                        </p>
+                        <p className={styles.unansweredWhy}>
+                          <SaidWithLinks text={failure.reason} />
+                        </p>
+                      </div>
+                    )}
                     {/*
                       Under the bubble, inside the body, so it lines up with the
                       bubble's own edge rather than the column's. Outside the
@@ -5017,14 +5066,23 @@ ${named}`;
                       >
                         <img src={copyIcon} alt="" width={14} height={14} />
                       </button>
-                      {/* The chat ends on this message with no answer under it: ask for one, rather than retyping it. */}
-                      {index === messages.length - 1 && !sending && (
+                      {/*
+                        The chat ends on this message with no answer under it: ask for one, rather than retyping it.
+                        And in a chat with the person's own Claude Code, the same where the answer under it only
+                        said Claude Code was not connected: once it is, this sends the message again.
+                      */}
+                      {!sending &&
+                        (index === messages.length - 1 ||
+                          (index === messages.length - 2 &&
+                            current?.answeredBy === 'CLAUDE_CODE' &&
+                            messages[messages.length - 1]?.role === 'assistant' &&
+                            messages[messages.length - 1].content.startsWith(CLAUDE_CODE_NOT_CONNECTED))) && (
                         <button
                           type="button"
                           className={styles.rowAction}
                           onClick={() => void handleRegenerate()}
-                          title={t('Answer this')}
-                          aria-label={t('Answer this')}
+                          title={index === messages.length - 1 ? t('Answer this') : t('Send it again')}
+                          aria-label={index === messages.length - 1 ? t('Answer this') : t('Send it again')}
                           data-answer-this=""
                         >
                           <img src={refreshCwIcon} alt="" width={14} height={14} />
@@ -5041,7 +5099,7 @@ ${named}`;
                 >
                   {turnHead.has(index) ? (
                     <span className={styles.assistantAvatar} aria-hidden="true">
-                      <img src={cpuIcon} alt="" width={16} height={16} />
+                      <img src={answererIcon} alt="" width={16} height={16} />
                     </span>
                   ) : (
                     <span className={styles.assistantAvatarSpace} aria-hidden="true" />
@@ -5157,6 +5215,7 @@ ${named}`;
                         it is the reason for the silence.
                       */
                       const compacting = live && working.compacting;
+                      const waiting = live ? working.waiting : null;
                       /*
                         "Writing the answer…" stops once the answer is showing:
                         it counts what the reader cannot see yet, and nothing
@@ -5166,9 +5225,10 @@ ${named}`;
                       */
                       const answering = working.writing !== null && working.writing.tool === null && working.writing.promptTotal == null;
                       const writing = live && !(answering && message.content.trim() !== '') ? working.writing : null;
-                      if (thinking.trim() === '' && calls.length === 0 && !compacting && writing === null) return null;
+                      if (thinking.trim() === '' && calls.length === 0 && !compacting && writing === null && waiting === null) return null;
                       return (
                         <div className={styles.working}>
+                          {waiting !== null && <WaitingLine waiting={waiting} />}
                           {compacting && (
                             <p className={styles.compacting}>
                               {t('Summarising the earlier part of this conversation…')}
@@ -5300,6 +5360,20 @@ ${named}`;
                     ))}
                     <Markdown pictureLinks zoomImages runnable={runOffer}>{shownTake(index, message)}</Markdown>
                     {filesOf(filesUnder(message), 'assistant')}
+                    {/*
+                      The answer that says Claude Code is not connected, while it still is not: the whole setup
+                      under it, per operating system, so nobody has to go and find a README. It goes once the
+                      session connects, and is drawn only under the last answer.
+                    */}
+                    {index === messages.length - 1 &&
+                      current?.answeredBy === 'CLAUDE_CODE' &&
+                      claudeCode?.connected === false &&
+                      message.content.startsWith(CLAUDE_CODE_NOT_CONNECTED) && (
+                        <div className={styles.claudeSetup} data-testid="chat-claude-setup">
+                          <p className={styles.claudeSetupLead}>{t('Connect your Claude Code')}</p>
+                          <ClaudeCodeSteps />
+                        </div>
+                      )}
                     {index === messages.length - 1 && replyChips !== null && (
                       <div className={styles.replySuggestions} role="group" aria-label={t('Suggested replies')} data-testid="chat-reply-suggestions">
                         {replyChips.map((line) => (
@@ -5494,7 +5568,7 @@ ${named}`;
             {waitingNow && carried.has(messages.length - 1) && (
               <div className={styles.assistantRow}>
                 <span className={styles.assistantAvatar} aria-hidden="true">
-                  <img src={cpuIcon} alt="" width={16} height={16} />
+                  <img src={answererIcon} alt="" width={16} height={16} />
                 </span>
                 {waitingLine}
               </div>
@@ -6306,6 +6380,32 @@ function faceInitials(name: string): string {
 }
 
 /** A review of this chat, where it was sent: a card with its stars, who sent it, and what they wrote. */
+/**
+ * A provider's rate limit being waited out: what it said, and a count down to
+ * the next attempt, so a turn that is waiting reads as waiting rather than as
+ * a chat that stopped. Its own clock, so the page around it is not drawn again
+ * every second.
+ */
+function WaitingLine({ waiting }: { waiting: Waiting & { until: number } }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [waiting.until]);
+  const left = Math.max(0, Math.ceil((waiting.until - now) / 1000));
+  const values = { attempt: String(waiting.attempt), of: String(waiting.of), seconds: String(left) };
+  return (
+    <div className={styles.waitingLine} role="status" data-chat-waiting="">
+      <p className={styles.waitingLead}>
+        {left > 0
+          ? tf('The model provider is rate limiting this model. Asking again in {seconds} s (attempt {attempt} of {of}).', values)
+          : tf('The model provider is rate limiting this model. Asking again now (attempt {attempt} of {of}).', values)}
+      </p>
+      {waiting.why !== '' && <p className={styles.waitingWhy}>{waiting.why}</p>}
+    </div>
+  );
+}
+
 function ReviewLine({ review, taken }: { review: ChatReview; taken: boolean }) {
   // Where it was taken back: one line saying so, in the place it happened.
   if (taken) {

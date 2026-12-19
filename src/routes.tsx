@@ -33,6 +33,7 @@ const AdminMcpPage = lazyPage(() => import('./pages/admin/AdminMcpPage'), 'Admin
 const AdminDoctorPage = lazyPage(() => import('./pages/admin/AdminDoctorPage'), 'AdminDoctorPage');
 const AdminIntegrationsPage = lazyPage(() => import('./pages/admin/AdminIntegrationsPage'), 'AdminIntegrationsPage');
 const AdminLibrariesPage = lazyPage(() => import('./pages/admin/AdminLibrariesPage'), 'AdminLibrariesPage');
+const PluginPageView = lazyPage(() => import('./pages/PluginPageView'), 'PluginPageView');
 const AdminFileSecretsPage = lazyPage(() => import('./pages/admin/AdminFileSecretsPage'), 'AdminFileSecretsPage');
 const AdminReportsPage = lazyPage(() => import('./pages/admin/AdminReportsPage'), 'AdminReportsPage');
 const AdminClientsPage = lazyPage(() => import('./pages/admin/AdminClientsPage'), 'AdminClientsPage');
@@ -91,6 +92,8 @@ const ModelSettingsPage = lazyPage(() => import('./pages/workspace/ModelSettings
 const NoWorkspacesPage = lazyPage(() => import('./pages/no-workspaces/NoWorkspacesPage'), 'NoWorkspacesPage');
 const ObjectEditorPage = lazyPage(() => import('./pages/workspace/ObjectEditorPage'), 'ObjectEditorPage');
 const PreferencesPage = lazyPage(() => import('./pages/preferences/PreferencesPage'), 'PreferencesPage');
+const SlackLinkPage = lazyPage(() => import('./pages/preferences/SlackLinkPage'), 'SlackLinkPage');
+const SlackLinkAcceptPage = lazyPage(() => import('./pages/preferences/SlackLinkAcceptPage'), 'SlackLinkAcceptPage');
 const ProviderSettingsPage = lazyPage(() => import('./pages/workspace/ProviderSettingsPage'), 'ProviderSettingsPage');
 const SessionDetailPage = lazyPage(() => import('./pages/workspace/SessionDetailPage'), 'SessionDetailPage');
 const SkillEditorPage = lazyPage(() => import('./pages/workspace/SkillEditorPage'), 'SkillEditorPage');
@@ -115,6 +118,10 @@ const WorkspaceSchedulesPage = lazyPage(() => import('./pages/workspace/Workspac
 const WorkspaceTasksPage = lazyPage(() => import('./pages/workspace/WorkspaceTasksPage'), 'WorkspaceTasksPage');
 const TaskPage = lazyPage(() => import('./pages/workspace/TaskPage'), 'TaskPage');
 const WorkspaceSkillsPage = lazyPage(() => import('./pages/workspace/WorkspaceSkillsPage'), 'WorkspaceSkillsPage');
+const WorkspaceBoxesPage = lazyPage(() => import('./pages/workspace/WorkspaceBoxesPage'), 'WorkspaceBoxesPage');
+const WorkspaceBoxPage = lazyPage(() => import('./pages/workspace/WorkspaceBoxPage'), 'WorkspaceBoxPage');
+const WorkspaceRecipesPage = lazyPage(() => import('./pages/workspace/WorkspaceRecipesPage'), 'WorkspaceRecipesPage');
+const WorkspaceRecipePage = lazyPage(() => import('./pages/workspace/WorkspaceRecipesPage'), 'WorkspaceRecipePage');
 const WorkspaceToolsPage = lazyPage(() => import('./pages/workspace/WorkspaceToolsPage'), 'WorkspaceToolsPage');
 const WorkspaceTriggersPage = lazyPage(() => import('./pages/workspace/WorkspaceTriggersPage'), 'WorkspaceTriggersPage');
 const WorkspacePluginsPage = lazyPage(() => import('./pages/workspace/WorkspacePluginsPage'), 'WorkspacePluginsPage');
@@ -203,6 +210,11 @@ export const PAGE_ELEMENTS: Record<PagePath, PageElement> = {
   '/workspace/:workspaceId/variables': page(WorkspaceVariablesPage),
   '/workspace/:workspaceId/plugins': page(WorkspacePluginsPage),
   '/workspace/:workspaceId/memory': page(WorkspaceMemoryPage),
+  '/workspace/:workspaceId/boxes': page(WorkspaceBoxesPage),
+  /* Before the one with an id in it: `recipes` is a tab, not a box called recipes. */
+  '/workspace/:workspaceId/boxes/recipes': page(WorkspaceRecipesPage),
+  '/workspace/:workspaceId/boxes/recipes/:recipeId': page(WorkspaceRecipePage),
+  '/workspace/:workspaceId/boxes/:boxId': page(WorkspaceBoxPage),
   '/workspace/:workspaceId/skills': page(WorkspaceSkillsPage),
   '/workspace/:workspaceId/tools': page(WorkspaceToolsPage),
   '/workspace/:workspaceId/sessions': page(WorkspaceSessionsPage),
@@ -252,6 +264,8 @@ export const PAGE_ELEMENTS: Record<PagePath, PageElement> = {
   '/admin/plugins': page(AdminPluginsPage),
   '/admin/libraries': page(AdminLibrariesPage),
   '/admin/external-secrets': page(AdminFileSecretsPage),
+  '/admin/plugin-pages/:plugin/:page': page(PluginPageView),
+  '/workspace/:workspaceId/plugin-pages/:perspective/:plugin/:page': page(PluginPageView),
   '/admin/templates': page(AdminTemplatesPage),
   /* Before the one with an id in it: `new` is a page, not a template called new. */
   '/admin/templates/new': page(AdminTemplatePage),
@@ -283,6 +297,9 @@ export const PAGE_ELEMENTS: Record<PagePath, PageElement> = {
   '/admin/settings': page(AdminSettingsPage),
   '/admin/workspaces/:workspaceId/settings': page(AdminWorkspaceSettingsPage),
   '/preferences': page(PreferencesPage),
+  '/link/slack': page(SlackLinkPage),
+  /* A Link button's landing: the one-time link is after the `#`. */
+  '/link/slack/accept': page(SlackLinkAcceptPage),
   '/no-workspaces': page(NoWorkspacesPage),
 };
 

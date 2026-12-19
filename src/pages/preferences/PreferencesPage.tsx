@@ -8,6 +8,7 @@ import moonIcon from '../../assets/moon.svg';
 import sunIcon from '../../assets/sun.svg';
 import { AccessTokens } from '../../components/AccessTokens';
 import { ChangePassword, usePasswordDraft } from './ChangePassword';
+import { SlackLinks } from './SlackLinks';
 import { ConnectedClients } from '../../components/ClientPairing';
 import { AppShell } from '../../components/AppShell';
 import { DiscardButton, SaveBar } from '../../components/SaveBar';
@@ -866,6 +867,23 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
                 </FieldHint>
               </span>
               <ConnectedClients buttonClassName={styles.save} />
+            </div>
+          </section>
+
+          {/*
+            Slack accounts linked to this one, so an agent answering a Slack
+            direct message from them can use their Chrome extension.
+          */}
+          <section className={styles.card} data-testid="preferences-slack">
+            <h2 className={styles.sectionTitle} id="slack">{t('Slack')}</h2>
+            <div className={styles.setting}>
+              <span className={styles.labelWithHint}>
+                <span className={styles.settingLabel}>{t('Linked Slack accounts')}</span>
+                <FieldHint label={t('Linked Slack accounts')}>
+                  {t('A linked Slack account lets an agent you message in a Slack direct message use your Chrome extension, as in Orknux’s own chat. Never from a Slack channel: everybody in it would read what the browser shows. The bot needs the im:history scope and the message.im event.')}
+                </FieldHint>
+              </span>
+              <SlackLinks buttonClassName={styles.save} />
             </div>
           </section>
 

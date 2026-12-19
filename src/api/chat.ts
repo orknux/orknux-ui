@@ -284,6 +284,25 @@ export async function fetchChatReplySuggestions(chatId: string, signal?: AbortSi
   return data.chatReplySuggestions;
 }
 
+/** Why a chat's last question went unanswered: the failure's own words, and when. */
+export interface ChatFailure {
+  reason: string;
+  at: string;
+}
+
+/** Why the chat's last question has no answer, or null where it has one or nothing failed. Null on a server too old to say. */
+export async function fetchChatFailure(id: string): Promise<ChatFailure | null> {
+  try {
+    const data = await graphql<{ chatFailure: ChatFailure | null }>(
+      'query ChatFailure($id: ID!) { chatFailure(id: $id) { reason at } }',
+      { id },
+    );
+    return data.chatFailure;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchChatMessages(id: string): Promise<ChatMessage[]> {
   const data = await graphql<{ chatMessages: ChatMessage[] }>(
     'query ChatMessages($id: ID!) { chatMessages(id: $id) { role content actor takes thinking thinkingMillis at attachments { id filename contentType sizeBytes } link { url name } result } }',
@@ -595,6 +614,12 @@ export interface ChatStreamHandlers {
    * second, from the moment writing starts until the call is made.
    */
   onWriting?: (writing: Writing) => void;
+  /**
+   * The turn is waiting out a provider's rate limit before asking again - or,
+   * with null, has stopped waiting because something else arrived. Without it
+   * a chat sat for minutes showing nothing but the question.
+   */
+  onWaiting?: (waiting: Waiting | null) => void;
   /** Characters the model has just produced, of any kind: what the live speed is worked out from. */
   onProduced?: (chars: number) => void;
   /** The speed the provider itself measured, heard just before `onDone`; null where it said none. */
@@ -973,6 +998,8 @@ async function read(
   heard: Heard = { position: 0, skip: 0, ended: false, idle: false },
 ): Promise<void> {
   let writingSoFar = 0;
+  /** Whether a `waiting` frame is the last thing heard, so the next frame of any other kind ends it. */
+  let waitingShown = false;
   await readEventStream(response, (frame) => {
     if (heard.other) return;
     if (frame.event === 'turn') {
@@ -1019,6 +1046,11 @@ async function read(
       tokens?: number;
       summary?: string;
       chars?: number;
+      /** A `waiting` frame: the provider's words, how long, and which attempt of how many. */
+      why?: string;
+      seconds?: number;
+      attempt?: number;
+      of?: number;
       total?: number;
       cached?: number;
       processed?: number;
@@ -1026,6 +1058,21 @@ async function read(
       widgets?: ChatWidget[];
     }>(frame);
     if (payload === null) return;
+
+    if (frame.event === 'waiting') {
+      waitingShown = true;
+      handlers.onWaiting?.({
+        why: payload.why ?? '',
+        seconds: payload.seconds ?? 0,
+        attempt: payload.attempt ?? 1,
+        of: payload.of ?? 1,
+      });
+      return;
+    }
+    if (waitingShown) {
+      waitingShown = false;
+      handlers.onWaiting?.(null);
+    }
 
     if (frame.event === 'following') handlers.onFollowing?.();
     else if (frame.event === 'chunk' && payload.text !== undefined) {
@@ -1151,6 +1198,14 @@ export function showAllLabel(text: string): string {
 }
 
 /** What a model is writing right now: a tool's call, or its answer where `tool` is null. */
+/** A rate limit being waited out: the provider's words, the wait in seconds, and which attempt of how many. */
+export interface Waiting {
+  why: string;
+  seconds: number;
+  attempt: number;
+  of: number;
+}
+
 export interface Writing {
   tool: string | null;
   chars: number;

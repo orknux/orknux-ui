@@ -27,6 +27,8 @@ export interface RecipeTextProblem {
   /** Where it is in the text, for a press to go to. */
   start: number;
   end: number;
+  /** The text it is about, as written: what the problem is shown by, since a wrapped line has no number to count. */
+  text: string;
 }
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -46,8 +48,12 @@ function lineOf(text: string, at: number): number {
 }
 
 export function recipeTextProblems(text: string, known: KnownParameter[]): RecipeTextProblem[] {
+  return problemsOf(text, known).map((one) => ({ ...one, text: text.slice(one.start, one.end) }));
+}
+
+function problemsOf(text: string, known: KnownParameter[]): Omit<RecipeTextProblem, 'text'>[] {
   const byName = new Map(known.map((one) => [one.name, one]));
-  const problems: RecipeTextProblem[] = [];
+  const problems: Omit<RecipeTextProblem, 'text'>[] = [];
   OPENING.lastIndex = 0;
   for (let found = OPENING.exec(text); found !== null; found = OPENING.exec(text)) {
     const start = found.index;
@@ -181,14 +187,16 @@ export function highlightRecipe(
   source: string,
   known: KnownParameter[],
   highlight: (text: string) => string,
-  classes: { known: string; unknown: string },
+  classes: { known: string; unknown: string; problem?: string },
+  /** Where each problem starts: a placeholder starting at one is underlined where it stands, not only listed under the text. */
+  problemStarts: ReadonlySet<number> = new Set(),
 ): string {
   const names = new Set(known.map((one) => one.name));
   const secrets = new Set(known.filter((one) => one.kind === 'SECRET').map((one) => envName(one.name)));
-  const found: { text: string; known: boolean }[] = [];
-  const masked = source.replace(MARKED, (text: string, name: string | undefined, env: string | undefined) => {
+  const found: { text: string; known: boolean; problem: boolean }[] = [];
+  const masked = source.replace(MARKED, (text: string, name: string | undefined, env: string | undefined, at: number) => {
     if (env !== undefined && !secrets.has(env)) return text;
-    found.push({ text, known: env !== undefined || names.has(name ?? '') });
+    found.push({ text, known: env !== undefined || names.has(name ?? ''), problem: problemStarts.has(at) });
     return HEAD + BODY.repeat(text.length - 1);
   });
   let next = 0;
@@ -196,6 +204,7 @@ export function highlightRecipe(
     const one = found[next++];
     if (one === undefined) return '';
     const escaped = one.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    return `<span class="${one.known ? classes.known : classes.unknown}">${escaped}</span>`;
+    const kind = one.known ? classes.known : classes.unknown;
+    return `<span class="${one.problem && classes.problem ? `${kind} ${classes.problem}` : kind}">${escaped}</span>`;
   });
 }

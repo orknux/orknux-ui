@@ -16,10 +16,20 @@ export interface DoctorCheck {
   verdict: DoctorVerdict;
   /** One sentence: what is true, and what to do where something is not. */
   detail: string;
+  /** What [detail] lists, as a tree: for Plugin parameters each workspace, its plugins and what each lacks. Empty for most checks. */
+  items: DoctorItem[];
+}
+
+/** One entry of a check's list; [link] is a page of this interface to fix it on. */
+export interface DoctorItem {
+  label: string;
+  link: string | null;
+  /** Absent at the deepest level the page asks for. */
+  items?: DoctorItem[];
 }
 
 export async function fetchDoctor(): Promise<DoctorCheck[]> {
-  const data = await graphql<{ doctor: DoctorCheck[] }>('query Doctor { doctor { name verdict detail } }');
+  const data = await graphql<{ doctor: DoctorCheck[] }>('query Doctor { doctor { name verdict detail items { label link items { label link items { label link } } } } }');
   return data.doctor;
 }
 

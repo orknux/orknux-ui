@@ -202,11 +202,16 @@
 
 .problemGo {
   flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
-  font: inherit;
+  font-size: inherit;
   text-decoration: underline;
   cursor: pointer;
 }
@@ -250,4 +255,11 @@
 .secretClear:hover {
   color: var(--color-text-primary);
   border-color: var(--color-text-muted);
+}
+
+/* A placeholder the list under the text names a problem with, underlined where it stands in the text. */
+.paramProblem {
+  text-decoration: underline wavy var(--color-amber);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }

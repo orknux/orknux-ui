@@ -20,6 +20,13 @@ export interface ClientPairingButtonProps {
    * paste into Claude Code, which tells it what to do with it.
    */
   forClaudeCode?: boolean;
+  /**
+   * For letting Claude Code set itself up: the link inside the one line that
+   * sends Claude to this server's setup guide. Wins over [forClaudeCode].
+   */
+  setupForClaude?: boolean;
+  /** What the button says before a code is made; "Connect a client" otherwise. */
+  startLabel?: string;
   /** Told when a code is shown and when it is gone, so a list beside it can watch for the client arriving. */
   onPairing?: (pairing: boolean) => void;
 }
@@ -30,7 +37,9 @@ export interface ClientPairingButtonProps {
  * any account may do, a directory's included. The code is shown with how long
  * it has left; the client trades it once for a credential of its own.
  */
-export function ClientPairingButton({ className, onPairing, forClaudeCode = false }: ClientPairingButtonProps) {
+export function ClientPairingButton({ className, onPairing, forClaudeCode = false, setupForClaude = false, startLabel }: ClientPairingButtonProps) {
+  const said = (link: string) => (setupForClaude ? claudeSetupSentence(link) : forClaudeCode ? claudeCodeSentence(link) : link);
+  const intoClaude = forClaudeCode || setupForClaude;
   const [issued, setIssued] = useState<ClientPairingCode | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
@@ -69,15 +78,15 @@ export function ClientPairingButton({ className, onPairing, forClaudeCode = fals
           */}
           <span className={styles.issued}>
             <code className={styles.link} data-testid="client-pairing-link">
-              {forClaudeCode ? claudeCodeSentence(linkOf(issued.code)) : linkOf(issued.code)}
+              {said(linkOf(issued.code))}
             </code>
             <CopyButton
-              text={forClaudeCode ? claudeCodeSentence(linkOf(issued.code)) : linkOf(issued.code)}
-              label={forClaudeCode ? t('Copy it') : t('Copy the link')}
+              text={said(linkOf(issued.code))}
+              label={intoClaude ? t('Copy it') : t('Copy the link')}
             />
           </span>
           <span className={styles.left}>
-            {forClaudeCode
+            {intoClaude
               ? tf('Paste it into Claude Code within {minutes}:{seconds}. It works once.', {
                   minutes: Math.floor(left / 60),
                   seconds: String(left % 60).padStart(2, '0'),
@@ -101,7 +110,7 @@ export function ClientPairingButton({ className, onPairing, forClaudeCode = fals
       ) : (
         // Its own width whatever look it is given: the column it sits in stretches a child that does not say.
         <button type="button" className={`${className ?? styles.button} ${styles.start}`} onClick={make} data-testid="client-pairing-start">
-          {issued === null ? t('Connect a client') : t('Make a new code')}
+          {issued === null ? (startLabel ?? t('Connect a client')) : t('Make a new code')}
         </button>
       )}
       {error !== null && <span className={styles.error} role="alert">{error}</span>}
@@ -112,6 +121,14 @@ export function ClientPairingButton({ className, onPairing, forClaudeCode = fals
 /** The pairing link for [code] on this server: what a client is given to connect with. */
 export function linkOf(code: string): string {
   return `${window.location.origin}/pair/${code}`;
+}
+
+/**
+ * The one line that has Claude Code set the channel up: this server's guide,
+ * which holds no secret, and the pairing link, which carries the code.
+ */
+function claudeSetupSentence(link: string): string {
+  return `Set up Orknux for me: follow ${window.location.origin}/clients/claude/setup.md and pair with ${link}`;
 }
 
 /** What is pasted into Claude Code: the link, and what to do with it, in words it acts on. */

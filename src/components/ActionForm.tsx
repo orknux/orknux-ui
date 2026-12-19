@@ -462,12 +462,12 @@ export function ActionForm({
   );
 
   /**
-   * The connections a message may go through, which is Slack's and nothing
-   * else: the server sends through no other kind, so a Jira connection here
-   * saved cleanly and was skipped on every run.
+   * The connections a message may go through: Slack's and a Teams bot's, and
+   * nothing else - the server sends through no other kind, so a Jira
+   * connection here saved cleanly and was skipped on every run.
    */
   const messageConnections = useMemo(
-    () => connections.filter((candidate) => candidate.type === 'SLACK'),
+    () => connections.filter((candidate) => candidate.type === 'SLACK' || candidate.type === 'TEAMS'),
     [connections],
   );
 
@@ -926,7 +926,7 @@ export function ActionForm({
                   onChoose={setConnectionId}
                   placeholder={
                     messageConnections.length === 0
-                      ? t('No Slack connection in this workspace')
+                      ? t('No Slack or Teams connection in this workspace')
                       : t('Select connection…')
                   }
                   searchPlaceholder={t("Search connections…")}
@@ -1501,7 +1501,12 @@ export function ActionForm({
                 )}
               </div>
 
-              {chosenPluginAction !== null && (
+              {/*
+                The declaration, read-only, on the action's own page. In a
+                node's panel the node's own Parameters rows and its Needs and
+                Hands on lines already say all of it, so it is left out there.
+              */}
+              {chosenPluginAction !== null && !embedded && (
                 <>
                   <div className={styles.field}>
                     <p className={styles.paramHeading}>{t('Parameters')}</p>

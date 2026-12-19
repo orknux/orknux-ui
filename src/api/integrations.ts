@@ -11,9 +11,9 @@ import { t } from '../i18n';
  * is something this installation exposes and somebody else calls, which is what
  * a webhook *trigger* is and now the only thing that word means here.
  */
-export type ConnectionType = 'SLACK' | 'SMTP' | 'IMAP' | 'SMPP' | 'REDDIT' | 'HTTP';
+export type ConnectionType = 'SLACK' | 'SMTP' | 'IMAP' | 'SMPP' | 'REDDIT' | 'TEAMS' | 'HTTP';
 /** The kinds the server itself knows, which is what `ConnectionType` spells. */
-export const CORE_CONNECTION_TYPES: readonly ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'SMPP', 'REDDIT', 'HTTP'];
+export const CORE_CONNECTION_TYPES: readonly ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'SMPP', 'REDDIT', 'TEAMS', 'HTTP'];
 
 /**
  * A kind of connection a plugin declares. Issue #363.
@@ -223,6 +223,8 @@ export interface WorkspaceConnection {
   mailFolder: string | null;
   /** A Reddit connection's app's client id; null on any other kind. Not a secret. */
   clientId: string | null;
+  /** A Teams bot's directory; null on any other kind. */
+  tenantId: string | null;
   status: ConnectionStatus;
   lastCheckMessage: string | null;
   lastCheckedAt: string | null;
@@ -273,7 +275,7 @@ export const WORKSPACE_CONNECTION_FIELDS =
   'userTokenSet userTokenVariableId userTokenVariableName userTokenVariableCatalog userTokenVariableMissing ' +
   'clientCertificate clientCertificateVariableId clientCertificateVariableName clientCertificateVariableCatalog clientCertificateVariableMissing clientKeySet clientKeyVariableId clientKeyVariableName clientKeyVariableCatalog clientKeyVariableMissing ' +
   'clientKeyPasswordSet clientKeyPasswordVariableId clientKeyPasswordVariableName clientKeyPasswordVariableCatalog clientKeyPasswordVariableMissing ' +
-  'smtpPort smtpUsername smtpFrom smtpSecurity mailFolder clientId status lastCheckMessage lastCheckedAt';
+  'smtpPort smtpUsername smtpFrom smtpSecurity mailFolder clientId tenantId status lastCheckMessage lastCheckedAt';
 const MCP_SERVER_FIELDS =
   'id workspaceId name address description authType headers { name value variableId variableName } secretSet ' +
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing ' +
@@ -594,6 +596,7 @@ export async function createWorkspaceConnection(input: {
   mailFolder?: string;
   /** A Reddit connection's app's client id; its secret is `secret` or `secretVariableId`. */
   clientId?: string;
+  tenantId?: string;
   headers?: HttpHeader[];
   /** Whether agents granted it may call it at a path through the HTTP tools, and with which methods. */
   agentHttpPaths?: boolean;
@@ -645,6 +648,8 @@ export async function updateWorkspaceConnection(
     mailFolder?: string;
     /** A Reddit connection's client id. Omitted leaves it alone; empty takes it off. */
     clientId?: string;
+    /** A Teams bot's directory. Omitted leaves it alone; empty takes it off. */
+    tenantId?: string;
     urlOverride?: string;
     grantNewAgents?: boolean;
     agentHttpPaths?: boolean;
@@ -1160,6 +1165,8 @@ export function connectionTypeLabel(type: ConnectionType): string {
       return t('Text messages (SMPP)');
     case 'REDDIT':
       return 'Reddit';
+    case 'TEAMS':
+      return t('Microsoft Teams bot');
     case 'HTTP':
       return t('HTTP endpoint');
   }

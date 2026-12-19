@@ -293,6 +293,22 @@ export const PAGES = [
     goTo: { label: t('Memory'), where: 'AI', icon: memoryIcon },
   },
   {
+    // The installation's boxes as this workspace sees them, and the recipes it gives them.
+    path: '/workspace/:workspaceId/boxes',
+    module: 'ai.boxes',
+    access: 'signed-in',
+    goTo: {
+      label: t('Boxes'),
+      where: 'AI',
+      icon: containerIcon,
+      also: 'orkbox sandbox recipes box recipes always offer hide workspace catalogs',
+    },
+  },
+  /* Before the one with an id in it: `recipes` is a tab, not a box called recipes. */
+  { path: '/workspace/:workspaceId/boxes/recipes', access: 'signed-in', goTo: false },
+  { path: '/workspace/:workspaceId/boxes/recipes/:recipeId', access: 'signed-in', goTo: false },
+  { path: '/workspace/:workspaceId/boxes/:boxId', access: 'signed-in', goTo: false },
+  {
     path: '/workspace/:workspaceId/tasks',
     module: 'ai.tasks',
     access: 'signed-in',
@@ -569,6 +585,7 @@ export const PAGES = [
     goTo: { label: t('Integrations'), where: 'Workspace', icon: plugIcon, also: 'connections slack mcp' },
     sections: [
       { label: t('MCP Servers'), at: '#mcp-servers', also: 'model context protocol tools' },
+      { label: t('Private MCP Servers'), at: '#private-mcp-servers', also: 'my own personal mcp token key' },
       { label: t('Connections'), at: '#connections', also: 'slack jira confluence http credentials' },
       { label: t('Recommended integrations'), at: '#recommended', also: 'orknux.ai suggestions catalog marketplace github stars popular add install' },
     ],
@@ -647,6 +664,16 @@ export const PAGES = [
     goTo: { label: t('Docs'), where: 'Docs', icon: bookIcon, also: 'documentation help manual guide' },
   },
   { path: '/docs/:page', access: 'signed-in', goTo: false },
+
+  /*
+   * A page a plugin adds. Not a page of this registry's in any other sense:
+   * which plugins there are is known only at run time, so the menu entries are
+   * added by the sidebars from the server's list (`usePluginPages`), and the
+   * section is read out of the address by [pluginPageWhere] rather than off an
+   * entry here. These two are the routes they all share.
+   */
+  { path: '/workspace/:workspaceId/plugin-pages/:perspective/:plugin/:page', access: 'signed-in', goTo: false },
+  { path: '/admin/plugin-pages/:plugin/:page', access: 'admin', goTo: false },
 
   // ---- The installation ----
   { path: '/admin', access: 'admin', goTo: { label: t('Workspaces'), where: 'Admin', icon: commandIcon } },
@@ -839,6 +866,13 @@ export const PAGES = [
     access: 'signed-in',
     goTo: { label: t('Preferences'), where: 'You', icon: slidersIcon, also: 'theme shortcut appearance' },
   },
+  /*
+   * Where the link an agent sends from a Slack direct message lands: it makes a
+   * code at once, to paste back to the bot. Reached from that link and from
+   * Preferences, not looked for.
+   */
+  { path: '/link/slack', access: 'signed-in', goTo: false },
+  { path: '/link/slack/accept', access: 'signed-in', goTo: false },
   {
     path: '/no-workspaces',
     access: 'signed-in',
@@ -1010,12 +1044,26 @@ export function quickActions(options: { workspacePath: string | null; showAdmin:
  */
 export type SectionPage = Page & { goTo: GoTo };
 
+/**
+ * The answers [pageAt] has given, by address. The registry never changes once
+ * loaded, so an answer never goes stale - and the top bar asks it for every
+ * page of every section on each render, which on the chat page is every
+ * keystroke: matching each address against the whole registry again was most
+ * of what typing cost on a slow laptop. Emptied past a size no session reaches
+ * by visiting, so a stream of distinct addresses cannot grow it for ever.
+ */
+const pagesAt = new Map<string, Page | undefined>();
+
 /** Which page a real address is, or undefined where it is none of them. */
 function pageAt(pathname: string): Page | undefined {
+  if (pagesAt.has(pathname)) return pagesAt.get(pathname);
   // In registry order, which is why `.../issues/new` is listed before
   // `.../issues/:number`: both patterns match that address, and the first one
   // wins here exactly as it does in the router.
-  return PAGES.find((page) => matchPath(page.path, pathname) !== null);
+  const page = PAGES.find((one) => matchPath(one.path, pathname) !== null);
+  if (pagesAt.size >= 2000) pagesAt.clear();
+  pagesAt.set(pathname, page);
+  return page;
 }
 
 /**
@@ -1065,7 +1113,67 @@ export function sectionAt(pathname: string): SectionPage | undefined {
  * says so — nobody had to remember to tell the shell.
  */
 export function whereAt(pathname: string): Where | undefined {
-  return sectionAt(pathname)?.goTo.where;
+  return pluginPageWhere(pathname) ?? sectionAt(pathname)?.goTo.where;
+}
+
+/** What a plugin page's address says its section is; lower case in the address, as every other part of one is. */
+const FALLBACK_WHERE: Where = 'Workspace';
+
+const PLUGIN_PAGE_SECTIONS: Record<string, Where> = {
+  ai: 'AI',
+  chat: 'Chat',
+  design: 'Design',
+  explore: 'Explore',
+  flow: 'Flow',
+  workspace: 'Workspace',
+};
+
+/**
+ * The section a plugin's page is in, read from its address, or undefined for
+ * any other address. A plugin page names its section in the address because
+ * nothing in the registry can: the registry does not know the plugin.
+ */
+export function pluginPageWhere(pathname: string): Where | undefined {
+  if (pathname.startsWith('/admin/plugin-pages/')) return 'Admin';
+  const found = /^\/workspace\/[^/]+\/plugin-pages\/([^/]+)\//.exec(pathname);
+  return found === null ? undefined : PLUGIN_PAGE_SECTIONS[found[1]];
+}
+
+/**
+ * The plugins' pages as "go to" rows, beside [goToPages]: the registry cannot
+ * list them, since which plugins there are is known only at run time, so the
+ * palette is handed the server's list. Left out where a page could not be
+ * opened from here - an Admin page for somebody who is not one, a workspace's
+ * page with no workspace open, or a page under a perspective switched off.
+ */
+export function goToPluginPages(
+  pages: readonly { plugin: string; name: string; title: string; description: string | null; pluginName: string; perspective: string }[],
+  options: { workspacePath: string | null; showAdmin: boolean; off?: ModulesOff },
+): { label: string; where: string; to: string; also: string }[] {
+  return pages.flatMap((page) => {
+    const admin = page.perspective === 'ADMIN';
+    if (admin && !options.showAdmin) return [];
+    if (!admin && options.workspacePath === null) return [];
+    if (!admin && isModuleOff(page.perspective.toLowerCase(), options.off ?? NOTHING_OFF)) return [];
+    const where = admin ? 'Admin' : PLUGIN_PAGE_SECTIONS[page.perspective.toLowerCase()] ?? FALLBACK_WHERE;
+    return [{
+      label: page.title,
+      where,
+      to: pluginPagePath(page, options.workspacePath ?? ''),
+      also: `plugin ${page.pluginName} ${page.description ?? ''}`.trim(),
+    }];
+  });
+}
+
+/** Where a plugin's page is, for a link to it: under Admin, or inside [workspacePath] under its section. */
+export function pluginPagePath(
+  page: { plugin: string; name: string; perspective: string },
+  workspacePath: string,
+): string {
+  const tail = `${encodeURIComponent(page.plugin)}/${encodeURIComponent(page.name)}`;
+  return page.perspective === 'ADMIN'
+    ? `/admin/plugin-pages/${tail}`
+    : `${workspacePath}/plugin-pages/${page.perspective.toLowerCase()}/${tail}`;
 }
 
 /** One entry of a section's menu: what to draw, where it goes, and what it is. */

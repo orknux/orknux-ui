@@ -90,6 +90,8 @@ import {
   setTaskSweepMinutes,
   setWorkspaceCopyLockWaitSeconds,
   setLocalBoxEnabled,
+  setBoxRecipeWorkspaceOverride,
+  setPersonalMcpAnyServer,
   setLocalBoxLocation,
   setLocalBoxRuntime,
   setLocalBoxMaxSessions,
@@ -126,6 +128,7 @@ import styles from './AdminSettingsPage.module.css';
 import { HttpToolsSection } from './HttpToolsSection';
 import { FeedPolicySection } from './FeedPolicySection';
 import { ModulesSection } from './ModulesSection';
+import { ApprovedMcpServers } from './ApprovedMcpServers';
 import { BulkheadsSection } from './BulkheadsSection';
 import { WatchersSection } from './WatchersSection';
 import { SchedulesSection } from './SchedulesSection';
@@ -2231,6 +2234,43 @@ function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageP
               </button>
             </div>
 
+            {/*
+              Whether a workspace may set the administrator's choice of recipes
+              aside on a box, under AI -> Boxes. A switch like the one above.
+            */}
+            <div className={styles.setting}>
+              <div className={styles.settingText}>
+                <span className={styles.labelWithHint}>
+                  <p className={styles.settingLabel}>{t('Workspaces choose box recipes')}</p>
+                  <FieldHint label={t('Workspaces choose box recipes')}>
+                    {t('On, whoever administers a workspace may choose, box by box, which of the installation’s recipes the box shows that workspace’s agents, instead of the assignment made under Admin → Boxes. Off, every workspace follows that assignment; what a workspace chose is kept and comes back when this is switched on. A workspace’s own recipes are not affected either way.')}
+                  </FieldHint>
+                </span>
+              </div>
+              <button
+                type="button"
+                id="box-recipe-workspace-override"
+                className={styles.toggle}
+                onClick={() => void save(() => setBoxRecipeWorkspaceOverride(!settings.boxRecipeWorkspaceOverride))}
+                disabled={busy}
+                role="switch"
+                aria-checked={settings.boxRecipeWorkspaceOverride}
+                aria-label={
+                  settings.boxRecipeWorkspaceOverride
+                    ? t('Keep every workspace on the administrator’s box recipes')
+                    : t('Let workspaces choose box recipes')
+                }
+              >
+                <img
+                  src={settings.boxRecipeWorkspaceOverride ? toggleOnIcon : toggleOffIcon}
+                  alt=""
+                  width={36}
+                  height={20}
+                  data-keeps-colour
+                />
+              </button>
+            </div>
+
             <div className={styles.setting}>
               <div className={styles.settingText}>
                 <span className={styles.labelWithHint}>
@@ -2801,6 +2841,33 @@ function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageP
               </div>
             </div>
 
+
+            <h2 id="personal-mcp" className={styles.sectionHeading}>
+              <span className={styles.headingWithHint}>
+                {t('Personal MCP servers')}
+                <FieldHint label={t('Personal MCP servers')}>
+                  {t('MCP servers people add under Preferences with their own token or key, used only in their own chats and Slack direct messages. They add the ones approved here; with the switch on, any address too.')}
+                </FieldHint>
+              </span>
+            </h2>
+            <div className={styles.setting}>
+              <div className={styles.settingText}>
+                <p className={styles.settingLabel}>{t('People may add any MCP server')}</p>
+              </div>
+              <button
+                type="button"
+                id="personal-mcp-any"
+                className={styles.toggle}
+                onClick={() => void save(() => setPersonalMcpAnyServer(!settings.personalMcpAnyServer))}
+                disabled={busy}
+                role="switch"
+                aria-checked={settings.personalMcpAnyServer}
+                aria-label={settings.personalMcpAnyServer ? t('Allow only approved MCP servers') : t('Allow any MCP server')}
+              >
+                <img src={settings.personalMcpAnyServer ? toggleOnIcon : toggleOffIcon} alt="" width={36} height={20} data-keeps-colour />
+              </button>
+            </div>
+            <ApprovedMcpServers />
 
             <h2 id="slack" className={styles.sectionHeading}>Slack</h2>
             {/*

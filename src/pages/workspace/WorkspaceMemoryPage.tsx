@@ -19,6 +19,7 @@ import arrowDownIcon from '../../assets/arrow-down-narrow-wide.svg';
 import chevronDown12Icon from '../../assets/chevron-down-12.svg';
 import folderOpenIcon from '../../assets/folder-open.svg';
 import folderIcon from '../../assets/folder.svg';
+import lockIcon from '../../assets/lock.svg';
 import penIcon from '../../assets/pen.svg';
 import plusIcon from '../../assets/plus.svg';
 import searchIcon from '../../assets/search.svg';
@@ -38,6 +39,9 @@ import { shellUser } from '../../session/user';
 import styles from './WorkspaceMemoryPage.module.css';
 import { DuplicateButton } from '../../components/ComponentTransfer';
 import { duplicateMemory } from '../../api/transfer';
+import { MemoryExportMenu } from './MemoryExportMenu';
+import { MemoryImportDialog } from './MemoryImportDialog';
+import uploadIcon from '../../assets/upload.svg';
 import { t } from '../../i18n';
 import { Select } from '../../components/Select';
 
@@ -142,6 +146,10 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
   const [page, setPage] = useState(0);
 
   const [error, setError] = useState<string | null>(null);
+  /** The catalog the Import dialog writes into: '' for a new one, null while it is closed. */
+  const [importInto, setImportInto] = useState<string | null>(null);
+  /** What the last import did, said until the next change. */
+  const [imported, setImported] = useState<string | null>(null);
 
   const current = catalogs?.find((catalog) => catalog.id === selected) ?? null;
 
@@ -409,6 +417,7 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
         <aside className={styles.catalogs}>
           <header className={styles.catalogsHeader}>
             <p className={styles.catalogsTitle}>{t('MEMORY CATALOGS')}</p>
+            <div className={styles.railActions}>
             <button
               type="button"
               className={styles.newCatalog}
@@ -418,6 +427,29 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
             >
               <img src={plusIcon} alt="" width={10} height={10} />
             </button>
+            {/* A .zip or .csv into a new catalog, or one of the same name. */}
+            <button
+              type="button"
+              className={styles.newCatalog}
+              onClick={() => {
+                setImported(null);
+                setImportInto('');
+              }}
+              aria-label={t('Import memories')}
+              title={t('Import memories')}
+              data-memory-import-all=""
+            >
+              <img src={uploadIcon} alt="" width={12} height={12} />
+            </button>
+            {/* Every catalog this person opens, as a .zip of Markdown files or one .csv. */}
+            <MemoryExportMenu
+              workspaceId={workspaceId}
+              label={t('Export all memories')}
+              buttonClass={styles.newCatalog}
+              iconSize={12}
+              testId="memory-export-all"
+            />
+            </div>
           </header>
 
           {/* The search, over every catalog, so it sits above them rather than in one. */}
@@ -450,26 +482,44 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
                 <span className={everywhere ? styles.countCurrent : styles.count}>{found === null ? '' : foundTotal}</span>
               </button>
             )}
-            {catalogs?.map((catalog) => {
-              const open = catalog.id === selected && !everywhere;
-              // While searching, the badge is the matches and a catalog with none is dimmed.
-              const matches = found?.get(catalog.id)?.totalElements;
+            {(() => {
+              const row = (catalog: MemoryCatalog) => {
+                const open = catalog.id === selected && !everywhere;
+                // While searching, the badge is the matches and a catalog with none is dimmed.
+                const matches = found?.get(catalog.id)?.totalElements;
+                return (
+                  <button
+                    key={catalog.id}
+                    type="button"
+                    className={`${open ? styles.catalogCurrent : styles.catalog}${matches === 0 ? ` ${styles.catalogDim}` : ''}`}
+                    onClick={() => choose(catalog.id)}
+                    aria-current={open ? 'true' : undefined}
+                    title={catalog.personal ? t('Only you see this catalog.') : undefined}
+                    data-catalog-row={catalog.name}
+                    data-catalog-personal={catalog.personal ? '' : undefined}
+                    data-matches={matches}
+                  >
+                    <img src={catalog.personal ? lockIcon : open ? folderOpenIcon : folderIcon} alt="" width={14} height={14} />
+                    <span className={styles.catalogName}>{catalog.name}</span>
+                    <span className={open ? styles.countCurrent : styles.count}>{matches ?? catalog.memoryCount}</span>
+                  </button>
+                );
+              };
+              const shared = catalogs?.filter((catalog) => !catalog.personal) ?? [];
+              const mine = catalogs?.filter((catalog) => catalog.personal) ?? [];
               return (
-                <button
-                  key={catalog.id}
-                  type="button"
-                  className={`${open ? styles.catalogCurrent : styles.catalog}${matches === 0 ? ` ${styles.catalogDim}` : ''}`}
-                  onClick={() => choose(catalog.id)}
-                  aria-current={open ? 'true' : undefined}
-                  data-catalog-row={catalog.name}
-                  data-matches={matches}
-                >
-                  <img src={open ? folderOpenIcon : folderIcon} alt="" width={14} height={14} />
-                  <span className={styles.catalogName}>{catalog.name}</span>
-                  <span className={open ? styles.countCurrent : styles.count}>{matches ?? catalog.memoryCount}</span>
-                </button>
+                <>
+                  {shared.map(row)}
+                  {/* Your own catalog apart from the workspace's: nobody else sees it, and it should not look as if they did. */}
+                  {mine.length > 0 && (
+                    <>
+                      <p className={styles.railGroup} data-catalog-group-personal="">{t('Private', 'catalogs')}</p>
+                      {mine.map(row)}
+                    </>
+                  )}
+                </>
               );
-            })}
+            })()}
           </div>
         </aside>
 
@@ -477,6 +527,11 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
           {error !== null && (
             <p className={styles.error} role="alert">
               {error}
+            </p>
+          )}
+          {imported !== null && (
+            <p className={styles.notice} role="status" data-memory-imported="">
+              {imported}
             </p>
           )}
 
@@ -536,7 +591,35 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
             <>
               <header className={styles.catalogHeader}>
                 <h1 className={styles.catalogHeading}>{current.name}</h1>
+                {/* Your own catalog: what agents remember about you, in your chats and Slack direct messages only. */}
+                {current.personal && (
+                  <span className={styles.statsText} data-memory-personal="">
+                    {t('Only you see this. Agents read and write it only in your own chats and Slack direct messages.')}
+                  </span>
+                )}
                 <div className={styles.catalogActions}>
+                  <button
+                    type="button"
+                    className={styles.iconButton}
+                    onClick={() => {
+                      setImported(null);
+                      setImportInto(current.name);
+                    }}
+                    aria-label={`${t('Import memories')}: ${current.name}`}
+                    title={t('Import memories')}
+                    data-memory-import=""
+                  >
+                    <img src={uploadIcon} alt="" width={14} height={14} />
+                  </button>
+                  <MemoryExportMenu
+                    workspaceId={workspaceId}
+                    catalogId={current.id}
+                    label={`${t('Export')}: ${current.name}`}
+                    buttonClass={styles.iconButton}
+                    iconSize={14}
+                    testId="memory-export"
+                  />
+                  {!current.personal && (
                   <button
                     type="button"
                     className={styles.iconButton}
@@ -546,6 +629,7 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
                   >
                     <img src={penIcon} alt="" width={14} height={14} />
                   </button>
+                  )}
                   {/*
                     The one this workspace always has carries no Delete.
 
@@ -556,7 +640,7 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
                     rather than a name. The server refuses it as well, because a
                     screen is not a boundary.
                   */}
-                  {!current.isDefault && (
+                  {!current.isDefault && !current.personal && (
                     <button
                       type="button"
                       className={styles.iconButton}
@@ -572,6 +656,38 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
               <div className={styles.rule} />
 
               <div className={styles.toolbar}>
+                {/* An empty catalog says so on the toolbar's own row, left of it, rather than a row lower. */}
+                {memories.length === 0 && !searching && author === '' && (
+                  <p className={styles.emptyInline} data-memory-empty="">{t('Nothing written down here yet.')}</p>
+                )}
+                {/* What is shown, and its order, on the same row as the filter: straight under the rule. */}
+                {total > 0 && (
+                  <p className={styles.statsInline} data-memory-stats="">
+                    {`Showing ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} in ${current.name}`}
+                  </p>
+                )}
+                {total > 0 && (
+                  <div className={styles.sortBy}>
+                    <span className={styles.statsText}>{t('Sort by:')}</span>
+                    <Select
+                      className={styles.sortSelect}
+                      value={sort}
+                      onChange={(picked) => {
+                        setSort(picked as MemorySort);
+                        setPage(0);
+                      }}
+                      aria-label={t('Sort memories')}
+                      chevron={false}
+                    >
+                      {SORTS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
+                    <img src={arrowDownIcon} alt="" width={10} height={10} />
+                  </div>
+                )}
                 <div className={styles.selectBox}>
                   <img src={slidersIcon} alt="" width={14} height={14} />
                   <Select
@@ -599,42 +715,9 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
                 >{t('+ Add Memory')}</Link>
               </div>
 
-              {/* An empty catalog is said once, in the list below. */}
-              {total > 0 && (
-                <div className={styles.stats}>
-                  <p className={styles.statsText}>
-                    {`Showing ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} in ${current.name}`}
-                  </p>
-                  <div className={styles.sortBy}>
-                    <span className={styles.statsText}>{t('Sort by:')}</span>
-                    <Select
-                      className={styles.sortSelect}
-                      value={sort}
-                      onChange={(picked) => {
-                        setSort(picked as MemorySort);
-                        setPage(0);
-                      }}
-                      aria-label={t('Sort memories')}
-                      chevron={false}
-                    >
-                      {SORTS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </Select>
-                    <img src={arrowDownIcon} alt="" width={10} height={10} />
-                  </div>
-                </div>
-              )}
-
               <div className={styles.cards}>
-                {memories.length === 0 && (
-                  <p className={styles.empty}>
-                    {search !== '' || author !== ''
-                      ? t('Nothing here matches that.')
-                      : t('Nothing written down here yet.')}
-                  </p>
+                {memories.length === 0 && (searching || author !== '') && (
+                  <p className={styles.empty}>{t('Nothing here matches that.')}</p>
                 )}
                 {memories.map(memoryCard)}
               </div>
@@ -686,6 +769,28 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
         </section>
       </div>
 
+      <MemoryImportDialog
+        open={importInto !== null}
+        workspaceId={workspaceId}
+        catalogName={importInto ?? ''}
+        onClose={() => setImportInto(null)}
+        onImported={(done) => {
+          setImportInto(null);
+          setImported(
+            t('Imported into {catalog}: {created} added, {updated} updated, {unchanged} unchanged, {removed} deleted.')
+              .replace('{catalog}', done.catalog)
+              .replace('{created}', String(done.created))
+              .replace('{updated}', String(done.updated))
+              .replace('{unchanged}', String(done.unchanged))
+              .replace('{removed}', String(done.removed)),
+          );
+          void (async () => {
+            const found = await fetchMemoryCatalogs(workspaceId);
+            await loadCatalogs(found.find((catalog) => catalog.name === done.catalog)?.id);
+            await reloadMemories();
+          })();
+        }}
+      />
     </AppShell>
   );
 }

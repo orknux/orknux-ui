@@ -348,6 +348,10 @@ export interface InstallationSettings {
    * label are given sessions in. Listed under Admin -> Boxes while it is on.
    */
   localBoxEnabled: boolean;
+  /** Whether a workspace may choose, box by box, which of the installation's recipes a box shows its agents. On by default. */
+  boxRecipeWorkspaceOverride: boolean;
+  /** Whether people may add an MCP server by any address for their own use, beside the approved ones (Orknux Personal). */
+  personalMcpAnyServer: boolean;
   /** Where local sessions' workspaces live; null is the built-in default, which `...Configured` holds. */
   localBoxLocation: string | null;
   localBoxLocationConfigured: string;
@@ -423,7 +427,7 @@ const FIELDS =
   'scratchpadKeepDays scratchpadKeepDaysConfigured toolSummariesFullUpTo toolSummariesFullUpToConfigured ' +
   'toolSummaryTrimPercent toolSummaryTrimPercentConfigured sessionsRemovable concealedCallsHiddenInChats sessionFlaggingEnabled sessionFlagToolsAdjustable ' +
   'workspaceCopyLockWaitSeconds workspaceCopyLockWaitSecondsConfigured rateLimitBackoffSeconds rateLimitBackoffSecondsConfigured noteMaxCharacters noteMaxCharactersConfigured noteMaxCount noteMaxCountConfigured reviewsPerSession reviewsPerSessionConfigured emptyAnswerRetries emptyAnswerRetriesConfigured unusableReplyRetries unusableReplyRetriesConfigured modelAnswerLimitMinutes modelAnswerLimitMinutesConfigured writingProgressMillis writingProgressMillisConfigured writingForgottenSeconds writingForgottenSecondsConfigured readingShownAfterSeconds readingShownAfterSecondsConfigured workflowAutosaveMillis workflowAutosaveMillisConfigured widgetsPerChat widgetsPerChatConfigured widgetTimerMaxSeconds widgetTimerMaxSecondsConfigured sessionValueMaxMb sessionValueMaxMbConfigured sessionStoreMaxKeys sessionStoreMaxKeysConfigured ' +
-  'localBoxEnabled localBoxLocation localBoxLocationConfigured localBoxRuntime ' +
+  'localBoxEnabled boxRecipeWorkspaceOverride personalMcpAnyServer localBoxLocation localBoxLocationConfigured localBoxRuntime ' +
   'localBoxMaxSessions localBoxMaxSessionsConfigured localBoxDefaultTtlSeconds localBoxDefaultTtlSecondsConfigured ' +
   'localBoxMaxTtlSeconds localBoxMaxTtlSecondsConfigured localBoxIdleTimeoutSeconds localBoxIdleTimeoutSecondsConfigured ' +
   'localBoxOutputKeptBytes localBoxOutputKeptBytesConfigured ' +
@@ -1273,6 +1277,24 @@ export async function setLocalBoxEnabled(enabled: boolean): Promise<Installation
     { enabled },
   );
   return data.setLocalBoxEnabled;
+}
+
+/** Lets people add any MCP server for their own use, or only the approved ones. */
+export async function setPersonalMcpAnyServer(allowed: boolean): Promise<InstallationSettings> {
+  const data = await graphql<{ setPersonalMcpAnyServer: InstallationSettings }>(
+    `mutation ($allowed: Boolean!) { setPersonalMcpAnyServer(allowed: $allowed) { ${FIELDS} } }`,
+    { allowed },
+  );
+  return data.setPersonalMcpAnyServer;
+}
+
+/** Lets workspaces choose the installation's recipes on each box, or keeps every one on the administrator's assignment. */
+export async function setBoxRecipeWorkspaceOverride(allowed: boolean): Promise<InstallationSettings> {
+  const data = await graphql<{ setBoxRecipeWorkspaceOverride: InstallationSettings }>(
+    `mutation ($allowed: Boolean!) { setBoxRecipeWorkspaceOverride(allowed: $allowed) { ${FIELDS} } }`,
+    { allowed },
+  );
+  return data.setBoxRecipeWorkspaceOverride;
 }
 
 /** Where local sessions' workspaces live; null or empty puts it back to the default. */

@@ -56,5 +56,30 @@ function known(name: string): boolean {
  */
 export function moment(iso: string): string {
   const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? iso : at.toLocaleString(undefined, zoned());
+  return Number.isNaN(at.getTime()) ? iso : formatAt(at, DATE_AND_TIME);
 }
+
+/**
+ * One formatter per set of options and zone, kept. `toLocaleString` with
+ * options builds a new `Intl.DateTimeFormat` on every call, about a
+ * millisecond each on a slow laptop - and the chat drew a time on every line
+ * and every tool call on every keystroke, which is what made typing in a long
+ * chat lag. A formatter made once formats in microseconds.
+ */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** [at] formatted with [options] in the chosen zone, through a kept formatter. */
+export function formatAt(at: Date, options: Intl.DateTimeFormatOptions): string {
+  const key = `${chosen ?? ''}|${JSON.stringify(options)}`;
+  let formatter = formatters.get(key);
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat(undefined, zoned(options));
+    formatters.set(key, formatter);
+  }
+  return formatter.format(at);
+}
+
+/** What `toLocaleString()` with no options draws: the date and the time to the second. */
+const DATE_AND_TIME: Intl.DateTimeFormatOptions = {
+  year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
+};

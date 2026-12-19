@@ -24,6 +24,21 @@ search box, offers **All sources** and every source the workspace's triggers
 use - schedules, webhooks, and each connection by name - so the triggers
 listening on one Slack connection can be read on their own.
 
+## A Microsoft Teams bot
+
+A **Microsoft Teams bot** connection is a trigger's connection the same way a
+Slack one is. A direct message to the bot is a **Mention** and a **Message**;
+in a channel or a group chat Teams delivers a message only when the bot is
+@mentioned, and that is a Mention and a Message too. The reply-in-thread action
+answers in the conversation the message came from.
+
+What it needs is set up in Azure, not here: the bot's **messaging endpoint**,
+shown on the connection's page, pasted into the Azure Bot's *Configuration*.
+Microsoft calls it over HTTPS from the internet, so the server has to be
+reachable at a public address - through a reverse proxy or a tunnel when it is
+on a private network. The app people install in Teams is made on the Teams page
+under Admin.
+
 ## What a Slack connection trigger needs
 
 A **Mention** arrives on any working bot token, because every Slack app that

@@ -24,6 +24,7 @@ import toggleOffIcon from '../../assets/toggle-off.svg';
 import toggleOnIcon from '../../assets/toggle-on.svg';
 import trashIcon from '../../assets/trash-grey.svg';
 import { AdminSidebar } from '../../components/AdminSidebar';
+import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { AppShell } from '../../components/AppShell';
 import { CatalogNameDialog } from '../../components/CatalogNameDialog';
 import { Highlighted } from '../../components/Highlighted';
@@ -43,6 +44,12 @@ import marketStyles from './MarketRecipesDialog.module.css';
 export interface AdminRecipesPageProps {
   session: SessionUser;
   onSignOut?: () => void;
+  /**
+   * A workspace's own recipes, under AI -> Boxes, rather than the
+   * installation's: its catalogs only, written by whoever administers it, with
+   * nothing from orknux.ai - which installs into the installation's catalogs.
+   */
+  workspaceId?: string;
 }
 
 /**
@@ -83,8 +90,11 @@ function matches(recipe: Recipe, parents: readonly Recipe[], terms: readonly str
  * the box: a box grants catalogs and marks each recipe Always, Offer or Hide,
  * on its own page.
  */
-export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) {
+export function AdminRecipesPage({ session, onSignOut, workspaceId }: AdminRecipesPageProps) {
   const navigate = useNavigate();
+  const scoped = workspaceId !== undefined && workspaceId !== '';
+  const recipesBase = scoped ? `/workspace/${workspaceId}/boxes/recipes` : '/admin/recipes';
+  const boxesBase = scoped ? `/workspace/${workspaceId}/boxes` : '/admin/boxes';
   /*
    * The catalog open, kept in the address as `?catalog=`: a link from a box or
    * an agent opens the catalog it names, and choosing another in the column
@@ -113,13 +123,13 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
   const current = catalogs?.find((one) => one.id === selected) ?? null;
 
   const loadCatalogs = useCallback(async (keep?: string) => {
-    const found = await fetchRecipeCatalogs();
+    const found = await fetchRecipeCatalogs(scoped ? { workspaceId } : {});
     setCatalogs(found);
     setSelected((held) => {
       const wanted = keep ?? held ?? opening.current;
       return found.find((one) => one.id === wanted)?.id ?? found[0]?.id ?? null;
     });
-  }, []);
+  }, [scoped, workspaceId]);
 
   // Arrived at another catalog by the address - a link, Back - while the page was open.
   useEffect(() => {
@@ -143,7 +153,15 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
   }, [selected, setAddressed]);
 
   // Every recipe, read once: a search reads them all, and a catalog is a filter of them.
-  const loadRecipes = useCallback(async () => setRecipes(await fetchRecipes()), []);
+  /*
+   * A workspace reads the installation's recipes too, without listing them:
+   * its own may extend them, and a search reads what an agent reads, the
+   * text inherited from them included.
+   */
+  const loadRecipes = useCallback(
+    async () => setRecipes(await fetchRecipes(undefined, scoped ? { workspaceId, withInstallation: true } : {})),
+    [scoped, workspaceId],
+  );
 
   useEffect(() => {
     Promise.all([loadCatalogs(), loadRecipes()]).catch((cause: unknown) =>
@@ -157,7 +175,7 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
    * and the dialog is where orknux.ai being down is said - an Update that
    * cannot be offered is better than an error over a page that works.
    */
-  const installedSlugs = (recipes ?? []).map((one) => one.marketSlug).filter((one): one is string => one !== null).sort().join(' ');
+  const installedSlugs = scoped ? '' : (recipes ?? []).map((one) => one.marketSlug).filter((one): one is string => one !== null).sort().join(' ');
   useEffect(() => {
     if (installedSlugs === '') return;
     let current = true;
@@ -198,7 +216,7 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
       if (name !== naming.name) await renameRecipeCatalog(naming.id, name);
       await loadCatalogs(naming.id);
     } else {
-      const made = await createRecipeCatalog(name);
+      const made = await createRecipeCatalog(name, scoped ? workspaceId : null);
       await loadCatalogs(made.id);
     }
     setNaming(null);
@@ -218,7 +236,9 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
   }
 
   const inCatalog = (catalogId: string) => (recipes ?? []).filter((one) => one.catalogId === catalogId);
-  const found = searching ? (recipes ?? []).filter((one) => matches(one, parentsOf(one, recipes ?? []), terms)) : [];
+  /** What this page lists: the workspace's own, of everything read. */
+  const listed = scoped ? (recipes ?? []).filter((one) => one.workspaceId === workspaceId) : recipes ?? [];
+  const found = searching ? listed.filter((one) => matches(one, parentsOf(one, recipes ?? []), terms)) : [];
   const showing = searching ? found : current === null ? [] : inCatalog(current.id);
 
   function card(recipe: Recipe) {
@@ -242,7 +262,7 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
       <article key={recipe.id} className={`${styles.card} ${boxStyles.recipeCard}`} data-recipe-card={recipe.name}>
         <header className={styles.cardHeader}>
           <h2 className={styles.cardTitle}>
-            <Link className={styles.cardTitleLink} to={`/admin/recipes/${recipe.id}`}>
+            <Link className={styles.cardTitleLink} to={`${recipesBase}/${recipe.id}`}>
               <Highlighted text={recipe.name} terms={terms} />
             </Link>{' '}
             <code className={styles.cardKey}>
@@ -287,7 +307,7 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
             >
               <img src={recipe.enabled ? toggleOnIcon : toggleOffIcon} alt="" width={36} height={20} data-keeps-colour />
             </button>
-            <Link className={styles.iconButton} to={`/admin/recipes/${recipe.id}`} aria-label={`Edit ${recipe.name}`} title={t('Edit')}>
+            <Link className={styles.iconButton} to={`${recipesBase}/${recipe.id}`} aria-label={`Edit ${recipe.name}`} title={t('Edit')}>
               <img src={penIcon} alt="" width={14} height={14} />
             </Link>
             <button
@@ -324,7 +344,11 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
   }
 
   return (
-    <AppShell user={shellUser(session)} onSignOut={onSignOut} sidebar={<AdminSidebar active="boxes" />}>
+    <AppShell
+      user={shellUser(session)}
+      onSignOut={onSignOut}
+      sidebar={scoped ? <WorkspaceSidebar workspaceId={workspaceId} /> : <AdminSidebar active="boxes" />}
+    >
       {/* The Boxes page's heading and tabs: Recipes is that page's second tab. */}
       <div className={tabStyles.recipesHead}>
         <header className={boxStyles.titleBar}>
@@ -337,13 +361,17 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
                 </FieldHint>
               </span>
             </h1>
-            <p className={boxStyles.subtitle}>{t('Sandboxes agents can run commands in.')}</p>
+            <p className={boxStyles.subtitle}>
+              {scoped ? t('The sandboxes this workspace’s agents can run commands in, and the recipes it gives them.') : t('Sandboxes agents can run commands in.')}
+            </p>
           </div>
         </header>
-        <BoxesTabs current="recipes" />
+        <BoxesTabs current="recipes" boxesTo={boxesBase} recipesTo={recipesBase} />
         {/* Said on the page rather than behind a (?): it is what the tab is, and the first thing to read on it. */}
         <p className={tabStyles.tabIntro} data-recipes-intro="">
-          {t('Instructions agents follow on a box.')}
+          {scoped
+            ? t('Instructions this workspace’s agents follow on a box. They reach no other workspace; the installation’s own recipes are in Admin -> Boxes.')
+            : t('Instructions agents follow on a box.')}
         </p>
       </div>
       <div className={`${styles.split} ${tabStyles.splitUnder}`}>
@@ -428,6 +456,15 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
               <header className={styles.catalogHeader}>
                 <h1 className={styles.catalogHeading}>{current.name}</h1>
                 <div className={styles.catalogActions}>
+                  {/* In the heading's row rather than a row of their own under it: that row left a band of nothing above a catalog's first recipe. */}
+                  <button type="button" className={styles.addMemory} onClick={() => setCreating(true)}>
+                    {t('+ Add Recipe')}
+                  </button>
+                  {!scoped && (
+                    <button type="button" className={styles.addMemory} onClick={() => setBrowsing(true)} data-recipe-market-open="">
+                      {t('From orknux.ai')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={styles.iconButton}
@@ -452,14 +489,6 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
                 </div>
               </header>
               <div className={styles.rule} />
-              <div className={styles.toolbar}>
-                <button type="button" className={styles.addMemory} onClick={() => setCreating(true)}>
-                  {t('+ Add Recipe')}
-                </button>
-                <button type="button" className={styles.addMemory} onClick={() => setBrowsing(true)} data-recipe-market-open="">
-                  {t('From orknux.ai')}
-                </button>
-              </div>
               {/* Only the case worth saying: which boxes show it is on each box's own page. */}
               {current.grantedTo.length === 0 && (
                 <div className={styles.stats}>
@@ -490,7 +519,7 @@ export function AdminRecipesPage({ session, onSignOut }: AdminRecipesPageProps) 
         onSubmit={async (name, description) => {
           if (current === null) return;
           const made = await createRecipe({ catalogId: current.id, name, description: description || undefined, content: '' });
-          navigate(`/admin/recipes/${made.id}`);
+          navigate(`${recipesBase}/${made.id}`);
         }}
       />
 

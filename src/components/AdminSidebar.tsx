@@ -17,6 +17,8 @@ import stethoscopeIcon from '../assets/activity.svg';
 import shieldIcon from '../assets/lock-keyhole.svg';
 import userIcon from '../assets/user.svg';
 import { SidebarNavItem } from './AppShell';
+import { pluginPagePath } from '../navigation';
+import { usePluginPages } from '../session/pluginPages';
 import styles from './AdminSidebar.module.css';
 import { t } from '../i18n';
 
@@ -41,7 +43,11 @@ export type AdminSection =
   | 'settings';
 
 /** The admin sidebar, shared by the workspaces, audit and settings screens. */
-export function AdminSidebar({ active }: { active: AdminSection }) {
+/** A plugin's Admin page, as `plugin:<plugin>/<page>`: which plugins add one is known only at run time. */
+export type PluginAdminSection = `plugin:${string}/${string}`;
+
+export function AdminSidebar({ active }: { active: AdminSection | PluginAdminSection }) {
+  const added = usePluginPages().filter((page) => page.perspective === 'ADMIN');
   return (
     <>
       <SidebarNavItem label={t('Workspaces')} icon={commandIcon} active={active === 'workspaces'} to="/admin" />
@@ -166,6 +172,16 @@ export function AdminSidebar({ active }: { active: AdminSection }) {
         active={active === 'settings'}
         to="/admin/settings"
       />
+      {/* What plugins add under Admin, after the installation's own pages. */}
+      {added.map((page) => (
+        <SidebarNavItem
+          key={`${page.plugin}/${page.name}`}
+          label={page.title}
+          icon={puzzleIcon}
+          active={active === `plugin:${page.plugin}/${page.name}`}
+          to={pluginPagePath(page, '')}
+        />
+      ))}
       <hr className={styles.divider} />
     </>
   );

@@ -46,6 +46,7 @@ import { AppShell } from '../../components/AppShell';
 import { DiscardButton, SaveBar } from '../../components/SaveBar';
 import { useDirty } from '../../components/useDirty';
 import { BackLink } from '../../components/BackLink';
+import { CopyButton } from '../../components/CopyButton';
 import { FieldHint } from '../../components/FieldHint';
 import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { Loader } from '../../components/Loader';
@@ -100,7 +101,7 @@ const IMAP_SECURITY: { value: MailSecurity; label: string; port: number }[] = [
  * them - so choosing here and choosing there are the same list in the same
  * order rather than two lists that drift.
  */
-const CONNECTION_TYPES: ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'SMPP', 'REDDIT', 'HTTP'];
+const CONNECTION_TYPES: ConnectionType[] = ['SLACK', 'TEAMS', 'SMTP', 'IMAP', 'SMPP', 'REDDIT', 'HTTP'];
 
 /**
  * What this field is called, which is what the service filling it calls it.
@@ -119,6 +120,8 @@ function secretLabel(kind: ConnectionType | null): string {
       return t('Bot token');
     case 'REDDIT':
       return t('Secret');
+    case 'TEAMS':
+      return t('Client secret');
     default:
       return t('API Token');
   }
@@ -159,6 +162,8 @@ function secretHint(kind: ConnectionType | null) {
       return <>{t('The password the gateway gave this system id.')}</>;
     case 'REDDIT':
       return <>{t("The app's secret, beside \"secret\" on its page at reddit.com/prefs/apps.")}</>;
+    case 'TEAMS':
+      return <>{t("A client secret of the bot's app registration: in the Azure Bot's Configuration, Manage Password, then New client secret. It expires; make a new one here before it does.")}</>;
     default:
       return <>Whatever the endpoint expects, sent the way the authentication method above says.</>;
   }
@@ -236,8 +241,10 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const [smtpPort, setSmtpPort] = useState('');
   /** The folder an IMAP connection reads; empty is the inbox. */
   const [mailFolder, setMailFolder] = useState('');
-  /** A Reddit app's client id. */
+  /** A Reddit app's client id, or a Teams bot's app id. */
   const [clientId, setClientId] = useState('');
+  /** A Teams bot's directory. */
+  const [tenantId, setTenantId] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -289,6 +296,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
         setSmtpPort(found.smtpPort === null ? '' : String(found.smtpPort));
         setMailFolder(found.mailFolder ?? '');
         setClientId(found.clientId ?? '');
+        setTenantId(found.tenantId ?? '');
         secret.reset({ stored: found.secretSet, variable: found.secretVariableId });
         appToken.reset({ stored: found.appTokenSet, variable: found.appTokenVariableId });
         userToken.reset({ stored: found.userTokenSet, variable: found.userTokenVariableId });
@@ -379,8 +387,12 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const slack = kind === 'SLACK';
   /** A Reddit app: Reddit's one API, asked with an id and a secret rather than an auth type and headers. */
   const reddit = kind === 'REDDIT';
-  /** Slack and Reddit have one address and an inherited connection follows the default's; every other one is the workspace's. */
-  const addressEditable = connection !== null && !connection.inherited && !slack && !reddit;
+  /** A Teams bot: answers go where each message came from, so no address either; an app id, a tenant and a secret. */
+  const teams = kind === 'TEAMS';
+  /** A kind that is an app asking for its own token: no address, auth type or headers of the form's. */
+  const app = reddit || teams;
+  /** Slack, Reddit and Teams have one address and an inherited connection follows the default's; every other one is the workspace's. */
+  const addressEditable = connection !== null && !connection.inherited && !slack && !app;
 
   /**
    * What Slack said this token can do, where this connection is a Slack one.
@@ -610,7 +622,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
     const userTokenSending = userToken.sending;
     const clientKeySending = clientKey.sending;
     // Thrown in words where a Reference row has nothing chosen; the save and the test both show it.
-    const sentHeaders = slack || mailServer || reddit ? null : headersToSend(headers);
+    const sentHeaders = slack || mailServer || app ? null : headersToSend(headers);
     if (sentHeaders !== null && 'refused' in sentHeaders) throw new Error(sentHeaders.refused);
     return {
       ...(sentHeaders === null ? {} : { headers: sentHeaders.headers }),
@@ -627,7 +639,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
       // Not for Slack, whose controls are gone: the server overwrites
       // authType on every save, and a Slack connection has nowhere else to
       // point. Sending them would write settings the form no longer shows.
-      authType: slack || reddit ? undefined : authType,
+      authType: slack || app ? undefined : authType,
       /*
        * Each field's answer, in the names this mutation gives it.
        *
@@ -670,9 +682,9 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
         : 'variable' in clientKeyPassword.sending
           ? { clientKeyPasswordVariableId: clientKeyPassword.sending.variable }
           : { clientKeyPassword: clientKeyPassword.sending.value }),
-      urlOverride: slack || reddit ? undefined : urlOverride.trim(),
+      urlOverride: slack || app ? undefined : urlOverride.trim(),
       grantNewAgents,
-      ...(mailServer || reddit ? {} : { agentHttpPaths, agentHttpMethods }),
+      ...(mailServer || app ? {} : { agentHttpPaths, agentHttpMethods }),
       ...(declaredFields.length > 0 ? { pluginFields: pluginFieldValues(declaredFields, fieldValues) } : {}),
       // Only for a mail connection: sending these for a Slack one would write
       // settings nothing reads and clear what somebody typed elsewhere.
@@ -682,7 +694,8 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
       smtpSecurity: mailServer ? smtpSecurity : undefined,
       // Empty is an answer: back to the inbox.
       ...(imap ? { mailFolder: mailFolder.trim() } : {}),
-      ...(reddit ? { clientId: clientId.trim() } : {}),
+      ...(app ? { clientId: clientId.trim() } : {}),
+      ...(teams ? { tenantId: tenantId.trim() } : {}),
     };
   }
 
@@ -800,7 +813,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
    * what the page last agreed with the server. Save and Discard are off while
    * there is not.
    */
-  const changed = useDirty({ name, address, description, type, pluginChoice, presetLeft, authType, urlOverride, grantNewAgents, agentHttpPaths, agentHttpMethods, headers, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, mailFolder, clientId, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
+  const changed = useDirty({ name, address, description, type, pluginChoice, presetLeft, authType, urlOverride, grantNewAgents, agentHttpPaths, agentHttpMethods, headers, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, mailFolder, clientId, tenantId, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
   /** What Test found about the unsaved form, while the form still holds exactly that. */
   const shownEdited = changed && editedCheck !== null && connection !== null && editedCheck.asked === JSON.stringify(editedInput()) ? editedCheck : null;
 
@@ -1004,6 +1017,76 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               * BEARER_TOKEN on every save regardless of what arrives, so a
               * chooser here offers four answers and keeps one.
               */}
+            {teams && (
+              <>
+                <div className={styles.field}>
+                  <span className={styles.labelWithHint}>
+                    <label className={styles.label} htmlFor="connection-teams-endpoint">
+                      {t('Messaging endpoint')}
+                    </label>
+                    <FieldHint label={t('Messaging endpoint')}>
+                      {t("Paste this into the Azure Bot's Configuration as its messaging endpoint. Microsoft calls it over HTTPS from the internet, so it has to be this server's public address - behind a reverse proxy or a tunnel where the server is on a private network.")}
+                    </FieldHint>
+                  </span>
+                  <div className={styles.inputWrapper}>
+                    <input
+                      id="connection-teams-endpoint"
+                      className={`${styles.input} ${styles.inputMono}`}
+                      type="text"
+                      value={`${window.location.origin}/api/teams/${connectionId}/messages`}
+                      readOnly
+                      data-testid="connection-teams-endpoint"
+                    />
+                    <CopyButton text={`${window.location.origin}/api/teams/${connectionId}/messages`} label={t('Copy the messaging endpoint')} />
+                  </div>
+                </div>
+                <div className={styles.field}>
+                  <span className={styles.labelWithHint}>
+                    <label className={styles.label} htmlFor="connection-teams-app">
+                      {t("Bot's app ID")}
+                    </label>
+                    <FieldHint label={t("Bot's app ID")}>
+                      {t("The Azure Bot's Microsoft App ID, under its Configuration - the same ID the Teams package was made with.")}
+                    </FieldHint>
+                  </span>
+                  <div className={styles.inputWrapper}>
+                    <input
+                      id="connection-teams-app"
+                      name="clientId"
+                      className={`${styles.input} ${styles.inputMono}`}
+                      type="text"
+                      value={clientId}
+                      onChange={(event) => setClientId(event.target.value)}
+                      spellCheck={false}
+                      data-testid="connection-teams-app"
+                    />
+                  </div>
+                </div>
+                <div className={styles.field}>
+                  <span className={styles.labelWithHint}>
+                    <label className={styles.label} htmlFor="connection-teams-tenant">
+                      {t('Tenant ID')}
+                    </label>
+                    <FieldHint label={t('Tenant ID')}>
+                      {t("Your organisation's directory: in the Azure portal, Microsoft Entra ID, then Overview, then Tenant ID. The bot is single-tenant, so its tokens come from here.")}
+                    </FieldHint>
+                  </span>
+                  <div className={styles.inputWrapper}>
+                    <input
+                      id="connection-teams-tenant"
+                      name="tenantId"
+                      className={`${styles.input} ${styles.inputMono}`}
+                      type="text"
+                      value={tenantId}
+                      onChange={(event) => setTenantId(event.target.value)}
+                      spellCheck={false}
+                      data-testid="connection-teams-tenant"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
             {reddit && (
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="connection-client-id">
@@ -1024,7 +1107,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               </div>
             )}
 
-            {!slack && !mailServer && !reddit && (
+            {!slack && !mailServer && !app && (
             <div className={styles.field}>
               <label className={styles.label} htmlFor="connection-auth">{t('Auth Type')}</label>
               <div className={styles.inputWrapper}>
@@ -1168,7 +1251,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               asks for something no request will carry. One already stored stays
               in view, so it can be seen and cleared.
             */}
-            {(slack || mailServer || reddit || authType !== 'NONE' || secret.stored || secret.variableId !== '') && (
+            {(slack || mailServer || app || authType !== 'NONE' || secret.stored || secret.variableId !== '') && (
             <SecretField
               id="connection-secret"
               label={secretLabel(kind)}
@@ -1179,7 +1262,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
                 connection?.secretVariableCatalog ?? null,
               )}
               variablesPath={`/workspace/${workspaceId}/variables`}
-              placeholder={mailServer ? t('Enter password...') : reddit ? t('Enter secret...') : secretPlaceholder(authType)}
+              placeholder={mailServer ? t('Enter password...') : app ? t('Enter secret...') : secretPlaceholder(authType)}
               hint={secretHint(kind)}
               onSource={(next) => chooseSource(secret, next)}
               onValue={touched}
@@ -1304,7 +1387,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               idPrefix="connection-field"
             />
 
-            {!slack && !mailServer && !reddit && (!addressEditable || urlOverride.trim() !== '') && (
+            {!slack && !mailServer && !app && (!addressEditable || urlOverride.trim() !== '') && (
             <div className={styles.field}>
               <label className={styles.label} htmlFor="connection-url-override">
                 {t('URL Override')}
@@ -1324,7 +1407,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
             </div>
             )}
 
-            {!slack && !mailServer && !reddit && (
+            {!slack && !mailServer && !app && (
               <div className={styles.field} data-testid="connection-headers">
                 <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} />
               </div>
@@ -1343,7 +1426,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               </span>
             </label>
 
-            {!mailServer && !reddit && (
+            {!mailServer && !app && (
               <AgentHttpPathsField
                 allowed={agentHttpPaths}
                 onAllowed={setAgentHttpPaths}

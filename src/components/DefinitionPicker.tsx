@@ -21,6 +21,13 @@ import { t } from '../i18n';
  * matcher is one function - two lists marking a hit two ways would be two
  * answers to "which letters did I just find".
  */
+
+/** The list's height where there is no more room than this: what it always was. */
+const LEAST = 260;
+
+/** Kept clear between the list and the window's edge, or the Save strip. */
+const GAP = 12;
+
 export function Marked({ text, needle }: { text: string; needle: string }) {
   return (
     <>
@@ -209,6 +216,8 @@ export function DefinitionPicker({
 
   /** Whether the list opens above the box rather than below it. */
   const [up, setUp] = useState(false);
+  /** How tall the list may grow, in pixels: the room on the side it opens to, within bounds. */
+  const [cap, setCap] = useState<number | null>(null);
 
   /*
    * Above the box when there is no room for the list below it.
@@ -234,7 +243,18 @@ export function DefinitionPicker({
     const floor = strip !== undefined && strip.height > 0 ? Math.min(window.innerHeight, strip.top) : window.innerHeight;
     const below = floor - trigger.bottom;
     const above = trigger.top;
-    setUp(list.offsetHeight > below && above > below);
+    /*
+     * As tall as the room allows rather than a fixed 260 pixels. The search and
+     * the catalogue chips take their share first, so with a few plugins loaded
+     * the fixed height left two and a half rows of a list with the whole panel
+     * free beneath it. Never shorter than it was, never more than most of the
+     * window, and measured on whichever side it then opens to.
+     */
+    const most = Math.round(window.innerHeight * 0.6);
+    const wanted = Math.min(list.scrollHeight, most);
+    const opensUp = wanted > below - GAP && above > below;
+    setUp(opensUp);
+    setCap(Math.max(LEAST, Math.min(most, (opensUp ? above : below) - GAP)));
   }, [open]);
 
   /*
@@ -319,7 +339,13 @@ export function DefinitionPicker({
       </button>
 
       {open && (
-        <div className={up ? `${styles.menu} ${styles.menuUp}` : styles.menu} role="listbox" ref={menu} data-opens={up ? 'up' : 'down'}>
+        <div
+          className={up ? `${styles.menu} ${styles.menuUp}` : styles.menu}
+          role="listbox"
+          ref={menu}
+          data-opens={up ? 'up' : 'down'}
+          style={cap === null ? undefined : { maxHeight: cap }}
+        >
           <input
             className={styles.search}
             type="search"

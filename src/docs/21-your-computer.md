@@ -62,7 +62,7 @@ works on your real screen and files, as you, so it asks before anything that
 deletes, installs, spends money or sends something in your name. **Ctrl+Alt+Q**
 stops it at once on either system.
 
-**Orknux for Windows** ([orknux-windows](https://github.com/orknux/orknux-windows))
+**Orknux for Windows** ([orknux.ai/install/windows](https://orknux.ai/install/windows))
 is a tray app: start it, paste the pairing link, press Connect, and it
 reconnects by itself after a restart. It reads windows through UI Automation,
 starts programs by their Start menu name, and types Polish and every other
@@ -77,6 +77,12 @@ seconds to ask you to press Share, and the computer stays connected
 meanwhile.
 
 ![Orknux for Linux on a GNOME desktop, connected](/screens/linux-screen.png)
+
+**From Slack.** Once your Slack account is linked to Orknux, an agent you write
+to in a direct message with the Orknux bot uses your computer as it would from
+your own chat here - and never from a Slack channel, a private one included.
+With no computer of yours connected, the bot posts **Install Orknux for Windows**
+and **Pair my computer** buttons in that direct message.
 
 **Several computers at once.** Connect both, and an agent sees each by its
 name — `Windows on <PC>`, `Linux on <host>` — when it lists windows, and every

@@ -2616,3 +2616,78 @@ button.attachmentName {
 .faceMore {
   font-size: 7px;
 }
+
+/* A rate limit being waited out: said plainly, in the turn, with the provider's own words under it. */
+.waitingLine {
+  margin: 0 0 var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-left: 3px solid var(--color-warning, #d4a72c);
+  background: var(--color-surface-sunken, transparent);
+  border-radius: var(--radius-sm, 4px);
+}
+
+.waitingLead {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.waitingWhy {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-xs, var(--text-sm));
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Under a question whose turn failed: said where the answer would have been, and kept until it is asked again. */
+.unanswered {
+  align-self: stretch;
+  max-width: 100%;
+  margin-top: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-left: 3px solid var(--color-danger, #e5484d);
+  background: var(--color-surface-sunken, transparent);
+  border-radius: var(--radius-sm, 4px);
+  text-align: left;
+}
+
+.unansweredLead {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.unansweredRetry {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-accent, var(--color-link));
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.unansweredWhy {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-xs, var(--text-sm));
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Under an answer saying Claude Code is not connected: the setup, in a box of its own. */
+.claudeSetup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
+  padding: var(--space-16);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  background: var(--color-surface-raised);
+}
+
+.claudeSetupLead {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-text);
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { formatAt, moment } from '../../session/timeZone';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -201,9 +202,9 @@ function inOrder(notices: GroupChatNotice[]): GroupChatNotice[] {
 
 /** One notice, drawn quietly between the messages. */
 function NoticeLine({ notice }: { notice: GroupChatNotice }) {
-  const when = new Date(notice.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const when = formatAt(new Date(notice.at), { hour: '2-digit', minute: '2-digit' });
   return (
-    <p className={styles.notice} data-testid="group-chat-notice" data-kind={notice.kind} title={new Date(notice.at).toLocaleString()}>
+    <p className={styles.notice} data-testid="group-chat-notice" data-kind={notice.kind} title={moment(notice.at)}>
       {noticeSentence(notice)}
       <span className={styles.noticeTime}>{when}</span>
     </p>
@@ -673,7 +674,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           const before = happened.filter((one) => one.index === message.index);
           const mine = message.username === me;
           const forMe = !mine && names(message.content, me);
-          const when = message.at === null ? null : new Date(message.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const when = message.at === null ? null : formatAt(new Date(message.at), { hour: '2-digit', minute: '2-digit' });
           return (
             <FragmentWithFailures key={message.index} failures={failures.filter((one) => one.after === message.index)} before={before}>
             {/* Drawn as a one-to-one chat draws its lines: your own as a bubble on the right, everybody else's - people and agents - on the left under their name. */}

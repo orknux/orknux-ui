@@ -1727,6 +1727,85 @@ export const TESTS = [
     alone: true,
   },
   {
+    name: 'teams-connection-check',
+    what: "a Microsoft Teams bot connection: Add Connection asks for its app ID, tenant and client secret and nothing of an endpoint's, its page shows the messaging endpoint to paste into Azure, and a message without Microsoft's token is refused",
+    needs: ['workspace'],
+  },
+  {
+    name: 'workspace-boxes-type-check',
+    what: "a workspace's box list draws its words at one size: Recipes from beside the numbers, and every column heading alike",
+    needs: ['workspace'],
+  },
+  {
+    name: 'workspace-recipes-default-check',
+    what: "a workspace's Recipes page opens on a General catalog of its own, and + Add Recipe sits in the catalog heading's row",
+    needs: ['workspace'],
+  },
+  {
+    name: 'private-mcp-servers-check',
+    what: "a person's own MCP servers are a Private MCP Servers card on Integrations, drawn as MCP Servers is, with the eye on the credential - and gone from Preferences",
+    needs: ['workspace'],
+  },
+  {
+    name: 'slack-thread-links-check',
+    what: "the Slack plugin's Admin page Thread Links: one row per linked pair of threads in every workspace, a workspace filter and a search, inset from the card",
+    needs: [],
+  },
+  {
+    name: 'memory-export-check',
+    what: "the Memory page downloads a catalog, or every catalog, as a .zip of Markdown files or one .csv, and an empty catalog says so under its name",
+    needs: ['workspace'],
+  },
+  {
+    name: 'session-scratchpads-export-check',
+    what: "a session's scratchpads download from its page as one .zip, each at its own path with its folders",
+    needs: ['workspace'],
+  },
+  {
+    name: 'memory-import-check',
+    what: "the Memory page imports a .csv into the open catalog by title, and its own exported .zip as a new catalog",
+    needs: ['workspace'],
+  },
+  {
+    name: 'claude-code-connect-check',
+    what: "a message to My Claude Code with no session connected answers with the start command to copy, and the setup per operating system under it",
+    needs: ['workspace'],
+  },
+  {
+    name: 'slack-link-done-check',
+    what: "once a Slack account is linked, the linking page says so - which Slack and which Orknux account - with no code or New code left, and Preferences lists the linked accounts as rows of their own under the label",
+    needs: [],
+  },
+  {
+    name: 'slack-link-accept-check',
+    what: "a Slack Link button's page: signed out, the sign-in brings the person back with the link after the #, and a link that ran out says so and links nothing",
+    needs: [],
+  },
+  {
+    name: 'recipe-problems-check',
+    what: "a problem in a recipe's text: underlined where it stands, listed by the text it is about rather than a line number nobody can count in wrapped text, and a press scrolls the editor to it and selects it",
+    needs: [],
+  },
+  {
+    name: 'workspace-recipes-check',
+    what: "a workspace's own boxes and recipes under AI -> Boxes: the boxes listed with what their recipes come to here, the workspace's catalog on its Recipes tab and not on the administrator's, and on a box's page its recipe offered, with the installation's locked to the administrator's until the workspace chooses them",
+    needs: ['workspace'],
+  },
+  {
+    name: 'plugin-pages-check',
+    what: "a plugin's page: listed in its section's menu and under Admin, found by Quick actions, drawn in the interface's card in a frame that grows with it, answered by the plugin's handle, saving a file, and reaching nothing by itself",
+    needs: ['workspace'],
+    // A loaded plugin's pages are in every workspace's menu while it is in.
+    alone: true,
+  },
+  {
+    name: 'doctor-plugin-parameters-check',
+    what: "Admin -> Doctor's Plugin parameters card: what is missing as a nested list - each workspace, linking its Plugins page, then each plugin, then each parameter left empty",
+    needs: ['workspace'],
+    // A loaded plugin is missing its parameter in every workspace while it is in.
+    alone: true,
+  },
+  {
     name: 'plugin-action-check',
     what: "an action pointed at a block a plugin's actions() declares: picked, drawn, saved, listed, and orphaned",
     needs: ['workspace'],
@@ -2635,6 +2714,11 @@ export const TESTS = [
   },
 
   {
+    name: 'action-picker-height-check',
+    what: "the Action node's Choose an action… list grows into the room it has rather than showing two rows under the catalogue chips",
+    needs: ['workspace'],
+  },
+  {
     name: 'custom-action-switch-check',
     what: 'two Custom actions keep their own parameters when the panel moves between them',
     needs: ['workspace'],
@@ -2645,6 +2729,18 @@ export const TESTS = [
     what: "a node value's {{field}} placeholders are drawn as references, red when nothing answers them, and refused on save",
     needs: ['workspace'],
     /* Makes its own trigger, function, action and workflow, and removes them. */
+  },
+  {
+    name: 'chat-rate-limit-check',
+    what: 'a turn waiting out a rate limit says so with a count down, and one that failed says why under the question, after a reload too',
+    needs: ['workspace'],
+    /* Makes one chat of its own, stubs its stream, and deletes it. */
+  },
+  {
+    name: 'chat-typing-cost-check',
+    what: 'typing in a long chat formats no dates, so it keeps up with the keyboard on a slow machine',
+    needs: ['workspace'],
+    /* Makes one chat of its own, answers its messages, and deletes it. */
   },
   {
     name: 'chat-call-time-check',

@@ -341,6 +341,8 @@ export interface SessionScratchpad {
   shared: boolean;
   /** Whether this session owns it, or only inherited it shared from an ancestor — only the owner may delete it. */
   ownedHere: boolean;
+  /** What it holds where it is not text - "image/png", a PDF - and null for text; only on the session's list. */
+  contentType?: string | null;
 }
 
 /** One scratchpad opened: the listed row, with the document itself. Issue #429. */
@@ -355,7 +357,7 @@ const SCRATCHPAD_CONTENT_FIELDS = `${SCRATCHPAD_FIELDS} content`;
 /** A session's scratchpads: its own, and the shared ones of the sessions it was started under. */
 export async function fetchSessionScratchpads(sessionId: string): Promise<SessionScratchpad[]> {
   const data = await graphql<{ sessionScratchpads: SessionScratchpad[] }>(
-    `query ($sessionId: ID!) { sessionScratchpads(sessionId: $sessionId) { ${SCRATCHPAD_FIELDS} } }`,
+    `query ($sessionId: ID!) { sessionScratchpads(sessionId: $sessionId) { ${SCRATCHPAD_FIELDS} contentType } }`,
     { sessionId },
   );
   return data.sessionScratchpads;
@@ -507,4 +509,45 @@ export function sessionTranscriptCsvUrl(sessionId: string, search: string, kinds
   for (const kind of kinds) query.append('kinds', kind);
   const tail = query.toString();
   return `/api/sessions/${sessionId}/transcript.csv${tail === '' ? '' : `?${tail}`}`;
+}
+
+/** What goes into a session's export .zip: its transcript, as filtered, and its pads - some by name, or all; folders kept or dropped; its own only, or the family's too. */
+export interface ScratchpadExportChoice {
+  /** The pads to include; undefined for every one. */
+  names?: string[];
+  flat?: boolean;
+  own?: boolean;
+  /** The transcript too, as `transcript.csv`, narrowed by [search] and [kinds]. */
+  transcript?: boolean;
+  /** False leaves the pads out: the transcript alone. */
+  pads?: boolean;
+  search?: string;
+  kinds?: readonly LlmSessionEventKind[];
+}
+
+/** The query a choice is asked with, as the address's or as a form's fields. */
+export function scratchpadExportQuery(choice: ScratchpadExportChoice = {}): URLSearchParams {
+  const query = new URLSearchParams();
+  choice.names?.forEach((name) => query.append('name', name));
+  if (choice.flat === true) query.set('flat', 'true');
+  if (choice.own === true) query.set('own', 'true');
+  if (choice.transcript === true) {
+    query.set('transcript', 'true');
+    if ((choice.search ?? '').trim() !== '') query.set('search', (choice.search ?? '').trim());
+    for (const kind of choice.kinds ?? []) query.append('kinds', kind);
+  }
+  if (choice.pads === false) query.set('pads', 'false');
+  return query;
+}
+
+/** Every scratchpad the session page lists, as one .zip: each at its own path, a picture as its bytes - or what [choice] narrows it to. */
+export function sessionScratchpadsZipUrl(sessionId: string, choice: ScratchpadExportChoice = {}): string {
+  const tail = scratchpadExportQuery(choice).toString();
+  return `/api/sessions/${sessionId}/scratchpads.zip${tail === '' ? '' : `?${tail}`}`;
+}
+
+/** Where a session's export .zip downloads: the transcript and the pads as [choice] says. */
+export function sessionExportZipUrl(sessionId: string, choice: ScratchpadExportChoice = {}): string {
+  const tail = scratchpadExportQuery(choice).toString();
+  return `/api/sessions/${sessionId}/export.zip${tail === '' ? '' : `?${tail}`}`;
 }

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { VERDICT_LABEL, fetchDoctor } from '../../api/doctor';
-import type { DoctorCheck } from '../../api/doctor';
+import type { DoctorCheck, DoctorItem } from '../../api/doctor';
+import { Link } from 'react-router-dom';
 import type { SessionUser } from '../../api/session';
 import refreshIcon from '../../assets/refresh-cw.svg';
 import { AdminSidebar } from '../../components/AdminSidebar';
@@ -109,11 +110,36 @@ export function AdminDoctorPage({ session, onSignOut }: AdminDoctorPageProps) {
                 {VERDICT_LABEL[check.verdict]}
               </span>
               <span className={styles.name}>{check.name}</span>
-              <span className={styles.detail}>{check.detail}</span>
+              {check.items !== undefined && check.items.length > 0 ? (
+                <div className={styles.detail}>
+                  {check.name === 'Plugin parameters' && (
+                    <p className={styles.lead}>
+                      {t('Required plugin parameters are empty. Set them on each workspace\'s Plugins page:')}
+                    </p>
+                  )}
+                  <DoctorTree items={check.items} />
+                </div>
+              ) : (
+                <span className={styles.detail}>{check.detail}</span>
+              )}
             </div>
           ))}
         </div>
       </section>
     </AppShell>
+  );
+}
+
+/** A check's list, nested as the server gives it: for Plugin parameters each workspace, its plugins, and what each lacks. */
+function DoctorTree({ items }: { items: DoctorItem[] }) {
+  return (
+    <ul className={styles.tree} data-doctor-tree="">
+      {items.map((item) => (
+        <li key={item.label}>
+          {item.link !== null ? <Link to={item.link}>{item.label}</Link> : <span>{item.label}</span>}
+          {item.items !== undefined && item.items.length > 0 && <DoctorTree items={item.items} />}
+        </li>
+      ))}
+    </ul>
   );
 }

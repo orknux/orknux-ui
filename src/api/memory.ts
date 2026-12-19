@@ -1,6 +1,8 @@
 import { graphql } from './client';
 import type { PageOf } from './client';
 import { zoned } from '../session/timeZone';
+import { t } from '../i18n';
+import { sendUpload } from './uploads';
 
 /** A folder of memories, with what it holds. */
 export interface MemoryCatalog {
@@ -18,6 +20,8 @@ export interface MemoryCatalog {
    * rather than one somebody is stuck with.
    */
   isDefault: boolean;
+  /** The signed-in person's own private catalog (Orknux Personal): seen by them alone, neither renamed nor removed. */
+  personal: boolean;
   createdAt: string;
   createdBy: string;
 }
@@ -37,7 +41,7 @@ export interface Memory {
 
 export type MemorySort = 'LAST_MODIFIED' | 'CREATED' | 'TITLE';
 
-const CATALOG_FIELDS = 'id workspaceId name memoryCount createdAt createdBy isDefault';
+const CATALOG_FIELDS = 'id workspaceId name memoryCount createdAt createdBy isDefault personal';
 const MEMORY_FIELDS = 'id catalogId title content createdAt createdBy lastModifiedAt lastModifiedBy';
 
 export async function fetchMemoryCatalogs(workspaceId: string): Promise<MemoryCatalog[]> {
@@ -166,4 +170,40 @@ export function memoryDate(iso: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return iso;
   return at.toLocaleDateString('en-US', zoned({ month: 'short', day: '2-digit', year: 'numeric' }));
+}
+
+export type MemoryExportFormat = 'zip' | 'csv';
+
+/**
+ * Where the server writes memories out: one catalog, or without one every
+ * catalog the caller opens; as a .zip of Markdown files, or as one .csv.
+ */
+export function memoryExportUrl(workspaceId: string, catalogId?: string, format: MemoryExportFormat = 'zip'): string {
+  const query = new URLSearchParams();
+  if (catalogId !== undefined) query.set('catalog', catalogId);
+  if (format !== 'zip') query.set('format', format);
+  const base = `/api/workspaces/${workspaceId}/memories/export`;
+  return query.size === 0 ? base : `${base}?${query.toString()}`;
+}
+
+/** What an import did to the catalog it wrote. */
+export interface MemoryImportResult {
+  catalog: string;
+  created: number;
+  updated: number;
+  unchanged: number;
+  removed: number;
+}
+
+/**
+ * A .zip or .csv in the export's shape brought into a catalog, made if there is
+ * none; `prune` deletes the memories the file does not hold. Without a name, a
+ * file of one catalog says its own, or is named after the file.
+ */
+export async function importMemories(workspaceId: string, file: File, catalog: string, prune: boolean): Promise<MemoryImportResult> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  if (catalog.trim() !== '') form.append('catalog', catalog.trim());
+  form.append('prune', String(prune));
+  return sendUpload<MemoryImportResult>(`/api/workspaces/${workspaceId}/memories/import`, form, t('The memories could not be imported.'));
 }

@@ -138,6 +138,21 @@
   color: var(--color-text-secondary);
 }
 
+/* A header cell keeps the header's own size: the cell classes size the rows' numbers. */
+.tableHeader .colKind,
+.tableHeader .colSessions,
+.tableHeader .colFree,
+.tableHeader .colHealth {
+  font-size: inherit;
+  color: inherit;
+}
+
+/* Where a workspace's box takes its recipes from: a word, at the size of the numbers beside it. */
+.source {
+  font-size: var(--text-md);
+  color: var(--color-text-secondary);
+}
+
 /* A box with no room left: the next session asked for is refused. */
 .full {
   color: var(--color-danger);

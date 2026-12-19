@@ -167,3 +167,10 @@
     letter-spacing: 0;
   }
 }
+
+/* The steps on their own, outside the guide's dialog: under a chat answer saying Claude Code is not connected. */
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}

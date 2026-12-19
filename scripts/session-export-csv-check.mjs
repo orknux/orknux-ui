@@ -63,22 +63,34 @@ await page.route('**/graphql', async (route) => {
 await page.goto(`${BASE}/workspace/${WORKSPACE}/sessions/${SESSION}`, { waitUntil: 'domcontentloaded' });
 record(await drawn(page, 'the session'), 'a session opens');
 
-const link = page.getByTestId('session-export-csv');
-const there = await link
+// The session's one Export opens a dialog; the transcript alone is the CSV it always was. Its address is answered here,
+// since the session is the stub's, so the download is seen and what it asked for read off it.
+await page.route('**/api/sessions/*/transcript.csv*', (route) =>
+  route.fulfill({ status: 200, contentType: 'text/csv', headers: { 'Content-Disposition': 'attachment; filename="session.csv"' }, body: 'at,kind\n' }));
+const button = page.getByTestId('session-export');
+const there = await button
   .waitFor({ timeout: 20_000 })
   .then(() => true)
   .catch(() => false);
-record(there, 'an Export CSV control is among the session actions');
+record(there, 'an Export control is among the session actions');
 if (!there) await finish(browser);
 
-record((await link.getAttribute('download')) !== null, 'and it is a download');
-const plain = await link.getAttribute('href');
-console.log(`href: ${plain}`);
-record(plain === `/api/sessions/${SESSION}/transcript.csv`, 'it names the whole transcript of this session');
+/** Opens Export and downloads the transcript alone: the address it was fetched from. */
+async function transcriptAddress() {
+  await button.click();
+  const dialog = page.locator('[data-scratchpad-export-dialog]');
+  await dialog.waitFor({ timeout: 5_000 });
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 10_000 }), dialog.locator('[data-scratchpad-export-download]').click()]);
+  return new URL(download.url()).pathname + new URL(download.url()).search;
+}
+
+const plain = await transcriptAddress().catch(() => null);
+console.log(`address: ${plain}`);
+record(plain === `/api/sessions/${SESSION}/transcript.csv`, 'the transcript alone downloads as the whole transcript of this session');
 
 await page.getByPlaceholder(/Search what was said/).fill('invoice');
 await page.waitForTimeout(600);
-const narrowed = await link.getAttribute('href');
+const narrowed = await transcriptAddress().catch(() => null);
 console.log(`narrowed: ${narrowed}`);
 record((narrowed ?? '').includes('search=invoice'), 'and carries the search the page is filtering with');
 

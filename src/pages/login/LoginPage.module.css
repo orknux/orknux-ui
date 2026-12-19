@@ -445,3 +445,13 @@
 .provider:hover {
   filter: brightness(1.08);
 }
+
+/* A Slack user's name, drawn as Slack draws a mention. */
+.mention {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(29, 155, 209, 0.16);
+  color: #4fb7e3;
+  font-weight: 600;
+  white-space: nowrap;
+}

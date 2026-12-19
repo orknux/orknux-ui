@@ -147,6 +147,24 @@
   color: var(--color-text-secondary);
 }
 
+.lead {
+  margin: 0 0 var(--space-4);
+}
+
+.tree {
+  margin: 0;
+  padding-left: var(--space-16);
+  list-style: disc;
+}
+
+.tree .tree {
+  list-style: circle;
+}
+
+.tree a {
+  color: var(--color-text-primary);
+}
+
 .notice {
   margin: 0;
   padding: var(--space-16) var(--space-8);

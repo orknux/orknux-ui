@@ -168,6 +168,11 @@
   cursor: pointer;
 }
 
+.railActions {
+  display: flex;
+  gap: var(--space-4);
+}
+
 .catalogsList {
   display: flex;
   flex-direction: column;
@@ -306,6 +311,19 @@
   justify-content: flex-end;
   gap: var(--space-12);
   width: 100%;
+}
+
+.emptyInline {
+  margin: 0 auto 0 0;
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+}
+
+/* "Showing N memories in X": the toolbar row's left end, beside the sort and the filter. */
+.statsInline {
+  margin: 0 auto 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
 }
 
 .searchBox,
@@ -663,6 +681,12 @@
   color: var(--color-danger);
 }
 
+.notice {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+}
+
 /*
  * A revealed value, in the card of the thing that holds it.
  *
@@ -737,4 +761,50 @@
   .toolbar {
     flex-wrap: wrap;
   }
+}
+
+/* The format menu behind a download button: .zip of Markdown files, or one .csv. */
+.exportMenu {
+  position: relative;
+  display: flex;
+}
+
+.exportItems {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-card);
+}
+
+.exportItems a {
+  padding: var(--space-6) var(--space-12);
+  border-radius: var(--radius-4);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.exportItems a:hover {
+  background: var(--color-surface-hover);
+}
+
+/* "Private": the private catalog's own group under the workspace's, with a rule above it. */
+.railGroup {
+  margin: var(--space-8) 0 0;
+  padding: var(--space-12) var(--space-8) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }

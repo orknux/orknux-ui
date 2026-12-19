@@ -1,0 +1,27 @@
+/* "Choose the installation's recipes here": a tick and its words on one line, above the note saying what it means. */
+.override {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-8);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.override input {
+  width: auto;
+  margin: 0;
+}
+
+.override:has(input:disabled) {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.note {
+  margin: 0 0 var(--space-16);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}

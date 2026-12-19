@@ -43,7 +43,7 @@ export function PairLinkPage() {
           <CopyButton text={link} label={t('Copy the link')} />
         </span>
         <ul className={pairing.where}>
-          <li>{t('Chrome extension: open its side panel, paste the link into Server, and press Connect.')}</li>
+          <li data-pair-chrome="">{t('Chrome extension: click its icon in the toolbar and press Connect - from version 1.0.10 it fills the link in itself. Or open its side panel, paste the link into Server, and press Connect.')}</li>
           <li>{t('Orknux for Windows: paste the link into Server, and press Connect.')}</li>
           <li>{t('Claude Code: paste the link into the conversation and ask it to connect to Orknux.')}</li>
           <li>{t('Orknux Shell: run orknux with the link, or paste it where it asks for a server.')}</li>

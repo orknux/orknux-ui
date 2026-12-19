@@ -3,7 +3,7 @@ import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 
 import { searchDocuments } from '../api/documents';
 import { fetchWorkspaceEntities } from '../api/palette';
-import { goToPages, goToSections, isModuleOff, namesOneThing, quickActions, sectionAt, switchedOffAt } from '../navigation';
+import { goToPages, goToPluginPages, goToSections, isModuleOff, namesOneThing, quickActions, sectionAt, switchedOffAt } from '../navigation';
 import type { ModulesOff } from '../navigation';
 import type { EntityKind, NamedEntity } from '../api/palette';
 import activityIcon from '../assets/activity.svg';
@@ -20,11 +20,13 @@ import lockKeyholeIcon from '../assets/lock-keyhole.svg';
 import memoryIcon from '../assets/memory.svg';
 import networkIcon from '../assets/network.svg';
 import pinIcon from '../assets/pin.svg';
+import puzzleIcon from '../assets/puzzle.svg';
 import plusIcon from '../assets/plus.svg';
 import searchIcon from '../assets/search.svg';
 import bugIcon from '../assets/bug.svg';
 import toolIcon from '../assets/tool.svg';
 import type { PinHere } from '../session/pagePins';
+import { usePluginPages } from '../session/pluginPages';
 import { rememberVisit, useRecentlyOpened } from '../session/recentlyOpened';
 import { matches, useRecentShortcut, usePaletteShortcut } from '../session/shortcut';
 import styles from './CommandPalette.module.css';
@@ -277,9 +279,14 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
    * one could be updated and the other not. Now a page carries its own answer to
    * "how is this found", and this only decides which of them apply right now.
    */
+  const pluginPages = usePluginPages();
   const commands = useMemo<Command[]>(
-    () => goToPages({ workspacePath: workspace, showAdmin, showChat, off: modulesOff }),
-    [workspace, showAdmin, showChat, modulesOff],
+    () => [
+      ...goToPages({ workspacePath: workspace, showAdmin, showChat, off: modulesOff }),
+      // The plugins' pages, drawn with the puzzle piece the sidebars give them.
+      ...goToPluginPages(pluginPages, { workspacePath: workspace, showAdmin, off: modulesOff }).map((page) => ({ ...page, icon: puzzleIcon })),
+    ],
+    [workspace, showAdmin, showChat, modulesOff, pluginPages],
   );
 
   /**

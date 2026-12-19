@@ -50,7 +50,7 @@ export interface WorkspaceConnectionDialogProps {
   admin?: boolean;
 }
 
-const TYPES: ConnectionType[] = ['SLACK', 'SMTP', 'IMAP', 'SMPP', 'REDDIT', 'HTTP'];
+const TYPES: ConnectionType[] = ['SLACK', 'TEAMS', 'SMTP', 'IMAP', 'SMPP', 'REDDIT', 'HTTP'];
 const AUTH_TYPES: AuthType[] = ['NONE', 'API_KEY', 'BEARER_TOKEN', 'BASIC'];
 
 const TYPE_LABELS: Record<ConnectionType, string> = {
@@ -59,6 +59,7 @@ const TYPE_LABELS: Record<ConnectionType, string> = {
   IMAP: t('Email inbox (IMAP)'),
   SMPP: t('Text messages (SMPP)'),
   REDDIT: 'Reddit',
+  TEAMS: t('Microsoft Teams bot'),
   HTTP: t('HTTP endpoint'),
 };
 
@@ -159,6 +160,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   const [mailFolder, setMailFolder] = useState('');
   /** A Reddit app's client id; its secret is `secret`. */
   const [clientId, setClientId] = useState('');
+  /** A Teams bot's directory; its app id is `clientId`, its client secret `secret`. */
+  const [tenantId, setTenantId] = useState('');
   const [headers, setHeaders] = useState<HttpHeader[]>([{ name: '', value: '' }]);
   const [agentHttpPaths, setAgentHttpPaths] = useState(false);
   const [agentHttpMethods, setAgentHttpMethods] = useState<string[]>(READING_METHODS);
@@ -261,6 +264,10 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   const mailServer = mail || imap || smpp;
   /** A Reddit app: Reddit's one API, so no address, and an id and a secret to ask it with. */
   const reddit = type === 'REDDIT';
+  /** A Teams bot: the Bot Framework, so no address either, and an app id, a tenant and a secret. */
+  const teams = type === 'TEAMS';
+  /** A kind that is an app asking for its own token: no address, no auth type, no headers. */
+  const app = reddit || teams;
   const securities = imap ? IMAP_SECURITY : smpp ? SMPP_SECURITY : SECURITY;
   const complete =
     name.trim() !== '' &&
@@ -280,6 +287,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         secret.answered
       : reddit
         ? clientId.trim() !== '' && secret.answered
+      : teams
+        ? clientId.trim() !== '' && tenantId.trim() !== '' && secret.answered
       : // A mail server has to be told who it sends as. The login is not
         // required: a relay inside a network often authenticates nobody.
         // From a preset there is always a login and its password, and the
@@ -365,11 +374,19 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   // A result stays only while it describes what is on the form.
   useEffect(() => {
     setTested(null);
-  }, [choice, url, authType, headers, smtpPort, smtpSecurity, smtpUsername, clientId, JSON.stringify(clientCertificate.sending), JSON.stringify(clientKey.sending), JSON.stringify(clientKeyPassword.sending)]);
+  }, [choice, url, authType, headers, smtpPort, smtpSecurity, smtpUsername, clientId, tenantId, JSON.stringify(clientCertificate.sending), JSON.stringify(clientKey.sending), JSON.stringify(clientKeyPassword.sending)]);
 
   /** Whether there is enough to ask about: a kind, and where it is. The name is not needed to test. */
   const testable =
-    type !== '' && !secret.unchosen && (slack ? secret.answered : reddit ? clientId.trim() !== '' && secret.answered : url.trim() !== '' || defaulted);
+    type !== '' &&
+    !secret.unchosen &&
+    (slack
+      ? secret.answered
+      : reddit
+        ? clientId.trim() !== '' && secret.answered
+        : teams
+          ? clientId.trim() !== '' && tenantId.trim() !== '' && secret.answered
+          : url.trim() !== '' || defaulted);
 
   /**
    * The header rows as a save sends them, or a refusal thrown in words - caught
@@ -405,9 +422,11 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         // in itself, last, so anything sent here would only be overwritten. A
         // mail server has a login of its own and no auth type to choose.
         // Nor for Reddit, whose address is Reddit's API and whose app asks for its own token.
-        url: slack || reddit ? undefined : url.trim(),
-        authType: slack || reddit ? undefined : mailServer ? 'NONE' : authType,
-        ...(reddit ? { clientId: clientId.trim() } : {}),
+        // Nor for a Teams bot, whose answers go where each message came from.
+        url: slack || app ? undefined : url.trim(),
+        authType: slack || app ? undefined : mailServer ? 'NONE' : authType,
+        ...(app ? { clientId: clientId.trim() } : {}),
+        ...(teams ? { tenantId: tenantId.trim() } : {}),
         /*
          * Each field's answer, in the names this mutation gives it: one of the
          * two, never both. Sending the pair is refused rather than resolved by
@@ -450,8 +469,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         smtpFrom: mail ? smtpFrom.trim() || (preset !== null ? smtpUsername.trim() : '') : smpp ? smtpFrom.trim() : undefined,
         smtpSecurity: mailServer ? smtpSecurity : undefined,
         ...(imap ? { mailFolder: mailFolder.trim() || undefined } : {}),
-        headers: slack || mailServer || reddit ? [] : sendable(headers),
-        ...(mailServer || reddit ? {} : { agentHttpPaths, agentHttpMethods }),
+        headers: slack || mailServer || app ? [] : sendable(headers),
+        ...(mailServer || app ? {} : { agentHttpPaths, agentHttpMethods }),
         ...(pluginKind?.fields?.length ? { pluginFields: pluginFieldValues(pluginKind.fields, fieldValues) } : {}),
     };
   }
@@ -608,7 +627,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
             )}
           </div>
 
-          {!slack && !reddit && (
+          {!slack && !app && (
           <div className={styles.field}>
             <span className={styles.labelWithHint}>
               <label className={styles.label} htmlFor="workspace-connection-url">
@@ -852,6 +871,71 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
             </>
           )}
 
+          {teams && (
+            <>
+              <div className={styles.field}>
+                <span className={styles.labelWithHint}>
+                  <label className={styles.label} htmlFor="workspace-connection-teams-app">
+                    {t("Bot's app ID")}
+                  </label>
+                  <FieldHint label={t("Bot's app ID")}>
+                    {t('The Azure Bot\'s Microsoft App ID, under its Configuration - the same ID the Teams package was made with. Once the connection is added, its page shows the messaging endpoint to paste into that Configuration.')}
+                  </FieldHint>
+                </span>
+                <div className={styles.inputWrapper}>
+                  <input
+                    id="workspace-connection-teams-app"
+                    name="clientId"
+                    className={`${styles.input} ${styles.inputMono}`}
+                    type="text"
+                    value={clientId}
+                    onChange={(event) => setClientId(event.target.value)}
+                    placeholder="00000000-0000-0000-0000-000000000000"
+                    spellCheck={false}
+                    required
+                    data-testid="workspace-connection-teams-app"
+                  />
+                </div>
+              </div>
+              <div className={styles.field}>
+                <span className={styles.labelWithHint}>
+                  <label className={styles.label} htmlFor="workspace-connection-teams-tenant">
+                    {t('Tenant ID')}
+                  </label>
+                  <FieldHint label={t('Tenant ID')}>
+                    {t('Your organisation\'s directory: in the Azure portal, Microsoft Entra ID, then Overview, then Tenant ID. The bot is single-tenant, so its tokens come from here.')}
+                  </FieldHint>
+                </span>
+                <div className={styles.inputWrapper}>
+                  <input
+                    id="workspace-connection-teams-tenant"
+                    name="tenantId"
+                    className={`${styles.input} ${styles.inputMono}`}
+                    type="text"
+                    value={tenantId}
+                    onChange={(event) => setTenantId(event.target.value)}
+                    placeholder="00000000-0000-0000-0000-000000000000"
+                    spellCheck={false}
+                    required
+                    data-testid="workspace-connection-teams-tenant"
+                  />
+                </div>
+              </div>
+              <SecretField
+                id="workspace-connection-teams-secret"
+                label={t('Client secret')}
+                field={secret}
+                options={secrets}
+                variablesPath={`/workspace/${workspaceId}/variables`}
+                placeholder={t('Enter secret...')}
+                hint={t("A client secret of the bot's app registration: in the Azure Bot's Configuration, Manage Password, then New client secret. Stored encrypted.")}
+                onSource={(next) => chooseSource(secret, next)}
+                onValue={() => setError(null)}
+                onVariable={() => setError(null)}
+              />
+            </>
+          )}
+
           {reddit && (
             <>
               <div className={styles.field}>
@@ -892,7 +976,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
             </>
           )}
 
-          {!slack && !mailServer && !reddit && (
+          {!slack && !mailServer && !app && (
           <div className={styles.field}>
             <label className={styles.label} htmlFor="workspace-connection-auth">
               {t('Auth Type')}
@@ -917,7 +1001,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
           </div>
           )}
 
-          {!slack && !mailServer && !reddit && authType !== 'NONE' && (
+          {!slack && !mailServer && !app && authType !== 'NONE' && (
             <SecretField
               id="workspace-connection-secret"
               label={t('Token / Key')}
@@ -955,8 +1039,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
             />
           )}
 
-          {!slack && !mailServer && !reddit && <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} compact />}
-          {!mailServer && !reddit && type !== '' && (
+          {!slack && !mailServer && !app && <HeaderRowsEditor headers={headers} onChange={setHeaders} variables={variables} compact />}
+          {!mailServer && !app && type !== '' && (
             <AgentHttpPathsField
               allowed={agentHttpPaths}
               onAllowed={setAgentHttpPaths}

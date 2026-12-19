@@ -29,6 +29,7 @@ export type ConfirmKind =
   | 'switchServerRelease'
   | 'removeServerRelease'
   | 'removeProvider'
+  | 'removePersonalMcpServer'
   | 'removeModel'
   | 'removeCertificate'
   | 'removeArtifact'
@@ -77,6 +78,7 @@ const DESTRUCTIVE = new Set<ConfirmKind>([
   'removeImageSizePreset',
   'removeServerRelease',
   'removeProvider',
+  'removePersonalMcpServer',
   'removeModel',
   'removeCertificate',
   'removeArtifact',
@@ -310,6 +312,11 @@ export function ConfirmDialog({ subject, kind, detail, onClose, onConfirm }: Con
     removeProvider: {
       title: t('Remove provider'),
       message: <>{t('The provider leaves this workspace, and every model reached through it goes with it:')} {name}</>,
+      button: submitting ? t('Removing…') : t('Remove'),
+    },
+    removePersonalMcpServer: {
+      title: t('Remove MCP server'),
+      message: <>{t('Your agents stop using it, in every workspace, and its token or key is forgotten:')} {name}</>,
       button: submitting ? t('Removing…') : t('Remove'),
     },
     removeModel: {

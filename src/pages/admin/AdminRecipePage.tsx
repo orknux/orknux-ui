@@ -10,6 +10,7 @@ import { timeAgo } from '../../api/tools';
 import chevronDown12Icon from '../../assets/chevron-down-12.svg';
 import fileTextIcon from '../../assets/file-text.svg';
 import { AdminSidebar } from '../../components/AdminSidebar';
+import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { AppShell } from '../../components/AppShell';
 import { BackLink } from '../../components/BackLink';
 import { FieldHint } from '../../components/FieldHint';
@@ -26,6 +27,8 @@ import { t, tf } from '../../i18n';
 export interface AdminRecipePageProps {
   session: SessionUser;
   onSignOut?: () => void;
+  /** One of a workspace's own recipes, under AI -> Boxes: moved only among its catalogs, and extending its own or the installation's. */
+  workspaceId?: string;
 }
 
 /**
@@ -34,8 +37,10 @@ export interface AdminRecipePageProps {
  * and description are fields of their own, because a box shows them in an
  * agent's briefing and the text is only read when it is opened.
  */
-export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
+export function AdminRecipePage({ session, onSignOut, workspaceId }: AdminRecipePageProps) {
   const { recipeId = '' } = useParams();
+  const scoped = workspaceId !== undefined && workspaceId !== '';
+  const recipesBase = scoped ? `/workspace/${workspaceId}/boxes/recipes` : '/admin/recipes';
   const navigate = useNavigate();
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [catalogs, setCatalogs] = useState<RecipeCatalog[]>([]);
@@ -111,10 +116,26 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
             bold: styles.mdBold,
             italic: styles.mdItalic,
           }),
-        { known: shape.paramKnown, unknown: shape.paramUnknown },
+        { known: shape.paramKnown, unknown: shape.paramUnknown, problem: shape.paramProblem },
+        new Set(problems.map((one) => one.start)),
       ),
-    [content, known],
+    [content, known, problems],
   );
+
+  /**
+   * Takes the editor to a problem: selected, and scrolled to a third of the
+   * way down. Selecting alone did not scroll a textarea that had not had the
+   * focus, and "Line 74" named a line nobody could count - the text wraps.
+   */
+  function goTo(problem: { start: number; end: number }) {
+    const area = proseRef.current;
+    if (area === null) return;
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(problem.start, problem.end);
+    const point = caretPoint(area, problem.start);
+    area.scrollTop = Math.max(0, area.scrollTop + point.top - area.clientHeight / 3);
+    followProse();
+  }
 
   /** Opens, narrows or closes the list at the caret, after a change or a move. */
   function complete(area: HTMLTextAreaElement) {
@@ -173,7 +194,12 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
 
   useEffect(() => {
     let current = true;
-    Promise.all([fetchRecipe(recipeId), fetchRecipeCatalogs(), fetchRecipes()])
+    Promise.all([
+      fetchRecipe(recipeId),
+      fetchRecipeCatalogs(scoped ? { workspaceId } : {}),
+      // What it may extend: a workspace's recipe its own or the installation's, the installation's only its own.
+      fetchRecipes(undefined, scoped ? { workspaceId, withInstallation: true } : {}),
+    ])
       .then(([found, held, every]) => {
         if (current) setAll(every);
         if (!current) return;
@@ -188,7 +214,7 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
     return () => {
       current = false;
     };
-  }, [recipeId]);
+  }, [recipeId, scoped, workspaceId]);
 
   async function handleSave() {
     if (recipe === null || saving) return;
@@ -220,7 +246,7 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
     if (recipe === null || !window.confirm(`Delete "${recipe.name}"?`)) return;
     try {
       await deleteRecipe(recipe.id);
-      navigate(`/admin/recipes?catalog=${recipe.catalogId}`);
+      navigate(`${recipesBase}?catalog=${recipe.catalogId}`);
     } catch (cause) {
       setSaveError(cause instanceof Error ? cause.message : t('Could not delete the recipe.'));
     }
@@ -229,11 +255,11 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
   const changed = () => setSaved(false);
 
   return (
-    <AppShell scrollContent title={recipe?.name} user={shellUser(session)} onSignOut={onSignOut} sidebar={<AdminSidebar active="boxes" />}>
+    <AppShell scrollContent title={recipe?.name} user={shellUser(session)} onSignOut={onSignOut} sidebar={scoped ? <WorkspaceSidebar workspaceId={workspaceId} /> : <AdminSidebar active="boxes" />}>
       <header className={styles.headerBlock}>
         <p className={styles.breadcrumbs}>
-          <BackLink to="/admin/recipes" label={t('Recipes')} />
-          <Link className={styles.crumbLink} to="/admin/recipes">
+          <BackLink to={recipesBase} label={t('Recipes')} />
+          <Link className={styles.crumbLink} to={recipesBase}>
             {t('Recipes')}
           </Link>
           <span className={styles.crumbSeparator}>/</span>
@@ -370,15 +396,11 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
                       <button
                         type="button"
                         className={shape.problemGo}
-                        onClick={() => {
-                          const area = proseRef.current;
-                          if (area === null) return;
-                          area.focus();
-                          area.setSelectionRange(problem.start, problem.end);
-                        }}
+                        onClick={() => goTo(problem)}
+                        title={tf('Line {line}', { line: problem.line })}
                         data-recipe-text-problem={problem.severity}
                       >
-                        {tf('Line {line}', { line: problem.line })}
+                        {problem.text.length > 60 ? `${problem.text.slice(0, 59)}…` : problem.text}
                       </button>
                       <span>{problem.message}</span>
                     </li>
@@ -479,7 +501,7 @@ export function AdminRecipePage({ session, onSignOut }: AdminRecipePageProps) {
                 )}
               </div>
               <div className={styles.panelSection}>
-                <RecipeUsedBy uses={recipe.usedBy ?? []} />
+                <RecipeUsedBy uses={recipe.usedBy ?? []} workspaceId={scoped ? workspaceId : null} />
               </div>
               <div className={styles.metadata}>
                 <span className={styles.metadataLabel}>{t('Last modified')}</span>

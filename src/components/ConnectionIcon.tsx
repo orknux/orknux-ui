@@ -2,6 +2,7 @@ import type { ConnectionType } from '../api/integrations';
 import inboxIcon from '../assets/inbox.svg';
 import mailIcon from '../assets/mail.svg';
 import messageIcon from '../assets/message-square.svg';
+import botMessageIcon from '../assets/bot-message-square.svg';
 import plugIcon from '../assets/plug.svg';
 import rssIcon from '../assets/rss.svg';
 import slackIcon from '../assets/slack.svg';
@@ -15,6 +16,8 @@ const ICONS: Record<ConnectionType, string> = {
   SMPP: messageIcon,
   // What a Reddit connection is for: the feeds it reads. No vendor's mark, as for every kind but Slack.
   REDDIT: rssIcon,
+  // A bot people write to; no vendor's mark, as for every kind but Slack.
+  TEAMS: botMessageIcon,
   HTTP: plugIcon,
 };
 

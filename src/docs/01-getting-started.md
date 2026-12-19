@@ -294,8 +294,6 @@ to another machine.
 
 The interface is in English and in Polish; what the
 server refuses is said in the same language, because a form that asks in one
-and refuses in another is worse than one that asks in English throughout. The interface is in English and in Polish; what the
-server refuses is said in the same language, because a form that asks in one
 and refuses in another is worse than one that asks in English throughout.
 
 **Time Zone** decides the zone every date and time in the interface is drawn
@@ -335,6 +333,62 @@ and My Claude Code each connect with a pairing link made here, and are listed
 here with when they last spoke. The corner of every page shows a pill for each,
 lit while it is connected. [Your browser and your computer](/docs/21-your-computer)
 describes them, and [Orknux Shell](/docs/20-shell) the terminal.
+
+## Linking your Slack account
+
+**Linking your Slack account** to your Orknux account is how Orknux knows who is
+writing when you message the Orknux bot in a Slack **direct message**. A linked
+direct message is your own conversation, as your own chat here is: it uses your
+private memories, your own MCP servers (Integrations → Private MCP Servers), your Chrome through the Orknux
+extension and your computer through Orknux for Windows, and if you administer the workspace, a request for a grant reaches you
+there as a message with Approve and Reject buttons.
+
+It takes one press. Write to the Orknux bot in a direct message: the first time
+you do, or whenever you send `link` or ask it to link your account, the bot posts
+a **Link my account** button. It opens Orknux - signing you in first if it has
+to - and asks you to confirm which Slack user it links to which Orknux account;
+press **Link my account**, and the bot says in Slack that it is done. The
+button's link is made for you alone, works once and runs out in fifteen
+minutes; never forward it, because whoever opens it and confirms becomes the one
+your direct messages act as. The page names both accounts for exactly that
+reason. When a tool needs to know who you are - your browser, say - and you are
+not linked yet, the bot posts the button by itself.
+
+Once linked, send `pair` to the bot for your Chrome: it posts **Install the
+extension** and **Pair my Chrome**. The second opens a page holding a pairing
+link made for you - copy it, open the Orknux extension's side panel in Chrome,
+paste it into **Server** and press **Connect**. It works once and runs out in a
+few minutes; `pair` again makes another. A browser tool that finds your Chrome
+not connected posts the same two buttons by itself. A desktop tool that finds no
+computer of yours connected does the same for Orknux for Windows: **Install Orknux
+for Windows** and **Pair my computer**, whose link you paste into its **Server**
+field. Neither link is ever handed to the agent: a session can be read by others,
+and these links act as you. Your browser and your computer are used only from a
+direct message with the bot, never from a channel, a private one included: everybody
+in it would read what they show.
+
+From Orknux instead, **Preferences -> Slack -> Link a Slack account** makes a
+one-time code, shown as a line like `link K7QM4XPA` with a **Copy** button: send
+that line to the bot in a direct message, and the page says **Linked as @you**
+when it arrives. The code lasts ten minutes; **New code** makes another.
+
+Every linked account is listed in the same section, each with **Unlink**. The
+code works only in a direct message: sent in a channel it is ignored and stays
+unused, and a message carrying one starts no workflow. A channel, a private one
+included, never uses anybody's private things, so linking changes nothing there.
+The bot needs the `message.im` event and the `im:history` scope to hear a direct
+message at all.
+
+The app's **Home** tab in Slack says whether you are linked: *Linked to Orknux*
+with your Orknux account, the server and since when, and where to unlink - and
+under *Your clients*, whether your Chrome extension, Orknux for Windows or Linux
+and My Claude Code are connected now, with where to install what is not; or *Not
+linked* with a **Link my account** button, the same one-time button a direct
+message offers, which runs out in fifteen minutes - open Home again for a new
+one. For the tab to show anything, the Slack app needs two settings on
+api.slack.com: *App Home* → **Home Tab** switched on, and *Event Subscriptions* →
+*Subscribe to bot events* → **`app_home_opened`**. Reinstall the app to the
+workspace after adding the event.
 
 ## What is where
 

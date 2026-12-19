@@ -1,0 +1,67 @@
+/* The card and its heading, as every list page draws them (see WorkspaceWorkflowsPage.module.css). */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  width: 100%;
+  padding: var(--space-24);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  overflow: clip;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-16);
+}
+
+.titleGroup {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--text-xl);
+  line-height: 27px;
+  color: var(--color-text-primary);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: var(--text-base);
+  color: var(--color-text-secondary);
+}
+
+.headerSpacer {
+  flex: 1 0 0;
+}
+
+/* Who drew what is inside: the frame is the plugin's, and the reader should know whose it is. */
+.from {
+  flex: none;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+/*
+ * The plugin's document. No border and no background of its own, so what it
+ * draws sits in the card as the interface's own content does; it is as tall as
+ * what it holds, which it reports, so the card scrolls with the page rather
+ * than the frame scrolling inside it.
+ */
+.frame {
+  display: block;
+  width: 100%;
+  min-height: 120px;
+  border: 0;
+  background: transparent;
+  color-scheme: normal;
+}

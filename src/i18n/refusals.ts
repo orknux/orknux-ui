@@ -473,6 +473,8 @@ const PL: Record<string, string> = {
 
   // --- boxes ---------------------------------------------------------------
   BoxNotFound: 'Nie ma skrzynki {id}',
+  WorkspaceBoxRecipeOverrideOff:
+    'Obszary robocze idą za przepisami administratora w każdej skrzynce: wybieranie przepisów instalacji w {box} jest wyłączone w Ustawieniach administracyjnych. Własne przepisy tego obszaru roboczego wciąż można jej dać.',
   BoxNameTaken: 'Skrzynka o nazwie „{name}” już istnieje',
   BoxLabelRequired: 'Skrzynka potrzebuje etykiety - to po niej agent dostaje do niej dostęp',
   LocalBoxNotEditable: 'Lokalnej skrzynki nie zmienia się tutaj. Jej etykieta to zawsze local, a ustawienia są w ustawieniach administratora',

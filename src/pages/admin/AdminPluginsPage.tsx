@@ -1,3 +1,4 @@
+import { forgetPluginPages } from '../../session/pluginPages';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -336,6 +337,8 @@ export function AdminPluginsPage({ session, onSignOut }: AdminPluginsPageProps) 
       .then((found) => {
         setPlugins(found);
         setLoading(false);
+        // A plugin loaded, switched or removed may have added or taken away a page the menus list.
+        forgetPluginPages();
       })
       .catch((cause: unknown) => {
         setPlugins(null);
@@ -633,6 +636,7 @@ export function AdminPluginsPage({ session, onSignOut }: AdminPluginsPageProps) 
     setNotice(null);
     try {
       const changed = await setPluginEnabled(plugin.id, enabled);
+      forgetPluginPages();
       setPlugins((current) =>
         current === null ? current : current.map((one) => (one.id === changed.id ? changed : one)),
       );

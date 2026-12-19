@@ -15,7 +15,6 @@ import {
   fetchLlmSession,
   fetchSessionWriting,
   fetchLlmSessionEvents,
-  sessionTranscriptCsvUrl,
   removeLlmSession,
   fetchLlmSessionFamily,
   fetchSessionScratchpads,
@@ -57,6 +56,7 @@ import trashIcon from '../../assets/trash-2.svg';
 import { fetchSessionTodos } from '../../api/todos';
 import { fetchSessionWatchers } from '../../api/watchers';
 import type { Watcher } from '../../api/watchers';
+import { SessionExportDialog } from './ScratchpadExportDialog';
 import { statusLabel as watcherStatus, duration } from './WorkspaceWatchersPage';
 import { fetchSessionTimers } from '../../api/sessionTimers';
 import type { SessionTimer } from '../../api/sessionTimers';
@@ -82,7 +82,7 @@ import styles from './SessionDetailPage.module.css';
 import { BoxOutput } from './BoxOutput';
 import { SessionFlags } from './SessionFlags';
 import { t, tf } from '../../i18n';
-import { moment, zoned } from '../../session/timeZone';
+import { formatAt, moment } from '../../session/timeZone';
 import { Select } from '../../components/Select';
 
 export interface SessionDetailPageProps {
@@ -99,7 +99,7 @@ const BOX_POLL_MS = 2000;
 /** "14:03:27" - a box log is read within one sitting, so the day is on hover. */
 function clockOf(iso: string): string {
   const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? iso : at.toLocaleTimeString(undefined, zoned());
+  return Number.isNaN(at.getTime()) ? iso : formatAt(at, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 }
 
 function parsed(data: string): unknown {
@@ -284,14 +284,14 @@ function readable(kind: LlmSessionEventKind, content: string | null): string {
 function timeOfDay(iso: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return iso;
-  return at.toLocaleTimeString(undefined, zoned({ hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }));
+  return formatAt(at, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 }
 
 /** Which day a line falls on, so a fortnight of conversation is not one wall. */
 function dayOf(iso: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return '';
-  return at.toLocaleDateString(undefined, zoned({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }));
+  return formatAt(at, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /**
@@ -1020,6 +1020,8 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
    * one at a time when one is opened.
    */
   const [scratchpads, setScratchpads] = useState<SessionScratchpad[] | null>(null);
+  /** Whether the dialog choosing what goes into the scratchpads .zip is open. */
+  const [exportingPads, setExportingPads] = useState(false);
   const loadScratchpads = useCallback(() => {
     if (sessionId === '') return;
     fetchSessionScratchpads(sessionId)
@@ -1622,16 +1624,19 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
                     <img src={refreshIcon} alt="" width={14} height={14} />
                     {t('Refresh')}
                   </button>
-                  {/* The whole transcript, not the page on screen, as the search and kinds narrow it. */}
-                  <a
+                  {/*
+                    The session's one Export: the whole transcript - not the page on screen, as the search and kinds
+                    narrow it - and its scratchpads where it has some, chosen in a dialog.
+                  */}
+                  <button
+                    type="button"
                     className={styles.refresh}
-                    href={sessionTranscriptCsvUrl(held.id, search, kinds)}
-                    download
-                    data-testid="session-export-csv"
+                    onClick={() => setExportingPads(true)}
+                    data-testid="session-export"
                   >
                     <img src={downloadIcon} alt="" width={14} height={14} />
-                    {t('Export CSV')}
-                  </a>
+                    {t('Export')}
+                  </button>
                   {/*
                     Picking the conversation up by hand.
 
@@ -2736,6 +2741,10 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
           }
         }}
       />
+      {/* Drawn for every session: the transcript is always there to export, the pads only where it has some. */}
+      {held !== null && (
+        <SessionExportDialog open={exportingPads} sessionId={held.id} pads={scratchpads ?? []} search={search} kinds={kinds} onClose={() => setExportingPads(false)} />
+      )}
     </AppShell>
   );
 }

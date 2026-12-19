@@ -15,6 +15,8 @@ export interface RecipeCatalog {
   createdBy: string;
   /** The one every box starts with: renamed, never deleted. */
   isDefault: boolean;
+  /** The workspace it belongs to; null for the installation's. */
+  workspaceId: string | null;
 }
 
 export interface Recipe {
@@ -35,6 +37,8 @@ export interface Recipe {
   marketVersion: number | null;
   /** Edited here since that version was copied, so an update would overwrite the edits. */
   marketEdited: boolean;
+  /** The workspace its catalog belongs to; null for the installation's. */
+  workspaceId: string | null;
   /** The id (key) and name of the recipe it extends; null for none. */
   extendsKey?: string | null;
   extendsName?: string | null;
@@ -122,9 +126,9 @@ export interface RecipeInput {
   bindings?: RecipeBinding[];
 }
 
-const CATALOG_FIELDS = 'id name recipeCount grantedTo createdAt createdBy isDefault';
+const CATALOG_FIELDS = 'id name recipeCount grantedTo createdAt createdBy isDefault workspaceId';
 const RECIPE_FIELDS =
-  'id catalogId catalogName name key description content enabled lastModifiedAt lastModifiedBy marketSlug marketVersion marketEdited extendsKey extendsName';
+  'id catalogId catalogName name key description content enabled lastModifiedAt lastModifiedBy marketSlug marketVersion marketEdited extendsKey extendsName workspaceId';
 /** One recipe read whole, for its editor: its parameters, what it gives its parents, and what it inherits. */
 const PARAMETER_FIELDS = 'name label description kind default required secretSet';
 const BINDING_FIELDS = 'name value catalog variable';
@@ -132,16 +136,33 @@ const RECIPE_DETAIL_FIELDS = `${RECIPE_FIELDS} parameters { ${PARAMETER_FIELDS} 
   chainParameters { parameter { ${PARAMETER_FIELDS} } declaredIn binding { ${BINDING_FIELDS} } boundBy implicit }`;
 const GRANT_FIELDS = `boxId catalogIds recipes { recipe { ${RECIPE_FIELDS} } visibility }`;
 
-export async function fetchRecipeCatalogs(): Promise<RecipeCatalog[]> {
-  return (await graphql<{ boxRecipeCatalogs: RecipeCatalog[] }>(`query { boxRecipeCatalogs { ${CATALOG_FIELDS} } }`)).boxRecipeCatalogs;
+/**
+ * Which recipes a call is about: the installation's (no workspace), or one
+ * workspace's - with the installation's before them where `withInstallation`,
+ * which a workspace reads to choose what its boxes show and what its recipes
+ * extend.
+ */
+export interface RecipeScope {
+  workspaceId?: string | null;
+  withInstallation?: boolean;
 }
 
-/** One catalog's, or every recipe when no catalog is named. */
-export async function fetchRecipes(catalogId?: string): Promise<Recipe[]> {
+export async function fetchRecipeCatalogs(scope: RecipeScope = {}): Promise<RecipeCatalog[]> {
   return (
-    await graphql<{ boxRecipes: Recipe[] }>(`query ($c: ID) { boxRecipes(catalogId: $c) { ${RECIPE_FIELDS} } }`, {
-      c: catalogId ?? null,
-    })
+    await graphql<{ boxRecipeCatalogs: RecipeCatalog[] }>(
+      `query ($w: ID, $i: Boolean) { boxRecipeCatalogs(workspaceId: $w, withInstallation: $i) { ${CATALOG_FIELDS} } }`,
+      { w: scope.workspaceId ?? null, i: scope.withInstallation ?? null },
+    )
+  ).boxRecipeCatalogs;
+}
+
+/** One catalog's, or every recipe of the scope when no catalog is named. */
+export async function fetchRecipes(catalogId?: string, scope: RecipeScope = {}): Promise<Recipe[]> {
+  return (
+    await graphql<{ boxRecipes: Recipe[] }>(
+      `query ($c: ID, $w: ID, $i: Boolean) { boxRecipes(catalogId: $c, workspaceId: $w, withInstallation: $i) { ${RECIPE_FIELDS} } }`,
+      { c: catalogId ?? null, w: scope.workspaceId ?? null, i: scope.withInstallation ?? null },
+    )
   ).boxRecipes;
 }
 
@@ -149,11 +170,12 @@ export async function fetchRecipe(id: string): Promise<Recipe | null> {
   return (await graphql<{ boxRecipe: Recipe | null }>(`query ($id: ID!) { boxRecipe(id: $id) { ${RECIPE_DETAIL_FIELDS} } }`, { id })).boxRecipe;
 }
 
-export async function createRecipeCatalog(name: string): Promise<RecipeCatalog> {
+/** The installation's, or with `workspaceId` that workspace's - given at once to every box, in that workspace. */
+export async function createRecipeCatalog(name: string, workspaceId?: string | null): Promise<RecipeCatalog> {
   return (
     await graphql<{ createBoxRecipeCatalog: RecipeCatalog }>(
-      `mutation ($n: String!) { createBoxRecipeCatalog(name: $n) { ${CATALOG_FIELDS} } }`,
-      { n: name },
+      `mutation ($n: String!, $w: ID) { createBoxRecipeCatalog(name: $n, workspaceId: $w) { ${CATALOG_FIELDS} } }`,
+      { n: name, w: workspaceId ?? null },
     )
   ).createBoxRecipeCatalog;
 }
@@ -339,4 +361,72 @@ export async function setAgentRecipeMark(agentId: string, boxId: string, recipeI
 export async function fetchAgentRecipePreview(agentId: string, recipeId: string): Promise<string> {
   return (await graphql<{ agentRecipePreview: string }>('query ($a: ID!, $r: ID!) { agentRecipePreview(agentId: $a, recipeId: $r) }', { a: agentId, r: recipeId }))
     .agentRecipePreview;
+}
+
+/** A box as a workspace lists it: nothing of its address or token, which are the administrator's. */
+export interface WorkspaceBox {
+  id: string;
+  name: string;
+  kind: 'LOCAL' | 'REMOTE';
+  label: string | null;
+  /** Whether this workspace chooses the installation's recipes on it - and Admin Settings allow that. */
+  recipesOverridden: boolean;
+  /** Recipes this workspace's agents meet on it, Always or Offer. */
+  shownRecipes: number;
+  /** Of those, the workspace's own. */
+  ownRecipes: number;
+  /** This workspace's agents granted its label. */
+  agents: number;
+}
+
+export interface WorkspaceBoxRecipeGrants {
+  boxId: string;
+  boxName: string;
+  overrideAllowed: boolean;
+  overridden: boolean;
+  catalogIds: string[];
+  recipes: { recipe: Recipe; visibility: RecipeVisibility }[];
+  /** What the administrator assigned: what overriding starts from, and what not overriding shows. */
+  adminCatalogIds: string[];
+  adminRecipes: { recipe: Recipe; visibility: RecipeVisibility }[];
+}
+
+const WORKSPACE_GRANT_FIELDS = `boxId boxName overrideAllowed overridden catalogIds recipes { recipe { ${RECIPE_FIELDS} } visibility }
+  adminCatalogIds adminRecipes { recipe { ${RECIPE_FIELDS} } visibility }`;
+
+export async function fetchWorkspaceBoxes(workspaceId: string): Promise<WorkspaceBox[]> {
+  return (
+    await graphql<{ workspaceBoxes: WorkspaceBox[] }>(
+      'query ($w: ID!) { workspaceBoxes(workspaceId: $w) { id name kind label recipesOverridden shownRecipes ownRecipes agents } }',
+      { w: workspaceId },
+    )
+  ).workspaceBoxes;
+}
+
+export async function fetchWorkspaceBoxRecipeGrants(workspaceId: string, boxId: string): Promise<WorkspaceBoxRecipeGrants> {
+  return (
+    await graphql<{ workspaceBoxRecipeGrants: WorkspaceBoxRecipeGrants }>(
+      `query ($w: ID!, $b: ID!) { workspaceBoxRecipeGrants(workspaceId: $w, boxId: $b) { ${WORKSPACE_GRANT_FIELDS} } }`,
+      { w: workspaceId, b: boxId },
+    )
+  ).workspaceBoxRecipeGrants;
+}
+
+/** Replaces what the workspace holds for the box; `override` false lets the installation's recipes follow the administrator again. */
+export async function saveWorkspaceBoxRecipeGrants(
+  workspaceId: string,
+  boxId: string,
+  override: boolean,
+  catalogIds: string[],
+  always: string[],
+  hidden: string[],
+): Promise<WorkspaceBoxRecipeGrants> {
+  return (
+    await graphql<{ setWorkspaceBoxRecipeGrants: WorkspaceBoxRecipeGrants }>(
+      `mutation ($w: ID!, $b: ID!, $o: Boolean!, $c: [ID!]!, $a: [ID!]!, $h: [ID!]!) {
+         setWorkspaceBoxRecipeGrants(workspaceId: $w, boxId: $b, override: $o, catalogIds: $c, always: $a, hidden: $h) { ${WORKSPACE_GRANT_FIELDS} }
+       }`,
+      { w: workspaceId, b: boxId, o: override, c: catalogIds, a: always, h: hidden },
+    )
+  ).setWorkspaceBoxRecipeGrants;
 }

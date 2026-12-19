@@ -747,6 +747,38 @@ takes the whole folder from everybody at once.
 Each catalog has its own search, a filter by who wrote a memory and a sort, since
 a catalog somebody has been adding to for a year is longer than a page.
 
+### Exporting and importing memories
+
+The download button beside a catalog's name saves that catalog, and the one at
+the top of the catalog list saves every catalog you can open - the workspace's,
+and your own private one. Each asks for a format: a .zip with a folder per
+catalog and a Markdown file per memory, its title, authors and dates at the top,
+or one .csv with a row per memory. Both open anywhere without Orknux.
+
+The import button does the reverse. Beside a catalog's name it imports into
+that catalog; at the top of the list it makes a new one, named after the file
+unless you name it. It takes either file the export writes, or a CSV of your own
+with `title` and `content` columns. A title the catalog lacks is added, one whose
+text differs is updated, and one already the same is left alone; tick *Delete
+memories the file does not hold* to make the catalog hold exactly the file. A
+file with one bad row - no title, no text, a title twice - imports nothing, and
+a file of several catalogs imports the one you name.
+
+### Keeping a catalog in step from a workflow
+
+Where the facts live somewhere else - a wiki, a sheet, a ticket queue - a
+workflow can copy them into a catalog on a schedule, so the agents holding it
+know what the source says today. Make an action of the *Plugin action* kind and
+choose **Orknux — Sync a memory catalog from a file**. It takes the catalog's
+name, the file and *prune*, and does what the import button does: the file is
+CSV text as it is, or a .zip or .csv as base64 or a `data:` address, so an HTTP
+Request step fetching a CSV, or a function building one, can hand it straight
+on. It hands on how many memories it created, updated, left alone and removed.
+
+What a workflow writes is marked as written by `workflow`, on the card and in
+the audit log. It reaches only the workspace's own catalogs, never anybody's
+private one.
+
 ## Sessions
 
 ![Every conversation this workspace's agents have kept, and how much was said in

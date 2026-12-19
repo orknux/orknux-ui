@@ -66,6 +66,18 @@
   color: var(--color-text-muted);
 }
 
+.addButtonHold {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.addButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  /* The hint is on the wrapper around it; the button itself takes no pointer at all. */
+  pointer-events: none;
+}
+
 .addButton {
   flex-shrink: 0;
   padding: var(--space-8) var(--space-14);

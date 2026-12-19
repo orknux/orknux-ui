@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import type { Workspace } from '../api/workspaces';
-import { sectionAt, sectionLinks } from '../navigation';
+import { pluginPagePath, pluginPageWhere, sectionAt, sectionLinks } from '../navigation';
 import type { Where } from '../navigation';
 import { rememberWorkspace } from '../session/lastWorkspace';
 import { cachedWorkspaces, loadWorkspaces } from '../session/workspaces';
 import { useModulesOff } from '../session/modules';
+import { usePluginPages } from '../session/pluginPages';
+import puzzleIcon from '../assets/puzzle.svg';
 import { SidebarNavItem } from './AppShell';
 
 export interface WorkspaceSidebarProps {
@@ -78,8 +80,14 @@ export function WorkspaceSidebar({ workspaceId, onWorkspacesLoaded }: WorkspaceS
    */
   const administered = (workspaces ?? cachedWorkspaces())?.find((one) => one.id === workspaceId)?.administered === true;
   // A module switched off in Admin -> Settings -> Modules is in nobody's menu, administrators' included.
-  const links = sectionLinks(here?.goTo.where ?? FALLBACK, `/workspace/${workspaceId}`, modulesOff ?? undefined)
+  // A plugin's page names its section in its address; every other page is in the section it walks up to.
+  const where = pluginPageWhere(pathname) ?? here?.goTo.where ?? FALLBACK;
+  const links = sectionLinks(where, `/workspace/${workspaceId}`, modulesOff ?? undefined)
     .filter((link) => link.access !== 'workspace-admin' || administered);
+  // The plugins' pages listed under this section, after the section's own: the server's list, not the registry's.
+  const added = usePluginPages()
+    .filter((page) => page.perspective !== 'ADMIN' && page.perspective === where.toUpperCase())
+    .map((page) => ({ key: `${page.plugin}/${page.name}`, label: page.title, to: pluginPagePath(page, `/workspace/${workspaceId}`) }));
 
   return (
     <>
@@ -96,9 +104,12 @@ export function WorkspaceSidebar({ workspaceId, onWorkspacesLoaded }: WorkspaceS
           icon={link.icon}
           /* The pattern, not the address: `/workspace/1` and `/workspace/2` are
              the same entry of the same menu. */
-          active={link.path === here?.path}
+          active={link.path === here?.path && pluginPageWhere(pathname) === undefined}
           to={link.to}
         />
+      ))}
+      {added.map((link) => (
+        <SidebarNavItem key={link.key} label={link.label} icon={puzzleIcon} active={pathname === link.to} to={link.to} />
       ))}
     </>
   );

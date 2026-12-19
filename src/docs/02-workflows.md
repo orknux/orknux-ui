@@ -699,6 +699,10 @@ and a call made outside any workspace is refused. A workspace's own functions
 and tools may call it as they are; a plugin needs `CONNECTIONS_QUERY` granted by
 an administrator. A new function's stub names it.
 
+To keep a memory catalog in step with something outside, use the Orknux action
+*Sync a memory catalog from a file*, which the Memory section of *Models and
+agents* describes.
+
 ### Talking to Slack through a connection
 
 A Slack connection's tokens never cross into the script either, yet a function

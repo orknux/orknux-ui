@@ -30,6 +30,7 @@ import { ConnectionIcon } from '../../components/ConnectionIcon';
 import { Loader } from '../../components/Loader';
 import { ordered, useTableSort } from '../../components/tableSort';
 import { McpServerDialog } from '../../components/McpServerDialog';
+import { PrivateMcpServers } from './PrivateMcpServers';
 import { WorkspaceConnectionDialog } from '../../components/WorkspaceConnectionDialog';
 import { CompactPagination } from '../../components/CompactPagination';
 import { SearchBox, SearchRow } from '../../components/SearchBox';
@@ -467,6 +468,9 @@ export function WorkspaceIntegrationsPage({ session, onSignOut }: WorkspaceInteg
           />
         )}
       </section>
+
+      {/* The signed-in person's own servers, beside the workspace's: theirs in every workspace, never anybody else's conversation. */}
+      <PrivateMcpServers admin={session.admin} />
 
       <section className={styles.card}>
         <div className={styles.cardHeader}>
