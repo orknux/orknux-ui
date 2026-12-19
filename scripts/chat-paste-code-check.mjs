@@ -160,11 +160,14 @@ const band = () =>
     const boxRect = box.getBoundingClientRect();
     const rect = block.getBoundingClientRect();
     const fences = [...block.querySelectorAll('[data-composer-fence]')].map((one) => getComputedStyle(one).backgroundColor);
-    // Covered solid, so the backticks the box draws beneath are gone - dimmed, they read as three dots in the corner.
+    // Faint, not covered (issue #9): a solid cover left a three-character gap with what follows looking indented. The veil is
+    // translucent - the backticks show through dimmed - and sits on the backticks only.
     const solid = [...block.querySelectorAll('[data-composer-fence]')].every((one) => {
       const colour = getComputedStyle(one).backgroundColor;
-      const alpha = colour.match(/rgba?\([^)]*,\s*([\d.]+)\)$/);
-      return !/transparent/.test(colour) && (alpha === null || /color\(/.test(colour) ? !/ \/ 0?\.\d/.test(colour) : parseFloat(alpha[1]) >= 0.99) && /^`{3,}$/.test(one.textContent ?? '');
+      // rgba(r, g, b, a) or, for a colour-mix, color(srgb r g b / a); no alpha written means fully opaque.
+      const alpha = colour.match(/rgba\([^)]*,\s*([\d.]+)\)$/) ?? colour.match(/\/\s*([\d.]+)\)$/);
+      const opacity = alpha === null ? 1 : parseFloat(alpha[1]);
+      return !/transparent/.test(colour) && opacity > 0.2 && opacity < 0.95 && /^`{3,}$/.test(one.textContent ?? '');
     });
     const label = getComputedStyle(block.querySelector('[data-composer-fence]'), '::after').content;
     return {
@@ -246,7 +249,7 @@ await page.waitForTimeout(200);
       drawn.fences.length === 2 && drawn.fences.every((one) => !/rgba\(0, 0, 0, 0\)|transparent/.test(one)),
       `and its two fence lines are veiled (${JSON.stringify(drawn.fences)})`,
     );
-    record(drawn.solid, `the backticks alone are covered solid - nothing typed after them is hidden (${JSON.stringify(drawn.fences)})`);
+    record(drawn.solid, `the backticks alone are veiled faint, not covered - no gap, and nothing typed after them is hidden (${JSON.stringify(drawn.fences)})`);
     record(drawn.label === 'none' || drawn.label === 'normal' || drawn.label === '""', `and a fence with a language draws no label over the box either (${drawn.label})`);
     record(drawn.sameFont, 'the overlay is in the same font, size and line height as the box, so its lines break where the box breaks them');
   }
