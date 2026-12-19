@@ -8,6 +8,9 @@
  *   query - the editor says how many issues a query finds, and what is wrong
  *           with one that names a status the workspace has not got
  *   move  - a card dragged to another column is that issue in that status
+ *   add   - + Add issue on a column files a new issue in that status, moves an
+ *           existing issue into it, and says when an added issue does not match
+ *           the board's query
  *   menu  - the issue list and every board are a menu on the left, the list
  *           first, with New board in it rather than over the board
  *   page  - the board says its name with a way back to the issues, in the
@@ -39,7 +42,8 @@ const { createIssueBoard } = await graphql(
   'mutation($w: ID!, $n: String!, $q: String!) { createIssueBoard(workspaceId: $w, name: $n, query: $q) { id } }',
   { w: WORKSPACE, n: marker, q: `labels = ${marker}` },
 );
-const statusOf = async () => (await graphql('query($w: ID!, $n: Int!) { workspaceIssue(workspaceId: $w, number: $n) { status } }', { w: WORKSPACE, n: createIssue.number })).workspaceIssue.status;
+const statusOf = async (number = createIssue.number) => (await graphql('query($w: ID!, $n: Int!) { workspaceIssue(workspaceId: $w, number: $n) { status } }', { w: WORKSPACE, n: number })).workspaceIssue.status;
+const createdExtra = [];
 
 try {
   await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/boards?board=${createIssueBoard.id}`, { waitUntil: 'domcontentloaded' });
@@ -163,6 +167,37 @@ try {
       record(held === undefined && !(await heads()).includes(colName), 'column: removed, the status is gone');
     }
 
+    // Add issue: create a new issue in a column (filtered board warns it does not match query).
+    const addTarget = statuses.find((one) => one !== target);
+    const addedTitle = `Added in col ${marker}`;
+    await page.locator(`[data-column-add-issue="${addTarget}"]`).click();
+    await page.getByTestId('column-add-issue-title').fill(addedTitle);
+    await page.getByTestId('column-add-issue-submit').click();
+    const notice = page.getByTestId('board-notice');
+    const warned = await notice.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    const addedRow = (await graphql(
+      'query($w: ID!, $q: String!) { workspaceIssues(workspaceId: $w, search: $q, size: 5) { content { id number status } } }',
+      { w: WORKSPACE, q: addedTitle },
+    )).workspaceIssues.content[0] ?? null;
+    if (addedRow !== null) createdExtra.push(addedRow.id);
+    record(addedRow !== null && addedRow.status === addTarget, `add: new issue filed in ${addTarget} (${addedRow?.status})`);
+    record(warned && addedRow !== null && (await notice.innerText()).includes(`#${addedRow.number}`), 'add: filtered board warns when new issue does not match its query');
+
+    // Add issue (Existing): pick an existing issue by #number and move it into another column.
+    if (addedRow !== null) {
+      const moveTarget = statuses.find((one) => one !== addTarget);
+      await page.locator(`[data-column-add-issue="${moveTarget}"]`).click();
+      await page.getByTestId('column-add-issue-mode-existing').click();
+      await page.getByTestId('column-add-issue-search').fill(`#${addedRow.number}`);
+      const pick = page.locator(`[data-column-add-issue-pick="${addedRow.number}"]`);
+      const foundExisting = await pick.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+      if (foundExisting) {
+        await pick.click();
+        await page.waitForTimeout(1200);
+      }
+      record(foundExisting && (await statusOf(addedRow.number)) === moveTarget, `add: existing issue moved into ${moveTarget} (${await statusOf(addedRow.number)})`);
+    }
+
     // The issue list has the same menu.
     await page.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
     const listNav = page.getByTestId('issues-nav');
@@ -201,6 +236,7 @@ try {
   const left = (await graphql('query($w: ID!) { issueStatuses(workspaceId: $w) { id label } }', { w: WORKSPACE }).catch(() => ({ issueStatuses: [] }))).issueStatuses.filter((one) => one.label.startsWith('Zz col '));
   for (const one of left) await graphql('mutation($id: ID!) { removeIssueStatus(id: $id) }', { id: one.id }).catch(() => undefined);
   await graphql('mutation($id: ID!) { deleteIssueBoard(id: $id) }', { id: createIssueBoard.id }).catch(() => undefined);
+  for (const id of createdExtra) await graphql('mutation($id: ID!) { deleteIssue(id: $id) }', { id }).catch(() => undefined);
   await graphql('mutation($id: ID!) { deleteIssue(id: $id) }', { id: createIssue.id }).catch(() => undefined);
 }
 

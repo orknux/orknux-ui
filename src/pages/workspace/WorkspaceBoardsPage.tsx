@@ -14,15 +14,19 @@ import type { IssueBoard, IssueBoardDrawn, IssueCard, IssueQueryCheck } from '..
 import {
   ASSIGNEE_KIND_LABEL,
   addIssueStatus,
+  createIssue,
   fetchAssignees,
+  fetchIssue,
   fetchIssueLabels,
   fetchIssueStatuses,
   fetchIssueTypes,
+  fetchIssues,
   removeIssueStatus,
   reorderIssueStatuses,
+  statusLabel,
   updateIssueStatus,
 } from '../../api/issues';
-import type { IssueStatusDefinition } from '../../api/issues';
+import type { IssueStatusDefinition, Issue } from '../../api/issues';
 import type { SessionUser } from '../../api/session';
 import { initialsOf } from '../../api/users';
 import { AppShell } from '../../components/AppShell';
@@ -98,6 +102,13 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [movingColumn, setMovingColumn] = useState<string | null>(null);
+  const [addingIssue, setAddingIssue] = useState<{ status: string; mode: 'new' | 'existing' } | null>(null);
+  const [newIssueTitle, setNewIssueTitle] = useState('');
+  const [existingSearch, setExistingSearch] = useState('');
+  const [existingFound, setExistingFound] = useState<Issue[]>([]);
+  const [existingLoading, setExistingLoading] = useState(false);
+  const [addingBusy, setAddingBusy] = useState(false);
+  const [notice, setNotice] = useState<{ number: number; columnLabel: string } | null>(null);
 
   const definitionOf = (status: string) => statuses.find((one) => one.key === status) ?? null;
 
@@ -179,13 +190,16 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
     return held;
   }, [workspaceId]);
 
-  const loadBoard = useCallback(async (id: string) => {
+  const loadBoard = useCallback(async (id: string): Promise<IssueBoardDrawn | null> => {
     setError(null);
     try {
-      setDrawn(await fetchIssueBoard(id));
+      const next = await fetchIssueBoard(id);
+      setDrawn(next);
+      return next;
     } catch (cause) {
       setDrawn(null);
       setError(cause instanceof Error ? cause.message : t('The board could not be read.'));
+      return null;
     }
   }, []);
 
@@ -203,9 +217,54 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
   }, [loadBoards]);
 
   useEffect(() => {
+    setAddingIssue(null);
+    setNotice(null);
     if (chosen !== null) void loadBoard(chosen);
     else setDrawn(null);
   }, [chosen, loadBoard]);
+
+  // Search existing workspace issues when moving one into a column, checking #number directly too.
+  useEffect(() => {
+    if (addingIssue === null || addingIssue.mode !== 'existing') return;
+    let current = true;
+    const term = existingSearch.trim();
+    const numericMatch = /^#?(\d+)$/.exec(term);
+    setExistingLoading(true);
+    const timer = window.setTimeout(() => {
+      Promise.all([
+        fetchIssues(workspaceId, { search: term || undefined, size: 10, order: 'UPDATED', ascending: false }),
+        numericMatch !== null ? fetchIssue(workspaceId, Number(numericMatch[1])).catch(() => null) : Promise.resolve(null),
+      ])
+        .then(([page, byNumber]) => {
+          if (!current) return;
+          const combined: Issue[] = [];
+          const seen = new Set<string>();
+          if (byNumber !== null) {
+            combined.push(byNumber);
+            seen.add(byNumber.id);
+          }
+          for (const one of page.content) {
+            if (!seen.has(one.id)) {
+              combined.push(one);
+              seen.add(one.id);
+            }
+          }
+          setExistingFound(combined.filter((one) => one.status !== addingIssue.status).slice(0, 8));
+        })
+        .catch((cause) => {
+          if (!current) return;
+          setExistingFound([]);
+          setError(cause instanceof Error ? cause.message : t('Could not search issues.'));
+        })
+        .finally(() => {
+          if (current) setExistingLoading(false);
+        });
+    }, 200);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [addingIssue, existingSearch, workspaceId]);
 
   // The query checked as it is typed: whether it reads, and how many issues it finds.
   const checking = useRef(0);
@@ -241,6 +300,66 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
     await deleteIssueBoard(board.id).catch(() => false);
     const held = await loadBoards();
     setSearchParams(held.length > 0 ? { board: held[0].id } : {});
+  }
+
+  function openAddIssue(status: string, mode: 'new' | 'existing' = 'new') {
+    setMenuFor(null);
+    setAdding(null);
+    setRenaming(null);
+    setError(null);
+    setNotice(null);
+    setNewIssueTitle('');
+    setExistingSearch('');
+    setExistingFound([]);
+    setExistingLoading(false);
+    setAddingIssue({ status, mode });
+  }
+
+  function closeAddIssue() {
+    setAddingIssue(null);
+    setNewIssueTitle('');
+    setExistingSearch('');
+    setExistingFound([]);
+    setExistingLoading(false);
+  }
+
+  async function revealAdded(boardId: string, status: string, columnLabel: string, issue: { id: string; number: number }) {
+    const next = await loadBoard(boardId);
+    const visible = next?.columns.find((col) => col.status === status)?.issues.some((card) => card.id === issue.id) ?? true;
+    if (!visible) setNotice({ number: issue.number, columnLabel });
+  }
+
+  async function submitNewIssue(status: string, columnLabel: string) {
+    const title = newIssueTitle.trim();
+    if (title === '' || drawn === null || addingBusy) return;
+    setError(null);
+    setNotice(null);
+    setAddingBusy(true);
+    try {
+      const made = await createIssue({ workspaceId, title, status });
+      closeAddIssue();
+      await revealAdded(drawn.board.id, status, columnLabel, made);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('The issue could not be added.'));
+    } finally {
+      setAddingBusy(false);
+    }
+  }
+
+  async function pickExistingIssue(issue: Issue, status: string, columnLabel: string) {
+    if (drawn === null || addingBusy) return;
+    setError(null);
+    setNotice(null);
+    setAddingBusy(true);
+    try {
+      await moveIssueTo(issue.id, status);
+      closeAddIssue();
+      await revealAdded(drawn.board.id, status, columnLabel, issue);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('The issue could not be moved.'));
+    } finally {
+      setAddingBusy(false);
+    }
   }
 
   async function drop(status: string) {
@@ -342,6 +461,20 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
         )}
 
         {error !== null && <p className={styles.error} role="alert">{error}</p>}
+        {notice !== null && (
+          <p className={styles.notice} role="status" data-testid="board-notice">
+            <span>
+              {tf('Issue #{number} was added to {column}, but does not match this board’s query.', {
+                number: String(notice.number),
+                column: notice.columnLabel,
+              })}
+            </span>
+            <Link to={`/workspace/${workspaceId}/issues/${notice.number}`} className={styles.noticeLink}>
+              {tf('Open #{number}', { number: String(notice.number) })}
+            </Link>
+            <button type="button" className={styles.noticeDismiss} onClick={() => setNotice(null)} aria-label={t('Dismiss')}>×</button>
+          </p>
+        )}
 
         {boards === null ? (
           <Loader />
@@ -394,6 +527,8 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                         onClick={() => setMenuFor((was) => (was === column.status ? null : column.status))}>⋯</button>
                       {menuFor === column.status && (
                         <span className={styles.columnMenu} role="menu">
+                          <button type="button" role="menuitem" data-column-menu-add-issue={column.status}
+                            onClick={() => openAddIssue(column.status)}>{t('Add issue')}</button>
                           <button type="button" role="menuitem" onClick={() => { setMenuFor(null); setRenaming({ status: column.status, label: column.label }); }}>{t('Rename')}</button>
                           <button type="button" role="menuitem" disabled={statuses.findIndex((one) => one.key === column.status) <= 0}
                             onClick={() => void moveColumn(column.status, statuses.findIndex((one) => one.key === column.status) - 1)}>{t('Move left')}</button>
@@ -437,8 +572,114 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                         )}
                       </Link>
                     ))}
-                    {column.issues.length === 0 && <span className={styles.none}>{t('Nothing here')}</span>}
+                    {column.issues.length === 0 && addingIssue?.status !== column.status && <span className={styles.none}>{t('Nothing here')}</span>}
                   </div>
+                  {addingIssue?.status === column.status ? (
+                    <div className={styles.addIssueBox} data-column-add-issue-form={column.status}>
+                      <div className={styles.addIssueModes} role="tablist" aria-label={t('Add issue')}>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={addingIssue.mode === 'new'}
+                          className={addingIssue.mode === 'new' ? styles.addIssueModeOn : styles.addIssueMode}
+                          data-testid="column-add-issue-mode-new"
+                          onClick={() => setAddingIssue({ status: column.status, mode: 'new' })}
+                        >{t('New')}</button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={addingIssue.mode === 'existing'}
+                          className={addingIssue.mode === 'existing' ? styles.addIssueModeOn : styles.addIssueMode}
+                          data-testid="column-add-issue-mode-existing"
+                          onClick={() => {
+                            setExistingSearch('');
+                            setExistingFound([]);
+                            setAddingIssue({ status: column.status, mode: 'existing' });
+                          }}
+                        >{t('Existing')}</button>
+                      </div>
+                      {addingIssue.mode === 'new' ? (
+                        <form
+                          className={styles.addIssueForm}
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            void submitNewIssue(column.status, column.label);
+                          }}
+                        >
+                          <input
+                            className={styles.addIssueInput}
+                            value={newIssueTitle}
+                            autoFocus
+                            disabled={addingBusy}
+                            placeholder={t('Issue title')}
+                            aria-label={t('Issue title')}
+                            data-testid="column-add-issue-title"
+                            onChange={(event) => setNewIssueTitle(event.target.value)}
+                            onKeyDown={(event) => { if (event.key === 'Escape') closeAddIssue(); }}
+                          />
+                          <div className={styles.addIssueActions}>
+                            <button
+                              type="submit"
+                              className={styles.addIssueSubmit}
+                              disabled={addingBusy || newIssueTitle.trim() === ''}
+                              data-testid="column-add-issue-submit"
+                            >{t('Add')}</button>
+                            <button type="button" className={styles.addIssueCancel} disabled={addingBusy}
+                              onClick={closeAddIssue}>{t('Cancel')}</button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div className={styles.addIssueForm}>
+                          <input
+                            className={styles.addIssueInput}
+                            value={existingSearch}
+                            autoFocus
+                            disabled={addingBusy}
+                            placeholder={t('Search by # or title')}
+                            aria-label={t('Search by # or title')}
+                            data-testid="column-add-issue-search"
+                            onChange={(event) => setExistingSearch(event.target.value)}
+                            onKeyDown={(event) => { if (event.key === 'Escape') closeAddIssue(); }}
+                          />
+                          <div className={styles.addIssueResults} data-testid="column-add-issue-results">
+                            {existingLoading ? (
+                              <span className={styles.addIssueHint}>{t('Searching…')}</span>
+                            ) : existingFound.length === 0 ? (
+                              <span className={styles.addIssueHint}>{t('No matching issues outside this column.')}</span>
+                            ) : (
+                              existingFound.map((one) => (
+                                <button
+                                  key={one.id}
+                                  type="button"
+                                  className={styles.addIssueResult}
+                                  disabled={addingBusy}
+                                  data-column-add-issue-pick={one.number}
+                                  onClick={() => void pickExistingIssue(one, column.status, column.label)}
+                                >
+                                  <span className={styles.addIssueResultTop}>
+                                    <span className={styles.number}>#{one.number}</span>
+                                    <span className={styles.addIssueResultStatus}>{statusLabel(one.status, statuses)}</span>
+                                  </span>
+                                  <span className={styles.addIssueResultTitle}>{one.title}</span>
+                                </button>
+                              ))
+                            )}
+                          </div>
+                          <div className={styles.addIssueActions}>
+                            <button type="button" className={styles.addIssueCancel} disabled={addingBusy}
+                              onClick={closeAddIssue}>{t('Cancel')}</button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.addIssue}
+                      data-column-add-issue={column.status}
+                      onClick={() => openAddIssue(column.status)}
+                    >{t('+ Add issue')}</button>
+                  )}
                 </div>
               ))}
               {adding === null ? (

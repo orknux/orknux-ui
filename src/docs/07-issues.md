@@ -418,7 +418,11 @@ field's values: the workspace's statuses, types, labels and people, or a date
 (Ctrl+Space asks anywhere). It checks the query as you type and says how many
 issues it finds, or what is wrong and at which character, marking it in the text - a status, type or
 person the workspace does not have is an error rather than an empty board. A
-board draws at most 500 cards and says so when there are more.
+board draws at most 500 cards and says so when there are more. Each column
+also offers **+ Add issue** (and **Add issue** in the column menu) to file a
+new issue directly in that status or move an existing issue into it; if a
+board’s query does not match what was added, the board says so with a link to
+the issue.
 
 ## Notifications
 
