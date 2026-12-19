@@ -636,8 +636,16 @@
   overflow-y: auto;
 }
 
+/* An entry and, beside it, the pin that keeps it at the top of the list. */
+.pickerRow {
+  display: flex;
+  align-items: stretch;
+}
+
 .pickerEntry,
 .pickerEntryCurrent {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-8);
@@ -672,6 +680,40 @@
 .pickerEntry:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/*
+ * Out of sight until the row is hovered or the pin is reached by keyboard, so a
+ * long list is not a column of pins; a pinned one stays drawn, in the accent,
+ * because that is how somebody sees at a glance what they pinned.
+ */
+.pickerPin {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.pickerRow:hover .pickerPin,
+.pickerPin:focus-visible,
+.pickerPinOn {
+  opacity: 1;
+}
+
+.pickerPin:hover {
+  background: var(--color-border);
+}
+
+/* A touch screen has no hover to reveal it with. */
+@media (hover: none) {
+  .pickerPin {
+    opacity: 1;
+  }
 }
 
 .pickerNote {
