@@ -122,6 +122,40 @@
   --color-badge-workspace: #14532d;
   --color-badge-integration: #3b0764;
 
+  /*
+   * Issue types, coloured by their name - issue #29.
+   *
+   * A type is free text per workspace (`bug`, `feature`, `shell-thing`,
+   * whatever a team files), so there is no colour to store on it and nobody to
+   * agree one with: these ten are the whole vocabulary. A type's name is hashed
+   * into one of them, which is what makes the colour the same on the board, in
+   * the list and on the issue page without any of the three asking the server,
+   * and the same after a reload, in another browser, on another installation.
+   *
+   * Seven names are pinned to a slot by hand rather than hashed, because they
+   * carry an expectation the hash cannot know about: a bug is red and a feature
+   * is green in every tracker anybody has used, and a `bug` that turns up amber
+   * because a neighbouring workspace renamed a type reads as a bug triaged
+   * somewhere. The rest of the ring is left to the hash.
+   *
+   * Each pair is the dark value and the light one: the same hue stepped for the
+   * surface it sits on, as the accent and the presence colours are. The word is
+   * drawn in the colour itself over a 14% tint of the same on the surface, and
+   * the weakest of the twenty word-on-badge combinations measures 4.9:1, past
+   * the 4.5:1 WCAG AA asks of text this size. The badge itself is
+   * `styles/issueTypeBadge.module.css`.
+   */
+  --issue-type-1: #f87171; /* red */
+  --issue-type-2: #4ade80; /* green */
+  --issue-type-3: #60a5fa; /* blue */
+  --issue-type-4: #a1a1aa; /* grey */
+  --issue-type-5: #c084fc; /* purple */
+  --issue-type-6: #fbbf24; /* amber */
+  --issue-type-7: #fb923c; /* orange */
+  --issue-type-8: #2dd4bf; /* teal */
+  --issue-type-9: #f472b6; /* pink */
+  --issue-type-10: #a3e635; /* lime */
+
   --color-amber-soft: rgba(245, 158, 11, 0.1);
 
   /*
@@ -463,6 +497,18 @@
   --color-badge-agent: #e0e7ff;
   --color-badge-workspace: #dcfce7;
   --color-badge-integration: #ede9fe;
+
+  /* The same ten hues, stepped down to carry a word on a light surface. */
+  --issue-type-1: #b91c1c;
+  --issue-type-2: #166534;
+  --issue-type-3: #1e40af;
+  --issue-type-4: #52525b;
+  --issue-type-5: #7e22ce;
+  --issue-type-6: #92400e;
+  --issue-type-7: #9a3412;
+  --issue-type-8: #115e59;
+  --issue-type-9: #9d174d;
+  --issue-type-10: #3f6212;
 
   /* Shadows are cast by light, so they soften rather than deepen. */
   --shadow-card: 0 8px 16px rgba(24, 24, 27, 0.08);
