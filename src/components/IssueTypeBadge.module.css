@@ -1,0 +1,14 @@
+/*
+ * The type badge. Colour comes from the inline `--issue-type-<tone>-*` pair
+ * the component sets; everything else is the shape the list's old tag had, so
+ * a row reads the same width and height it did.
+ */
+.badge {
+  display: inline-block;
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  white-space: nowrap;
+}

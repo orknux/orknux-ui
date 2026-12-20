@@ -1583,6 +1583,12 @@ export const TESTS = [
     /* An issue and a board are made for the check and removed at the end. */
   },
   {
+    name: 'issue-type-colour-check',
+    what: 'an issue type is drawn in its own colour on a board and in the list, the same colour in both, a bug and a feature differ, and an untyped card has no badge',
+    needs: ['workspace'],
+    /* Issues and a board are made for the check over GraphQL and removed at the end. */
+  },
+  {
     name: 'chat-error-clears-check',
     what: "an error under the chat that only said the server could not be reached clears once it answers again, and a refusal stays",
     needs: ['workspace'],

@@ -48,6 +48,7 @@ import type { IssueFaces } from '../../components/IssueFaces';
 import type { MentionMarks } from '../../components/mentionMarks';
 import { AssigneePicker } from '../../components/AssigneePicker';
 import { AttachmentViewer } from '../../components/AttachmentViewer';
+import { IssueTypeBadge } from '../../components/IssueTypeBadge';
 import { BackLink } from '../../components/BackLink';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DeleteIssueDialog } from '../../components/DeleteIssueDialog';
@@ -1636,6 +1637,9 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                     </option>
                   ))}
                 </Select>
+                {typeId !== '' && types.some((type) => type.id === typeId) && (
+                  <IssueTypeBadge name={types.find((type) => type.id === typeId)?.name ?? ''} />
+                )}
               </div>
 
               <AssigneePicker workspaceId={workspaceId} chosen={assignee} onChoose={setAssignee} />
