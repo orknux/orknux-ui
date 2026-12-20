@@ -663,3 +663,70 @@
 .addIssueCancel:hover:not(:disabled) {
   color: var(--color-text-primary);
 }
+
+/* ---- The issue beside the board ---- */
+
+/* The row, once an issue is open: the menu, the board, the handle, the panel. */
+.layoutWithPanel {
+  align-items: stretch;
+  gap: 0;
+}
+
+.layoutWithPanel > :first-child {
+  margin-right: var(--space-16);
+}
+
+/*
+ * The card whose issue is open: the accent border that a card being dropped on
+ * wears, so one colour means "this is the one" wherever it is drawn.
+ */
+.cardOpen,
+.cardOpen:hover {
+  border-color: var(--color-accent-brand);
+  background: var(--color-accent-brand-soft);
+}
+
+/* The panel scrolls in the window beside the board, and stays where it is while the board scrolls. */
+.panel {
+  position: sticky;
+  top: 0;
+  flex: none;
+  align-self: flex-start;
+  box-sizing: border-box;
+  max-height: calc(100dvh - 200px);
+  min-height: 320px;
+  overflow-y: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+}
+
+.panelHandle {
+  align-self: stretch;
+}
+
+/*
+ * A phone's width, or anything too narrow for two things side by side: the
+ * panel is the screen and the board is under it. Fixed over the shell rather
+ * than a column of its own, so it does not push the board off to be scrolled
+ * to, and Escape and the close control put the board back.
+ */
+@media (max-width: 900px) {
+  .panel {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    width: 100% !important;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .layoutWithPanel .panelHandle.panelHandle {
+    display: none;
+  }
+
+  .layoutWithPanel > :first-child {
+    margin-right: 0;
+  }
+}

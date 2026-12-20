@@ -1,6 +1,6 @@
 import { copyText } from '../../components/clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ClipboardEvent as ReactClipboardEvent } from 'react';
+import type { ClipboardEvent as ReactClipboardEvent, ComponentProps, ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { formatSize, isShowable } from '../../api/attachments';
@@ -34,6 +34,7 @@ import type {
   IssueAttachment,
   IssueEvent,
   IssueHistory,
+  IssueInput,
   IssueStatus,
   IssueStatusDefinition,
   IssueType,
@@ -137,10 +138,73 @@ function subjectOf(workspaceId: string, number: string): string {
  */
 export function WorkspaceIssuePage(props: WorkspaceIssuePageProps) {
   const { workspaceId = '', number = '' } = useParams();
-  return <Issue key={subjectOf(workspaceId, number)} {...props} />;
+  return <Issue key={subjectOf(workspaceId, number)} {...props} workspaceId={workspaceId} number={number} />;
 }
 
-function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
+/**
+ * What a board hands the issue when it draws it in a panel beside itself.
+ *
+ * The panel is this page's own parts - the same `Issue` below, the same
+ * description, links, linked issues, tasks, comments and side fields - and not
+ * a second drawing of them. What differs is only what a page has and a panel
+ * has not: no shell around it, no way back to a list, no Share, Move or Delete
+ * (they are on the full page, one link away), and a different answer to "when
+ * is a change saved", which is why this is a prop and not a copy.
+ */
+export interface IssuePanelOptions {
+  /** Where the full page is, for the link that leaves the board. */
+  fullPage: string;
+  /** The way the address was reached, handed to the full page so its arrow leads back. */
+  fullPageState?: unknown;
+  onClose: () => void;
+  /**
+   * The issue as it stands now: after it loads and after every change made in
+   * the panel, so the card on the board is what the panel says without anybody
+   * reloading anything.
+   */
+  onChanged: (issue: Issue) => void;
+  /** Whether the panel holds writing the server has not been told about, for the board to ask before closing it. */
+  onDirty: (dirty: boolean) => void;
+  /**
+   * Where the board says the issue is, or null while it is not a card on it.
+   *
+   * A card dragged to another column changes this, and the panel follows. Read
+   * when it *changes*: the panel's own change goes out through `onChanged` and
+   * comes back here equal to what the panel already shows.
+   */
+  status: IssueStatus | null;
+}
+
+export interface WorkspaceIssuePanelProps {
+  session: SessionUser;
+  workspaceId: string;
+  number: number;
+  panel: IssuePanelOptions;
+}
+
+/** One issue, drawn beside a board. Keyed by the issue, so another card is another issue's state. */
+export function WorkspaceIssuePanel({ session, workspaceId, number, panel }: WorkspaceIssuePanelProps) {
+  return <Issue key={subjectOf(workspaceId, String(number))} session={session} workspaceId={workspaceId} number={String(number)} panel={panel} />;
+}
+
+interface IssueProps extends WorkspaceIssuePageProps {
+  workspaceId: string;
+  /** What the address says, or the empty string for an issue not yet filed. */
+  number: string;
+  /** Present when this is drawn in a board's panel and not as a page. */
+  panel?: IssuePanelOptions;
+}
+
+/**
+ * Around what the issue draws: the application's shell for the page, and for a
+ * panel nothing, since the board it stands in already has one.
+ */
+function IssueFrame({ embedded, shell, children }: { embedded: boolean; shell: Omit<ComponentProps<typeof AppShell>, 'children'>; children: ReactNode }) {
+  if (embedded) return <div className={styles.panelFrame}>{children}</div>;
+  return <AppShell {...shell}>{children}</AppShell>;
+}
+
+function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
   /*
    * The address carries the number, not the row id.
    *
@@ -148,10 +212,18 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
    * `/issues/4` has to be that issue. Mutations still take the id, which is
    * why the loaded issue is what they are given.
    */
-  const { workspaceId = '', number = '' } = useParams();
   const navigate = useNavigate();
   const { pathname, state: arrivedWith } = useLocation();
   const creating = number === '';
+  /** Drawn in a board's panel rather than as the page: no shell, and side fields that save as they are changed. */
+  const embedded = panel !== undefined;
+  /*
+   * What the panel's board is told, held where the effects below can read the
+   * latest without being re-run by it: the board hands over a new function on
+   * every render of its own.
+   */
+  const panelRef = useRef(panel);
+  panelRef.current = panel;
 
   /** The Share menu next to Move, and what it last said ("Link copied", or the address where copying failed). */
   const [sharing, setSharing] = useState(false);
@@ -470,6 +542,35 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
       .catch(() => setDefinitions([]));
   }, [workspaceId]);
 
+  /*
+   * The panel keeps the board it stands beside up to date.
+   *
+   * Told after the issue loads and after everything done to it - a status, a
+   * label, a comment - because the card is drawn from the board's own copy and
+   * would otherwise say what it said when the board was read. On the issue and
+   * not on a field, so there is one place that says "something changed".
+   */
+  useEffect(() => {
+    if (issue !== null) panelRef.current?.onChanged(issue);
+  }, [issue]);
+
+  /*
+   * And the other way: a card dragged to another column while its panel is open.
+   *
+   * Only when the board's word changes. The panel's own change travels to the
+   * board through the effect above and comes back equal to what is already
+   * shown, so this does nothing then - and reading the issue's status here
+   * instead would put a status change back before the board had heard of it.
+   */
+  const boardStatus = panel?.status ?? null;
+  const heldStatus = useRef<IssueStatus | null>(null);
+  heldStatus.current = issue?.status ?? null;
+  useEffect(() => {
+    if (boardStatus === null || heldStatus.current === null || heldStatus.current === boardStatus) return;
+    setStatus(boardStatus);
+    setIssue((current) => (current === null ? current : { ...current, status: boardStatus }));
+  }, [boardStatus]);
+
   /**
    * Stores what the form holds.
    *
@@ -630,11 +731,73 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
    * workspace picker. The picker is the exit no click listener can see, so it
    * asks the guard itself; see `askBeforeLeaving`.
    */
+  /*
+   * Not in a panel. The guard puts an entry of its own on the history stack to
+   * catch Back, and a panel's Back is the board's: closing it. The board asks
+   * before it closes or switches a panel that holds writing - see `onDirty`.
+   */
   const guard = useLeaveGuard({
-    unsaved,
+    unsaved: unsaved && !embedded,
     backTo: issueList,
     save: () => save(false),
   });
+
+  /*
+   * What a panel would lose by being closed: the title and description as
+   * written, and a comment half-typed. The page leaves the comment out on
+   * purpose - its Save does not store it - but a panel is closed by a press of
+   * Escape or a click on another card, which is much easier to do by accident.
+   */
+  const panelDirty =
+    embedded &&
+    issue !== null &&
+    (title.trim() !== issue.title.trim() || description !== (issue.description ?? '') || comment.trim() !== '');
+  useEffect(() => {
+    if (!embedded) return undefined;
+    panelRef.current?.onDirty(panelDirty);
+    return () => panelRef.current?.onDirty(false);
+  }, [embedded, panelDirty]);
+
+  /**
+   * One field stored the moment it is changed, for the panel.
+   *
+   * The page keeps labels, type and assignee in the form until Save, which suits
+   * a page where Save is also how an issue is filed. Beside a board the point is
+   * to go down a column changing things, and a change that waits for a button
+   * the card does not show is a change the card does not show. Sent alone, so
+   * the title being typed is not stored by somebody choosing an assignee; on a
+   * refusal the box goes back to what the server holds.
+   */
+  async function storeAtOnce(change: IssueInput, back: () => void) {
+    if (issue === null) return;
+    setError(null);
+    try {
+      setIssue(await updateIssue(issue.id, change));
+    } catch (cause) {
+      back();
+      setError(cause instanceof Error ? cause.message : t('Could not save the issue.'));
+    }
+  }
+
+  function changeLabels(next: string[]) {
+    const before = labels;
+    setLabels(next);
+    if (embedded) void storeAtOnce({ labels: next }, () => setLabels(before));
+  }
+
+  function changeType(picked: string) {
+    const before = typeId;
+    setTypeId(picked);
+    if (embedded) void storeAtOnce({ typeId: picked }, () => setTypeId(before));
+  }
+
+  function changeAssignee(picked: Assignee | null) {
+    const before = assignee;
+    setAssignee(picked);
+    if (embedded) {
+      void storeAtOnce({ assigneeKind: picked?.kind ?? null, assigneeId: picked?.id ?? '' }, () => setAssignee(before));
+    }
+  }
 
   /*
    * Moving an issue along, in one click from wherever it is.
@@ -962,7 +1125,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
       setLabelDraft('');
       return;
     }
-    setLabels([...labels, wanted]);
+    changeLabels([...labels, wanted]);
     setLabelDraft('');
   }
 
@@ -999,13 +1162,16 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
   ].filter((file) => isShowable(file.contentType));
 
   return (
-    <AppShell
-      title={creating ? t('New issue') : issue === null ? undefined : `#${issue.number} ${issue.title}`}
-      user={shellUser(session)}
-      workspacePath={`/workspace/${workspaceId}`}
-      showAdmin={session.admin}
-      onSignOut={onSignOut}
-      sidebar={<WorkspaceSidebar workspaceId={workspaceId} />}
+    <IssueFrame
+      embedded={embedded}
+      shell={{
+        title: creating ? t('New issue') : issue === null ? undefined : `#${issue.number} ${issue.title}`,
+        user: shellUser(session),
+        workspacePath: `/workspace/${workspaceId}`,
+        showAdmin: session.admin,
+        onSignOut,
+        sidebar: <WorkspaceSidebar workspaceId={workspaceId} />,
+      }}
     >
       {loadError !== null ? (
         <section className={styles.card}>
@@ -1018,10 +1184,10 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
           <Loader />
         </section>
       ) : (
-        <section className={styles.card}>
-          <header className={styles.header}>
+        <section className={embedded ? `${styles.card} ${styles.cardPanel}` : styles.card}>
+          <header className={embedded ? `${styles.header} ${styles.headerPanel}` : styles.header}>
             <div className={styles.titleRow}>
-              <BackLink to={issueList} label={t('Issues')} />
+              {panel === undefined && <BackLink to={issueList} label={t('Issues')} />}
               {!creating && <span className={styles.number}>#{issue?.number}</span>}
               <input
                 className={styles.titleInput}
@@ -1034,12 +1200,20 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
             </div>
 
             <div className={styles.actions}>
+              {panel !== undefined && (
+                <>
+                  {/* Where the whole page is; a link, so Ctrl-click and the context menu work as on any link. */}
+                  <Link className={styles.ghost} to={panel.fullPage} state={panel.fullPageState}>
+                    {t('Open full page')}
+                  </Link>
+                </>
+              )}
               {/*
                 Administrators only, and the button is only drawn for them so
                 that it and the server's refusal agree - a button that exists
                 only to be told no is worse than no button.
               */}
-              {!creating && (
+              {!creating && !embedded && (
                 <span className={styles.shareHolder}>
                   <button
                     type="button"
@@ -1076,7 +1250,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                   )}
                 </span>
               )}
-              {!creating && session.admin && (
+              {!creating && !embedded && session.admin && (
                 <button
                   type="button"
                   className={styles.ghost}
@@ -1084,7 +1258,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                   onClick={() => setMoving(issue)}
                 >{t('Move')}</button>
               )}
-              {!creating && (
+              {!creating && !embedded && (
                 // Worded, as Move and Save beside it are: a lone bin read smaller than its neighbours.
                 <button
                   type="button"
@@ -1119,6 +1293,18 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
               >
                 {saving ? t('Saving…') : creating ? t('File Issue') : 'Save'}
               </button>
+              {panel !== undefined && (
+                <button
+                  type="button"
+                  className={styles.panelClose}
+                  onClick={panel.onClose}
+                  aria-label={t('Close')}
+                  title={`${t('Close')} (Esc)`}
+                  data-testid="board-issue-close"
+                >
+                  ×
+                </button>
+              )}
             </div>
           </header>
 
@@ -1602,6 +1788,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                   type="button"
                   className={styles.statusButton}
                   style={statusStyle(status, definitions)}
+                  data-testid="issue-status"
                   onClick={() => void toggleStatus()}
                   disabled={creating || saving}
                   title={
@@ -1626,7 +1813,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                   className={styles.typeSelect}
                   aria-label={t('Issue type')}
                   value={typeId}
-                  onChange={(picked) => setTypeId(picked)}
+                  onChange={changeType}
                   disabled={saving}
                 >
                   <option value="">Untyped</option>
@@ -1638,7 +1825,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                 </Select>
               </div>
 
-              <AssigneePicker workspaceId={workspaceId} chosen={assignee} onChoose={setAssignee} />
+              <AssigneePicker workspaceId={workspaceId} chosen={assignee} onChoose={changeAssignee} />
 
               {/*
                 Under the assignee, because it is about the assignee.
@@ -1744,7 +1931,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                       type="button"
                       className={styles.label_}
                       title={t('Remove this label')}
-                      onClick={() => setLabels(labels.filter((held) => held !== label))}
+                      onClick={() => changeLabels(labels.filter((held) => held !== label))}
                     >
                       {label} ×
                     </button>
@@ -1794,7 +1981,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                           // focus does not add whatever was half-typed first.
                           onMouseDown={(event) => {
                             event.preventDefault();
-                            setLabels([...labels, one]);
+                            changeLabels([...labels, one]);
                             setLabelDraft('');
                           }}
                         >
@@ -1905,7 +2092,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
         onLeave={guard.leave}
         onSaveAndLeave={guard.saveAndLeave}
       />
-    </AppShell>
+    </IssueFrame>
   );
 }
 
