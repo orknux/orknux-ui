@@ -643,11 +643,18 @@ restores exactly what happened before it existed; changes apply to the next
 turn, without a restart.
 
 - **Limit agent turns at once** — **Agent turns at once** (4) counts workflow
-  agent steps, chats and tasks together; a turn past it waits **How long a turn
-  waits for a place** (two minutes) and is then refused with a sentence saying
-  why, which a workflow step's retry policy then deals with. A subagent runs
-  inside the turn that asked for it. A fat turn holds a few hundred megabytes at
-  its peak, so a 2 GB heap takes about four.
+  agent steps, chats and tasks together; a chat or a workflow step past it waits
+  **How long a turn waits for a place** (two minutes) and is then refused with a
+  sentence saying why, which a workflow step's retry policy then deals with. A
+  **task** is never refused for that: with every place taken its next turn makes
+  it **Queued**, and the Tasks list and the task's page say why (“waiting for a
+  free place - 4 agent turns are running”) and where it stands in the queue. It
+  takes its turn as soon as a place frees, first in, first out, and a person's
+  chat or Slack reply goes before a task's turn. A queued task survives a
+  restart. **Tasks at once** (under Limits, 0 = no limit of their own) keeps
+  tasks to fewer places than the turns limit, so they cannot starve chats. A
+  subagent runs inside the turn that asked for it. A fat turn holds a few
+  hundred megabytes at its peak, so a 2 GB heap takes about four.
 - **Stop turns when memory is short** — before a turn starts and before each
   round, the heap is read as the last garbage collection left it, and above
   **Heap after a collection, at most** (85%) the turn stops with a message

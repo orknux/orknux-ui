@@ -2,7 +2,7 @@ import { whileLookedAt } from '../session/visibility';
 import { graphql } from './client';
 import type { LlmSessionEventKind, SessionSpend } from './llmSessions';
 import { payloadOf, readEventStream } from './sse';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
 
 /**
  * Where a task has got to.
@@ -103,6 +103,12 @@ export interface Task {
   workedSeconds: number;
   secondsAllowed: number;
   waitingUntil: string | null;
+  /** When it began waiting for a free place among the server's agent turns; null unless it is Queued for one. */
+  queuedAt: string | null;
+  /** Why it has no place yet - "waiting for a free place - 8 agent turns are running". */
+  queuedBecause: string | null;
+  /** Its place in the queue for one, from 1. */
+  queuePosition: number | null;
   outcome: string | null;
   endedBecause: string | null;
   requests: TaskRequest[];
@@ -136,6 +142,17 @@ export const TASK_STATUSES: TaskStatus[] = [
   'FAILED',
   'STOPPED',
 ];
+
+/**
+ * What a Queued task says about itself, or null where it is not waiting for a
+ * place: why it has none and where it stands. Issue #41.
+ */
+export function queuedLine(task: Task): string | null {
+  if (task.status !== 'QUEUED' || task.queuedBecause === null) return null;
+  return task.queuePosition === null
+    ? task.queuedBecause
+    : `${task.queuedBecause} (${tf('number {place} in the queue', { place: task.queuePosition })})`;
+}
 
 /** What each capability is called on the button somebody presses. */
 export const CAPABILITY_LABEL: Record<TaskCapability, string> = {
@@ -190,7 +207,7 @@ const MESSAGE_FIELDS = 'id saidBy body sentAt readAt';
 const TASK_FIELDS = `
   id workspaceId title prompt agentId agentName modelId status sessionId issueId
   createdBy createdAt startedAt finishedAt
-  turnsSpent turnsAllowed workedSeconds secondsAllowed waitingUntil outcome endedBecause
+  turnsSpent turnsAllowed workedSeconds secondsAllowed waitingUntil queuedAt queuedBecause queuePosition outcome endedBecause
   requests { ${REQUEST_FIELDS} }
   grants { ${GRANT_FIELDS} }
   messages { ${MESSAGE_FIELDS} }
