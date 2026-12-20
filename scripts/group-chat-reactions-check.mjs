@@ -124,7 +124,8 @@ async function openPicker(on, text) {
     const held = row.querySelector('[data-testid="group-chat-react"]');
     // Nobody reacts to their own message, so it has no reaction button at all (#60).
     if (mine) return { ok: held === null, gap: held === null ? 'none, as it should be' : 'present', mine };
-    const button = held?.getBoundingClientRect();
+    // The whole row - the reaction button and More beside it - is what hangs at the message's right edge.
+    const button = held?.closest('[data-reaction-picker]')?.getBoundingClientRect() ?? held?.getBoundingClientRect();
     const words = row.querySelector('[data-testid="group-chat-text"]') ?? row.querySelector('[class*="assistantBody"]');
     const bubble = words?.getBoundingClientRect();
     if (!button || !bubble) return { ok: false, gap: null, mine };

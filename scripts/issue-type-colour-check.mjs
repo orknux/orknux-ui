@@ -71,6 +71,15 @@ try {
   record((await bugBadge.innerText()).trim() === 'bug' && (await featureBadge.innerText()).trim() === 'feature',
     'board: each badge says its type\'s name, so the colour is not the only signal');
   record((await untypedCard.locator('[data-issue-type]').count()) === 0, 'board: an untyped card has no type badge');
+  // A label, not a button: about as tall as its text, and little wider than its word.
+  const fit = await bugBadge.evaluate((badge) => {
+    const box = badge.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(badge);
+    const words = range.getBoundingClientRect();
+    return { extraHeight: Math.round(box.height - words.height), extraWidth: Math.round(box.width - words.width) };
+  });
+  record(fit.extraHeight <= 2 && fit.extraWidth <= 10, `board: the type badge is snug around its word (${JSON.stringify(fit)})`);
 
   /* ---------------------------------------------------------- the list */
   await page.goto(`${BASE}/workspace/${WORKSPACE}/issues?q=${marker}`, { waitUntil: 'domcontentloaded' });

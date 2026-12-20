@@ -210,6 +210,10 @@ try {
   await page.locator('[data-testid="group-chat-send"]').click();
   const chip = await until(async () => (await page.locator('[data-testid="group-chat-file"]', { hasText: 'report.pdf' }).count()) === 1, 10_000);
   record(chip, 'a file without words is sent as a message of its own, and shows as a chip');
+  // With no words there is no bubble to draw: an empty one sat beside the file in the sender's own view (#65).
+  const bare = await page.locator('[data-testid="group-chat-message"]').filter({ has: page.locator('[data-testid="group-chat-file"]', { hasText: 'report.pdf' }) })
+    .locator('[data-testid="group-chat-text"]').count();
+  record(bare === 0, `the sender's own file-only message draws no empty bubble (${bare})`);
   const link = await page.locator('[data-testid="group-chat-file"]', { hasText: 'report.pdf' }).evaluate((anchor) => ({ href: anchor.getAttribute('href'), download: anchor.getAttribute('download') }));
   record(/^\/api\/attachments\/\d+$/.test(link.href ?? '') && link.download === 'report.pdf', `the chip downloads from the attachment store (${JSON.stringify(link)})`);
 

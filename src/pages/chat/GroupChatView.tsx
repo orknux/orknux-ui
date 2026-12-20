@@ -1720,14 +1720,17 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   {when !== null && <span className={chat.sentAt}>{when}</span>}
                   <div className={chat.userLine}>
                     <span className={chat.userAvatar} aria-hidden="true">{initialsOf(message.authorName)}</span>
-                    <div className={chat.userBubble} data-testid="group-chat-text">
-                      {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} inBubble />}
-                      {message.content !== '' && (message.quote != null ? (
-                        <div data-testid="group-chat-words"><MentionedText text={message.content} names={marks.names} me={me} /></div>
-                      ) : (
-                        <MentionedText text={message.content} names={marks.names} me={me} />
-                      ))}
-                    </div>
+                    {/* No bubble for a picture sent alone: an empty one was drawn beside it (#65). */}
+                    {(message.content !== '' || message.quote != null) && (
+                      <div className={chat.userBubble} data-testid="group-chat-text">
+                        {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} inBubble />}
+                        {message.content !== '' && (message.quote != null ? (
+                          <div data-testid="group-chat-words"><MentionedText text={message.content} names={marks.names} me={me} /></div>
+                        ) : (
+                          <MentionedText text={message.content} names={marks.names} me={me} />
+                        ))}
+                      </div>
+                    )}
                     <MessageFiles files={message.attachments ?? []} side="user" onOpen={setPreviewId} />
                   </div>
                 </div>

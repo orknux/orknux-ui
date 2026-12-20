@@ -970,14 +970,19 @@
  * text, and anchored to the row it sat across the channel from the message it reacts to (#60).
  */
 .reactAnchor {
-  position: static;
-  align-self: flex-end;
+  /* Floated under the message's right edge rather than given a row of its own, which pushed the reaction chips away from the text. */
+  position: absolute;
+  top: 100%;
+  right: 0;
   margin-top: var(--space-2);
+  z-index: 1;
 }
 
 /* Somebody else's message is as wide as what it says, so whatever follows it in the row sits beside it. */
 .bodyFit {
   flex: 0 1 auto;
+  /* What the reaction menu hangs from. */
+  position: relative;
 }
 
 /*
