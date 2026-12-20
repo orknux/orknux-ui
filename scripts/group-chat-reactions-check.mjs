@@ -120,22 +120,22 @@ async function openPicker(on, text) {
   // On somebody else's message it sits right beside the bubble - it was anchored to the row's right
   // edge, across the whole channel from the message it reacts to.
   const beside = await message.evaluate((row) => {
-    const button = row.querySelector('[data-testid="group-chat-react"]')?.getBoundingClientRect();
+    const mine = row.className.includes('userRow');
+    const held = row.querySelector('[data-testid="group-chat-react"]');
+    // Nobody reacts to their own message, so it has no reaction button at all (#60).
+    if (mine) return { ok: held === null, gap: held === null ? 'none, as it should be' : 'present', mine };
+    const button = held?.getBoundingClientRect();
     const words = row.querySelector('[data-testid="group-chat-text"]') ?? row.querySelector('[class*="assistantBody"]');
     const bubble = words?.getBoundingClientRect();
-    const mine = row.className.includes('userRow');
     if (!button || !bubble) return { ok: false, gap: null, mine };
-    if (mine) {
-      const gap = bubble.left - button.right;
-      return { ok: gap >= -2 && gap <= 64, gap: Math.round(gap), mine };
-    }
+
     // Somebody else's: under the text, its right edge at the message's (#60).
     const body = row.querySelector('[class*="assistantBody"]')?.getBoundingClientRect() ?? bubble;
     const below = button.top - bubble.bottom;
     const right = Math.abs(button.right - body.right);
     return { ok: below >= -2 && below <= 40 && right <= 12, gap: `${Math.round(below)}px below, ${Math.round(right)}px off the right edge`, mine };
   });
-  record(beside.ok, `the reaction button sits ${beside.mine ? 'beside the own message' : "under the other person's message, at its right"} (${beside.gap})`);
+  record(beside.ok, `${beside.mine ? 'the own message has no reaction button' : "the reaction button sits under the other person's message, at its right"} (${beside.gap})`);
   await message.locator('[data-testid="group-chat-react"]').click();
   return on.locator('[data-testid="group-chat-reaction-picker"]').waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
 }
@@ -240,12 +240,17 @@ try {
 
   /* ---------------------------------------------------------------- more */
 
-  await openPicker(page, `in code ${stamp}`);
-  await page.locator('[data-testid="group-chat-reaction-more"]').click();
-  const grid = await page.locator('[data-testid="group-chat-reaction-grid"] [data-testid="group-chat-reaction-option"]').count();
+  // Nobody reacts to their own message (#60): the reader's own line has no button to hover to.
+  const ownRow = page.locator('[data-testid="group-chat-message"]').filter({ hasText: `in code ${stamp}` }).last();
+  await ownRow.hover();
+  record((await ownRow.locator('[data-testid="group-chat-react"]').count()) === 0, "one's own message offers no reaction button");
+  // So the fuller grid is opened by the other member, on the reader's message.
+  await openPicker(matePage, `in code ${stamp}`);
+  await matePage.locator('[data-testid="group-chat-reaction-more"]').click();
+  const grid = await matePage.locator('[data-testid="group-chat-reaction-grid"] [data-testid="group-chat-reaction-option"]').count();
   record(grid >= 40, `"more" opens the fuller grid (${grid} emoji)`);
-  await page.locator('[data-testid="group-chat-reaction-grid"] [data-emoji="🚀"]').click();
-  const rocket = await until(async () => (await chips(page, `in code ${stamp}`))?.some((c) => c.emoji === '🚀' && c.count === 1 && c.mine), 5000);
+  await matePage.locator('[data-testid="group-chat-reaction-grid"] [data-emoji="🚀"]').click();
+  const rocket = await until(async () => (await chips(page, `in code ${stamp}`))?.some((c) => c.emoji === '🚀' && c.count === 1), 5000);
   record(rocket, `an emoji from the grid is a chip of its own (${JSON.stringify(await chips(page, `in code ${stamp}`))})`);
 
   /*

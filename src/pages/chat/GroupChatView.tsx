@@ -1610,7 +1610,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           const forMe = !mine && (names(message.content, me) || reachedMe(message, me));
           const reachedLine = reachedSentence(message);
           const when = message.at === null ? null : formatAt(new Date(message.at), { hour: '2-digit', minute: '2-digit' });
-          // The reaction menu: beside the face on your own message, under the text at its right edge on anybody else's.
+          // The reaction menu, under the text at its right edge - on other people's messages only: nobody reacts to their own (alice, #60).
           const reactAnchor = (
           <div className={mine ? styles.reactAnchorMine : styles.reactAnchor} data-reaction-picker="" data-more-menu="">
             <button
@@ -1715,7 +1715,6 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               data-index={message.index}
               data-for-me={forMe ? 'true' : undefined}
             >
-              {mine && reactAnchor}
               {mine ? (
                 <div className={chat.userBody}>
                   {when !== null && <span className={chat.sentAt}>{when}</span>}
