@@ -1,0 +1,33 @@
+.progress {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  vertical-align: middle;
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.track {
+  display: inline-block;
+  width: 64px;
+  height: 6px;
+  overflow: hidden;
+  background: var(--color-border);
+  border-radius: var(--radius-4);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--color-accent-brand);
+}
+
+.remaining {
+  white-space: nowrap;
+}

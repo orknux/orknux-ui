@@ -15,6 +15,7 @@ import { CompactPagination } from '../../components/CompactPagination';
 import { DeleteTaskDialog } from '../../components/DeleteTaskDialog';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
+import { TaskProgress } from '../../components/TaskProgress';
 import { SearchBox } from '../../components/SearchBox';
 import { useSearch } from '../../components/useSearch';
 import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
@@ -324,7 +325,7 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
 
       <section className={styles.card}>
         <div className={styles.tableHeader}>
-          {/* Pressable, every one of them: this list has nothing derived in it. Issue #358. */}
+          {/* Progress is derived from the latest estimate; the other columns are sortable. */}
           <ColumnHeader
             label={t('Task')}
             order="TASK"
@@ -349,6 +350,7 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
             onSort={sortBy}
             className={styles.colState}
           />
+          <span className={styles.colProgress}>{t('Progress')}</span>
           <ColumnHeader
             label={t('Turns')}
             order="TURNS"
@@ -422,6 +424,7 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
                   </span>
                 )}
               </span>
+              <span className={styles.colProgress}><TaskProgress task={one} /></span>
               <span className={`${styles.colTurns} ${styles.muted}`}>
                 {one.turnsSpent}/{one.turnsAllowed}
               </span>

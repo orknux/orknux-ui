@@ -30,6 +30,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DeleteTaskDialog } from '../../components/DeleteTaskDialog';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
+import { TaskProgress } from '../../components/TaskProgress';
 import { Markdown } from '../../components/Markdown';
 import { Thinking } from '../../components/Thinking';
 import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
@@ -422,6 +423,7 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
             <span className={styles.state} data-state={taskState(task)} data-testid="task-state">
               {taskStateLabel(task)}
             </span>
+            {task.progressPercent != null && <> {' · '} <TaskProgress task={task} /></>}
             {' · '}
             {task.agentName ?? 'a model'}
             {' · '}

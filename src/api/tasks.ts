@@ -119,6 +119,10 @@ export interface Task {
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
+  progressPercent: number | null;
+  progressNote: string | null;
+  progressAt: string | null;
+  expectedFinishAt: string | null;
   turnsSpent: number;
   turnsAllowed: number;
   /** Seconds actually worked. Time parked waiting for somebody counts for none of it. */
@@ -255,6 +259,24 @@ const TASK_FIELDS = `
   paused { kind reason agentId agentName modelId modelName }
 `;
 
+const PROGRESS_FIELDS = 'progressPercent progressNote progressAt expectedFinishAt';
+
+/**
+ * A newer client can still read and change tasks on an older server. GraphQL
+ * rejects the whole request on an unknown field, before a mutation executes,
+ * so only that validation error is retried without the four additive fields.
+ */
+async function taskGraphql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  try {
+    return await graphql<T>(query.replaceAll(TASK_FIELDS, `${TASK_FIELDS} ${PROGRESS_FIELDS}`), variables);
+  } catch (cause) {
+    const said = cause instanceof Error ? cause.message : '';
+    if (!(said.includes('FieldUndefined') || said.includes('is undefined')) ||
+      !/progressPercent|progressNote|progressAt|expectedFinishAt/.test(said)) throw cause;
+    return graphql<T>(query, variables);
+  }
+}
+
 /** What the tasks list can be put in the order of; see `TASK_ORDERS` on the server. */
 export type TaskOrder = 'TASK' | 'DOING' | 'STATE' | 'TURNS' | 'STARTED';
 
@@ -275,7 +297,7 @@ export async function fetchTasks(
   const byAgent = options.agentId !== undefined && options.agentId !== '';
   // Blank is "every title", which is what absent means to the server.
   const looking = (options.search ?? '').trim();
-  const data = await graphql<{ workspaceTasks: TaskPage }>(
+  const data = await taskGraphql<{ workspaceTasks: TaskPage }>(
     `query (
        $workspaceId: ID!, $status: TaskStatus, $page: Int, $size: Int, $search: String,
        $order: String, $ascending: Boolean${byAgent ? ', $agentId: ID' : ''}
@@ -305,7 +327,7 @@ export async function fetchTasks(
 
 /** Null where there is no such task, or it is not one this person may see. */
 export async function fetchTask(id: string): Promise<Task | null> {
-  const data = await graphql<{ task: Task | null }>(
+  const data = await taskGraphql<{ task: Task | null }>(
     `query ($id: ID!) { task(id: $id) { ${TASK_FIELDS} } }`,
     { id },
   );
@@ -332,7 +354,7 @@ export async function startTask(input: {
   title?: string;
   issueId?: string | null;
 }): Promise<Task> {
-  const data = await graphql<{ startTask: Task }>(
+  const data = await taskGraphql<{ startTask: Task }>(
     `mutation ($input: StartTaskInput!) { startTask(input: $input) { ${TASK_FIELDS} } }`,
     {
       input: {
@@ -356,7 +378,7 @@ export async function startTask(input: {
  * back afterwards.
  */
 export async function startIssueTask(issueId: string): Promise<Task> {
-  const data = await graphql<{ startIssueTask: Task }>(
+  const data = await taskGraphql<{ startIssueTask: Task }>(
     `mutation ($issueId: ID!) { startIssueTask(issueId: $issueId) { ${TASK_FIELDS} } }`,
     { issueId },
   );
@@ -365,7 +387,7 @@ export async function startIssueTask(issueId: string): Promise<Task> {
 
 /** Everything one issue has started, newest first. The link back. */
 export async function fetchIssueTasks(issueId: string): Promise<Task[]> {
-  const data = await graphql<{ issueTasks: Task[] }>(
+  const data = await taskGraphql<{ issueTasks: Task[] }>(
     `query ($issueId: ID!) { issueTasks(issueId: $issueId) { ${TASK_FIELDS} } }`,
     { issueId },
   );
@@ -393,7 +415,7 @@ export function stillGoing(tasks: Task[]): Task | null {
 
 /** Gives a parked task the one thing it asked for, and lets it carry on. */
 export async function approveTaskRequest(id: string): Promise<Task> {
-  const data = await graphql<{ approveTaskRequest: Task }>(
+  const data = await taskGraphql<{ approveTaskRequest: Task }>(
     `mutation ($id: ID!) { approveTaskRequest(id: $id) { ${TASK_FIELDS} } }`,
     { id },
   );
@@ -401,7 +423,7 @@ export async function approveTaskRequest(id: string): Promise<Task> {
 }
 
 export async function refuseTaskRequest(id: string): Promise<Task> {
-  const data = await graphql<{ refuseTaskRequest: Task }>(
+  const data = await taskGraphql<{ refuseTaskRequest: Task }>(
     `mutation ($id: ID!) { refuseTaskRequest(id: $id) { ${TASK_FIELDS} } }`,
     { id },
   );
@@ -409,7 +431,7 @@ export async function refuseTaskRequest(id: string): Promise<Task> {
 }
 
 export async function answerTaskRequest(id: string, said: string): Promise<Task> {
-  const data = await graphql<{ answerTaskRequest: Task }>(
+  const data = await taskGraphql<{ answerTaskRequest: Task }>(
     `mutation ($id: ID!, $said: String!) { answerTaskRequest(id: $id, said: $said) { ${TASK_FIELDS} } }`,
     { id, said },
   );
@@ -424,7 +446,7 @@ export async function answerTaskRequest(id: string, said: string): Promise<Task>
  * begins. Refused on a task that has already ended.
  */
 export async function sendTaskMessage(id: string, said: string): Promise<Task> {
-  const data = await graphql<{ sendTaskMessage: Task }>(
+  const data = await taskGraphql<{ sendTaskMessage: Task }>(
     `mutation ($id: ID!, $said: String!) { sendTaskMessage(id: $id, said: $said) { ${TASK_FIELDS} } }`,
     { id, said },
   );
@@ -432,7 +454,7 @@ export async function sendTaskMessage(id: string, said: string): Promise<Task> {
 }
 
 export async function stopTask(id: string): Promise<Task> {
-  const data = await graphql<{ stopTask: Task }>(
+  const data = await taskGraphql<{ stopTask: Task }>(
     `mutation ($id: ID!) { stopTask(id: $id) { ${TASK_FIELDS} } }`,
     { id },
   );

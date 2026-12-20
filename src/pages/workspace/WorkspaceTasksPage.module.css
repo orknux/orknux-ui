@@ -217,6 +217,7 @@
 .colTitle,
 .colWorker,
 .colState,
+.colProgress,
 .colTurns,
 .colWhen {
   padding: 0 var(--space-16);
@@ -245,6 +246,11 @@
   width: 190px;
   /* A flex child holding a line that is cut has to be told it may shrink. */
   min-width: 0;
+}
+
+.colProgress {
+  flex-shrink: 0;
+  width: 145px;
 }
 
 .colTurns {
@@ -368,7 +374,7 @@
 
   :has(> .tableHeader) > .tableHeader,
   :has(> .tableHeader) .row:not(.row .row) {
-    min-width: 840px;
+    min-width: 985px;
   }
 }
 
