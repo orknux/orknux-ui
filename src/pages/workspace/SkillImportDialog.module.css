@@ -1,0 +1,157 @@
+/* The Skills page's Import: a file, a catalog, and what importing would do before it is done. */
+
+.wide {
+  width: min(640px, 94vw);
+}
+
+/* The label and its (?) on one line. */
+.labelRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+/* What the file holds and what would happen to each skill; it scrolls, the dialog's buttons stay put. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  max-height: 44vh;
+  padding: var(--space-10) var(--space-12);
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  background: var(--color-surface-raised);
+  font-size: var(--text-md);
+}
+
+.reading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.summary {
+  margin: 0;
+  color: var(--color-text-primary);
+  line-height: 1.4;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.catalog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.catalogName {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.skills {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skill {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-8);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: var(--color-surface);
+}
+
+.skillLine {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.skillName {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skillKey {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* What happens to the skill, said as a word and by colour: new, would update, unchanged, cannot be imported. */
+.status {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-4);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.status[data-status='NEW'] {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.status[data-status='UPDATE'] {
+  background: var(--color-amber-soft);
+  color: var(--color-amber);
+}
+
+.status[data-status='UNCHANGED'] {
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+}
+
+.status[data-status='REFUSED'] {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.detail {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.detail[data-kind='refused'] {
+  color: var(--color-danger);
+}
+
+.detail[data-kind='warning'],
+.detail[data-kind='dropped'] {
+  color: var(--color-amber);
+}
+
+.detail code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}

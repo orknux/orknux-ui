@@ -15,6 +15,9 @@ const FORMATS: { format: MemoryExportFormat; label: () => string }[] = [
  * A download button that asks which format first. Each choice is a plain
  * download link, so the browser saves the file itself however large it is.
  * Without a catalog it exports every catalog the person opens.
+ *
+ * The Skills page draws the same menu over its own export: `hrefFor` says
+ * where a format is downloaded from, and `kind` names the menu for a check.
  */
 export function MemoryExportMenu({
   workspaceId,
@@ -23,6 +26,8 @@ export function MemoryExportMenu({
   buttonClass,
   iconSize,
   testId,
+  hrefFor,
+  kind = 'memory',
 }: {
   workspaceId: string;
   catalogId?: string;
@@ -30,6 +35,10 @@ export function MemoryExportMenu({
   buttonClass: string;
   iconSize: number;
   testId: string;
+  /** Where a format is downloaded from; the memory export where nobody says. */
+  hrefFor?: (format: MemoryExportFormat) => string;
+  /** What is exported, as the menu's `data-<kind>-export-menu` and `-format` attributes say it. */
+  kind?: string;
 }) {
   const [open, setOpen] = useState(false);
   const held = useRef<HTMLDivElement>(null);
@@ -65,15 +74,15 @@ export function MemoryExportMenu({
         <img src={downloadIcon} alt="" width={iconSize} height={iconSize} />
       </button>
       {open && (
-        <div className={styles.exportItems} role="menu" data-memory-export-menu="">
+        <div className={styles.exportItems} role="menu" {...{ [`data-${kind}-export-menu`]: '' }}>
           {FORMATS.map((one) => (
             <a
               key={one.format}
               role="menuitem"
-              href={memoryExportUrl(workspaceId, catalogId, one.format)}
+              href={hrefFor !== undefined ? hrefFor(one.format) : memoryExportUrl(workspaceId, catalogId, one.format)}
               download
               onClick={() => setOpen(false)}
-              data-memory-export-format={one.format}
+              {...{ [`data-${kind}-export-format`]: one.format }}
             >
               {one.label()}
             </a>

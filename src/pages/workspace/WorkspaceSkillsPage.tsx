@@ -14,6 +14,7 @@ import {
   fetchWorkspaceSkills,
   renameSkillCatalog,
   setSkillEnabled,
+  skillExportUrl,
   updateSkill,
 } from '../../api/skills';
 import type { PluginSkill, PluginSkillCatalog, Skill, SkillCatalog, SkillOrder } from '../../api/skills';
@@ -49,7 +50,10 @@ import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { excerptAround, firstMatch, termsOf } from '../../components/searchMatches';
 import { shellUser } from '../../session/user';
 import styles from './WorkspaceMemoryPage.module.css';
-import { t } from '../../i18n';
+import { MemoryExportMenu } from './MemoryExportMenu';
+import { SkillImportDialog } from './SkillImportDialog';
+import uploadIcon from '../../assets/upload.svg';
+import { t, tf } from '../../i18n';
 
 export interface WorkspaceSkillsPageProps {
   session: SessionUser;
@@ -230,6 +234,10 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
   const [creating, setCreating] = useState(false);
   /** Which catalog naming dialog is open: making a new one, or renaming one. */
   const [naming, setNaming] = useState<{ mode: 'new' } | { mode: 'rename'; id: string; name: string } | null>(null);
+  /** The catalog the Import dialog writes into: '' for the file's own or a new one, null while it is closed. */
+  const [importInto, setImportInto] = useState<string | null>(null);
+  /** What the last import did, said until the next one. */
+  const [imported, setImported] = useState<string | null>(null);
 
   const current = catalogs?.find((catalog) => catalog.id === selected) ?? null;
   /** The workspace's only catalog of its own: one is always kept, so it is not offered for deletion. */
@@ -587,6 +595,7 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
           <header className={styles.catalogsHeader}>
             {!foldedCatalogs && <p className={styles.catalogsTitle}>{t('SKILL CATALOGS')}</p>}
             {!foldedCatalogs && (
+            <div className={styles.railActions}>
             <button
               type="button"
               className={styles.newCatalog}
@@ -596,6 +605,31 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
             >
               <img src={plusIcon} alt="" width={10} height={10} />
             </button>
+            {/* A file of skills - Orknux's own export, or Claude's - into the catalogs it names, or a new one named after it. */}
+            <button
+              type="button"
+              className={styles.newCatalog}
+              onClick={() => {
+                setImported(null);
+                setImportInto('');
+              }}
+              aria-label={t('Import skills')}
+              title={t('Import skills')}
+              data-skill-import-all=""
+            >
+              <img src={uploadIcon} alt="" width={12} height={12} />
+            </button>
+            {/* Every catalog of the workspace, as a .zip of Markdown files or one .csv. */}
+            <MemoryExportMenu
+              workspaceId={workspaceId}
+              label={t('Export all skills')}
+              buttonClass={styles.newCatalog}
+              iconSize={12}
+              testId="skill-export-all"
+              kind="skill"
+              hrefFor={(format) => skillExportUrl(workspaceId, undefined, format)}
+            />
+            </div>
             )}
           </header>
 
@@ -742,6 +776,11 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
               {error}
             </p>
           )}
+          {imported !== null && (
+            <p className={styles.notice} role="status" data-skill-imported="">
+              {imported}
+            </p>
+          )}
 
           {everywhere ? (
             /*
@@ -841,6 +880,29 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
               <header className={styles.catalogHeader}>
                 <h1 className={styles.catalogHeading}>{catalogLabel(current.name)}</h1>
                 <div className={styles.catalogActions}>
+                  <button
+                    type="button"
+                    className={styles.iconButton}
+                    onClick={() => {
+                      setImported(null);
+                      setImportInto(current.name);
+                    }}
+                    aria-label={`${t('Import skills')}: ${current.name}`}
+                    title={t('Import skills')}
+                    data-skill-import=""
+                  >
+                    <img src={uploadIcon} alt="" width={14} height={14} />
+                  </button>
+                  <MemoryExportMenu
+                    workspaceId={workspaceId}
+                    catalogId={current.id}
+                    label={`${t('Export')}: ${current.name}`}
+                    buttonClass={styles.iconButton}
+                    iconSize={14}
+                    testId="skill-export"
+                    kind="skill"
+                    hrefFor={(format) => skillExportUrl(workspaceId, current.id, format)}
+                  />
                   <button
                     type="button"
                     className={styles.iconButton}
@@ -949,6 +1011,31 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
             catalogId: selected ?? undefined,
           });
           navigate(`/workspace/${workspaceId}/skills/${created.id}`);
+        }}
+      />
+
+      <SkillImportDialog
+        open={importInto !== null}
+        workspaceId={workspaceId}
+        catalogName={importInto ?? ''}
+        onClose={() => setImportInto(null)}
+        onImported={(done) => {
+          setImportInto(null);
+          setImported(
+            tf('Imported into {catalog}: {created} added, {updated} updated, {unchanged} unchanged.', {
+              catalog: done.catalogs.map((one) => one.name).join(', '),
+              created: done.created,
+              updated: done.updated,
+              unchanged: done.unchanged,
+            }),
+          );
+          void guard(async () => {
+            // The catalogs too: one the workspace lacked was just made. The first one imported into is opened.
+            const now = await fetchSkillCatalogs(workspaceId);
+            const first = now.find((catalog) => catalog.name === done.catalogs[0]?.name);
+            await loadCatalogs(first?.id);
+            await reloadSkills();
+          });
         }}
       />
 

@@ -1,6 +1,8 @@
 import { graphql } from './client';
 import type { PageOf } from './client';
 import type { SourceValidation } from './tools';
+import { sendUpload } from './uploads';
+import { t } from '../i18n';
 
 /** A reusable instruction set that guides how an agent goes about something. */
 /** A folder of skills, and the unit an agent is granted. */
@@ -347,4 +349,87 @@ export interface ProgressCommand {
 export async function fetchProgressCommands(): Promise<ProgressCommand[]> {
   const data = await graphql<{ progressCommands: ProgressCommand[] }>('query { progressCommands { key level } }');
   return data.progressCommands;
+}
+
+/** What skills are exported as: a .zip of Markdown files, or one .csv. */
+export type SkillExportFormat = 'zip' | 'csv';
+
+/**
+ * Where a catalog's skills are downloaded as a .zip - a folder per catalog and
+ * a Markdown file per skill, each the skill's page as it is written - or as one
+ * .csv, a row per skill. Without a catalog, every catalog of the workspace. A
+ * plain link, so the browser saves the file itself.
+ */
+export function skillExportUrl(workspaceId: string, catalogId?: string, format: SkillExportFormat = 'zip'): string {
+  const query = new URLSearchParams();
+  if (catalogId !== undefined) query.set('catalog', catalogId);
+  if (format !== 'zip') query.set('format', format);
+  const base = `/api/workspaces/${workspaceId}/skills/export`;
+  return query.size === 0 ? base : `${base}?${query.toString()}`;
+}
+
+/** What an import does, or did, with one skill. */
+export type SkillImportStatus = 'NEW' | 'UPDATE' | 'UNCHANGED' | 'REFUSED';
+
+/** One skill of an import's plan. */
+export interface PlannedSkill {
+  /** Where in the file it was: a path in the archive, the file's name, or a CSV row. */
+  file: string;
+  name: string;
+  /** The id it has here, or will be given. */
+  key: string;
+  status: SkillImportStatus;
+  /** Why it is refused. */
+  reason: string | null;
+  warnings: string[];
+  /** Header fields written into its page and applied to nothing - a Claude skill's allowed-tools among them. */
+  recorded: string[];
+  /** Files that sat beside it and were not imported: the first of them by name. */
+  dropped: string[];
+  /** How many were not imported in all. */
+  droppedCount: number;
+}
+
+export interface PlannedSkillCatalog {
+  name: string;
+  /** Whether the workspace has it already; one it lacks is made. */
+  exists: boolean;
+  skills: PlannedSkill[];
+}
+
+/** What importing a file would do - and, answered by the import itself, what it did. */
+export interface SkillImportPlan {
+  /** Whose shape the file is in: Orknux or Claude. */
+  dialect: string;
+  catalogs: PlannedSkillCatalog[];
+  /** What is worth saying about the file as a whole. */
+  notes: string[];
+  found: number;
+  created: number;
+  updated: number;
+  unchanged: number;
+  refused: number;
+  /** Whether the import would write: nothing in the file is refused. */
+  importable: boolean;
+}
+
+function skillImportForm(file: File, catalog: string): FormData {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  if (catalog.trim() !== '') form.append('catalog', catalog.trim());
+  return form;
+}
+
+/**
+ * What importing [file] would do, skill by skill; nothing is written. Without a
+ * catalog, a file that names its catalogs goes into those and one that names
+ * none - a Claude skills folder - into a catalog named after the file.
+ */
+export async function previewSkillImport(workspaceId: string, file: File, catalog: string): Promise<SkillImportPlan> {
+  return sendUpload<SkillImportPlan>(`/api/workspaces/${workspaceId}/skills/import/preview`, skillImportForm(file, catalog), t('The file could not be read.'));
+}
+
+/** Imports [file]: the plan the preview answered, made again and written. One skill that cannot be imported means none is. */
+export async function importSkills(workspaceId: string, file: File, catalog: string): Promise<SkillImportPlan> {
+  return sendUpload<SkillImportPlan>(`/api/workspaces/${workspaceId}/skills/import`, skillImportForm(file, catalog), t('The skills could not be imported.'));
 }
