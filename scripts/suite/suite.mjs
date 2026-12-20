@@ -7269,6 +7269,25 @@ export const TESTS = [
      */
   },
   {
+    name: 'task-speaker-check',
+    what: "a task's log says who said each line: an answer under the person's name, labelled as an answer",
+    needs: ['workspace'],
+    /*
+     * Issue #23. A person's answer to the task's own question was drawn as
+     * `ASKED · task`, which reads as the task having asked it, with the
+     * machinery's name where the person's belongs. Two halves, fixed in two
+     * repositories: the page stopped calling a person's line "Asked", and
+     * `TaskService` stopped signing their words `task`. The check asserts the
+     * pair together, since either half alone still leaves the same line
+     * unreadable on the screen.
+     *
+     * The transcript is fabricated in the browser, as task-refresh-check and
+     * task-unread-check fabricate theirs: parking a real task on a question
+     * needs a model that answers, and what is being checked is one screen given
+     * one log. Needs 'workspace' only for the running interface.
+     */
+  },
+  {
     name: 'task-message-check',
     what: 'a message typed at a task while it works, read on the next turn, and the work finishing in the shape it asked for',
     needs: ['workspace'],

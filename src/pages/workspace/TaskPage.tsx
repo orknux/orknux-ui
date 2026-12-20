@@ -750,7 +750,7 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
                   <>
                     <span className={styles.lineHead}>
                       <span className={styles.kind} data-kind={line.kind}>
-                        {line.kind === 'AGENT' ? line.actor : SPEAKER[line.kind]}
+                        {speakerFor(line, task)}
                       </span>
                       {line.kind !== 'AGENT' && <span className={styles.actor}>{line.actor}</span>}
                       <span className={styles.when}>{timeAgo(line.at)}</span>
@@ -993,12 +993,38 @@ function TaskScratchpads({ workspaceId, sessionId, tick }: { workspaceId: string
 
 /** Who a line is from, where the actor's own name is not the answer. */
 const SPEAKER: Record<string, string> = {
-  USER: 'Asked',
   SYSTEM: 'Note',
   TOOL: 'Tool',
   AGENT: 'Agent',
   AGENT_DETAILS: 'Agent details',
 };
+
+/**
+ * What a line of the log is called: who spoke it, in a word.
+ *
+ * A line from a person is something they *said*, and the task says which of the
+ * three it was: an answered request keeps the words it was given, and the prompt
+ * is what the task was started with, written into the log verbatim. Anything
+ * else a person wrote is something they said.
+ *
+ * None of them is something the task asked, which is what every one of them was
+ * called until issue #23 - `ASKED` beside an actor of `task`, so the page read as
+ * the task having asked its own question, with the machinery's name where the
+ * person's belongs. The server stopped signing their words `task` in the same
+ * release; the name drawn beside these words is theirs now.
+ */
+function speakerFor(line: LlmSessionEvent | TaskStep, task: Task | null): string {
+  if (line.kind === 'AGENT') return line.actor;
+  if (line.kind === 'USER') {
+    const said = line.content;
+    if (task !== null && said !== null) {
+      if (task.requests.some((one) => one.decision === 'ANSWERED' && one.answer === said)) return t('Answered');
+      if (said === task.prompt) return t('Prompt');
+    }
+    return t('Said');
+  }
+  return SPEAKER[line.kind] ?? line.kind;
+}
 
 /**
  * An AGENT_DETAILS line's content, in the words this page draws it with.
