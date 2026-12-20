@@ -38,6 +38,7 @@ import styles from './AppShell.module.css';
 import { ResizeHandle, useDragSize } from './DragSize';
 import { connectedServer, disconnectFromServer } from '../session/desktop';
 import { startDesktopNews } from '../session/desktopNews';
+import { startWorkspacePresence } from '../session/presence';
 import { t } from '../i18n';
 
 export interface AppShellUser {
@@ -345,6 +346,9 @@ export function AppShell({
   // the admin half of Quick actions appear together and only for an administrator.
   const canAdmin = showAdmin ?? user.admin;
   const workspaceHere = workspacePath ?? workspaceFallback;
+  // Looking at a workspace is what makes a person online in it, for @online in a channel (#46).
+  const presentIn = /^\/workspace\/(\d+)/.exec(workspaceHere ?? '')?.[1];
+  useEffect(() => (presentIn === undefined ? undefined : startWorkspacePresence(presentIn)), [presentIn]);
   /*
     Which part of the product this address is in, from the registry. Everything
     that used to read the `section` prop reads this: the lit link, the two round

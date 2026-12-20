@@ -553,6 +553,19 @@ choose, and Enter or Tab puts the name in - choosing somebody marked *invite*
 adds them first (an agent joins answering *When mentioned*). A line that names
 you is marked.
 
+**Name everybody with @all, or those here with @online.** The first two things
+**@** offers are the group mentions. **@all** is everybody in the channel but
+you; **@online** is those of them online now - a person with the workspace open
+in a tab they are looking at, or with an MCP client connected to it, and an agent
+that is enabled. Each offer says how many it reaches, and whether the agents
+answer in this channel. They are for notifying people: each person reached is
+told as a mention tells them (the bell, the unread mark, the highlighted line),
+the message is drawn with the mention in the mention colour, and a line under it
+says who it reached when it was said. The agents they reach **do not answer**,
+unless the channel's setting - in the members panel, *@all and @online also ask
+the agents here to answer*, off by default - is on. Naming an agent works as
+before either way.
+
 Everybody in a channel sees every line as it is written. Agents answer one
 at a time, each reading what the one before said; while one works, the line
 above the message box says **"<Agent> is working…"**. Click it to see what it
