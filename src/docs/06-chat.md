@@ -646,6 +646,22 @@ conversation** under **Members** takes it out of your own list until either of
 you writes in it again, or you choose that person again; nothing said in it is
 lost, and the other person keeps it.
 
+## Importing chats from Claude
+
+Press the import icon beside **+ New** under **Chats** to bring conversations in from
+Claude. You can select one or more exported files — a **claude.ai** export
+(`conversations.json`, a single conversation `.json`, or the `.zip` archive),
+or **Claude Code** session transcripts (`.jsonl`) — paste JSON or JSONL
+directly, or press **Choose folder…** to bulk import from a Claude directory
+such as `~/.claude/projects`.
+
+The format is detected automatically. When importing a folder, subagent
+transcripts under `subagents/` and non-chat files (such as `history.jsonl` or
+settings JSON) are skipped. Thinking blocks are preserved in the chat's folded
+reasoning rather than added to the conversation thread, and tool calls/results
+are omitted so the imported chat can continue cleanly with any agent, model or
+My Claude Code.
+
 ## Finding a conversation
 
 **Search content** looks inside the messages rather than only at chat names. It

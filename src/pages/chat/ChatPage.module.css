@@ -2701,6 +2701,39 @@ button.attachmentName {
   cursor: default;
 }
 
+.sectionActions {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-4);
+}
+
+.sectionImportButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.sectionImportButton:hover:not(:disabled) {
+  color: var(--color-text-primary);
+  background: var(--color-surface-hover);
+}
+
+.sectionImportButton:hover:not(:disabled) img {
+  filter: brightness(1.4);
+}
+
+.sectionImportButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .groupShowAll {
   align-self: flex-start;
   padding: var(--space-2) var(--space-12);

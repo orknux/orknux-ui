@@ -1462,3 +1462,53 @@ export async function stopChatGoal(chatId: string): Promise<ChatGoal | null> {
   );
   return data.stopChatGoal;
 }
+
+/** Which Claude export format a file held. */
+export type ClaudeChatImportFormat = 'CLAUDE_AI' | 'CLAUDE_CODE';
+
+/** Summary of one conversation found inside a Claude export. */
+export interface ClaudeChatImportPreview {
+  id: string;
+  title: string;
+  format: ClaudeChatImportFormat;
+  messageCount: number;
+  updatedAt: string | null;
+}
+
+export interface ImportClaudeChatInput {
+  workspaceId: string;
+  content: string;
+  filename?: string;
+  conversationIds?: string[];
+  agentId?: string;
+  modelId?: string;
+  claudeCode?: boolean;
+}
+
+/** Reads a Claude export (claude.ai JSON/ZIP or Claude Code JSONL) without saving anything. */
+export async function previewClaudeChatImport(
+  workspaceId: string,
+  content: string,
+  filename?: string,
+): Promise<ClaudeChatImportPreview[]> {
+  const data = await graphql<{ claudeChatImportPreview: ClaudeChatImportPreview[] }>(
+    `query ClaudeChatImportPreview($workspaceId: ID!, $content: String!, $filename: String) {
+       claudeChatImportPreview(workspaceId: $workspaceId, content: $content, filename: $filename) {
+         id title format messageCount updatedAt
+       }
+     }`,
+    { workspaceId, content, filename },
+  );
+  return data.claudeChatImportPreview;
+}
+
+/** Imports one or more conversations from a Claude export as new chats owned by the caller. */
+export async function importClaudeChats(input: ImportClaudeChatInput): Promise<ChatSession[]> {
+  const data = await graphql<{ importClaudeChats: ChatSession[] }>(
+    `mutation ImportClaudeChats($input: ImportClaudeChatInput!) {
+       importClaudeChats(input: $input) { ${SESSION_FIELDS} }
+     }`,
+    { input },
+  );
+  return data.importClaudeChats;
+}
