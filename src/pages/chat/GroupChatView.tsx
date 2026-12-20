@@ -20,8 +20,10 @@ import {
   reactToGroupChatMessage,
   removeGroupChatMember,
   renameGroupChat,
+  discardGroupChatAttachment,
   sendGroupChatMessage,
   stopGroupChatAgent,
+  uploadGroupChatAttachments,
 } from '../../api/groupChats';
 import type {
   GroupAgentRef,
@@ -42,6 +44,11 @@ import type {
 import type { ChatCommand, ItemLink } from '../../api/chat';
 import { fetchChatCommands, runChatCommand } from '../../api/chat';
 import { fetchWorkspaceAgents } from '../../api/agents';
+import { attachmentUrl, formatSize, isAudible, isMidi, isPlayable, isShowable } from '../../api/attachments';
+import type { Attachment } from '../../api/attachments';
+import { fetchInstallationSettings } from '../../api/installation';
+import { AttachmentSound } from '../../components/AttachmentSound';
+import { AttachmentViewer } from '../../components/AttachmentViewer';
 import type { Agent } from '../../api/agents';
 import { fetchSkillOffers, reachableSkills } from '../../api/skills';
 import type { SkillOffer } from '../../api/skills';
@@ -87,6 +94,63 @@ const NOTE_MS = 6000;
 
 /** How long the message a quote was followed to stays flashed. */
 const FLASH_MS = 1600;
+
+/**
+ * The files under one message, as a one-to-one chat draws them - the same classes, so they look the same: a
+ * picture as a thumbnail that opens in the viewer, a video or a sound playing where it is, anything else as a
+ * chip that downloads.
+ */
+function MessageFiles({ files, side, onOpen }: { files: Attachment[]; side: 'user' | 'assistant'; onOpen: (id: string) => void }) {
+  if (files.length === 0) return null;
+  return (
+    <div
+      className={side === 'user' ? `${chat.messageFiles} ${chat.messageFilesUser}` : chat.messageFiles}
+      data-testid="group-chat-files"
+      data-message-files=""
+    >
+      {files.map((file) =>
+        isShowable(file.contentType) ? (
+          <button
+            key={file.id}
+            type="button"
+            className={chat.chatImage}
+            onClick={() => onOpen(file.id)}
+            title={`Open ${file.filename}`}
+            data-testid="group-chat-picture"
+            data-message-file={file.id}
+          >
+            <img className={chat.thumb} src={attachmentUrl(file.id)} alt={file.filename} />
+          </button>
+        ) : isPlayable(file.contentType) ? (
+          <video
+            key={file.id}
+            className={chat.chatVideo}
+            src={attachmentUrl(file.id)}
+            controls
+            preload="metadata"
+            title={file.filename}
+            data-message-file={file.id}
+          />
+        ) : isAudible(file.contentType) || isMidi(file.contentType) ? (
+          <AttachmentSound key={file.id} file={file} />
+        ) : (
+          <a
+            key={file.id}
+            className={chat.chatFile}
+            href={attachmentUrl(file.id)}
+            download={file.filename}
+            title={`Download ${file.filename}`}
+            data-testid="group-chat-file"
+            data-message-file={file.id}
+          >
+            <span className={chat.attachmentName}>{file.filename}</span>
+            <span className={chat.attachmentSize}>{formatSize(file.sizeBytes)}</span>
+          </a>
+        ),
+      )}
+    </div>
+  );
+}
 
 /**
  * The message a reply answers, drawn as a card: a coloured bar on its left, the author's name and the time,
@@ -473,6 +537,16 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [failures, setFailures] = useState<{ id: number; agentId: string; name: string; reason: string; after: number | null }[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  /** What is going with the message being written: uploaded to this channel already, and not yet sent. */
+  const [attached, setAttached] = useState<Attachment[]>([]);
+  const [uploading, setUploading] = useState<{ key: string; name: string; size: number; sent: number }[]>([]);
+  /** Whether this installation allows files at all; the + button is absent when not, as a chat's is. */
+  const [attachmentsAllowed, setAttachmentsAllowed] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  /** The picture the viewer is showing, by id, or null when it is closed. */
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const filesRef = useRef<HTMLInputElement>(null);
   /** The agent whose work is open in the panel over the composer, by id. */
   const [watching, setWatching] = useState<string | null>(null);
   /** The right-click menu on a working agent, and where it was opened. */
@@ -537,6 +611,19 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setNotes((held) => [...held, { id, text }]);
     window.setTimeout(() => setNotes((held) => held.filter((one) => one.id !== id)), NOTE_MS);
   }, []);
+
+  useEffect(() => {
+    fetchInstallationSettings()
+      .then((held) => setAttachmentsAllowed(held.attachmentsEnabled))
+      .catch(() => setAttachmentsAllowed(false));
+  }, []);
+
+  // What was being written belongs to the channel it was written in: nothing follows a person into another.
+  useEffect(() => {
+    setAttached([]);
+    setUploading([]);
+    setPreviewId(null);
+  }, [groupId]);
 
   const loadGroup = useCallback(async () => {
     const held = await fetchGroupChat(groupId);
@@ -1133,20 +1220,52 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     over.scrollTop = box.scrollTop;
   }, [ghost, draft, overlaid]);
 
+  /**
+   * Uploads what was picked, pasted or dropped and keeps it beside the message being written - as a chat's
+   * composer does: now, so a large file is on its way while the sentence is still being typed.
+   */
+  async function handleFiles(files: FileList | File[] | null) {
+    if (files === null || files.length === 0) return;
+    const picked = Array.from(files);
+    const keys = new Map(picked.map((file, at) => [file, `${Date.now()}-${at}-${file.name}`]));
+    setUploading(picked.map((file) => ({ key: keys.get(file) ?? file.name, name: file.name, size: file.size, sent: 0 })));
+    setError(null);
+    try {
+      const held = await uploadGroupChatAttachments(groupId, picked, (file, sent) => {
+        const key = keys.get(file);
+        setUploading((going) => going.map((one) => (one.key === key ? { ...one, sent } : one)));
+      });
+      setAttached((now) => [...now, ...held]);
+      composer.current?.focus();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Those files could not be uploaded.'));
+    } finally {
+      setUploading([]);
+      // Cleared so the same file can be picked twice in a row.
+      if (filesRef.current !== null) filesRef.current.value = '';
+    }
+  }
+
+  /** Takes a file off the message being written, and back from the channel's store: it was never said. */
+  function unattach(file: Attachment) {
+    setAttached((now) => now.filter((one) => one.id !== file.id));
+    void discardGroupChatAttachment(groupId, file.id).catch(() => undefined);
+  }
+
   async function send() {
     const text = draft.trim();
-    if (text === '' || sending) return;
+    if ((text === '' && attached.length === 0) || sending) return;
     setSending(true);
     setError(null);
     try {
       // A command is carried out, not said: nobody in the channel is told, and the answer is the sender's.
-      if (await runCommand(text)) return;
+      if (attached.length === 0 && (await runCommand(text))) return;
       /*
        * A word after a slash that is no command is said to be none, as a one-to-one chat says it, rather than
        * sent to everybody as a typo. A path - a second slash in the first word - is a message, and so is a
        * skill command where this workspace's marker is the slash.
        */
-      const slashed = /^\/([A-Za-z][\w-]*)(\s|$)/.exec(text);
+      const slashed = attached.length > 0 ? null : /^\/([A-Za-z][\w-]*)(\s|$)/.exec(text);
       if (slashed !== null && commands.length > 0 && !(marker === '/' && reachable.some((one) => one.key.toLowerCase() === slashed[1].toLowerCase()))) {
         setDraft('');
         setAnswers((held) => [
@@ -1156,9 +1275,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         return;
       }
       const answered = replyingTo;
-      const said = await sendGroupChatMessage(groupId, text, answered?.index ?? null);
+      const going = attached;
+      const said = await sendGroupChatMessage(groupId, text, answered?.index ?? null, going.map((one) => one.id));
       // Whatever was typed while it went is the next message, not something to throw away.
       setDraft((now) => (now.trim() === text ? '' : now));
+      setAttached((now) => now.filter((one) => !going.some((sent) => sent.id === one.id)));
       setReplyingTo((now) => (now === answered ? null : now));
       setMessages((held) => (held === null || held.some((one) => one.index === said.index) ? held : [...held, said].sort((a, b) => a.index - b.index)));
       onChangedRef.current();
@@ -1296,12 +1417,43 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const people = members.filter((one) => one.kind === 'PERSON');
   const agentsIn = members.filter((one) => one.kind === 'AGENT');
   const seen = seenAt(reads, messages, me);
+  /*
+   * What the viewer steps through: the pictures of what is being written when one of those is open, and
+   * otherwise the pictures of the whole channel - arrowing out of one row into the other would be a surprise.
+   */
+  const composerPictures = attached.filter((file) => isShowable(file.contentType));
+  const channelPictures = messages.flatMap((message) => message.attachments ?? []).filter((file) => isShowable(file.contentType));
+  const viewable = composerPictures.some((file) => file.id === previewId) ? composerPictures : channelPictures;
 
   return (
     <MemberFaces.Provider value={faces}>
     {/* The same two boxes a direct message is drawn in, so the bar, the column and the composer land where they do there. */}
     <div className={chat.chatRow}>
-    <div className={`${chat.chat} ${styles.page}`} data-testid="group-chat">
+    <div
+      className={`${chat.chat} ${styles.page}`}
+      data-testid="group-chat"
+      /* Files dropped anywhere on the channel are attached, as on a one-to-one chat: otherwise the browser opens them in place of the page. */
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = attachmentsAllowed ? 'copy' : 'none';
+        if (attachmentsAllowed) setDropping(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        setDropping(false);
+        if (attachmentsAllowed) void handleFiles(Array.from(event.dataTransfer.files));
+      }}
+    >
+      {dropping && (
+        <div className={chat.dropZone} data-testid="group-chat-drop-zone" aria-hidden="true">
+          {t('Drop to attach')}
+        </div>
+      )}
       <header className={styles.header}>
         <div className={styles.titleBlock}>
           <h2 className={styles.title} data-testid="group-chat-title" data-direct={group.direct ? 'true' : undefined}>{group.title}</h2>
@@ -1483,12 +1635,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                     <span className={chat.userAvatar} aria-hidden="true">{initialsOf(message.authorName)}</span>
                     <div className={chat.userBubble} data-testid="group-chat-text">
                       {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} inBubble />}
-                      {message.quote != null ? (
+                      {message.content !== '' && (message.quote != null ? (
                         <div data-testid="group-chat-words"><MentionedText text={message.content} names={marks.names} me={me} /></div>
                       ) : (
                         <MentionedText text={message.content} names={marks.names} me={me} />
-                      )}
+                      ))}
                     </div>
+                    <MessageFiles files={message.attachments ?? []} side="user" onOpen={setPreviewId} />
                   </div>
                 </div>
               ) : (
@@ -1506,10 +1659,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                       {when !== null && <span className={`${chat.sentAt} ${styles.inlineTime}`}>{when}</span>}
                     </span>
                     {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} />}
-                    <div className={`${chat.assistantText} ${styles.markdownText}`} data-testid="group-chat-text">
-                      {/* Markdown with the members' @-names set apart, outside code: `@Helper` in backticks stays code. */}
-                      <Markdown mentions={marks}>{message.content}</Markdown>
-                    </div>
+                    {message.content !== '' && (
+                      <div className={`${chat.assistantText} ${styles.markdownText}`} data-testid="group-chat-text">
+                        {/* Markdown with the members' @-names set apart, outside code: `@Helper` in backticks stays code. */}
+                        <Markdown mentions={marks}>{message.content}</Markdown>
+                      </div>
+                    )}
+                    <MessageFiles files={message.attachments ?? []} side="assistant" onOpen={setPreviewId} />
                   </div>
                 </>
               )}
@@ -1677,6 +1833,50 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             />
           </div>
         )}
+        {/* What is going with the message, above the box it is going from: each removable before it is sent. */}
+        {(attached.length > 0 || uploading.length > 0) && (
+          <div className={chat.attachments} data-testid="group-chat-attachments">
+            {uploading.map((file) => {
+              const percent = file.size === 0 ? 100 : Math.floor((file.sent / file.size) * 100);
+              return (
+                <span
+                  key={file.key}
+                  className={`${chat.attachment} ${chat.attachmentUploading}`}
+                  data-testid="group-chat-upload"
+                  aria-busy="true"
+                  title={tf('Uploading {name}', { name: file.name })}
+                >
+                  <span className={chat.uploadSpinner} aria-hidden="true" />
+                  <span className={chat.attachmentName}>{file.name}</span>
+                  <span className={chat.attachmentSize}>
+                    {percent >= 100 ? t('Saving…') : `${percent}%`} · {formatSize(file.size)}
+                  </span>
+                </span>
+              );
+            })}
+            {attached.map((file) => (
+              <span key={file.id} className={chat.attachment} data-testid="group-chat-attached" data-attached={file.id}>
+                {isShowable(file.contentType) && (
+                  <button type="button" className={chat.thumbButton} onClick={() => setPreviewId(file.id)} title={`Open ${file.filename}`}>
+                    <img className={chat.thumbSmall} src={attachmentUrl(file.id)} alt="" data-testid="group-chat-attached-thumb" />
+                  </button>
+                )}
+                <span className={chat.attachmentName}>{file.filename}</span>
+                <span className={chat.attachmentSize}>{formatSize(file.sizeBytes)}</span>
+                <button
+                  type="button"
+                  className={chat.attachmentRemove}
+                  onClick={() => unattach(file)}
+                  aria-label={`Remove ${file.filename}`}
+                  title={t('Remove')}
+                  data-testid="group-chat-attached-remove"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         <div
           className={`${chat.composerBox} ${styles.composerHeight}`}
           onMouseDown={(event) => {
@@ -1685,6 +1885,50 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             composer.current?.focus();
           }}
         >
+        {/* One button and one menu, as the one-to-one composer has: a file is picked here, pasted or dropped. */}
+        {attachmentsAllowed && (
+          <div className={chat.addWrapper}>
+            <button
+              type="button"
+              className={chat.addButton}
+              onClick={() => setAddOpen((open) => !open)}
+              disabled={uploading.length > 0}
+              aria-haspopup="menu"
+              aria-expanded={addOpen}
+              aria-label={t('Add to this message')}
+              title={uploading.length > 0 ? t('Uploading…') : t('Add to this message')}
+              data-testid="group-chat-add"
+            >
+              +
+            </button>
+            {addOpen && (
+              <div className={chat.addMenu} role="menu">
+                <button
+                  type="button"
+                  className={chat.addMenuItem}
+                  role="menuitem"
+                  data-testid="group-chat-upload-files"
+                  onClick={() => {
+                    setAddOpen(false);
+                    filesRef.current?.click();
+                  }}
+                >
+                  {t('Upload files')}
+                </button>
+              </div>
+            )}
+            <input
+              ref={filesRef}
+              className={chat.hiddenAnchor}
+              type="file"
+              multiple
+              data-testid="group-chat-file-input"
+              onChange={(event) => void handleFiles(event.target.files)}
+              aria-hidden="true"
+              tabIndex={-1}
+            />
+          </div>
+        )}
         {/* The server's commands, at the start of the box: drawn as the one-to-one chat draws them. */}
         {offered.length > 0 && (
           <div className={chat.commandMenu} role="listbox" aria-label={t('Commands')} data-testid="group-chat-commands">
@@ -1806,18 +2050,36 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           }}
           onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? draft.length)}
           onKeyDown={onKeyDown}
-          onPaste={pasteAsCode}
+          /*
+            A pasted picture is attached the way an uploaded one is. Text is left to the box: only a paste that
+            carries files and no text is taken over, so copying a cell from a spreadsheet - which carries both -
+            still pastes the words.
+          */
+          onPaste={(event) => {
+            if (pasteAsCode(event)) return;
+            if (!attachmentsAllowed) return;
+            const pasted = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'));
+            if (pasted.length === 0 || event.clipboardData.getData('text/plain') !== '') return;
+            event.preventDefault();
+            void handleFiles(pasted);
+          }}
           onBlur={() => window.setTimeout(() => setSuggest(null), 150)}
         />
         <button
           type="submit"
           className={chat.sendButton}
-          disabled={sending || draft.trim() === ''}
+          disabled={sending || uploading.length > 0 || (draft.trim() === '' && attached.length === 0)}
           data-testid="group-chat-send"
         >{t('Send')}</button>
         </div>
       </form>
 
+      <AttachmentViewer
+        images={viewable}
+        openId={previewId}
+        onClose={() => setPreviewId(null)}
+        onOpen={setPreviewId}
+      />
       <ConfirmDialog
         subject={inviting === null ? null : inviting.offer.name}
         kind="inviteToGroupChat"

@@ -1,5 +1,8 @@
 import type { ProviderType } from './models';
 import { graphql } from './client';
+import type { Attachment } from './attachments';
+import { refuseOversized, sendUpload } from './uploads';
+import { t } from '../i18n';
 import { payloadOf, readEventStream } from './sse';
 
 /**
@@ -52,6 +55,8 @@ export interface GroupChatMessage {
   reactions: GroupChatReaction[];
   /** The message it answers, where it is a reply that quotes one; absent from a server before replies. */
   quote?: GroupChatQuote | null;
+  /** The pictures and files it came with, oldest first; absent from a server before channels took attachments. */
+  attachments?: Attachment[];
 }
 
 /**
@@ -120,11 +125,17 @@ const GROUP_FIELDS =
   'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct members { id kind username agentId name replies mention providerType icon }';
 const REACTION_FIELDS = 'emoji kind username agentId name at';
 const QUOTE_FIELDS = 'index username agentId authorName text at deleted';
-const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} } quote { ${QUOTE_FIELDS} }`;
+const ATTACHMENT_FIELDS = 'id filename contentType sizeBytes';
+const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} } quote { ${QUOTE_FIELDS} } attachments { ${ATTACHMENT_FIELDS} }`;
 
 /** A message as this page holds it: one from a frame or an older answer may come without its reactions. */
 function withReactions(message: GroupChatMessage): GroupChatMessage {
-  return { ...message, reactions: (message.reactions ?? []).map((one) => ({ ...one, agentId: one.agentId === null ? null : String(one.agentId) })) };
+  return {
+    ...message,
+    reactions: (message.reactions ?? []).map((one) => ({ ...one, agentId: one.agentId === null ? null : String(one.agentId) })),
+    // A frame carries ids as numbers and an answer as strings; the page holds them as strings, as a chat's files are.
+    attachments: (message.attachments ?? []).map((one) => ({ ...one, id: String(one.id) })),
+  };
 }
 const NOTICE_FIELDS = 'id index kind actorUsername actorName people agents detail at text';
 
@@ -293,12 +304,51 @@ export async function removeGroupChatMember(id: string, memberId: string): Promi
  * Says something in a group chat. With [replyTo] - the index of one of its messages - it answers that message by
  * quoting it: the server keeps the reference and a snapshot of its words, and tells its author as a mention does.
  */
-export async function sendGroupChatMessage(id: string, text: string, replyTo: number | null = null): Promise<GroupChatMessage> {
+export async function sendGroupChatMessage(
+  id: string,
+  text: string,
+  replyTo: number | null = null,
+  /** Files uploaded to this channel with [uploadGroupChatAttachments]; they go with the message, which may then have no words. */
+  attachmentIds: string[] = [],
+): Promise<GroupChatMessage> {
   const data = await graphql<{ sendGroupChatMessage: GroupChatMessage }>(
-    `mutation SendGroupChatMessage($id: ID!, $text: String!, $replyTo: Int) { sendGroupChatMessage(id: $id, text: $text, replyTo: $replyTo) { ${MESSAGE_FIELDS} } }`,
-    { id, text, replyTo },
+    `mutation SendGroupChatMessage($id: ID!, $text: String!, $replyTo: Int, $attachmentIds: [ID!]) { sendGroupChatMessage(id: $id, text: $text, replyTo: $replyTo, attachmentIds: $attachmentIds) { ${MESSAGE_FIELDS} } }`,
+    { id, text, replyTo, attachmentIds },
   );
   return withReactions(data.sendGroupChatMessage);
+}
+
+/**
+ * Puts files on the message being written in a channel: one request each, as a chat's upload is, checked
+ * against the installation's limit first. They are the channel's once the message is sent; until then only the
+ * uploader can open them.
+ */
+export async function uploadGroupChatAttachments(
+  id: string,
+  files: File[],
+  onProgress?: (file: File, sent: number) => void,
+): Promise<Attachment[]> {
+  await refuseOversized(files);
+  const kept: Attachment[] = [];
+  for (const file of files) {
+    const form = new FormData();
+    form.append('files', file, file.name);
+    const said = await sendUpload<{ attachments?: Attachment[] }>(
+      `/api/group-chats/${id}/attachments`,
+      form,
+      t('Those files could not be uploaded.'),
+      onProgress === undefined ? undefined : (sent, total) => onProgress(file, Math.min(file.size, Math.round((sent / total) * file.size))),
+    );
+    kept.push(...(said.attachments ?? []).map((one) => ({ ...one, id: String(one.id) })));
+  }
+  return kept;
+}
+
+/** Takes back a file uploaded to a channel and not sent: the × on the composer's preview. */
+export async function discardGroupChatAttachment(id: string, attachmentId: string): Promise<void> {
+  const answer = await fetch(`/api/group-chats/${id}/attachments/${attachmentId}`, { method: 'DELETE', credentials: 'include' }).catch(() => null);
+  // Not found is as good as taken back: the composer's chip goes either way.
+  if (answer !== null && !answer.ok && answer.status !== 404) throw new Error(t('That file could not be removed.'));
 }
 
 export async function markGroupChatRead(id: string): Promise<void> {
