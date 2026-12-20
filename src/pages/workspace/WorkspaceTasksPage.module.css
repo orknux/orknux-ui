@@ -414,6 +414,11 @@
  */
 :has(> .tableHeader) {
   overflow-x: auto;
+  /*
+   * A scroll container in a column may shrink to nothing, and the page did that to it: the list was cut to
+   * the window with its rows scrolling inside. It keeps the height of its rows; the page is what scrolls.
+   */
+  flex-shrink: 0;
 }
 
 :has(> .tableHeader) > .tableHeader,

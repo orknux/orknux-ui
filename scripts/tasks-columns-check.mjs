@@ -36,12 +36,16 @@ const measured = await page.evaluate((columns) => {
     .map((row) => row.querySelector('[class*="colTitle"] [class*="name"]'))
     .map((name) => ({ shown: Math.round(name?.getBoundingClientRect().width ?? 0), needs: Math.round(name?.scrollWidth ?? 0) }))
     .filter((one) => one.shown < Math.min(one.needs, 120));
-  return { rows: rows.length, deletable, off: off.slice(0, 6), count: off.length, squeezed: squeezed.slice(0, 4), squeezedCount: squeezed.length };
+  // The list is as tall as its rows: made to scroll sideways it became a box the page shrank to the window (rc.7).
+  const box = header?.parentElement;
+  const clipped = box ? box.scrollHeight - box.clientHeight : null;
+  return { rows: rows.length, deletable, off: off.slice(0, 6), count: off.length, squeezed: squeezed.slice(0, 4), squeezedCount: squeezed.length, clipped };
 }, COLUMNS);
 
 // Both kinds of row, or alignment between them is not tested at all: one that can be deleted and one that cannot.
 record(measured.rows > 0 && measured.deletable > 0 && measured.deletable < measured.rows, `the list has both kinds of row to line up (${measured.rows}, ${measured.deletable} of them deletable)`);
 record(measured.count === 0, `every row's columns start where the header's do (${measured.count} off: ${JSON.stringify(measured.off)})`);
+record(measured.clipped !== null && measured.clipped <= 1, `the list is as tall as its rows, nothing scrolls inside it (${measured.clipped}px hidden)`);
 record(measured.squeezedCount === 0, `every task's name keeps room to be read (${measured.squeezedCount} squeezed: ${JSON.stringify(measured.squeezed)})`);
 
 await finish(browser);
