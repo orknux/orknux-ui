@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { publishingEnabled } from '../../api/templates';
 import { PublishMarketTemplate } from './PublishMarketTemplate';
 import type { FormEvent } from 'react';
@@ -75,6 +75,10 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
 
   const [publishing, setPublishing] = useState(false);
   const [published, setPublished] = useState(false);
+  const closePublishing = useCallback((done: boolean) => {
+    setPublishing(false);
+    setPublished(done);
+  }, []);
 
   useEffect(() => {
     if (templateId === undefined) return;
@@ -416,10 +420,7 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
       )}
 
       {published && <p role="status">{t('Published to the marketplace.')}</p>}
-      {publishing && template && <PublishMarketTemplate template={template} onClose={done => {
-        setPublishing(false);
-        setPublished(done);
-      }} />}
+      {publishing && template && <PublishMarketTemplate template={template} onClose={closePublishing} />}
 
       {!adding && loadError === null && template !== null && !owned && (
         <section className={styles.dangerCard}>

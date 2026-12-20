@@ -62,7 +62,7 @@ function Release({ listing, onInstalled, busy, setBusy }: {
       </label>
       {history?.notes && <p>{history.notes}</p>}
       {error && <p role="alert" className={dialog.error}>{error}</p>}
-      {!release && !error && <p>{t('Loading.')}</p>}
+      {!release && !error && <p>{t('Loading…')}</p>}
       {release && <>
         <WorkflowPreview envelope={release.envelope} />
         <label>{t('Local name')}
@@ -103,7 +103,7 @@ export function TemplateMarketplace({ onClose, onInstalled }: { onClose: () => v
           <button className={dialog.ghost} disabled={busy} onClick={onClose}>{t('Close')}</button>
         </header>
         {error && <p role="alert" className={dialog.error}>{error}</p>}
-        {!items && !error && <p>{t('Loading.')}</p>}
+        {!items && !error && <p>{t('Loading…')}</p>}
         {matches && <div className={styles.columns}>
           <div className={styles.list}>
             <input type="search" aria-label={t('Search templates')} placeholder={t('Search templates')}

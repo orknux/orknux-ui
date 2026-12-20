@@ -28,6 +28,7 @@ export function PublishMarketTemplate({ template, onClose }: {
     if (!pending) return;
     let stopped = false;
     let timer: number;
+    const started = Date.now();
     async function check(submission: TemplateSubmission) {
       try {
         const { status, error: refusal } = await submissionStatus(submission.id);
@@ -49,7 +50,9 @@ export function PublishMarketTemplate({ template, onClose }: {
         setPending(null);
         return;
       }
-      timer = window.setTimeout(() => void check(submission), 2000);
+      // Give a quick answer while the confirmation page opens, then ease off during sign-in.
+      const interval = Date.now() - started < 60_000 ? 2000 : 5000;
+      timer = window.setTimeout(() => void check(submission), interval);
     }
     void check(pending);
     return () => { stopped = true; window.clearTimeout(timer); };
