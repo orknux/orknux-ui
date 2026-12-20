@@ -7108,6 +7108,13 @@ export const TESTS = [
 
   // --- tasks -----------------------------------------------------------------
   {
+    name: 'task-progress-check',
+    what: 'a task publishes progress and its list row and live header show the estimate',
+    needs: ['workspace'],
+    ci: false,
+    /* The server must reach the model stub: python3 scripts/suite/task-progress-stub.py 8201. */
+  },
+  {
     name: 'task-check',
     what: 'a task started from the page, its event log filling up, and it reaching an end that says why',
     needs: ['workspace'],
