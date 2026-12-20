@@ -1177,6 +1177,12 @@ const IN_THE_OPEN = [
     why: "the checkbox's own name",
   },
   {
+    file: 'src/pages/workspace/SkillImportDialog.tsx',
+    says: 'Written into the page, and applied to nothing:',
+    because: 'status',
+    why: "the lead of a list in the import preview: the header fields of the file the reader just chose - a Claude skill's allowed-tools among them - that this import records and does not apply. Drawn only for a skill that has some",
+  },
+  {
     file: 'src/pages/workspace/ScratchpadExportDialog.tsx',
     says: 'With the transcript, the pads go under scratchpads/ in one .zip.',
     because: 'status',

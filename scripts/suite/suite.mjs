@@ -5232,6 +5232,16 @@ export const TESTS = [
      */
   },
   {
+    name: 'skill-import-check',
+    what: "the Skills page imports a Claude skills folder into the open catalog behind a preview - new, would update, the files left behind, allowed-tools not applied - refuses a skill with no description, and its own exported .zip imports into another workspace as the same skills",
+    needs: ['workspace'],
+    /*
+     * The rules are pinned in SkillImportTest on both engines; what is measured
+     * here is the dialog and the round trip through the page's own buttons.
+     * Makes two workspaces of its own and removes them.
+     */
+  },
+  {
     name: 'agent-at-once-check',
     what: 'an agent given others to ask says how many of them may work at once, or follows the installation',
     needs: ['workspace'],
