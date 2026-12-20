@@ -4427,6 +4427,12 @@ export const TESTS = [
     /* Makes its own channel and second person, as group-chat-reactions-check does. No model. */
   },
   {
+    name: 'group-chat-attach-check',
+    what: "pictures and files on a channel message: the composer's + button uploads, a pasted picture (Ctrl+V) and a dropped file attach, a row above the box previews each with a cross that takes it off, the sent picture is drawn in the message (loaded, a thumbnail inside its column) and opens in the viewer at full size, a file is a chip that downloads, another member sees it live and fetches it, and somebody not signed in is refused",
+    needs: ['workspace'],
+    /* Makes its own channel and second person, as group-chat-reply-check does. No model. Uploads to the real store and removes the channel, which removes the files. */
+  },
+  {
     name: 'group-chat-composer-check',
     what: "a channel's composer: / offers the server's commands (not /goal) and runs one for the sender alone, the marker offers the channel's agents' skills, @ the names - one menu at a time, the open one taking the keys - and Tab takes a completion where the workspace has a Completion model",
     needs: ['workspace'],
