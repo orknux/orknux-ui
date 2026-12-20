@@ -10,6 +10,8 @@ import {
   createIssueBoard,
   deleteIssueBoard,
   fetchIssueBoard,
+  fetchIssueBoardRows,
+  fetchIssueBoardWorkbook,
   fetchIssueBoards,
   moveIssueOnBoard,
   moveIssueTo,
@@ -44,6 +46,7 @@ import { Loader } from '../../components/Loader';
 import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
 import { t, tf } from '../../i18n';
 import { shellUser } from '../../session/user';
+import { ReportExport } from '../admin/reportParts';
 import { IssuesNav, rememberedBoards, useArrivedWithinIssues } from './IssuesNav';
 import navStyles from './IssuesNav.module.css';
 import styles from './WorkspaceBoardsPage.module.css';
@@ -57,6 +60,9 @@ export interface WorkspaceBoardsPageProps {
 
 /** What a new board starts with: everything not done, newest first - a board somebody can read straight away. */
 const STARTING_QUERY = 'ORDER BY updated DESC';
+
+/** An exported board's headings, in the order the server writes a row, in the page's language. */
+const exportColumns = () => [t('Number'), t('Title'), t('Type'), t('Status'), t('Assignee'), t('Reporter'), t('Labels'), t('Created'), t('Updated'), t('URL')];
 
 /**
  * Issues -> Boards: the workspace's issues as columns of cards, a column per
@@ -569,6 +575,17 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                 <img src={refreshIcon} alt="" width={14} height={14} />
                 {t('Refresh')}
               </button>
+              {/* Export: the issues this board's query finds, as a file - the reports' control, on the board's own rows. */}
+              <span data-testid="board-export">
+                <ReportExport
+                  name={`board ${board.name}`}
+                  columns={exportColumns()}
+                  rows={() => fetchIssueBoardRows(board.id, exportColumns())}
+                  xlsx={() => fetchIssueBoardWorkbook(board.id, exportColumns())}
+                  className={styles.exportHolder}
+                  buttonClassName={styles.secondary}
+                />
+              </span>
               <button type="button" className={settingsOpen ? styles.secondaryOn : styles.secondary} aria-expanded={settingsOpen}
                 onClick={() => {
                   if (settingsOpen) { setEditing(null); return; }

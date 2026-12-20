@@ -283,6 +283,8 @@ export const PL: Record<string, string> = {
   "A new status, at the end. Enter adds it.": "Nowy status, na końcu. Enter go dodaje.",
   "+ New board": "+ Nowa tablica",
   "Board settings": "Ustawienia tablicy",
+  "Reporter": "Zgłaszający",
+  "Labels": "Etykiety",
   "Remove board": "Usuń tablicę",
   "No boards yet. A board is a query - make one with + New board on the left.": "Nie ma jeszcze tablic. Tablica to zapytanie - utwórz ją przyciskiem + Nowa tablica po lewej.",
   "status": "status",

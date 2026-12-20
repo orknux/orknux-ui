@@ -58,6 +58,25 @@ export async function fetchIssueBoard(id: string): Promise<IssueBoardDrawn> {
   return data.issueBoard;
 }
 
+/**
+ * A board's issues as rows of text - every issue its query finds, by column and then in its order. A row is number,
+ * title, type, status, assignee, reporter, labels, created, updated and URL; [columns] are the page's headings for those.
+ */
+export async function fetchIssueBoardRows(id: string, columns: string[]): Promise<(string | null)[][]> {
+  return (await graphql<{ issueBoardExport: { rows: (string | null)[][] } }>(
+    'query ($id: ID!, $c: [String!]) { issueBoardExport(id: $id, columns: $c) { rows } }',
+    { id, c: columns },
+  )).issueBoardExport.rows;
+}
+
+/** The same rows as an .xlsx workbook, base64, written by the server. */
+export async function fetchIssueBoardWorkbook(id: string, columns: string[]): Promise<string> {
+  return (await graphql<{ issueBoardExport: { workbook: string } }>(
+    'query ($id: ID!, $c: [String!]) { issueBoardExport(id: $id, columns: $c) { workbook } }',
+    { id, c: columns },
+  )).issueBoardExport.workbook;
+}
+
 export async function checkIssueQuery(workspaceId: string, query: string): Promise<IssueQueryCheck> {
   return (await graphql<{ checkIssueQuery: IssueQueryCheck }>(
     `query ($w: ID!, $q: String!) { checkIssueQuery(workspaceId: $w, query: $q) { valid message position count } }`,
