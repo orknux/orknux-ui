@@ -5269,6 +5269,16 @@ export const TESTS = [
      */
   },
   {
+    name: 'workspace-skill-catalog-check',
+    what: "a fresh workspace's Skills page lists its own catalog, Workspace skills, instead of \"No catalogs yet.\"; its Delete is not offered while it is the only one, and says why",
+    needs: ['workspace'],
+    /*
+     * The rule is pinned in WorkspaceSkillCatalogTest on both engines; what is
+     * measured here is the screen. Makes a workspace of its own - the suite's
+     * has long had catalogs - with one more catalog in it, and removes it.
+     */
+  },
+  {
     name: 'agent-at-once-check',
     what: 'an agent given others to ask says how many of them may work at once, or follows the installation',
     needs: ['workspace'],

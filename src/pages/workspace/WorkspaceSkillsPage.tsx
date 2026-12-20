@@ -64,6 +64,12 @@ export interface WorkspaceSkillsPageProps {
  */
 const PLUGIN_PREFIX = 'plugin:';
 
+const LAST_CATALOG_SAID =
+  'The only skill catalog this workspace has cannot be deleted: add another catalog first, or rename this one.';
+
+/** A workspace catalog's name as drawn: the one every workspace starts with is translated, any other is as typed. */
+const catalogLabel = (name: string): string => (name === 'Workspace skills' ? t(name) : name);
+
 /** A catalog is a page's worth. */
 const PAGE_SIZE = 50;
 
@@ -226,6 +232,8 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
   const [naming, setNaming] = useState<{ mode: 'new' } | { mode: 'rename'; id: string; name: string } | null>(null);
 
   const current = catalogs?.find((catalog) => catalog.id === selected) ?? null;
+  /** The workspace's only catalog of its own: one is always kept, so it is not offered for deletion. */
+  const onlyCatalog = catalogs?.length === 1;
   /** A plugin's catalog is selected by name behind a prefix, so ids cannot clash. */
   const currentPlugin =
     selected?.startsWith(PLUGIN_PREFIX) === true
@@ -659,7 +667,7 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
                   data-matches={matches}
                 >
                   <img src={open ? folderOpenIcon : folderIcon} alt="" width={14} height={14} />
-                  <span className={styles.catalogName}>{catalog.name}</span>
+                  <span className={styles.catalogName}>{catalogLabel(catalog.name)}</span>
                   <span className={open ? styles.countCurrent : styles.count}>{matches ?? catalog.skillCount}</span>
                 </button>
               );
@@ -831,7 +839,7 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
           ) : (
             <>
               <header className={styles.catalogHeader}>
-                <h1 className={styles.catalogHeading}>{current.name}</h1>
+                <h1 className={styles.catalogHeading}>{catalogLabel(current.name)}</h1>
                 <div className={styles.catalogActions}>
                   <button
                     type="button"
@@ -847,12 +855,15 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
                     className={styles.iconButton}
                     onClick={() => void handleDeleteCatalog()}
                     aria-label={`Delete ${current.name}`}
-                    title={t('Delete')}
+                    title={onlyCatalog ? t(LAST_CATALOG_SAID) : t('Delete')}
+                    disabled={onlyCatalog}
+                    data-last-catalog={onlyCatalog ? 'true' : undefined}
                   >
                     <img src={trashIcon} alt="" width={14} height={14} />
                   </button>
                 </div>
               </header>
+              {onlyCatalog && <p className={styles.sidebarNote} data-last-catalog-note>{t(LAST_CATALOG_SAID)}</p>}
               <div className={styles.rule} />
 
               <div className={styles.toolbar}>

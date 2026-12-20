@@ -564,8 +564,10 @@ Tools list, on and at Offer for every agent.
 
 ### What it holds by default
 
-A new agent is not empty. It holds **every memory catalog** its workspace has
-and **every plugin's skill catalog**, and a memory catalog created later, or a
+A new agent is not empty. It holds **every memory catalog** its workspace has,
+**every plugin's skill catalog** and **the workspace's own skill catalog**
+(Workspace skills, which every workspace starts with and a skill made with no
+catalog named goes into), and a memory catalog created later, or a
 plugin that brings skills for the first time, is granted to the agents already
 there. Each can be unticked on the agent, and re-uploading a plugin does not
 hand back a catalog somebody took away. That way round because an agent that

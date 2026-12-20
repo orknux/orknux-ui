@@ -7,6 +7,7 @@ import type { ChatSession, ClaudeChatImportFormat } from '../../api/chat';
 import type { Model } from '../../api/models';
 import folderIcon from '../../assets/folder.svg';
 import dialogStyles from '../../components/Dialog.module.css';
+import { FieldHint } from '../../components/FieldHint';
 import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
 import { moment } from '../../session/timeZone';
@@ -452,9 +453,12 @@ export function ImportClaudeChatDialog({
           </div>
         )}
 
-        <p className={styles.sourceHint}>
-          {t('Format is detected automatically. When choosing a folder, subagent transcripts and non-chat files are skipped.')}
-        </p>
+        {/* What the import reads, behind a (?) as every field's explanation is. */}
+        <span className={styles.sourceHint}>
+          <FieldHint label={t('What is read')}>
+            {t('Format is detected automatically. When choosing a folder, subagent transcripts and non-chat files are skipped.')}
+          </FieldHint>
+        </span>
 
         {showPaste && (
           <>
