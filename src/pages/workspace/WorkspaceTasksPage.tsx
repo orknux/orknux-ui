@@ -5,13 +5,14 @@ import { fetchWorkspaceAgents } from '../../api/agents';
 import type { Agent } from '../../api/agents';
 import type { SessionUser } from '../../api/session';
 import { startTask, fetchTasks, openRequest, taskState, taskStateLabel, TASK_STATUSES, TASK_STATUS_LABEL } from '../../api/tasks';
-import type { TaskOrder, TaskPage, TaskStatus } from '../../api/tasks';
+import type { Task, TaskOrder, TaskPage, TaskStatus } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
 import chevronDown12Icon from '../../assets/chevron-down-12.svg';
 import { AppShell } from '../../components/AppShell';
 import { ColumnHeader } from '../../components/ColumnHeader';
 import { AutoRefresh } from '../../components/AutoRefresh';
 import { CompactPagination } from '../../components/CompactPagination';
+import { DeleteTaskDialog } from '../../components/DeleteTaskDialog';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
 import { SearchBox } from '../../components/SearchBox';
@@ -33,6 +34,9 @@ export interface WorkspaceTasksPageProps {
 
 /** How many agents to offer. More than a workspace has, in one page. */
 const AGENTS = 200;
+
+/** The states a task is finished in, the ones it can be deleted from. */
+const OVER_STATES: TaskStatus[] = ['DONE', 'FAILED', 'STOPPED'];
 
 /**
  * Tasks: an agent given a problem and left to work at it.
@@ -87,6 +91,8 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
   const [worker, setWorker] = useState('');
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  /** The task whose Delete was pressed, asked about before anything goes. */
+  const [deleting, setDeleting] = useState<Task | null>(null);
 
   useEffect(() => setPage(1), [status, doer]);
 
@@ -426,6 +432,25 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
                   timeAgo(one.startedAt)
                 )}
               </span>
+              {/*
+                Only a task that has ended can be deleted. The control sits
+                inside the row's link, so it stops the click going on to open
+                the task.
+              */}
+              {OVER_STATES.includes(one.status) && (
+                <button
+                  type="button"
+                  className={styles.rowDelete}
+                  data-testid="task-row-delete"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setDeleting(one);
+                  }}
+                >
+                  {t('Delete')}
+                </button>
+              )}
             </Link>
           );
         })}
@@ -446,6 +471,14 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
           />
         )}
       </section>
+      <DeleteTaskDialog
+        task={deleting}
+        onClose={() => setDeleting(null)}
+        onDeleted={() => {
+          setDeleting(null);
+          load();
+        }}
+      />
     </AppShell>
   );
 }

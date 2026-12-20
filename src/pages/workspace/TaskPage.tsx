@@ -27,6 +27,7 @@ import { AppShell } from '../../components/AppShell';
 import { AutoRefresh } from '../../components/AutoRefresh';
 import { CallLine } from '../../components/CallLine';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { DeleteTaskDialog } from '../../components/DeleteTaskDialog';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
 import { Markdown } from '../../components/Markdown';
@@ -143,6 +144,8 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
   /** The message box, so a sent message's lines give their height back. */
   const messageBox = useRef<HTMLTextAreaElement>(null);
   const [askContinue, setAskContinue] = useState(false);
+  /** Delete asked about. */
+  const [deleting, setDeleting] = useState(false);
   const [continueError, setContinueError] = useState<string | null>(null);
 
   const [task, setTask] = useState<Task | null>(null);
@@ -226,7 +229,7 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
       // request they just settled, and drawing it brought the card back for a moment.
       if (asOf !== changedHere.current) return;
       setTask(found);
-      setError(found === null ? t('That task is not here.') : null);
+      setError(null);
       if (found?.sessionId != null) {
         // Newest first and turned round, so what is drawn is the tail of the
         // session rather than its opening.
@@ -503,6 +506,23 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
                 </button>
               </>
             )}
+            {over && (
+              <>
+                {' · '}
+                {/*
+                  Only once the task has ended: a task still working is stopped
+                  first, and the server refuses it in words if asked anyway.
+                */}
+                <button
+                  type="button"
+                  className={styles.continue}
+                  data-testid="task-delete"
+                  onClick={() => setDeleting(true)}
+                >
+                  {t('Delete')}
+                </button>
+              </>
+            )}
           </p>
         )}
         {/*
@@ -568,6 +588,16 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
       {error !== null && (
         <p className={`${styles.notice} ${styles.noticeError}`} role="alert">
           {error}
+        </p>
+      )}
+
+      {/*
+        A task deleted from another window, or the link from an issue's comment
+        after the task is gone, reads as removed rather than as an error.
+      */}
+      {task === null && !loading && error === null && (
+        <p className={styles.notice} data-testid="task-removed">
+          {t('This task was removed. The issue it came from keeps its comments.')}
         </p>
       )}
 
@@ -1005,6 +1035,15 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
             setAskContinue(false);
             setContinueError(cause instanceof Error ? cause.message : t('That conversation could not be continued.'));
           }
+        }}
+      />
+
+      <DeleteTaskDialog
+        task={deleting ? task : null}
+        onClose={() => setDeleting(false)}
+        onDeleted={() => {
+          setDeleting(false);
+          navigate(`/workspace/${workspaceId}/tasks`);
         }}
       />
     </AppShell>

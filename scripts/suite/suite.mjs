@@ -7230,6 +7230,16 @@ export const TESTS = [
      */
   },
   {
+    name: 'task-delete-check',
+    what: 'a finished task is deleted from its page and from the Tasks list, with confirmation, and is gone from the list',
+    needs: ['workspace'],
+    /*
+     * Issue #25. Delete is offered only on a task that has ended, and asks
+     * first. It makes its own model and agent and removes them, the way
+     * task-check does, and it needs no model that answers.
+     */
+  },
+  {
     name: 'task-scratchpad-check',
     what: 'the task page lists the scratchpads its session holds, opens one read-only, and follows the task as it writes more',
     needs: ['workspace'],
