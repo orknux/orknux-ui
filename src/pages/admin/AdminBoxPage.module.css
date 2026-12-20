@@ -516,6 +516,21 @@
   flex: 0 0 100px;
 }
 
+/* Who holds a session: its task and its branch, each cut short with the whole of it on hover. */
+.colTask,
+.colBranch {
+  flex: 1 0 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Eight columns: scrolled sideways in a narrow window rather than squeezed until none can be read. */
+.sessionRow {
+  min-width: 1040px;
+}
+
 .colWhen {
   flex: 0 0 150px;
   overflow: hidden;

@@ -6826,6 +6826,12 @@ export const TESTS = [
     // Canned: boxSessions is answered with twelve sessions, on a scratch box under .invalid.
   },
   {
+    name: 'box-session-holders-check',
+    what: "a box's sessions say who holds each: its task, linked, its agent, its branch and when it was last used",
+    needs: [],
+    // Canned: boxSessions is answered with four sessions, on a scratch box under .invalid.
+  },
+  {
     name: 'connection-draft-test-check',
     what: "the Add Connection dialog tests what is typed before adding it, and a plugin's guide reads as one document, unscrolled",
     needs: ['workspace'],
