@@ -364,3 +364,20 @@
     flex-wrap: wrap;
   }
 }
+
+/* Delete, on a finished task's row only. Narrow, at the far end of the row. */
+.rowDelete {
+  flex-shrink: 0;
+  margin-left: var(--space-12);
+  padding: 0 var(--space-8);
+  border: 0;
+  background: transparent;
+  color: var(--color-danger);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.rowDelete:hover {
+  text-decoration: underline;
+}
