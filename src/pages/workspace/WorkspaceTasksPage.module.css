@@ -244,14 +244,28 @@
   width: 120px;
 }
 
+/* Wide enough for "turn 12 · 137 rounds" under the fraction, on one line. */
 .colTurns {
   flex-shrink: 0;
-  width: 90px;
+  width: 160px;
 }
 
+/* And for "last step 59 minutes ago" under when it started. */
 .colWhen {
   flex-shrink: 0;
-  width: 130px;
+  width: 180px;
+}
+
+/*
+ * What a task is doing now, as a second line under a number that only moves
+ * when a turn ends: the turn in progress and its rounds, the last step. Only
+ * on a task that is not over, so a finished row is one line as it always was.
+ */
+.now {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .name {
@@ -354,7 +368,7 @@
 
   :has(> .tableHeader) > .tableHeader,
   :has(> .tableHeader) .row:not(.row .row) {
-    min-width: 840px;
+    min-width: 960px;
   }
 }
 

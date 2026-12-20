@@ -2,7 +2,8 @@ import { whileLookedAt } from '../session/visibility';
 import { graphql } from './client';
 import type { LlmSessionEventKind, SessionSpend } from './llmSessions';
 import { payloadOf, readEventStream } from './sse';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
+import { timeAgo } from './tools';
 
 /**
  * Where a task has got to.
@@ -99,6 +100,13 @@ export interface Task {
   finishedAt: string | null;
   turnsSpent: number;
   turnsAllowed: number;
+  /**
+   * Rounds begun in the turn in progress, and null when no turn is. `turnsSpent`
+   * counts turns that have ended, so a task an hour into its first reads 0 there.
+   */
+  roundsThisTurn: number | null;
+  /** When the newest line of its log was written. Null before it has written one. */
+  lastStepAt: string | null;
   /** Seconds actually worked. Time parked waiting for somebody counts for none of it. */
   workedSeconds: number;
   secondsAllowed: number;
@@ -154,6 +162,42 @@ export function asked(request: TaskRequest): string {
   return request.subject === null ? what : `${what}, ${request.subject}`;
 }
 
+/** The states a task does not come back from by itself. */
+const TASK_OVER: TaskStatus[] = ['DONE', 'FAILED', 'STOPPED'];
+
+/**
+ * What a working task is doing now, as the list and the header say it: "turn 1
+ * · 37 rounds". Null for a task that is in no turn.
+ *
+ * The turn count beside it is finished turns only, and a first turn can run for
+ * an hour of rounds, so "0/5000" was what a task hard at work and a task that
+ * was stuck both read. The turn in progress is the one after the last counted.
+ */
+export function turnInProgress(task: Task): string | null {
+  if (task.status !== 'RUNNING' || task.roundsThisTurn == null) return null;
+  const turn = task.turnsSpent + 1;
+  if (task.roundsThisTurn === 0) return tf('turn {turn} · starting', { turn });
+  if (task.roundsThisTurn === 1) return tf('turn {turn} · 1 round', { turn });
+  return tf('turn {turn} · {rounds} rounds', { turn, rounds: task.roundsThisTurn });
+}
+
+/**
+ * "last step 20 minutes ago" for a task that is not over, and null otherwise.
+ *
+ * The last line written to its log, not when it or its turn started: a busy
+ * task reads "just now" and one that has done nothing for twenty minutes says
+ * so, which is the only thing that tells the two apart.
+ *
+ * @param newer a line the page already holds that the task's own answer may
+ *   not have caught up with - the stream delivers steps before state.
+ */
+export function lastStep(task: Task, newer: string | null = null): string | null {
+  if (TASK_OVER.includes(task.status)) return null;
+  const known = task.lastStepAt ?? null;
+  const at = known !== null && newer !== null ? (Date.parse(newer) > Date.parse(known) ? newer : known) : (known ?? newer);
+  return at === null ? null : tf('last step {ago}', { ago: timeAgo(at) });
+}
+
 /** The one it is standing still for, or null when it is not standing still. */
 export function openRequest(task: Task): TaskRequest | null {
   return task.requests.find((one) => one.decision === null) ?? null;
@@ -190,7 +234,7 @@ const MESSAGE_FIELDS = 'id saidBy body sentAt readAt';
 const TASK_FIELDS = `
   id workspaceId title prompt agentId agentName modelId status sessionId issueId
   createdBy createdAt startedAt finishedAt
-  turnsSpent turnsAllowed workedSeconds secondsAllowed waitingUntil outcome endedBecause
+  turnsSpent turnsAllowed roundsThisTurn lastStepAt workedSeconds secondsAllowed waitingUntil outcome endedBecause
   requests { ${REQUEST_FIELDS} }
   grants { ${GRANT_FIELDS} }
   messages { ${MESSAGE_FIELDS} }

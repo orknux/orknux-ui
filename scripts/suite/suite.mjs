@@ -7253,6 +7253,19 @@ export const TESTS = [
      */
   },
   {
+    name: 'task-turn-check',
+    what: 'a task mid-turn says the turn in progress, its rounds and when its last step was, in the Tasks list and in its header',
+    needs: ['workspace'],
+    /*
+     * #42: the list read "0/5000 · 23 minutes ago" for a task half an hour into
+     * its first turn, because the fraction is finished turns - the reading a
+     * stuck task has too. Fabricated in the browser, as task-header-check's
+     * task is: thirty-seven rounds into a turn with a step twenty seconds old
+     * is not a state a check can hold a real model in. A busy task, one that
+     * has written nothing for twenty minutes, and a finished one.
+     */
+  },
+  {
     name: 'task-unread-check',
     what: 'a message a task never read is still on its page after the task ended, and the box is not',
     needs: ['workspace'],

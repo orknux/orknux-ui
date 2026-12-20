@@ -3041,6 +3041,12 @@ export const PL: Record<string, string> = {
   "Uploading {name}": "Wysyłanie {name}",
   "Waiting…": "Oczekiwanie…",
 
+  // --- what a task is doing now: the turn in progress and its last step (#42) --
+  "turn {turn} · starting": "tura {turn} · zaczyna się",
+  "turn {turn} · 1 round": "tura {turn} · rundy: 1",
+  "turn {turn} · {rounds} rounds": "tura {turn} · rundy: {rounds}",
+  "last step {ago}": "ostatni krok: {ago}",
+
   // --- tasks -----------------------------------------------------------------
   "Task": "Zadanie",
   "Tasks": "Zadania",
