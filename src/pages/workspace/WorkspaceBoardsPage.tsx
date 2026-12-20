@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import {
@@ -26,11 +27,12 @@ import {
   statusLabel,
   updateIssueStatus,
 } from '../../api/issues';
-import type { IssueStatusDefinition, Issue } from '../../api/issues';
+import type { IssueStatusDefinition, Issue, IssueStatus } from '../../api/issues';
 import type { SessionUser } from '../../api/session';
 import { initialsOf } from '../../api/users';
 import { AppShell } from '../../components/AppShell';
 import { BackLink } from '../../components/BackLink';
+import { ResizeHandle, useDragSize, useRoom } from '../../components/DragSize';
 import { FieldHint } from '../../components/FieldHint';
 import { IssueQueryEditor } from '../../components/IssueQueryEditor';
 import type { IssueQueryVocabulary } from '../../components/IssueQueryEditor';
@@ -41,6 +43,7 @@ import { shellUser } from '../../session/user';
 import { IssuesNav, rememberedBoards, useArrivedWithinIssues } from './IssuesNav';
 import navStyles from './IssuesNav.module.css';
 import styles from './WorkspaceBoardsPage.module.css';
+import { WorkspaceIssuePanel } from './WorkspaceIssuePage';
 
 export interface WorkspaceBoardsPageProps {
   session: SessionUser;
@@ -49,6 +52,64 @@ export interface WorkspaceBoardsPageProps {
 
 /** What a new board starts with: everything not done, newest first - a board somebody can read straight away. */
 const STARTING_QUERY = 'ORDER BY updated DESC';
+
+/**
+ * How wide the issue panel opens, how narrow it may be dragged, and how much of
+ * the row it must leave the board. The board is columns of 280px, so a board
+ * pushed below one column and a bit is a board nobody can use beside a panel.
+ */
+const PANEL_OPENS_AT = 520;
+const PANEL_NARROWEST = 360;
+const BOARD_NARROWEST = 340;
+/** The menu on the left and the gaps between the three, which the row's width has to carry as well. */
+const ROW_FURNITURE = 184 + 16 * 2 + 24;
+
+/**
+ * The board after one of its issues was changed in the panel.
+ *
+ * A card shows a number, a type, a title, labels and an assignee, and it sits
+ * in the column of its status - so a change made beside it is a change to the
+ * card, and a new status is a card moved to the head of another column, the way
+ * a drop moves it. The same object comes back when nothing the board draws
+ * differs, so a panel that reports every time it loads does not redraw it.
+ */
+function boardWith(drawn: IssueBoardDrawn, issue: Issue): IssueBoardDrawn {
+  const held = drawn.columns.find((column) => column.issues.some((card) => card.id === issue.id));
+  const card = held?.issues.find((one) => one.id === issue.id);
+  if (held === undefined || card === undefined) return drawn;
+  const next: IssueCard = {
+    ...card,
+    title: issue.title,
+    status: issue.status,
+    type: issue.type?.name ?? null,
+    labels: issue.labels,
+    assignee: issue.assignee?.name ?? null,
+    assigneeKind: issue.assignee?.kind ?? null,
+  };
+  const same =
+    next.title === card.title &&
+    next.status === card.status &&
+    next.type === card.type &&
+    next.assignee === card.assignee &&
+    next.assigneeKind === card.assigneeKind &&
+    next.labels.length === card.labels.length &&
+    next.labels.every((label, at) => label === card.labels[at]);
+  if (same) return drawn;
+  const moved = next.status !== card.status;
+  const target = moved ? drawn.columns.find((column) => column.status === next.status) : undefined;
+  return {
+    ...drawn,
+    columns: drawn.columns.map((column) => {
+      if (column.status === held.status && (!moved || target !== undefined)) {
+        return moved
+          ? { ...column, issues: column.issues.filter((one) => one.id !== card.id), total: column.total - 1 }
+          : { ...column, issues: column.issues.map((one) => (one.id === card.id ? next : one)) };
+      }
+      if (moved && column.status === next.status) return { ...column, issues: [next, ...column.issues], total: column.total + 1 };
+      return column;
+    }),
+  };
+}
 
 /**
  * Issues -> Boards: the workspace's issues as columns of cards, a column per
@@ -62,6 +123,17 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
   const [searchParams, setSearchParams] = useSearchParams();
   const chosen = searchParams.get('board');
   const asksNew = searchParams.get('new') === '1';
+  /*
+   * The issue open beside the board, which is in the address and nowhere else.
+   *
+   * So a reload, Back and Forward and a link pasted to somebody all keep it,
+   * with nothing to keep in step: closing the panel is taking this off, and
+   * every other way of changing what is open is a change to the address.
+   */
+  const issueParam = searchParams.get('issue');
+  const openNumber = issueParam !== null && /^[1-9]\d{0,9}$/.test(issueParam) ? Number(issueParam) : null;
+  /** Whether the panel holds writing that closing it would lose, as the panel last said. */
+  const panelDirty = useRef(false);
   const [boards, setBoards] = useState<IssueBoard[] | null>(() => rememberedBoards(workspaceId));
   const [drawn, setDrawn] = useState<IssueBoardDrawn | null>(null);
   const [editing, setEditing] = useState<{ id: string | null; name: string; query: string } | null>(null);
@@ -209,7 +281,12 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
         startNew();
         setSearchParams(held.length > 0 && chosen === null ? { board: held[0].id } : chosen !== null ? { board: chosen } : {}, { replace: true });
       } else if (chosen === null && held.length > 0) {
-        setSearchParams({ board: held[0].id }, { replace: true });
+        // The issue a shared link names goes with it: this only fills in which board.
+        setSearchParams((was) => {
+          const next = new URLSearchParams(was);
+          next.set('board', held[0].id);
+          return next;
+        }, { replace: true });
       }
     });
     // Only when the workspace changes; the chosen board is followed below.
@@ -388,6 +465,83 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
 
   const board = drawn?.board ?? null;
 
+  /*
+   * The panel: opening, switching, closing.
+   *
+   * Opened from nothing is a step in the history, so Back is how it is put away
+   * again; switching from one card to another replaces the step, so going down a
+   * column of twenty is not twenty presses of Back to get off the board.
+   */
+  const setOpenIssue = useCallback((number: number | null) => {
+    setSearchParams((was) => {
+      const next = new URLSearchParams(was);
+      if (number === null) next.delete('issue');
+      else next.set('issue', String(number));
+      return next;
+    }, { replace: number !== null && openNumber !== null });
+  }, [setSearchParams, openNumber]);
+
+  /** Asked before the panel is closed or given to another issue while it holds what nobody has saved. */
+  const mayLeavePanel = useCallback(() => {
+    if (!panelDirty.current) return true;
+    if (!window.confirm(t('The panel holds changes that are not saved. Leave them behind?'))) return false;
+    panelDirty.current = false;
+    return true;
+  }, []);
+
+  const closePanel = useCallback(() => {
+    if (mayLeavePanel()) setOpenIssue(null);
+  }, [mayLeavePanel, setOpenIssue]);
+
+  /** A plain click opens the card in the panel; a modified one, and the middle button, are the link's own. */
+  function openCard(event: ReactMouseEvent<HTMLAnchorElement>, number: number) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (number === openNumber || !mayLeavePanel()) return;
+    setOpenIssue(number);
+  }
+
+  /*
+   * Escape closes the panel - unless it was meant for something else. A list
+   * that is open (the assignee box, a type, a hint, the board's own column menu
+   * or add box) takes the key first and says so by preventing it; a dialog and
+   * the picture viewer are in front of the page and are theirs.
+   */
+  const escapable = menuFor === null && renaming === null && adding === null && addingIssue === null && editing === null;
+  useEffect(() => {
+    if (openNumber === null || !escapable) return undefined;
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('dialog[open]') !== null) return;
+      if (document.querySelector('[data-testid="board-issue-panel"] [aria-expanded="true"]') !== null) return;
+      event.preventDefault();
+      closePanel();
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [openNumber, escapable, closePanel]);
+
+  /** What the panel reports: the card is what it says, at once. */
+  const panelChanged = useCallback((issue: Issue) => {
+    setDrawn((was) => (was === null ? was : boardWith(was, issue)));
+  }, []);
+  const panelHolds = useCallback((dirty: boolean) => {
+    panelDirty.current = dirty;
+  }, []);
+  /** Where the board says the open issue is, which is not where the panel last put it when a card was dragged. */
+  const openStatus: IssueStatus | null =
+    openNumber === null ? null : drawn?.columns.flatMap((column) => column.issues).find((card) => card.number === openNumber)?.status ?? null;
+
+  /*
+   * Room: the panel is dragged by its left edge, and the board gives way. The
+   * ceiling is what the row has less what the menu, the gaps and a board worth
+   * looking at need, so the board cannot be dragged away; measured from the row
+   * and not the window, because the shell's sidebar takes a width of its own.
+   */
+  const [rowRef, rowWidth] = useRoom('width');
+  const panelWidest = rowWidth > 0 ? Math.max(PANEL_NARROWEST, rowWidth - ROW_FURNITURE - BOARD_NARROWEST) : null;
+  const panelWidth = useDragSize({ storageKey: 'orknux.board.issue-panel-width', initial: PANEL_OPENS_AT, min: PANEL_NARROWEST, max: panelWidest, edge: 'left' });
+
   const settingsOpen = editing !== null && editing.id !== null;
   const heading = editing !== null && editing.id === null ? t('New board') : board?.name ?? t('Boards');
 
@@ -401,7 +555,7 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
       still={arrivedWithin}
       scrollContent
     >
-      <div className={navStyles.layout}>
+      <div className={openNumber === null ? navStyles.layout : `${navStyles.layout} ${styles.layoutWithPanel}`} ref={rowRef}>
       <IssuesNav workspaceId={workspaceId} current={editing !== null && editing.id === null ? '' : chosen ?? ''} boards={boards} onNew={startNew} />
       <section className={styles.card} data-testid="boards">
         <header className={styles.header}>
@@ -543,8 +697,11 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                   <div className={styles.cards}>
                     {column.issues.map((card) => (
                       <Link key={card.id} to={`/workspace/${workspaceId}/issues/${card.number}`}
-                        className={dragging?.id === card.id ? `${styles.cardItem} ${styles.cardDragging}` : styles.cardItem}
+                        className={[styles.cardItem, dragging?.id === card.id ? styles.cardDragging : '', openNumber === card.number ? styles.cardOpen : ''].filter(Boolean).join(' ')}
                         draggable data-board-card={card.number}
+                        data-board-card-open={openNumber === card.number ? '' : undefined}
+                        aria-current={openNumber === card.number ? 'true' : undefined}
+                        onClick={(event) => openCard(event, card.number)}
                         onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', card.id); setDragging(card); }}
                         onDragEnd={() => { setDragging(null); setOver(null); }}
                       >
@@ -703,6 +860,27 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
           <Loader />
         ) : null}
       </section>
+      {openNumber !== null && (
+        <>
+          <ResizeHandle orientation="vertical" label={t('Resize the issue panel')} valueNow={panelWidth.size} valueMin={PANEL_NARROWEST}
+            valueMax={panelWidest ?? PANEL_OPENS_AT} title={t('Drag to resize; double-click to put it back')} dragging={panelWidth.dragging}
+            handlers={panelWidth.handlers} className={styles.panelHandle} />
+          <aside className={styles.panel} style={{ width: panelWidth.size }} data-testid="board-issue-panel" aria-label={tf('Issue #{number}', { number: String(openNumber) })}>
+            <WorkspaceIssuePanel
+              session={session}
+              workspaceId={workspaceId}
+              number={openNumber}
+              panel={{
+                fullPage: `/workspace/${workspaceId}/issues/${openNumber}`,
+                onClose: closePanel,
+                onChanged: panelChanged,
+                onDirty: panelHolds,
+                status: openStatus,
+              }}
+            />
+          </aside>
+        </>
+      )}
       </div>
     </AppShell>
   );

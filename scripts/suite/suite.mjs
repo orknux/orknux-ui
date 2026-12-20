@@ -1583,6 +1583,12 @@ export const TESTS = [
     /* An issue and a board are made for the check and removed at the end. */
   },
   {
+    name: 'board-issue-panel-check',
+    what: 'a card on a board opens its issue in a panel beside the board - ?issue= in the address, status and label edits on the card at once, Escape, reload, Ctrl-click and a phone width',
+    needs: ['workspace'],
+    /* Two issues and a board are made for the check and removed at the end. */
+  },
+  {
     name: 'chat-error-clears-check',
     what: "an error under the chat that only said the server could not be reached clears once it answers again, and a refusal stays",
     needs: ['workspace'],

@@ -1,0 +1,222 @@
+/**
+ * Boards: a card opens its issue beside the board, not instead of it.
+ *
+ *   open    - a click on a card opens a panel on the right with the issue's title and
+ *             its comments, the address says `?issue=`, the card is marked, and the
+ *             board is still on screen beside it, not under it
+ *   switch  - another card switches the panel to that issue
+ *   status  - the status changed in the panel moves the card to its new column at once
+ *   edit    - a label and a type changed in the panel are on the card, and held by the server
+ *   drag    - a card dragged to another column while its panel is open changes the
+ *             status the panel shows
+ *   escape  - Escape closes it, and takes `?issue=` off the address
+ *   close   - so does the close control
+ *   history - Back closes it and Forward opens it again; a reload with `?issue=`
+ *             reopens it, so does a shared link
+ *   page    - "Open full page" is the issue's own address
+ *   tab     - Ctrl-click and middle-click still open the issue page in a new tab, and
+ *             leave the board alone
+ *   width   - the panel's edge can be dragged, and it keeps the board beside it
+ *   dark    - the panel is drawn on the dark theme's own colours
+ *   phone   - at a phone's width the panel takes the whole width over the board
+ *
+ * Two issues and a board are made for the check and removed at the end.
+ */
+import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
+
+const { browser, context, page, graphql } = await open({ viewport: { width: 1600, height: 1000 } });
+const marker = `zz-panel-${Date.now()}`;
+const made = [];
+let board = null;
+
+/** A comment, an issue, a board: what the check stands on. */
+const file = async (title, labels) => {
+  const { createIssue } = await graphql(
+    'mutation($w: ID!, $t: String!, $l: [String!]) { createIssue(input: { workspaceId: $w, title: $t, labels: $l }) { id number status } }',
+    { w: WORKSPACE, t: title, l: labels },
+  );
+  made.push(createIssue.id);
+  return createIssue;
+};
+
+try {
+  const first = await file(`Panel first ${marker}`, [marker]);
+  const second = await file(`Panel second ${marker}`, [marker]);
+  const said = `A comment on the first one ${marker}`;
+  await graphql('mutation($id: ID!, $c: String!) { commentOnIssue(id: $id, content: $c) { id } }', { id: first.id, c: said });
+  ({ createIssueBoard: board } = await graphql(
+    'mutation($w: ID!, $n: String!, $q: String!) { createIssueBoard(workspaceId: $w, name: $n, query: $q) { id } }',
+    { w: WORKSPACE, n: marker, q: `labels = ${marker}` },
+  ));
+  const statuses = (await graphql('query($w: ID!) { issueStatuses(workspaceId: $w) { key label } }', { w: WORKSPACE })).issueStatuses;
+  const types = (await graphql('query($w: ID!) { workspaceIssueTypes(workspaceId: $w) { id name } }', { w: WORKSPACE }).catch(() => ({ workspaceIssueTypes: [] }))).workspaceIssueTypes;
+  const statusOf = async (number) => (await graphql('query($w: ID!, $n: Int!) { workspaceIssue(workspaceId: $w, number: $n) { status } }', { w: WORKSPACE, n: number })).workspaceIssue.status;
+  const issueOf = async (number) => (await graphql('query($w: ID!, $n: Int!) { workspaceIssue(workspaceId: $w, number: $n) { labels type { name } } }', { w: WORKSPACE, n: number })).workspaceIssue;
+
+  const boardUrl = `${BASE}/workspace/${WORKSPACE}/issues/boards?board=${board.id}`;
+  const card = (number) => page.locator(`[data-board-card="${number}"]`);
+  const panel = page.getByTestId('board-issue-panel');
+  const nextOf = (key) => statuses[(statuses.findIndex((one) => one.key === key) + 1) % statuses.length];
+  const wait = (locator, ms = 8000) => locator.waitFor({ timeout: ms }).then(() => true, () => false);
+  const gone = (locator, ms = 5000) => locator.waitFor({ state: 'detached', timeout: ms }).then(() => true, () => false);
+  const issueParam = () => new URL(page.url()).searchParams.get('issue');
+
+  await page.goto(boardUrl, { waitUntil: 'domcontentloaded' });
+  record(await wait(page.getByTestId('board-columns'), 20_000) && (await card(first.number).count()) === 1, 'open: the board is drawn with its cards');
+  record((await panel.count()) === 0 && issueParam() === null, 'open: and no panel until a card is clicked');
+
+  // ---- open -----------------------------------------------------------------
+  await card(first.number).click();
+  const opened = await wait(panel);
+  record(opened, 'open: a click on a card opens the issue panel');
+  if (!opened) throw new Error('no panel, so nothing below can be looked at');
+  record(issueParam() === String(first.number), `open: the address says which issue (${page.url().split('?')[1]})`);
+  record(new URL(page.url()).searchParams.get('board') === board.id, 'open: and still which board');
+  record(new URL(page.url()).pathname.endsWith('/issues/boards'), 'open: the page is still the board, not the issue');
+  const titleField = panel.getByRole('textbox', { name: 'Title' });
+  await titleField.waitFor({ timeout: 10_000 });
+  record((await titleField.inputValue()) === `Panel first ${marker}`, 'open: the panel shows the issue\'s title');
+  record(await wait(panel.getByText(said), 10_000), 'open: and its comments');
+  record((await panel.getByRole('textbox', { name: 'Add a comment' }).count()) === 1, 'open: and the comment box');
+  record((await panel.getByText('Description').count()) > 0 && (await panel.getByText('Links').count()) > 0, 'open: and the description and links the issue page has');
+  record((await card(first.number).getAttribute('data-board-card-open')) !== null && (await card(second.number).getAttribute('data-board-card-open')) === null, 'open: the open issue\'s card is marked, and only it');
+
+  const columnsBox = await page.getByTestId('board-columns').boundingBox();
+  const panelBox = await panel.boundingBox();
+  record(columnsBox !== null && panelBox !== null && columnsBox.width > 300 && columnsBox.x + columnsBox.width <= panelBox.x + 1, `open: the board is still on screen beside the panel, narrower (board ${Math.round(columnsBox?.width ?? 0)}px ends at ${Math.round((columnsBox?.x ?? 0) + (columnsBox?.width ?? 0))}, panel begins at ${Math.round(panelBox?.x ?? 0)})`);
+  record(panelBox !== null && panelBox.x + panelBox.width <= 1601 && panelBox.width >= 360, `open: and the panel is on the right (${Math.round(panelBox?.width ?? 0)}px wide)`);
+
+  // ---- dark -----------------------------------------------------------------
+  const paint = await panel.evaluate((one) => {
+    const parse = (value) => (value.match(/[\d.]+/g) ?? []).map(Number);
+    const bg = parse(getComputedStyle(one).backgroundColor);
+    const fg = parse(getComputedStyle(one.querySelector('input[aria-label="Title"]')).color);
+    return { bg, fg };
+  });
+  record(paint.bg.length >= 3 && paint.bg[0] + paint.bg[1] + paint.bg[2] < 200 && paint.fg[0] + paint.fg[1] + paint.fg[2] > 500, `dark: the panel is drawn on the dark theme (background rgb(${paint.bg.slice(0, 3)}), text rgb(${paint.fg.slice(0, 3)}))`);
+
+  // ---- page -----------------------------------------------------------------
+  const fullPage = panel.getByRole('link', { name: 'Open full page' });
+  record((await fullPage.getAttribute('href')) === `/workspace/${WORKSPACE}/issues/${first.number}`, `page: "Open full page" is the issue's own address (${await fullPage.getAttribute('href')})`);
+
+  // ---- status ---------------------------------------------------------------
+  const target = nextOf(first.status);
+  await panel.getByTestId('issue-status').click();
+  await page.locator(`[data-board-column="${target.key}"] [data-board-card="${first.number}"]`).waitFor({ timeout: 8000 }).catch(() => undefined);
+  record((await page.locator(`[data-board-column="${target.key}"] [data-board-card="${first.number}"]`).count()) === 1, `status: changed in the panel, the card moves to ${target.key} at once`);
+  record((await statusOf(first.number)) === target.key, 'status: and the server holds it');
+  record((await panel.getByTestId('issue-status').innerText()) === target.label, `status: and the panel says ${target.label}`);
+
+  // ---- edit -----------------------------------------------------------------
+  const extra = `zz-extra-${Date.now() % 100000}`;
+  const labelBox = panel.getByRole('textbox', { name: 'Add a label' });
+  await labelBox.fill(extra);
+  await labelBox.press('Enter');
+  const labelled = await wait(card(first.number).getByText(extra), 8000);
+  record(labelled, 'edit: a label added in the panel is on the card at once');
+  record((await issueOf(first.number)).labels.includes(extra), 'edit: and the server holds it');
+  if (types.length > 0) {
+    const type = types[0];
+    await panel.getByLabel('Issue type').click();
+    await page.getByRole('option', { name: type.name, exact: true }).click();
+    record(await wait(card(first.number).locator('span', { hasText: new RegExp(`^${type.name}$`) }).first(), 8000), `edit: a type chosen in the panel (${type.name}) is on the card`);
+    record((await issueOf(first.number)).type?.name === type.name, 'edit: and the server holds it');
+  }
+
+  // ---- switch ---------------------------------------------------------------
+  await card(second.number).click();
+  await page.waitForFunction((title) => document.querySelector('[data-testid="board-issue-panel"] input[aria-label="Title"]')?.value === title, `Panel second ${marker}`, { timeout: 8000 }).catch(() => undefined);
+  record((await titleField.inputValue().catch(() => '')) === `Panel second ${marker}`, 'switch: another card switches the panel to that issue');
+  record(issueParam() === String(second.number), `switch: and the address (${page.url().split('?')[1]})`);
+  record((await card(second.number).getAttribute('data-board-card-open')) !== null && (await card(first.number).getAttribute('data-board-card-open')) === null, 'switch: and the mark');
+  record((await panel.getByText(said).count()) === 0, 'switch: the first issue\'s comment is not left in it');
+
+  // ---- drag -----------------------------------------------------------------
+  const secondStatus = await statusOf(second.number);
+  // The column beside it: with a panel open the board shows two columns, and a drag needs both ends on screen.
+  const dragTo = statuses[statuses.findIndex((one) => one.key === secondStatus) + 1] ?? statuses[statuses.findIndex((one) => one.key === secondStatus) - 1];
+  await card(second.number).dragTo(page.locator(`[data-board-column="${dragTo.key}"]`));
+  await page.waitForFunction((label) => document.querySelector('[data-testid="board-issue-panel"] [data-testid="issue-status"]')?.textContent === label, dragTo.label, { timeout: 8000 }).catch(() => undefined);
+  record((await panel.getByTestId('issue-status').innerText()) === dragTo.label, `drag: a card moved to ${dragTo.key} while its panel is open, the panel says ${dragTo.label}`);
+  record((await panel.count()) === 1 && issueParam() === String(second.number), 'drag: and the panel stays open');
+
+  // ---- escape ---------------------------------------------------------------
+  await page.getByTestId('board-title').click();
+  await page.keyboard.press('Escape');
+  record(await gone(panel), 'escape: Escape closes the panel');
+  record(issueParam() === null && new URL(page.url()).searchParams.get('board') === board.id, 'escape: and takes ?issue= off the address, keeping the board');
+  record((await page.getByTestId('board-columns').count()) === 1 && (await card(first.number).getAttribute('data-board-card-open')) === null, 'escape: the board is whole, with no card marked');
+
+  // ---- close ----------------------------------------------------------------
+  await card(first.number).click();
+  await wait(panel);
+  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  record(await gone(panel) && issueParam() === null, 'close: the close control closes it too');
+
+  // ---- history --------------------------------------------------------------
+  await card(first.number).click();
+  await wait(panel);
+  await page.goBack();
+  record(await gone(panel) && issueParam() === null, 'history: Back closes the panel');
+  await page.goForward();
+  record((await wait(panel)) && issueParam() === String(first.number), 'history: and Forward opens it again');
+
+  // ---- reload ---------------------------------------------------------------
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const back = await wait(page.getByTestId('board-issue-panel'), 20_000);
+  record(back, 'reload: a reload with ?issue= reopens the panel');
+  const reloadedTitle = page.getByTestId('board-issue-panel').getByRole('textbox', { name: 'Title' });
+  record(await wait(reloadedTitle, 10_000) && (await reloadedTitle.inputValue()) === `Panel first ${marker}`, 'reload: on the issue the address names');
+  record(await wait(page.getByTestId('board-columns')), 'reload: with the board beside it');
+
+  // ---- width ----------------------------------------------------------------
+  const handle = page.getByRole('separator', { name: 'Resize the issue panel' });
+  const before = await panel.boundingBox();
+  const grip = await handle.boundingBox();
+  if (grip !== null && before !== null) {
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2 - 140, grip.y + 200, { steps: 6 });
+    await page.mouse.up();
+    const after = await panel.boundingBox();
+    record(after !== null && after.width >= before.width + 100, `width: dragging its edge widens the panel (${Math.round(before.width)} -> ${Math.round(after?.width ?? 0)}px)`);
+    const columnsAfter = await page.getByTestId('board-columns').boundingBox();
+    record(columnsAfter !== null && after !== null && columnsAfter.x + columnsAfter.width <= after.x + 1 && columnsAfter.width > 200, 'width: and the board gives way, still on screen');
+  } else {
+    record(false, 'width: the panel has an edge to drag');
+  }
+
+  // ---- tab ------------------------------------------------------------------
+  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  await gone(panel);
+  const openedTab = context.waitForEvent('page', { timeout: 8000 }).catch(() => null);
+  await card(first.number).click({ modifiers: ['Control'] });
+  const tab = await openedTab;
+  record(tab !== null && new URL(tab.url()).pathname === `/workspace/${WORKSPACE}/issues/${first.number}`, `tab: Ctrl-click opens the issue page in a new tab (${tab === null ? 'nothing opened' : new URL(tab.url()).pathname})`);
+  record((await panel.count()) === 0 && issueParam() === null, 'tab: and the board did not open a panel');
+  await tab?.close();
+  const middleTab = context.waitForEvent('page', { timeout: 8000 }).catch(() => null);
+  await card(second.number).click({ button: 'middle' });
+  const middle = await middleTab;
+  record(middle !== null && new URL(middle.url()).pathname === `/workspace/${WORKSPACE}/issues/${second.number}`, `tab: so does a middle click (${middle === null ? 'nothing opened' : new URL(middle.url()).pathname})`);
+  record((await panel.count()) === 0, 'tab: and the board did not open a panel for it either');
+  await middle?.close();
+
+  // ---- phone ----------------------------------------------------------------
+  await page.setViewportSize({ width: 480, height: 900 });
+  await page.goto(`${boardUrl}&issue=${first.number}`, { waitUntil: 'domcontentloaded' });
+  const narrow = await wait(page.getByTestId('board-issue-panel'), 20_000);
+  const narrowBox = narrow ? await page.getByTestId('board-issue-panel').boundingBox() : null;
+  record(narrowBox !== null && Math.abs(narrowBox.width - 480) <= 1 && Math.abs(narrowBox.x) <= 1, `phone: the panel takes the whole width (${Math.round(narrowBox?.width ?? 0)} of 480px)`);
+  if (narrow) {
+    await page.keyboard.press('Escape');
+    record(await gone(page.getByTestId('board-issue-panel')), 'phone: and closes, leaving the board');
+  }
+} catch (cause) {
+  record(false, `the check could not go on: ${cause instanceof Error ? cause.message : cause}`);
+} finally {
+  if (board !== null) await graphql('mutation($id: ID!) { deleteIssueBoard(id: $id) }', { id: board.id }).catch(() => undefined);
+  for (const id of made) await graphql('mutation($id: ID!) { deleteIssue(id: $id) }', { id }).catch(() => undefined);
+}
+
+await finish(browser);
