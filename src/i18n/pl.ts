@@ -15,6 +15,8 @@
  * of English on an otherwise Polish screen.
  */
 export const PL: Record<string, string> = {
+  "overdue": "po terminie",
+  "about {hours} hr left": "pozostało około {hours} godz.",
   // What sort of grant an agent asks for, on the card in the chat.
   "built-in tool": "narzędzie wbudowane",
   "workspace tool": "narzędzie obszaru roboczego",
