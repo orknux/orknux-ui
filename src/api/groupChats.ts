@@ -39,6 +39,8 @@ export interface GroupChat {
   mayDelete: boolean;
   /** A direct conversation between two people, listed among Chats; its title is then the other person's name. */
   direct: boolean;
+  /** Whether the tracker posts a line here for a claim, a filing and a status change; absent from a server before it. */
+  trackerLinked?: boolean;
 }
 
 export interface GroupChatMessage {
@@ -117,7 +119,7 @@ export interface GroupChatCandidates {
 }
 
 const GROUP_FIELDS =
-  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct members { id kind username agentId name replies mention providerType icon }';
+  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct trackerLinked members { id kind username agentId name replies mention providerType icon }';
 const REACTION_FIELDS = 'emoji kind username agentId name at';
 const QUOTE_FIELDS = 'index username agentId authorName text at deleted';
 const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} } quote { ${QUOTE_FIELDS} }`;
@@ -255,6 +257,15 @@ export async function renameGroupChat(id: string, title: string): Promise<GroupC
     { id, title },
   );
   return data.renameGroupChat;
+}
+
+/** Links the channel to the tracker, or takes the link away; every member may. */
+export async function linkGroupChatToTracker(id: string, linked: boolean): Promise<GroupChat> {
+  const data = await graphql<{ linkGroupChatToTracker: GroupChat }>(
+    `mutation LinkGroupChatToTracker($id: ID!, $linked: Boolean!) { linkGroupChatToTracker(id: $id, linked: $linked) { ${GROUP_FIELDS} } }`,
+    { id, linked },
+  );
+  return data.linkGroupChatToTracker;
 }
 
 export async function deleteGroupChat(id: string): Promise<void> {

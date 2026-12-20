@@ -1342,3 +1342,12 @@ button.quoteBody:focus-visible {
   background: var(--color-surface-raised);
   box-shadow: var(--shadow-menu);
 }
+
+/* The one switch that links a channel to the tracker, between the name and the people. */
+.trackerLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}

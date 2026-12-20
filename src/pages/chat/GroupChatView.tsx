@@ -16,6 +16,7 @@ import {
   FollowRefused,
   followGroupChat,
   leaveGroupChat,
+  linkGroupChatToTracker,
   markGroupChatRead,
   reactToGroupChatMessage,
   removeGroupChatMember,
@@ -1915,6 +1916,16 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
           onClick={() => void onRename(title.trim()).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : t('Could not apply the change.')))}
         >{t('Rename')}</button>
       </div>
+      )}
+      {!group.direct && (
+        <label className={styles.trackerLink} data-testid="group-chat-tracker-link">
+          <input
+            type="checkbox"
+            checked={group.trackerLinked === true}
+            onChange={(event) => void act(() => linkGroupChatToTracker(group.id, event.target.checked))}
+          />
+          {t('Post the tracker here: a claim, a filing and a status change')}
+        </label>
       )}
       <ul className={styles.memberList}>
         {group.members.map((member) => (

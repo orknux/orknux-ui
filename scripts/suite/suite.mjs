@@ -5869,6 +5869,12 @@ export const TESTS = [
      */
   },
   {
+    name: 'issue-claim-check',
+    what: 'an unassigned issue has a Claim button that takes it, a claim that lost says who holds the issue and since when, and the new-issue form lists open issues that look like the title typed',
+    needs: ['workspace'],
+    /* Two issues of the check's own, made and removed over GraphQL; the claim assigns one to whoever the check signs in as. */
+  },
+  {
     name: 'new-issue-blank-check',
     what: 'a new issue starts empty however it was reached, and a run of them still keeps its labels',
     needs: ['workspace'],

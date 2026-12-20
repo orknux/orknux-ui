@@ -7,6 +7,7 @@ import { formatSize, isShowable } from '../../api/attachments';
 import {
   addIssueLink,
   attachToIssue,
+  claimIssue,
   commentOnIssue,
   createIssue,
   editIssueComment,
@@ -16,6 +17,7 @@ import {
   fetchIssueLabels,
   fetchIssueStatuses,
   fetchIssueTypes,
+  fetchSimilarIssues,
   initialStatus,
   isClosedStatus,
   issueAttachmentUrl,
@@ -37,6 +39,7 @@ import type {
   IssueStatus,
   IssueStatusDefinition,
   IssueType,
+  SimilarIssue,
 } from '../../api/issues';
 import type { SessionUser } from '../../api/session';
 import { TASK_STATUS_LABEL, fetchIssueTasks, startIssueTask, stillGoing } from '../../api/tasks';
@@ -64,7 +67,7 @@ import { useLeaveGuard } from '../../components/leaveGuard';
 import { useInstallation } from '../../session/installation';
 import { shellUser } from '../../session/user';
 import styles from './WorkspaceIssuePage.module.css';
-import { t } from '../../i18n';
+import { t, tf } from '../../i18n';
 import { zoned } from '../../session/timeZone';
 import { Select } from '../../components/Select';
 
@@ -197,6 +200,17 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
   const [filed, setFiled] = useState<number | null>(null);
   const [labelDraft, setLabelDraft] = useState('');
   const [assignee, setAssignee] = useState<Assignee | null>(null);
+  /*
+   * Claiming, and what filing looks like.
+   *
+   * Two sessions filed the same issue in the same minute, and two can take the same one just as easily: the Claim
+   * button asks the server to assign the issue to the person pressing it only if nobody holds it, and says who does
+   * where somebody got there first. Beside the form for a new one, what is typed is looked up among the open issues
+   * of the last days, and what looks like it is listed - read, not enforced: the person decides.
+   */
+  const [claiming, setClaiming] = useState(false);
+  const [claimNote, setClaimNote] = useState<string | null>(null);
+  const [similar, setSimilar] = useState<SimilarIssue[]>([]);
   /*
    * What kind of thing this is, as the id the form posts back - `''` for
    * untyped, which is a state somebody chooses and not a field they left out.
@@ -407,6 +421,46 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
    * issue this page holds, and the line that just happened should be in the
    * list a moment later without anybody reloading the page.
    */
+  useEffect(() => {
+    if (!creating || title.trim().length < 6) {
+      setSimilar([]);
+      return undefined;
+    }
+    let current = true;
+    const timer = window.setTimeout(() => {
+      fetchSimilarIssues(workspaceId, title.trim(), description)
+        .then((found) => {
+          if (current) setSimilar(found);
+        })
+        .catch(() => {
+          if (current) setSimilar([]);
+        });
+    }, 400);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [creating, workspaceId, title, description]);
+
+  /** Takes the issue for the person pressing, if nobody holds it; otherwise says who does. */
+  async function claim() {
+    if (issue === null || claiming) return;
+    setClaiming(true);
+    setClaimNote(null);
+    try {
+      const taken = await claimIssue(issue.id);
+      setIssue(taken.issue);
+      setAssignee(taken.issue.assignee);
+      if (!taken.claimed) {
+        setClaimNote(tf('{name} has it since {when}.', { name: taken.heldBy ?? '', when: taken.since === null ? '' : new Date(taken.since).toLocaleString() }));
+      }
+    } catch (cause) {
+      setClaimNote(cause instanceof Error ? cause.message : t('Could not claim the issue.'));
+    } finally {
+      setClaiming(false);
+    }
+  }
+
   useEffect(() => {
     if (creating || tab !== 'history' || issue === null) return;
     let current = true;
@@ -1128,6 +1182,22 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
             </p>
           )}
 
+          {creating && similar.length > 0 && (
+            <div className={styles.similar} role="status" data-testid="issue-similar">
+              <strong>{t('These look similar')}</strong>
+              <ul>
+                {similar.map((one) => (
+                  <li key={one.id}>
+                    <Link to={`/workspace/${workspaceId}/issues/${one.number}`} target="_blank" rel="noreferrer">
+                      #{one.number} {one.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <span>{t('Open one of them instead, or file this anyway if it is a different thing.')}</span>
+            </div>
+          )}
+
           {/*
             An emptied form looks exactly like a form that did nothing, so the
             one just filed says so and links to itself - the only way back to it
@@ -1639,6 +1709,26 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
               </div>
 
               <AssigneePicker workspaceId={workspaceId} chosen={assignee} onChoose={setAssignee} />
+
+              {/*
+                Claim: take it for yourself so nobody else starts it. Drawn on an issue nobody holds, and
+                answered by the server, which decides - two people pressing at once get one winner and the
+                other is told who holds it, here, in words.
+              */}
+              {!creating && issue !== null && (issue.assignee === null || claimNote !== null) && (
+                <div className={styles.sideField} data-testid="issue-claim">
+                  {issue.assignee === null && (
+                    <button type="button" className={styles.ghost} onClick={() => void claim()} disabled={claiming} data-testid="issue-claim-button">
+                      {claiming ? t('Claiming…') : t('Claim')}
+                    </button>
+                  )}
+                  {claimNote !== null && (
+                    <p className={styles.error} role="status" data-testid="issue-claim-note">
+                      {claimNote}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/*
                 Under the assignee, because it is about the assignee.

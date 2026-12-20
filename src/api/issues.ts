@@ -711,6 +711,43 @@ export async function updateIssue(id: string, input: IssueInput): Promise<Issue>
   return data.updateIssue;
 }
 
+/** What asking to claim an issue came to: it is the caller's, or [heldBy] has it since [since]. */
+export interface IssueClaim {
+  claimed: boolean;
+  alreadyYours: boolean;
+  heldBy: string | null;
+  since: string | null;
+  issue: Issue;
+}
+
+/** The Claim button: assigns the issue to the caller only where nobody holds it, atomically. */
+export async function claimIssue(id: string): Promise<IssueClaim> {
+  const data = await graphql<{ claimIssue: IssueClaim }>(
+    `mutation ($id: ID!) { claimIssue(id: $id) { claimed alreadyYours heldBy since issue { ${FULL_FIELDS} } } }`,
+    { id },
+  );
+  return data.claimIssue;
+}
+
+/** One open issue that looks like one about to be filed. */
+export interface SimilarIssue {
+  id: string;
+  number: number;
+  title: string;
+  status: IssueStatus;
+}
+
+/** Open issues of the last few days that look like what is typed, for the form's "these look similar" list. */
+export async function fetchSimilarIssues(workspaceId: string, title: string, description: string): Promise<SimilarIssue[]> {
+  const data = await graphql<{ similarIssues: SimilarIssue[] }>(
+    `query ($workspaceId: ID!, $title: String!, $description: String) {
+       similarIssues(workspaceId: $workspaceId, title: $title, description: $description) { id number title status }
+     }`,
+    { workspaceId, title, description: description === '' ? null : description },
+  );
+  return data.similarIssues;
+}
+
 export async function deleteIssue(id: string): Promise<boolean> {
   const data = await graphql<{ deleteIssue: boolean }>(
     `mutation ($id: ID!) { deleteIssue(id: $id) }`,
