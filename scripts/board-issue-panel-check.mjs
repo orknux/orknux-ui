@@ -214,6 +214,8 @@ try {
   const openedTab = context.waitForEvent('page', { timeout: 8000 }).catch(() => null);
   await card(first.number).click({ modifiers: ['Control'] });
   const tab = await openedTab;
+  // A new tab starts at about:blank and navigates after; read its address once it has one of its own.
+  await tab?.waitForURL((url) => url.pathname.includes('/issues/'), { timeout: 15_000 }).catch(() => undefined);
   record(tab !== null && new URL(tab.url()).pathname === `/workspace/${WORKSPACE}/issues/${first.number}`, `tab: Ctrl-click opens the issue page in a new tab (${tab === null ? 'nothing opened' : new URL(tab.url()).pathname})`);
   record((await panel.count()) === 0 && issueParam() === null, 'tab: and the board did not open a panel');
   await tab?.close();
