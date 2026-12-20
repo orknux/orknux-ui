@@ -6027,4 +6027,5 @@ export const PL: Record<string, string> = {
   "Import failed.": "Import nie powiódł się.",
   "Could not import the selected conversations.": "Nie udało się zaimportować wybranych rozmów.",
   "Import {count}": "Importuj ({count})",
+  "What is read": "Co jest wczytywane",
 };

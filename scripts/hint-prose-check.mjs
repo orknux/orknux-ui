@@ -458,6 +458,12 @@ const IN_THE_OPEN = [
     why: 'the empty state of a channel that opens on the line saying who started it, in the place its messages will be',
   },
   {
+    file: 'src/pages/chat/ImportClaudeChatDialog.tsx',
+    says: 'No conversations match the filter.',
+    because: 'status',
+    why: 'the empty state of the conversations list, in the place its rows would have been',
+  },
+  {
     file: 'src/pages/chat/NewGroupChatDialog.tsx',
     says: 'Nobody else can open this workspace.',
     because: 'status',
