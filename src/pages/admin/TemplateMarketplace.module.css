@@ -3,6 +3,10 @@
   max-height: calc(100dvh - var(--space-32));
 }
 
+.columns[hidden] {
+  display: none;
+}
+
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);

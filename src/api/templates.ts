@@ -83,20 +83,41 @@ export interface MarketTemplateInput {
   envelope: string;
 }
 
-export async function publisherConfigured(): Promise<boolean> {
-  const data = await graphql<{ templatePublisherConfigured: boolean }>(
-    'query TemplatePublisher { templatePublisherConfigured }',
+export async function publishingEnabled() {
+  const data = await graphql<{ templatePublishingEnabled: boolean }>(
+    'query TemplatePublishing { templatePublishingEnabled }',
   );
-  return data.templatePublisherConfigured;
+  return data.templatePublishingEnabled;
 }
 
-export async function publishMarketTemplate(id: string, input: MarketTemplateInput, publisherToken?: string) {
-  return graphql<{ publishMarketTemplate: boolean }>(
-    `mutation PublishMarketTemplate($id: ID!, $input: MarketTemplateInput!, $publisherToken: String) {
-       publishMarketTemplate(id: $id, input: $input, publisherToken: $publisherToken)
-     }`,
-    { id, input, publisherToken },
+export async function setPublishingEnabled(enabled: boolean) {
+  const data = await graphql<{ setTemplatePublishingEnabled: boolean }>(
+    'mutation SetTemplatePublishing($enabled: Boolean!) { setTemplatePublishingEnabled(enabled: $enabled) }',
+    { enabled },
   );
+  return data.setTemplatePublishingEnabled;
+}
+
+export interface TemplateSubmission {
+  id: string;
+  confirmUrl: string;
+  expires: string;
+}
+
+export async function submitMarketTemplate(id: string, input: MarketTemplateInput) {
+  const data = await graphql<{ submitMarketTemplate: TemplateSubmission }>(
+    'mutation SubmitMarketTemplate($id: ID!, $input: MarketTemplateInput!) { submitMarketTemplate(id: $id, input: $input) { id confirmUrl expires } }',
+    { id, input },
+  );
+  return data.submitMarketTemplate;
+}
+
+export async function submissionStatus(id: string) {
+  const data = await graphql<{ templateSubmissionStatus: { status: string; error: string | null } }>(
+    'query TemplateSubmissionStatus($id: String!) { templateSubmissionStatus(id: $id) { status error } }',
+    { id },
+  );
+  return data.templateSubmissionStatus;
 }
 
 export interface MarketTemplate {

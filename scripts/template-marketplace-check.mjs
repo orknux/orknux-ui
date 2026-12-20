@@ -7,6 +7,9 @@ const release = {
 };
 let installed;
 let published;
+let outcome = 'PENDING';
+let enabled = true;
+await page.context().route('**/templates/publish/test', route => route.fulfill({ contentType: 'text/html', body: 'Confirm publication' }));
 await page.route('**/graphql', async route => {
   const { query, variables } = route.request().postDataJSON();
   if (query.includes('marketTemplates')) {
@@ -43,12 +46,17 @@ await page.route('**/graphql', async route => {
   if (query.includes('componentTemplateEnvelope')) {
     return route.fulfill({ json: { data: { componentTemplateEnvelope: installed.envelope } } });
   }
-  if (query.includes('templatePublisherConfigured')) {
-    return route.fulfill({ json: { data: { templatePublisherConfigured: false } } });
+  if (query.includes('templatePublishingEnabled')) {
+    return route.fulfill({ json: { data: { templatePublishingEnabled: enabled } } });
   }
-  if (query.includes('publishMarketTemplate')) {
+  if (query.includes('submitMarketTemplate')) {
     published = variables;
-    return route.fulfill({ json: { data: { publishMarketTemplate: true } } });
+    return route.fulfill({ json: { data: { submitMarketTemplate: {
+      id: 'test', confirmUrl: BASE + '/templates/publish/test', expires: new Date(Date.now() + 900000).toISOString(),
+    } } } });
+  }
+  if (query.includes('templateSubmissionStatus')) {
+    return route.fulfill({ json: { data: { templateSubmissionStatus: { status: outcome, error: null } } } });
   }
   return route.fallback();
 });
@@ -75,11 +83,31 @@ await page.getByRole('button', { name: 'Publish to marketplace' }).click();
 await dialog.getByLabel('Key', { exact: true }).fill('weekly-report');
 await dialog.getByLabel('Version', { exact: true }).fill('1.0');
 await dialog.getByLabel('Summary').fill('Reports');
-await dialog.getByLabel('Publisher token').fill('test-publisher');
+record(await dialog.locator('input[type=password]').count() === 0, 'no personal token is requested');
 await dialog.getByRole('button', { name: 'Publish', exact: true }).click();
 record(!published && await dialog.isVisible(), 'the file must be reviewed before sharing');
 await dialog.getByRole('checkbox').check();
+const popup = page.context().waitForEvent('page', { timeout: 5000 });
 await dialog.getByRole('button', { name: 'Publish', exact: true }).click();
+const confirmation = await popup;
+await confirmation.waitForURL('**/templates/publish/test');
+record(await dialog.getByRole('link', { name: 'Open confirmation page' }).isVisible(), 'a pending submission keeps its confirmation link');
+outcome = 'CANCELLED';
+await dialog.getByText('Publication cancelled.').waitFor();
+record(await dialog.getByLabel('Key', { exact: true }).inputValue() === 'weekly-report', 'a cancelled confirmation keeps the form for corrections');
+await confirmation.close();
+outcome = 'PENDING';
+const retry = page.context().waitForEvent('page', { timeout: 5000 });
+await dialog.getByRole('button', { name: 'Publish', exact: true }).click();
+const second = await retry;
+await second.waitForURL('**/templates/publish/test');
+outcome = 'PUBLISHED';
 await dialog.waitFor({ state: 'hidden' });
+await page.getByText('Published to the marketplace.').waitFor();
+await second.close();
+enabled = false;
+await page.reload();
+await page.getByText('Weekly reports', { exact: true }).first().waitFor();
+record(await page.getByRole('button', { name: 'Publish to marketplace' }).count() === 0, 'disabled publishing hides the action');
 record(published?.input.envelope === installed.envelope && published.id === '98', 'the reviewed file goes with its template id');
 await finish(browser);

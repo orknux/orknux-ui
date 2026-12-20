@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { fetchTemplateEnvelope, publisherConfigured, publishMarketTemplate } from '../../api/templates';
-import type { ComponentTemplate } from '../../api/templates';
+import { fetchTemplateEnvelope, submissionStatus, submitMarketTemplate } from '../../api/templates';
+import type { ComponentTemplate, TemplateSubmission } from '../../api/templates';
 import dialog from '../../components/Dialog.module.css';
 import { t } from '../../i18n';
 import styles from './TemplateMarketplace.module.css';
@@ -13,39 +13,71 @@ export function PublishMarketTemplate({ template, onClose }: {
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [file, setFile] = useState('');
-  const [configured, setConfigured] = useState(false);
+  const [pending, setPending] = useState<TemplateSubmission | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     const element = ref.current!;
     element.showModal();
-    Promise.all([fetchTemplateEnvelope(template.id), publisherConfigured()])
-      .then(([envelope, saved]) => {
-        setFile(envelope);
-        setConfigured(saved);
-      })
+    fetchTemplateEnvelope(template.id).then(setFile)
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : t('Could not load the template.')));
     return () => element.close();
   }, [template.id]);
 
+  useEffect(() => {
+    if (!pending) return;
+    let stopped = false;
+    let timer: number;
+    async function check(submission: TemplateSubmission) {
+      try {
+        const { status, error: refusal } = await submissionStatus(submission.id);
+        if (stopped) return;
+        if (status === 'PUBLISHED') return onClose(true);
+        if (status !== 'PENDING') {
+          setPending(null);
+          setError(refusal || (status === 'CANCELLED' ? t('Publication cancelled.')
+            : status === 'EXPIRED' ? t('The confirmation link expired.') : t('Could not publish the template.')));
+          return;
+        }
+        setError('');
+      } catch {
+        if (stopped) return;
+        setError(t('Could not check publication. Retrying…'));
+      }
+      if (Date.now() >= Date.parse(submission.expires)) {
+        setError(t('The confirmation link expired.'));
+        setPending(null);
+        return;
+      }
+      timer = window.setTimeout(() => void check(submission), 2000);
+    }
+    void check(pending);
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [pending, onClose]);
+
   async function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || busy) return;
+    if (!file || busy || pending) return;
+    // Open during the click. A blocked popup still leaves the confirmation link below.
+    const popup = window.open('about:blank', '_blank', 'popup,width=700,height=780');
+    if (popup) popup.opener = null;
     const fields = new FormData(event.currentTarget);
     const value = (key: string) => String(fields.get(key) ?? '').trim();
     setBusy(true);
     setError('');
     try {
-      await publishMarketTemplate(template.id, {
+      const submission = await submitMarketTemplate(template.id, {
         slug: value('slug'),
         version: value('version'),
         summary: value('summary'),
         notes: value('notes'),
         tags: value('tags').split(',').map(tag => tag.trim()).filter(Boolean),
         envelope: file,
-      }, value('token') || undefined);
-      onClose(true);
+      });
+      setPending(submission);
+      if (popup && !popup.closed) popup.location.replace(submission.confirmUrl);
     } catch (cause) {
+      popup?.close();
       setError(cause instanceof Error ? cause.message : t('Could not publish the template.'));
     } finally {
       setBusy(false);
@@ -57,17 +89,18 @@ export function PublishMarketTemplate({ template, onClose }: {
       onCancel={event => { event.preventDefault(); if (!busy) onClose(false); }}>
       <form className={dialog.body} onSubmit={publish}>
         <h2 className={dialog.title}>{t('Publish to marketplace')}</h2>
-        <div className={styles.columns}>
+        {pending && <div className={styles.detail}>
+          <p role="status">{t('Waiting for confirmation on the marketplace.')}</p>
+          <a href={pending.confirmUrl} target="_blank" rel="noopener noreferrer">{t('Open confirmation page')}</a>
+        </div>}
+        <div className={styles.columns} hidden={!!pending}>
           <div className={styles.detail}>
             <label>{t('Key')}<input name="slug" required maxLength={64} pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="weekly-report" /></label>
             <label>{t('Version')}<input name="version" required pattern="[0-9]+([.][0-9]+)*" placeholder="1.0.0" /></label>
             <label>{t('Tags')}<input name="tags" placeholder={t('Separate tags with commas')} /></label>
             <label>{t('Summary')}<textarea name="summary" maxLength={300} required /></label>
             <label>{t('Notes')}<textarea name="notes" maxLength={2000} /></label>
-            <label>{configured ? t('Replace publisher token (optional)') : t('Publisher token')}
-              <input name="token" type="password" autoComplete="off" required={!configured} />
-            </label>
-            <span>{t('Use a token with publish permission. After publishing, Orknux saves it encrypted for your account.')}</span>
+            <span>{t('Sign in on the marketplace to confirm publication.')}</span>
           </div>
           <div className={styles.detail}>
             <strong>{template.name}</strong>
@@ -87,8 +120,8 @@ export function PublishMarketTemplate({ template, onClose }: {
         </div>
         {error && <p className={dialog.error} role="alert">{error}</p>}
         <div className={dialog.actions}>
-          <button type="button" className={dialog.ghost} disabled={busy} onClick={() => onClose(false)}>{t('Cancel')}</button>
-          <button type="submit" className={dialog.filled} disabled={!file || busy}>{t('Publish')}</button>
+          <button type="button" className={dialog.ghost} disabled={busy} onClick={() => onClose(false)}>{pending ? t('Close') : t('Cancel')}</button>
+          {!pending && <button type="submit" className={dialog.filled} disabled={!file || busy}>{t('Publish')}</button>}
         </div>
       </form>
     </dialog>

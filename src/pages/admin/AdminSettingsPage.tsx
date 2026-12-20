@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { publishingEnabled, setPublishingEnabled } from '../../api/templates';
 import { fetchInstallationChatModels } from '../../api/models';
 import type { Model } from '../../api/models';
 import { ModelPicker } from '../../components/ModelPicker';
@@ -160,6 +161,12 @@ export interface AdminSettingsPageProps {
  */
 function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageProps & { onDiscard: () => void }) {
   useSettingInView();
+  const [templatePublishing, setTemplatePublishing] = useState<boolean | null>(null);
+  useEffect(() => {
+    // Older servers have no public publishing action or switch.
+    void publishingEnabled().then(setTemplatePublishing).catch(() => setTemplatePublishing(null));
+  }, []);
+
   const [settings, setSettings] = useState<InstallationSettings | null>(null);
   /** What the default completion model may be; empty until read, and for good if it cannot be. */
   const [chatModels, setChatModels] = useState<Model[]>([]);
@@ -3499,6 +3506,24 @@ function AdminSettingsView({ session, onSignOut, onDiscard }: AdminSettingsPageP
             </div>
             {/* Every other number the server behaves by, as the server lists them. Issue #453. */}
             <TunablesSection onPending={takeTuningPending} />
+
+            {templatePublishing !== null && <>
+              <h2 id="templates" className={styles.sectionHeading}>{t('Templates')}</h2>
+              <div className={styles.setting}>
+                <div className={styles.settingText}>
+                  <p className={styles.settingLabel}>{t('Allow public template publishing')}</p>
+                </div>
+                <button type="button" className={styles.toggle}
+                  disabled={busy} role="switch" aria-checked={templatePublishing}
+                  aria-label={t('Allow public template publishing')}
+                  onClick={() => void save(async () => {
+                    setTemplatePublishing(await setPublishingEnabled(!templatePublishing));
+                    return settings;
+                  })}>
+                  <img src={templatePublishing ? toggleOnIcon : toggleOffIcon} alt="" width={36} height={20} data-keeps-colour />
+                </button>
+              </div>
+            </>}
 
             <h2 id="plugins" className={styles.sectionHeading}>{t('Plugins')}</h2>
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { publishingEnabled } from '../../api/templates';
 import { PublishMarketTemplate } from './PublishMarketTemplate';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -67,6 +68,11 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [canPublish, setCanPublish] = useState(false);
+  useEffect(() => {
+    if (!adding) void publishingEnabled().then(setCanPublish).catch(() => setCanPublish(false));
+  }, [adding]);
+
   const [publishing, setPublishing] = useState(false);
   const [published, setPublished] = useState(false);
 
@@ -371,7 +377,7 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
                     disabled={saving}
                   >{t('Download')}</button>
                 )}
-                {template?.usable && !template.ofModels && !template.ofIntegrations && (
+                {canPublish && !owned && template?.usable && !template.ofModels && !template.ofIntegrations && (
                   <button type="button" className={styles.secondaryButton} disabled={changed || saving}
                     onClick={() => { setPublished(false); setPublishing(true); }}>
                     {t('Publish to marketplace')}
