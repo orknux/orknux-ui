@@ -125,6 +125,37 @@
   --color-amber-soft: rgba(245, 158, 11, 0.1);
 
   /*
+   * Issue type badges (IssueTypeBadge). One fill per tone, and the word on it.
+   * Dark theme: a bright fill with near-black ink. Light theme: a deep fill
+   * with white ink. Every pair is at least 4.5:1 (WCAG AA, small text) - the
+   * contrast was measured for each, not assumed.
+   */
+  --issue-type-red-bg: #f87171;
+  --issue-type-red-fg: #18181b;
+  --issue-type-green-bg: #4ade80;
+  --issue-type-green-fg: #18181b;
+  --issue-type-blue-bg: #60a5fa;
+  --issue-type-blue-fg: #18181b;
+  --issue-type-grey-bg: #a1a1aa;
+  --issue-type-grey-fg: #18181b;
+  --issue-type-purple-bg: #c084fc;
+  --issue-type-purple-fg: #18181b;
+  --issue-type-amber-bg: #fbbf24;
+  --issue-type-amber-fg: #18181b;
+  --issue-type-orange-bg: #fb923c;
+  --issue-type-orange-fg: #18181b;
+  --issue-type-teal-bg: #2dd4bf;
+  --issue-type-teal-fg: #18181b;
+  --issue-type-pink-bg: #f472b6;
+  --issue-type-pink-fg: #18181b;
+  --issue-type-indigo-bg: #818cf8;
+  --issue-type-indigo-fg: #18181b;
+  --issue-type-lime-bg: #a3e635;
+  --issue-type-lime-fg: #18181b;
+  --issue-type-sky-bg: #38bdf8;
+  --issue-type-sky-fg: #18181b;
+
+  /*
    * Two more hues, for the four kinds a transcript is made of. A conversation
    * where the agent, the tool and the person all look alike is not a
    * transcript, and green, amber, brand and grey do not separate four things -
@@ -411,6 +442,32 @@
   /* And on the light theme, the inverse: a dark grey pill with white text. */
   --color-unread-bg: #3f3f46;
   --color-unread-fg: #ffffff;
+
+  /* Issue type badges, the light theme's deep fills (see the dark theme's note). */
+  --issue-type-red-bg: #b91c1c;
+  --issue-type-red-fg: #ffffff;
+  --issue-type-green-bg: #15803d;
+  --issue-type-green-fg: #ffffff;
+  --issue-type-blue-bg: #1d4ed8;
+  --issue-type-blue-fg: #ffffff;
+  --issue-type-grey-bg: #52525b;
+  --issue-type-grey-fg: #ffffff;
+  --issue-type-purple-bg: #7e22ce;
+  --issue-type-purple-fg: #ffffff;
+  --issue-type-amber-bg: #92400e;
+  --issue-type-amber-fg: #ffffff;
+  --issue-type-orange-bg: #c2410c;
+  --issue-type-orange-fg: #ffffff;
+  --issue-type-teal-bg: #0f766e;
+  --issue-type-teal-fg: #ffffff;
+  --issue-type-pink-bg: #be185d;
+  --issue-type-pink-fg: #ffffff;
+  --issue-type-indigo-bg: #4338ca;
+  --issue-type-indigo-fg: #ffffff;
+  --issue-type-lime-bg: #3f6212;
+  --issue-type-lime-fg: #ffffff;
+  --issue-type-sky-bg: #0369a1;
+  --issue-type-sky-fg: #ffffff;
   /* Dark on light does not bloom the same way, so this is nearly primary. */
   --color-text-body: #27272a;
   --color-text-secondary: #52525b;

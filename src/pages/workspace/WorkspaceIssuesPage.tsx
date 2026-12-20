@@ -27,6 +27,7 @@ import searchIcon from '../../assets/search.svg';
 import { AppShell } from '../../components/AppShell';
 import { AssigneeFace } from '../../components/AssigneePicker';
 import { CompactPagination } from '../../components/CompactPagination';
+import { IssueTypeBadge } from '../../components/IssueTypeBadge';
 import { Loader } from '../../components/Loader';
 import { SortControl } from '../../components/SortControl';
 import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
@@ -586,7 +587,7 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
                     of the labels beside it: an issue has one, and it says what
                     the thing is rather than something about it.
                   */}
-                  {issue.type !== null && <span className={styles.typeTag}>{issue.type.name}</span>}
+                  {issue.type !== null && <IssueTypeBadge name={issue.type.name} />}
                   {issue.labels.map((label) => (
                     <span key={label} className={styles.labelTag}>
                       {label}

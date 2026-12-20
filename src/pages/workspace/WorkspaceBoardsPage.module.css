@@ -242,11 +242,6 @@
   color: var(--color-text-muted);
 }
 
-.type {
-  font-size: var(--text-xs);
-  color: var(--color-text-secondary);
-}
-
 .cardTitle {
   font-size: var(--text-sm);
   color: var(--color-text-primary);

@@ -33,6 +33,7 @@ import {
 } from '../../api/issues';
 import type { IssueStatusDefinition, Issue } from '../../api/issues';
 import type { SessionUser } from '../../api/session';
+import { IssueTypeBadge } from '../../components/IssueTypeBadge';
 import { initialsOf } from '../../api/users';
 import { AppShell } from '../../components/AppShell';
 import { BackLink } from '../../components/BackLink';
@@ -730,7 +731,7 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                       >
                         <span className={styles.cardTop}>
                           <span className={styles.number}>#{card.number}</span>
-                          {card.type !== null && <span className={styles.type}>{card.type}</span>}
+                          {card.type !== null && <IssueTypeBadge name={card.type} />}
                         </span>
                         <span className={styles.cardTitle}>{card.title}</span>
                         {(card.labels.length > 0 || card.assignee !== null) && (
