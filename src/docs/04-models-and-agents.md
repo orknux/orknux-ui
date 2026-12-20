@@ -660,6 +660,59 @@ conversation, so a change that will not compile can be answered rather than
 silently dropped. The function editor has a chat of its own instead; see
 Workflows.
 
+### Exporting and importing skills
+
+The download button beside a catalog's name saves that catalog, and the one at
+the top of the catalog list saves every catalog of the workspace. Each asks for
+a format: a .zip with a folder per catalog and a Markdown file per skill - the
+file is called by the skill's id and holds its page exactly as it is written,
+header and all - or one .csv with a row per skill, which also carries the name,
+description and on/off switch as the list shows them. Both open anywhere
+without Orknux.
+
+The import button does the reverse. Beside a catalog's name it imports into
+that catalog; at the top of the list it imports into the catalogs the file
+names, or - for a file that names none - into a new one named after the file,
+unless you name it. Nothing is written when you choose the file: the dialog
+first shows what the import would do - how many skills were found, into which
+catalog, and each one as *new*, *would update*, *unchanged* or *cannot be
+imported*, with its warnings - and Import is offered only then. A skill is the
+one already here when the file names its id, or failing that its name. One
+whose page differs is updated, and what it said before is kept as a version;
+one that says the same is left alone; and a skill of that name in *another*
+catalog is refused rather than moved. A file with one skill that cannot be
+imported - no description, no body, a name twice - imports nothing, and names
+the file or the row. So exporting a workspace's skills and importing the file
+into another workspace gives the same skills, with the same ids.
+
+**Importing skills from Claude.** The same button takes Claude Agent Skills: a
+.zip of one skill's folder, of a folder of skills, or of a whole
+`~/.claude/skills` or `.claude`, or a single `SKILL.md`. Every folder holding
+a `SKILL.md` becomes one skill; `name`, `description` and the body come across
+as they are. What does not fit is said rather than dropped:
+
+- A Claude skill is a folder and an Orknux skill is one page, so the files
+  beside `SKILL.md` - `scripts/`, `references/`, `assets/` - **are not
+  imported**. They are listed in the preview and at the end of the skill's
+  page, under *Files in the Claude folder that were not imported*. A skill
+  whose steps run `python scripts/rotate.py` does not work without that
+  script; whether it becomes a tool is yours to decide.
+- `allowed-tools` is **not applied**. Orknux grants tools to an agent, not to
+  a skill, so an import never changes what an agent can do. It is written
+  into the page under *Imported from Claude*, with `license`, `metadata` and
+  any other field Orknux has no place for.
+- A skill with no `description` is refused: an agent decides whether to load a
+  skill by its description. One longer than 500 characters is kept whole in
+  the page's header, and the description agents are shown is its beginning.
+- An id holds letters, underscores and hyphens only, so `pdf2` gets the id
+  `pdf`; the preview says so.
+- Slash commands (`.claude/commands`) and subagents (`.claude/agents`) are
+  not skills and are not imported; a file holding only those is refused in
+  those words.
+
+The limit on a file is Admin → Settings → Limits → *Skill imports*
+(`ORKNUX_TUNING_SKILL_IMPORT_MB`, 25 MB).
+
 ### Tools in Python
 
 A tool can be written in **Python** instead of TypeScript. The language is
