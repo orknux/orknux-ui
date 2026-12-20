@@ -116,6 +116,7 @@ import pinFilledIcon from '../../assets/pin-filled.svg';
 // Grey, not red: it sits in the title bar beside search and rename as one
 // action among several, and the confirm is where the warning belongs.
 import trashIcon from '../../assets/trash-grey.svg';
+import uploadIcon from '../../assets/upload.svg';
 import volume2Icon from '../../assets/volume-2.svg';
 import xIcon from '../../assets/x.svg';
 import { AppShell } from '../../components/AppShell';
@@ -4567,9 +4568,12 @@ ${named}`;
                 className={styles.sectionImportButton}
                 onClick={() => setImportClaudeOpen(true)}
                 disabled={workspaceId === null || noAgents}
+                aria-label={t('Import chats from Claude')}
                 title={noAgents ? t('This workspace has no agent to chat with yet.') : t('Import chats from Claude')}
                 data-testid="import-claude-chat-button"
-              >{t('Import')}</button>
+              >
+                <img src={uploadIcon} alt="" width={12} height={12} />
+              </button>
               <button
                 type="button"
                 className={styles.sectionNewButton}

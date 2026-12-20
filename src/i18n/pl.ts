@@ -6005,6 +6005,7 @@ export const PL: Record<string, string> = {
   "Import a claude.ai export (conversations.json or .zip), Claude Code transcripts (.jsonl), or a whole Claude folder such as ~/.claude/projects.": "Zaimportuj eksport z claude.ai (conversations.json lub .zip), zapisy Claude Code (.jsonl) albo cały katalog Claude, np. ~/.claude/projects.",
   "Choose files…": "Wybierz pliki…",
   "Choose folder…": "Wybierz katalog…",
+  "Folder:": "Katalog:",
   "Hide paste box": "Ukryj pole wklejania",
   "Paste JSON / JSONL": "Wklej JSON / JSONL",
   "Format is detected automatically. When choosing a folder, subagent transcripts and non-chat files are skipped.": "Format jest wykrywany automatycznie. Podczas wyboru katalogu zapisy podagentów i pliki niebędące czatami są pomijane.",

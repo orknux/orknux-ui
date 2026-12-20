@@ -648,7 +648,7 @@ lost, and the other person keeps it.
 
 ## Importing chats from Claude
 
-Press **Import** beside **+ New** under **Chats** to bring conversations in from
+Press the import icon beside **+ New** under **Chats** to bring conversations in from
 Claude. You can select one or more exported files — a **claude.ai** export
 (`conversations.json`, a single conversation `.json`, or the `.zip` archive),
 or **Claude Code** session transcripts (`.jsonl`) — paste JSON or JSONL

@@ -5,6 +5,7 @@ import type { Agent } from '../../api/agents';
 import { importClaudeChats, previewClaudeChatImport } from '../../api/chat';
 import type { ChatSession, ClaudeChatImportFormat } from '../../api/chat';
 import type { Model } from '../../api/models';
+import folderIcon from '../../assets/folder.svg';
 import dialogStyles from '../../components/Dialog.module.css';
 import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
@@ -64,6 +65,17 @@ function labelForFile(file: File): string {
   return parts.slice(-2).join('/');
 }
 
+function directoryNameFromFiles(files: File[]): string | null {
+  const roots = new Set<string>();
+  for (const file of files) {
+    const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
+    const first = rel.replace(/\\/g, '/').split('/').find(Boolean);
+    if (first !== undefined && first !== '') roots.add(first);
+  }
+  if (roots.size === 0) return null;
+  return Array.from(roots).join(', ');
+}
+
 async function readSource(file: File): Promise<string> {
   if (file.name.toLowerCase().endsWith('.zip')) {
     return dataUrl(file);
@@ -103,6 +115,7 @@ export function ImportClaudeChatDialog({
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
   const [skippedFiles, setSkippedFiles] = useState(0);
+  const [selectedDirectory, setSelectedDirectory] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
 
@@ -124,6 +137,7 @@ export function ImportClaudeChatDialog({
       setImporting(false);
       setImportProgress(null);
       setSkippedFiles(0);
+      setSelectedDirectory(null);
       setError(null);
       setWarning(null);
       dialog.showModal();
@@ -154,6 +168,7 @@ export function ImportClaudeChatDialog({
   async function scanFiles(picked: FileList | null, fromDirectory: boolean) {
     if (picked === null || picked.length === 0) return;
     const all = Array.from(picked);
+    setSelectedDirectory(fromDirectory ? directoryNameFromFiles(all) : null);
     const eligible = all.filter((file) => {
       if (!isSupportedName(file.name)) return false;
       const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
@@ -254,6 +269,7 @@ export function ImportClaudeChatDialog({
         sourceLabel: t('Pasted text'),
       }));
       addDiscovered(nextSources, nextRows, 0, true);
+      setSelectedDirectory(null);
       setShowPaste(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not read the Claude export.'));
@@ -425,6 +441,16 @@ export function ImportClaudeChatDialog({
             data-testid="import-claude-folder-input"
           />
         </div>
+
+        {selectedDirectory !== null && (
+          <div className={styles.selectedDirectory} data-testid="import-claude-directory">
+            <img src={folderIcon} alt="" width={13} height={13} />
+            <span className={styles.selectedDirectoryLabel}>{t('Folder:')}</span>
+            <span className={styles.selectedDirectoryName} title={selectedDirectory}>
+              {selectedDirectory}
+            </span>
+          </div>
+        )}
 
         <p className={styles.sourceHint}>
           {t('Format is detected automatically. When choosing a folder, subagent transcripts and non-chat files are skipped.')}
