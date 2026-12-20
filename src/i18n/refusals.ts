@@ -211,6 +211,9 @@ const PL: Record<string, string> = {
     '{name} jest przypisana do {workspaces}. Zdejmij ją najpierw z tych przestrzeni roboczych — ' +
     'inaczej ci, którzy ją mają, tracą do nich dostęp bez niczyjej decyzji.',
   SkillCatalogInUse: '{name} jest przyznany agentom {agents}, więc nie można go usunąć',
+  SkillCatalogLast:
+    '{name} to jedyny katalog umiejętności tej przestrzeni roboczej, więc nie można go usunąć. ' +
+    'Najpierw dodaj inny katalog albo zmień nazwę tego.',
   ToolInUse: '{name} jest przyznane agentom {agents}, więc nie można go usunąć',
   TriggerInUse: '{name} jest używany przez {users}, więc nie można go usunąć',
   VariableCatalogNotEmpty:

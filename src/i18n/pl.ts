@@ -2928,6 +2928,8 @@ export const PL: Record<string, string> = {
   "Every role is already assigned": "Każda rola jest już przypisana",
   "The roles could not be listed": "Nie udało się wypisać ról",
   "Add a catalog to start keeping values in it.": "Dodaj katalog, aby zacząć trzymać w nim wartości.",
+  "Workspace skills": "Umiejętności przestrzeni roboczej",
+  "The only skill catalog this workspace has cannot be deleted: add another catalog first, or rename this one.": "Jedynego katalogu umiejętności tej przestrzeni roboczej nie można usunąć: najpierw dodaj inny katalog albo zmień nazwę tego.",
   "Add a catalog to start writing skills.": "Dodaj katalog, aby zacząć pisać umiejętności.",
   "Add a catalog to start writing things down.": "Dodaj katalog, aby zacząć w nim zapisywać.",
   "Add a provider first; models belong to one.": "Dodaj najpierw dostawcę; modele należą do jednego z nich.",
