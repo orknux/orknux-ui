@@ -7358,6 +7358,18 @@ export const TESTS = [
      */
   },
   {
+    name: 'task-paused-check',
+    what: 'a task whose agent or model is switched off says Paused and why on its page, in the list and on its issue, offers the switch, and switching an agent off with tasks in flight asks first',
+    needs: ['workspace'],
+    /*
+     * Issue #40. The tasks are answered in the browser, as task-header-check's
+     * is: a task held mid-turn on a real model is a race, and what is checked
+     * is four screens given one answer - the server's own TaskPauseTest is
+     * what holds that the answer is given. The issue that is opened and the agent the
+     * Agents list switches are real, made and removed by the check.
+     */
+  },
+  {
     name: 'task-unread-check',
     what: 'a message a task never read is still on its page after the task ended, and the box is not',
     needs: ['workspace'],

@@ -5,6 +5,7 @@ import type { PageOf } from '../../api/client';
 import type { SessionUser } from '../../api/session';
 import { agentTypeLabel, fetchWorkspaceAgents, setAgentEnabled } from '../../api/agents';
 import type { Agent, AgentOrder } from '../../api/agents';
+import { fetchAgentTasksInFlight } from '../../api/tasks';
 import settingsIcon from '../../assets/settings-14.svg';
 import toggleOffIcon from '../../assets/toggle-off.svg';
 import toggleOnIcon from '../../assets/toggle-on.svg';
@@ -18,6 +19,7 @@ import {
   UseTemplateButton,
   transferStyles,
 } from '../../components/ComponentTransfer';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { CreateAgentDialog } from '../../components/CreateAgentDialog';
 import { Loader } from '../../components/Loader';
 import { SearchBox, SearchRow } from '../../components/SearchBox';
@@ -28,7 +30,7 @@ import { usePageWithin } from '../../components/pageWithin';
 import { useTableSort } from '../../components/tableSort';
 import { shellUser } from '../../session/user';
 import styles from './AgentsPage.module.css';
-import { t } from '../../i18n';
+import { t, tf } from '../../i18n';
 
 export interface AgentsPageProps {
   session: SessionUser;
@@ -69,7 +71,27 @@ export function AgentsPage({ session, onSignOut }: AgentsPageProps) {
 
   useEffect(load, [load]);
 
+  /** The agent about to be switched off, and the tasks that would pause with it. Issue #40. */
+  const [switchingOff, setSwitchingOff] = useState<{ agent: Agent; tasks: Array<{ id: string; title: string }> } | null>(null);
+
+  /**
+   * Switching an agent off with tasks in flight asks first, naming them.
+   *
+   * They pause rather than fail, and carry on when it is switched on again -
+   * but somebody flipping a switch in a list should learn that two pieces of
+   * work stop with it before they do, not from the Tasks page afterwards. An
+   * agent with nothing going, and switching on, are still one click. A server
+   * that cannot say what the agent is doing is not a reason to refuse the
+   * switch: it is flipped as it always was.
+   */
   async function toggle(agent: Agent) {
+    if (agent.enabled) {
+      const going = await fetchAgentTasksInFlight(agent.id).catch(() => []);
+      if (going.length > 0) {
+        setSwitchingOff({ agent, tasks: going });
+        return;
+      }
+    }
     await setAgentEnabled(agent.id, !agent.enabled);
     load();
   }
@@ -205,6 +227,32 @@ export function AgentsPage({ session, onSignOut }: AgentsPageProps) {
           }}
         />
       </section>
+
+      <ConfirmDialog
+        subject={switchingOff?.agent.name ?? null}
+        kind="switchOffAgent"
+        detail={
+          switchingOff === null ? undefined : (
+            <p data-testid="agent-off-tasks">
+              {switchingOff.tasks.length === 1
+                ? tf('1 task is running on this agent: {tasks} - it will pause', {
+                    tasks: switchingOff.tasks.map((one) => `#${one.id}`).join(', '),
+                  })
+                : tf('{count} tasks are running on this agent: {tasks} - they will pause', {
+                    count: switchingOff.tasks.length,
+                    tasks: switchingOff.tasks.map((one) => `#${one.id}`).join(', '),
+                  })}
+            </p>
+          )
+        }
+        onClose={() => setSwitchingOff(null)}
+        onConfirm={async () => {
+          if (switchingOff === null) return;
+          await setAgentEnabled(switchingOff.agent.id, false);
+          setSwitchingOff(null);
+          load();
+        }}
+      />
 
       <CreateAgentDialog
         open={creating}

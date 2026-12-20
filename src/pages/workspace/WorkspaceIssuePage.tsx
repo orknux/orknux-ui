@@ -39,7 +39,7 @@ import type {
   IssueType,
 } from '../../api/issues';
 import type { SessionUser } from '../../api/session';
-import { TASK_STATUS_LABEL, fetchIssueTasks, startIssueTask, stillGoing } from '../../api/tasks';
+import { TASK_STATUS_LABEL, fetchIssueTasks, pausedLine, startIssueTask, stillGoing, taskStateLabel } from '../../api/tasks';
 import type { Task } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
 import { AppShell } from '../../components/AppShell';
@@ -1688,7 +1688,12 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                         data-testid="issue-task-link"
                         to={`/workspace/${workspaceId}/tasks/${stillGoing(issueTasks)?.id}`}
                       >
-                        {t('Working on it — open the task')}
+                        {/* Held for a switched-off agent or model: say so, not "working". #40. */}
+                        {(() => {
+                          const going = stillGoing(issueTasks);
+                          const held = going === null ? null : pausedLine(going);
+                          return held === null ? t('Working on it — open the task') : `${held} — ${t('open the task')}`;
+                        })()}
                       </Link>
                     ) : (
                       <button
@@ -1737,7 +1742,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                         data-testid="issue-task-link"
                         to={`/workspace/${workspaceId}/tasks/${task.id}`}
                       >
-                        {task.agentName ?? task.title} · {TASK_STATUS_LABEL[task.status].toLowerCase()}
+                        {task.agentName ?? task.title} · {pausedLine(task) ?? taskStateLabel(task).toLowerCase()}
                       </Link>
                     ))}
                   </div>
