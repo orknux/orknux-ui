@@ -543,6 +543,79 @@ function skillWordAt(draft: string, caret: number, marker: string | null): { sta
   return { start, end: at + rest, prefix: prefix.toLowerCase() };
 }
 
+/** Follow the selected conversation or turn until the reader scrolls back. */
+function useFollowingLog(id: string | null) {
+  /** Lets go of the end of the conversation so a scroll to an older message is not undone; set while it is drawn. */
+  const unpinFromEnd = useRef<() => void>(() => undefined);
+  const log = useRef<HTMLDivElement>(null);
+  const pinToEnd = useRef<() => void>(() => undefined);
+  /*
+   * The log opens at its very end and is kept there while what is drawn grows after
+   * it - read receipts, a picture loading, a long answer's Markdown laid out - until the reader
+   * scrolls up themselves.
+   *
+   * The log is the element that scrolls, so its own box never changes size as lines grow in it:
+   * the observer used to watch it, and never fired. What is watched now is every line in it,
+   * and the log itself for the window or the composer changing its height. And only a scroll the
+   * reader made - wheel, touch, a key, the scrollbar - decides whether it is still pinned: a
+   * scroll event arriving while the thread is still being laid out said "scrolled up" and let go
+   * of it, with the newest line's eye below the fold. Pinned is scrollTop at scrollHeight, the
+   * column's padding included - a zero-height marker scrolled into view left that padding unseen.
+   */
+  useLayoutEffect(() => {
+    const scroller = log.current;
+    if (id === null || scroller === null) return undefined;
+    let stuck = true;
+    let gestureUntil = 0;
+    const pin = () => {
+      if (stuck) scroller.scrollTop = scroller.scrollHeight;
+    };
+    pinToEnd.current = () => {
+      stuck = true;
+      pin();
+    };
+    unpinFromEnd.current = () => {
+      stuck = false;
+    };
+    const gesture = () => {
+      gestureUntil = performance.now() + 1000;
+    };
+    const keyed = (event: KeyboardEvent) => {
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) gesture();
+    };
+    const onScroll = () => {
+      if (performance.now() > gestureUntil) return;
+      stuck = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+    };
+    const follow = new ResizeObserver(pin);
+    follow.observe(scroller);
+    [...scroller.children].forEach((line) => follow.observe(line));
+    const arrivals = new MutationObserver((changes) => {
+      changes.forEach((change) => change.addedNodes.forEach((line) => line instanceof Element && follow.observe(line)));
+      pin();
+    });
+    arrivals.observe(scroller, { childList: true });
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    scroller.addEventListener('wheel', gesture, { passive: true });
+    scroller.addEventListener('touchmove', gesture, { passive: true });
+    scroller.addEventListener('pointerdown', gesture, { passive: true });
+    window.addEventListener('keydown', keyed);
+    pin();
+    return () => {
+      pinToEnd.current = () => undefined;
+      unpinFromEnd.current = () => undefined;
+      follow.disconnect();
+      arrivals.disconnect();
+      scroller.removeEventListener('scroll', onScroll);
+      scroller.removeEventListener('wheel', gesture);
+      scroller.removeEventListener('touchmove', gesture);
+      scroller.removeEventListener('pointerdown', gesture);
+      window.removeEventListener('keydown', keyed);
+    };
+  }, [id]);
+  return { log, pinToEnd, unpinFromEnd };
+}
+
 /**
  * One group chat: what was said, who is working, and the box to say more in.
  *
@@ -610,8 +683,6 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   /** The message a click on a quote scrolled to, flashed for a moment so the eye finds it. */
   const [flashing, setFlashing] = useState<number | null>(null);
   const flashTimer = useRef<number | null>(null);
-  /** Lets go of the end of the conversation so a scroll to an older message is not undone; set while it is drawn. */
-  const unpinFromEnd = useRef<() => void>(() => undefined);
   /** A `?message=` the page was opened with has been scrolled to. */
   const openedAt = useRef<string | null>(null);
   /** What a slash at the start of the box offers: the server's commands, run as the person and answered to them alone. */
@@ -653,9 +724,6 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         (holding instanceof HTMLElement && holding.isContentEditable));
     if (!elsewhere) box.focus();
   });
-  /** The conversation's scrolling column, and how to put it at its end and keep it there - set while it is drawn. */
-  const log = useRef<HTMLDivElement>(null);
-  const pinToEnd = useRef<() => void>(() => undefined);
   const noteId = useRef(0);
   const onChangedRef = useRef(onChanged);
   onChangedRef.current = onChanged;
@@ -859,71 +927,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     return () => document.removeEventListener('visibilitychange', seen);
   }, [groupId]);
 
-  /*
-   * The conversation opens at its very end and is kept there while what is drawn grows after
-   * it - read receipts, a picture loading, a long answer's Markdown laid out - until the reader
-   * scrolls up themselves.
-   *
-   * The log is the element that scrolls, so its own box never changes size as lines grow in it:
-   * the observer used to watch it, and never fired. What is watched now is every line in it,
-   * and the log itself for the window or the composer changing its height. And only a scroll the
-   * reader made - wheel, touch, a key, the scrollbar - decides whether it is still pinned: a
-   * scroll event arriving while the thread is still being laid out said "scrolled up" and let go
-   * of it, with the newest line's eye below the fold. Pinned is scrollTop at scrollHeight, the
-   * column's padding included - a zero-height marker scrolled into view left that padding unseen.
-   */
   const ready = group !== null && messages !== null;
-  useEffect(() => {
-    const scroller = log.current;
-    if (!ready || scroller === null) return undefined;
-    let stuck = true;
-    let gestureUntil = 0;
-    const pin = () => {
-      if (stuck) scroller.scrollTop = scroller.scrollHeight;
-    };
-    pinToEnd.current = () => {
-      stuck = true;
-      pin();
-    };
-    unpinFromEnd.current = () => {
-      stuck = false;
-    };
-    const gesture = () => {
-      gestureUntil = performance.now() + 1000;
-    };
-    const keyed = (event: KeyboardEvent) => {
-      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) gesture();
-    };
-    const onScroll = () => {
-      if (performance.now() > gestureUntil) return;
-      stuck = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
-    };
-    const follow = new ResizeObserver(pin);
-    follow.observe(scroller);
-    [...scroller.children].forEach((line) => follow.observe(line));
-    const arrivals = new MutationObserver((changes) => {
-      changes.forEach((change) => change.addedNodes.forEach((line) => line instanceof Element && follow.observe(line)));
-      pin();
-    });
-    arrivals.observe(scroller, { childList: true });
-    scroller.addEventListener('scroll', onScroll, { passive: true });
-    scroller.addEventListener('wheel', gesture, { passive: true });
-    scroller.addEventListener('touchmove', gesture, { passive: true });
-    scroller.addEventListener('pointerdown', gesture, { passive: true });
-    window.addEventListener('keydown', keyed);
-    pin();
-    return () => {
-      pinToEnd.current = () => undefined;
-      unpinFromEnd.current = () => undefined;
-      follow.disconnect();
-      arrivals.disconnect();
-      scroller.removeEventListener('scroll', onScroll);
-      scroller.removeEventListener('wheel', gesture);
-      scroller.removeEventListener('touchmove', gesture);
-      scroller.removeEventListener('pointerdown', gesture);
-      window.removeEventListener('keydown', keyed);
-    };
-  }, [groupId, ready]);
+  const { log, pinToEnd, unpinFromEnd } = useFollowingLog(ready ? groupId : null);
 
   // The newest line in view as lines arrive.
   useEffect(() => {
@@ -1481,6 +1486,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   }
 
   const watched = working.find((one) => one.agentId === watching) ?? null;
+  const { log: workLog } = useFollowingLog(ready && watched !== null ? watched.agentId : null);
   const menuFor = menu === null ? null : (working.find((one) => one.agentId === menu.agentId) ?? null);
 
   if (error !== null && group === null) {
@@ -1814,7 +1820,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             <span>{tf('What {name} is doing', { name: watched.name })}</span>
             <button type="button" className={styles.linkButton} onClick={() => setWatching(null)}>{t('Close')}</button>
           </header>
-          <div className={styles.workBody}>
+          <div ref={workLog} className={styles.workBody}>
             {workLines(watched.frames).length === 0 && <p className={styles.empty}>{t('Reading the conversation…')}</p>}
             {workLines(watched.frames).map((line, at) =>
               line.kind === 'thinking' ? (

@@ -192,5 +192,50 @@ record(
 );
 record(failed?.anthropic === true, `and its face there is its model's provider: Anthropic's mark (${JSON.stringify(failed)})`);
 
+// Replay a long turn at the channel stream boundary so neither a slow model nor
+// the timing of Stop decides whether the panel overflows (#63).
+await page.addInitScript((id) => {
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    if (input !== `/api/group-chats/${id}/follow`) return real(input, init);
+    const stream = new ReadableStream({
+      start(controller) {
+        const send = (event, data) => controller.enqueue(new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        const line = (agentId, n) => ({ agentId, n, event: 'said', payload: { text: `Step ${n}` } });
+        const agents = ['1', '2'].map((agentId) => ({
+          agentId, name: `Worker ${agentId}`, sessionId: null,
+          frames: Array.from({ length: 60 }, (_, n) => line(agentId, n)),
+        }));
+        send('state', { working: agents });
+        window.nextStep = (n) => send('work', line('1', n));
+      },
+    });
+    return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } });
+  };
+}, group.id);
+await page.goto(`${BASE}/chat/group/${group.id}`, { waitUntil: 'domcontentloaded' });
+await working.first().click();
+const body = panel.locator('header + div');
+const atEnd = () => body.evaluate((el) => el.scrollHeight > el.clientHeight && el.scrollHeight - el.clientHeight - el.scrollTop < 2);
+record(await until(atEnd, 2000), 'opening a long turn shows the latest activity');
+await page.evaluate(() => window.nextStep(60));
+await panel.getByText('Step 60', { exact: true }).waitFor();
+record(await until(atEnd, 2000), 'the working panel follows new events');
+await body.hover({ position: { x: 4, y: 4 } });
+await page.mouse.wheel(0, -10000);
+const atStart = () => body.evaluate((el) => el.scrollTop < 2);
+const up = await until(atStart, 2000);
+await page.evaluate(() => window.nextStep(61));
+await panel.getByText('Step 61', { exact: true }).waitFor();
+record(up && (await atStart()), 'new events leave a reader looking back in place');
+await working.first().click();
+await working.first().click();
+record(await until(atEnd, 2000), 'reopening a turn returns to the latest activity');
+await body.hover({ position: { x: 4, y: 4 } });
+await page.mouse.wheel(0, -10000);
+const back = await until(atStart, 2000);
+await working.last().click();
+record(back && (await until(atEnd, 2000)), 'switching agents opens the other turn at its latest activity');
+
 await sweep();
 await finish(browser);
