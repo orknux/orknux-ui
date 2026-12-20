@@ -4415,6 +4415,11 @@ export const TESTS = [
     needs: ['workspace'],
   },
   {
+    name: 'tasks-columns-check',
+    what: "the Tasks list's columns line up with the header on every row, deletable or not",
+    needs: ['workspace'],
+  },
+  {
     name: 'composer-focus-check',
     what: 'opening a chat or a channel puts the cursor in its message box - by its address, or picked from the list',
     needs: ['workspace'],

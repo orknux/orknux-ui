@@ -378,6 +378,8 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
             onSort={sortBy}
             className={styles.colWhen}
           />
+          {/* The Delete column's room, held on every row so the columns line up whether a row can be deleted or not. */}
+          <span className={styles.colDelete} aria-hidden="true" />
         </div>
 
         {loading && tasks === null && (
@@ -474,20 +476,22 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
                 inside the row's link, so it stops the click going on to open
                 the task.
               */}
-              {OVER_STATES.includes(one.status) && (
-                <button
-                  type="button"
-                  className={styles.rowDelete}
-                  data-testid="task-row-delete"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setDeleting(one);
-                  }}
-                >
-                  {t('Delete')}
-                </button>
-              )}
+              <span className={styles.colDelete}>
+                {OVER_STATES.includes(one.status) && (
+                  <button
+                    type="button"
+                    className={styles.rowDelete}
+                    data-testid="task-row-delete"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setDeleting(one);
+                    }}
+                  >
+                    {t('Delete')}
+                  </button>
+                )}
+              </span>
             </Link>
           );
         })}

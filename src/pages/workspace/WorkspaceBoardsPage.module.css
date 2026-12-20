@@ -12,6 +12,8 @@
 
 .header {
   display: flex;
+  /* Narrow - a panel open beside the board - the actions go onto a line of their own instead of squeezing the title to nothing. */
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-16);
@@ -19,6 +21,7 @@
 
 .titleGroup {
   display: flex;
+  flex: 1 1 220px;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
@@ -322,9 +325,12 @@
 
 .headerActions {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--space-8);
+  min-width: 0;
 }
 
 /* Export sits among the board's actions; its menu hangs under it, and what went wrong is said beneath. */
@@ -791,6 +797,14 @@
 
 .layoutWithPanel > :first-child {
   margin-right: var(--space-16);
+}
+
+/*
+ * The board itself is as tall as what it holds, as it is without a panel. Stretched to the row, it was the
+ * window's height while a tall column drew on through and past it (#67).
+ */
+.layoutWithPanel > section {
+  align-self: flex-start;
 }
 
 /*

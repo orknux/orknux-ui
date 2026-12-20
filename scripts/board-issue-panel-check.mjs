@@ -140,6 +140,18 @@ try {
   record((await panel.getByTestId('issue-status').innerText()) === dragTo.label, `drag: a card moved to ${dragTo.key} while its panel is open, the panel says ${dragTo.label}`);
   record((await panel.count()) === 1 && issueParam() === String(second.number), 'drag: and the panel stays open');
 
+  // ---- the board beside the panel --------------------------------------------
+  // With the panel open the board is narrow: its title keeps a width of its own, and its surface holds
+  // every column, however tall (#67) - it was the window's height while a tall column drew on past it.
+  const beside = await page.evaluate(() => {
+    const title = document.querySelector('[data-testid="board-title"]')?.getBoundingClientRect();
+    const surface = document.querySelector('[data-testid="boards"]')?.getBoundingClientRect();
+    const lowest = Math.max(...[...document.querySelectorAll('[data-board-column]')].map((one) => one.getBoundingClientRect().bottom));
+    return { titleWidth: Math.round(title?.width ?? 0), surfaceBottom: Math.round(surface?.bottom ?? 0), lowestColumn: Math.round(lowest) };
+  });
+  record(beside.titleWidth >= 80, `beside the panel the board's title keeps its width (${beside.titleWidth}px)`);
+  record(beside.surfaceBottom >= beside.lowestColumn, `and the board's surface holds its tallest column (${JSON.stringify(beside)})`);
+
   // ---- escape ---------------------------------------------------------------
   await page.getByTestId('board-title').click();
   await page.keyboard.press('Escape');
