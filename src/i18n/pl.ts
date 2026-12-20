@@ -5991,6 +5991,7 @@ export const PL: Record<string, string> = {
   "Working": "Pracuje",
   "Waiting for a slot": "Czeka na wolne miejsce",
   "Answered": "Odpowiedział",
+  "Said": "Powiedział",
   "Could not answer": "Nie mógł odpowiedzieć",
   "Stopped by the asker": "Zatrzymany przez pytającego",
   "{input} tokens read, {output} written": "Tokeny wczytane: {input}, zapisane: {output}",
