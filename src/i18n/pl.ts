@@ -6052,4 +6052,5 @@ export const PL: Record<string, string> = {
   "Search the board": "Szukaj na tablicy",
   "Nothing matches": "Nic nie pasuje",
   "What is read": "Co jest wczytywane",
+  "Client {client} · Web UI {web}": "Klient {client} · Interfejs {web}",
 };

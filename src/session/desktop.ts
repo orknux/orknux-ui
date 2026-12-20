@@ -17,6 +17,8 @@ interface DesktopBridge {
   recordingKeys(on: boolean): void;
   /** Absent on an app older than this page, as `windowShortcuts` is. */
   connectedServer?(): string | null;
+  /** The desktop app's own version. Absent on an app older than 1.7.1. */
+  appVersion?(): string;
   disconnect?(): void;
   /** Absent on an app older than this page, as the others are. */
   packageUpdate?: PackageUpdateBridge;
@@ -105,6 +107,15 @@ export function recordingKeys(on: boolean): void {
 }
 
 /** The server this app is connected to, or null in a browser, in an older app, and where it runs its own. */
+/** The desktop app's version, or null in a browser or on an app too old to say. */
+export function desktopAppVersion(): string | null {
+  try {
+    return bridge()?.appVersion?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function connectedServer(): string | null {
   return bridge()?.connectedServer?.() ?? null;
 }

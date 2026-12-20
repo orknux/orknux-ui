@@ -1,5 +1,6 @@
 import styles from './Attribution.module.css';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
+import { desktopAppVersion } from '../session/desktop';
 
 /**
  * Who wrote this, under what licence, and where the source is.
@@ -28,6 +29,7 @@ const SOURCE = 'https://github.com/michjak-szymanski/orknux-server';
 const LICENCE = 'https://www.gnu.org/licenses/agpl-3.0.html';
 
 export function Attribution({ compact = false }: AttributionProps) {
+  const client = desktopAppVersion();
   return (
     <p className={compact ? `${styles.attribution} ${styles.compact}` : styles.attribution}>
       <span className={styles.name}>Orknux</span>
@@ -42,7 +44,18 @@ export function Attribution({ compact = false }: AttributionProps) {
         first thing anybody is asked for in a bug report and, until now, the
         one thing this footer did not say.
       */}
-      <span className={styles.version}>{__APP_VERSION__}</span>
+      {/*
+        In the desktop app both halves are named: the app and the interface are
+        released under one number but installed apart, and a person who has just
+        installed a new client needs to see which one they are running.
+      */}
+      {client === null ? (
+        <span className={styles.version}>{__APP_VERSION__}</span>
+      ) : (
+        <span className={styles.version} data-testid="footer-versions">
+          {tf('Client {client} · Web UI {web}', { client, web: __APP_VERSION__ })}
+        </span>
+      )}
       <span className={styles.separator}>·</span>
       {/* The copyright holder, named rather than implied by the product name. */}
       <span>© 2026 Michał Szymański</span>
