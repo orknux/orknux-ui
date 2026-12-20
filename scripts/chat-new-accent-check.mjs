@@ -26,6 +26,13 @@ const words = [await button.innerText().catch(() => ''), await page.getByTestId(
 record(words.every((one) => /^\+ (New|Nowy|Nowa)$/.test(one.trim())), `both say + New (${JSON.stringify(words)})`);
 record((await page.locator('[class*="sidebarHeader"] button', { hasText: /\+ New/ }).count()) === 0, 'and there is no "+ New" over the list any more');
 // Each chat in the list shows who it is with: small faces on the left of its title.
+// The list is asked for after the page is drawn - `+ New` is there well before it - so wait for the chat
+// made above to be in it rather than read a sidebar that is still empty (CI's runs, twice: `[]`).
+await page
+  .locator('[class*="sessionButton"]:not([data-testid="group-chat-row"])')
+  .first()
+  .waitFor({ timeout: 20_000 })
+  .catch(() => undefined);
 const rows = await page.evaluate(() =>
   [...document.querySelectorAll('[class*="sessionButton"]')].filter((row) => row.getAttribute('data-testid') !== 'group-chat-row').slice(0, 8).map((row) => {
     const faces = row.querySelector('[data-testid="chat-row-faces"]');
@@ -40,7 +47,6 @@ record(rows.length > 0 && rows.every((one) => one.faces && one.left && one.small
 // A channel's row is its name alone: the faces of everybody in it said nothing a name does not.
 const channelFaces = await page.locator('[data-testid="group-chat-row"] [data-testid="chat-row-faces"]').count();
 record(channelFaces === 0, `a channel's row draws no faces (${channelFaces})`);
-await graphql('mutation($id: ID!) { deleteChat(id: $id) }', { id: made.startChat.id }).catch(() => undefined);
 // A provider's face in the chat list is drawn in that vendor's colour on a wash of it, not grey on grey.
 const branded = await page.evaluate(() => {
   const face = [...document.querySelectorAll('[data-testid="chat-row-faces"] [data-agent-avatar="provider"]')][0];
@@ -54,5 +60,7 @@ record(
   branded !== null && branded.color !== branded.text && branded.background !== branded.personBackground,
   `a provider's face in the chat list is in its vendor's colour on a wash of it (${JSON.stringify(branded)})`,
 );
+// Removed last: with the fixture's own chats not made (the seed's model cannot be reached), this one is the only row there is.
+await graphql('mutation($id: ID!) { deleteChat(id: $id) }', { id: made.startChat.id }).catch(() => undefined);
 
 await finish(browser);

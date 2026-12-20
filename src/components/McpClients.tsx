@@ -159,15 +159,15 @@ export function McpClients({ workspaceId }: McpClientsProps) {
                     </td>
                     <td>
                       <span className={styles.strong}>{session.username}</span>
-                      {session.tokenName !== null && <span className={styles.sub}>{tf('token {name}', { name: session.tokenName })}</span>}
+                      {session.tokenName !== null && <span className={styles.sub} title={session.tokenName}>{tf('token {name}', { name: session.tokenName })}</span>}
                     </td>
                     <td data-testid="mcp-session-address">
                       <span className={`${styles.strong} ${styles.mono}`} data-testid="mcp-session-ip">{session.ipAddress}</span>
-                      <span className={styles.sub} data-testid="mcp-session-host">
+                      <span className={styles.sub} data-testid="mcp-session-host" title={session.hostname ?? undefined}>
                         {session.hostname ?? t('no host name')}
                       </span>
                       {session.peerAddress !== null && (
-                        <span className={styles.sub}>{tf('via {address}', { address: session.peerAddress })}</span>
+                        <span className={styles.sub} title={session.peerAddress}>{tf('via {address}', { address: session.peerAddress })}</span>
                       )}
                     </td>
                     {everywhere && <td data-testid="mcp-session-workspace">{session.workspaceName ?? session.workspaceId}</td>}
@@ -250,7 +250,7 @@ export function McpClients({ workspaceId }: McpClientsProps) {
                   <td>{call.username}</td>
                   <td>
                     <span className={styles.mono}>{call.ipAddress}</span>
-                    {call.hostname !== null && <span className={styles.sub}>{call.hostname}</span>}
+                    {call.hostname !== null && <span className={styles.sub} title={call.hostname}>{call.hostname}</span>}
                   </td>
                   {everywhere && <td>{call.workspaceName ?? call.workspaceId}</td>}
                   <td>
