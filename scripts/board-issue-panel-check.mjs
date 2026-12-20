@@ -42,6 +42,8 @@ const file = async (title, labels) => {
 try {
   const first = await file(`Panel first ${marker}`, [marker]);
   const second = await file(`Panel second ${marker}`, [marker]);
+  // Enough more in the same column to run it past the window, so the board's height is tested on a tall column (#67).
+  for (let n = 0; n < 14; n += 1) await file(`Panel filler ${n} ${marker}`, [marker]);
   const said = `A comment on the first one ${marker}`;
   await graphql('mutation($id: ID!, $c: String!) { commentOnIssue(id: $id, content: $c) { id } }', { id: first.id, c: said });
   ({ createIssueBoard: board } = await graphql(
@@ -146,11 +148,20 @@ try {
   const beside = await page.evaluate(() => {
     const title = document.querySelector('[data-testid="board-title"]')?.getBoundingClientRect();
     const surface = document.querySelector('[data-testid="boards"]')?.getBoundingClientRect();
-    const lowest = Math.max(...[...document.querySelectorAll('[data-board-column]')].map((one) => one.getBoundingClientRect().bottom));
-    return { titleWidth: Math.round(title?.width ?? 0), surfaceBottom: Math.round(surface?.bottom ?? 0), lowestColumn: Math.round(lowest) };
+    const columns = [...document.querySelectorAll('[data-board-column]')].map((one) => one.getBoundingClientRect());
+    const lowest = columns.length ? Math.max(...columns.map((one) => one.bottom)) : null;
+    return {
+      titleWidth: Math.round(title?.width ?? 0),
+      surfaceBottom: Math.round(surface?.bottom ?? 0),
+      lowestColumn: lowest === null ? null : Math.round(lowest),
+      columns: columns.length,
+      window: window.innerHeight,
+    };
   });
   record(beside.titleWidth >= 80, `beside the panel the board's title keeps its width (${beside.titleWidth}px)`);
-  record(beside.surfaceBottom >= beside.lowestColumn, `and the board's surface holds its tallest column (${JSON.stringify(beside)})`);
+  // Measured, not vacuous: there are columns, one of them runs past the window, and the surface reaches its end.
+  record(beside.columns > 0 && beside.lowestColumn !== null && beside.lowestColumn > beside.window, `a column runs taller than the window (${JSON.stringify(beside)})`);
+  record(beside.lowestColumn !== null && beside.surfaceBottom >= beside.lowestColumn, `and the board's surface holds its tallest column (${JSON.stringify(beside)})`);
 
   // ---- escape ---------------------------------------------------------------
   await page.getByTestId('board-title').click();

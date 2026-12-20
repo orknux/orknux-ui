@@ -223,10 +223,13 @@
   padding: 0 var(--space-16);
 }
 
-/* The title takes the slack: it is what identifies the row. */
+/*
+ * The title takes the slack: it is what identifies the row, so it never goes below a width that reads. Squeezed
+ * to nothing at 1280 px with the sidebar open, every task's name vanished (#69).
+ */
 .colTitle {
   display: flex;
-  flex: 1 0 0;
+  flex: 1 0 200px;
   gap: var(--space-8);
   align-items: center;
   min-width: 0;
@@ -403,16 +406,19 @@
   color: var(--color-text-primary);
 }
 
-/* A narrow window: the table keeps the width its columns need and scrolls sideways inside its own box, not the page. */
-@media (max-width: 900px) {
-  :has(> .tableHeader) {
-    overflow-x: auto;
-  }
+/*
+ * Too little room - a narrow window, or the sidebar open beside a mid-sized one - and the table keeps the width
+ * its columns need (the title's 200 px, the fixed columns and the Delete slot) and scrolls sideways inside its own
+ * box, not the page. By the table's room rather than the window's: at 1280 px with the sidebar open no window
+ * query matched, and the title was what gave way (#69).
+ */
+:has(> .tableHeader) {
+  overflow-x: auto;
+}
 
-  :has(> .tableHeader) > .tableHeader,
-  :has(> .tableHeader) .row:not(.row .row) {
-    min-width: 1060px;
-  }
+:has(> .tableHeader) > .tableHeader,
+:has(> .tableHeader) .row:not(.row .row) {
+  min-width: 1150px;
 }
 
 /* A narrow window: the filters wrap onto further lines rather than running off the window. */
