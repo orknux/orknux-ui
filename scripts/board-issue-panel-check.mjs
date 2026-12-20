@@ -42,8 +42,6 @@ const file = async (title, labels) => {
 try {
   const first = await file(`Panel first ${marker}`, [marker]);
   const second = await file(`Panel second ${marker}`, [marker]);
-  // Enough more in the same column to run it past the window, so the board's height is tested on a tall column (#67).
-  for (let n = 0; n < 14; n += 1) await file(`Panel filler ${n} ${marker}`, [marker]);
   const said = `A comment on the first one ${marker}`;
   await graphql('mutation($id: ID!, $c: String!) { commentOnIssue(id: $id, content: $c) { id } }', { id: first.id, c: said });
   ({ createIssueBoard: board } = await graphql(
@@ -143,6 +141,13 @@ try {
   record((await panel.count()) === 1 && issueParam() === String(second.number), 'drag: and the panel stays open');
 
   // ---- the board beside the panel --------------------------------------------
+  // Enough more in one column to run it past the window, so the board's height is tested on a tall column (#67).
+  // Filed here, after the drag, which needs both its ends on screen; a reload with ?issue= keeps the panel open.
+  const fillers = [];
+  for (let n = 0; n < 14; n += 1) fillers.push((await file(`Panel filler ${n} ${marker}`, [marker])).id);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await panel.waitFor({ timeout: 20_000 });
+  await page.waitForFunction((want) => document.querySelectorAll('[data-board-card]').length >= want, 16, { timeout: 20_000 }).catch(() => undefined);
   // With the panel open the board is narrow: its title keeps a width of its own, and its surface holds
   // every column, however tall (#67) - it was the window's height while a tall column drew on past it.
   const beside = await page.evaluate(() => {
@@ -150,18 +155,25 @@ try {
     const surface = document.querySelector('[data-testid="boards"]')?.getBoundingClientRect();
     const columns = [...document.querySelectorAll('[data-board-column]')].map((one) => one.getBoundingClientRect());
     const lowest = columns.length ? Math.max(...columns.map((one) => one.bottom)) : null;
+    const tallest = columns.length ? Math.max(...columns.map((one) => one.height)) : 0;
     return {
       titleWidth: Math.round(title?.width ?? 0),
       surfaceBottom: Math.round(surface?.bottom ?? 0),
       lowestColumn: lowest === null ? null : Math.round(lowest),
       columns: columns.length,
+      tallest: Math.round(tallest),
       window: window.innerHeight,
     };
   });
   record(beside.titleWidth >= 80, `beside the panel the board's title keeps its width (${beside.titleWidth}px)`);
   // Measured, not vacuous: there are columns, one of them runs past the window, and the surface reaches its end.
-  record(beside.columns > 0 && beside.lowestColumn !== null && beside.lowestColumn > beside.window, `a column runs taller than the window (${JSON.stringify(beside)})`);
+  record(beside.columns > 0 && beside.tallest > beside.window, `a column runs taller than the window (${JSON.stringify(beside)})`);
   record(beside.lowestColumn !== null && beside.surfaceBottom >= beside.lowestColumn, `and the board's surface holds its tallest column (${JSON.stringify(beside)})`);
+  // The board as it was for what follows: the fillers go, and the page is read again with the panel open.
+  for (const id of fillers) await graphql('mutation($id: ID!) { deleteIssue(id: $id) }', { id }).catch(() => undefined);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await panel.waitFor({ timeout: 20_000 });
+  await page.waitForFunction((want) => document.querySelectorAll('[data-board-card]').length <= want, 2, { timeout: 20_000 }).catch(() => undefined);
 
   // ---- escape ---------------------------------------------------------------
   await page.getByTestId('board-title').click();

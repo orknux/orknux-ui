@@ -30,12 +30,18 @@ const measured = await page.evaluate((columns) => {
   });
   const deletable = rows.filter((row) => row.querySelector('[data-testid="task-row-delete"]')).length;
   // And the title - the one column that gives way - still reads: its name has room on every row (#69).
-  const titles = rows.map((row) => Math.round(row.querySelector('[class*="colTitle"]')?.getBoundingClientRect().width ?? 0));
-  return { rows: rows.length, deletable, off: off.slice(0, 6), count: off.length, narrowestTitle: titles.length ? Math.min(...titles) : 0 };
+  // The name itself, not only its cell: the cell kept 32 px while the words inside it were 0 px wide.
+  // A name shows at least 120 px of itself, or all of it where it is shorter than that.
+  const squeezed = rows
+    .map((row) => row.querySelector('[class*="colTitle"] [class*="name"]'))
+    .map((name) => ({ shown: Math.round(name?.getBoundingClientRect().width ?? 0), needs: Math.round(name?.scrollWidth ?? 0) }))
+    .filter((one) => one.shown < Math.min(one.needs, 120));
+  return { rows: rows.length, deletable, off: off.slice(0, 6), count: off.length, squeezed: squeezed.slice(0, 4), squeezedCount: squeezed.length };
 }, COLUMNS);
 
-record(measured.rows > 0, `the list has rows to line up (${measured.rows}, ${measured.deletable} of them deletable)`);
+// Both kinds of row, or alignment between them is not tested at all: one that can be deleted and one that cannot.
+record(measured.rows > 0 && measured.deletable > 0 && measured.deletable < measured.rows, `the list has both kinds of row to line up (${measured.rows}, ${measured.deletable} of them deletable)`);
 record(measured.count === 0, `every row's columns start where the header's do (${measured.count} off: ${JSON.stringify(measured.off)})`);
-record(measured.narrowestTitle >= 180, `every task's title keeps room to be read (narrowest ${measured.narrowestTitle}px)`);
+record(measured.squeezedCount === 0, `every task's name keeps room to be read (${measured.squeezedCount} squeezed: ${JSON.stringify(measured.squeezed)})`);
 
 await finish(browser);
