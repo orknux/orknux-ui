@@ -116,12 +116,20 @@ const widths = await row('ses_long').evaluate((one) => ({
   branch: one.querySelector('[data-box-session-branch]').getBoundingClientRect().width,
   row: one.getBoundingClientRect().width,
   card: one.closest('[data-box-sessions]').getBoundingClientRect().width,
+  scrolls: getComputedStyle(one.parentElement).overflowX,
+  table: one.parentElement.scrollWidth,
+  page: document.documentElement.scrollWidth,
+  window: window.innerWidth,
   rowHeight: one.getBoundingClientRect().height,
   plainHeight: document.querySelector('[data-box-session="ses_chat"]').getBoundingClientRect().height,
 }));
 record(widths.task >= 120, `the Task column is at least 120px wide at 1440 (${Math.round(widths.task)}px)`);
 record(widths.branch >= 120, `and so is Branch (${Math.round(widths.branch)}px)`);
-record(widths.row <= widths.card + 1, `a long task stays inside the card (${Math.round(widths.row)}px in ${Math.round(widths.card)}px)`);
+// Eight columns are wider than the card, so the table scrolls inside it; what must not happen is the page growing sideways.
+record(
+  widths.scrolls === 'auto' && widths.row <= widths.table + 1 && widths.card <= widths.window && widths.page <= widths.window,
+  `a long task scrolls with its table inside the card, not the page (row ${Math.round(widths.row)}px in a table of ${widths.table}px, card ${Math.round(widths.card)}px, page ${widths.page}px in ${widths.window}px)`,
+);
 record(
   Math.abs(widths.rowHeight - widths.plainHeight) <= 1,
   `on one line, cut short (${Math.round(widths.rowHeight)}px against ${Math.round(widths.plainHeight)}px)`,
