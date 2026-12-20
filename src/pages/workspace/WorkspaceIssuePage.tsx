@@ -40,7 +40,7 @@ import type {
   IssueType,
 } from '../../api/issues';
 import type { SessionUser } from '../../api/session';
-import { TASK_STATUS_LABEL, fetchIssueTasks, pausedLine, startIssueTask, stillGoing, taskStateLabel } from '../../api/tasks';
+import { TASK_STATUS_LABEL, fetchIssueTasks, pausedLine, startIssueTask, stillGoing } from '../../api/tasks';
 import type { Task } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
 import { AppShell } from '../../components/AppShell';

@@ -6085,7 +6085,6 @@ export const PL: Record<string, string> = {
   "pasted text": "wklejony tekst",
   "private": "prywatny",
   "{type} from {file}": "{type} z {file}",
-  "Import {count}": "Importuj {count}",
   "{imported} memories imported from Claude into catalog {catalog}; {skipped} duplicates skipped.": "Zaimportowano z Claude {imported} wspomnień do katalogu {catalog}; pominięto duplikaty: {skipped}.",
   // The Skills page: export and import, and the preview before an import writes.
   "Import skills": "Importuj umiejętności",

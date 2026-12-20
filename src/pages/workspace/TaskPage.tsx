@@ -18,7 +18,6 @@ import {
   stopTask,
   taskState,
   taskStateLabel,
-  TASK_STATUS_LABEL,
   queuedLine,
   watchTask,
   workedTime,
