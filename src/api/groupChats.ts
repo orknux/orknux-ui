@@ -152,7 +152,7 @@ const GROUP_FIELDS =
 const REACTION_FIELDS = 'emoji kind username agentId name at';
 const QUOTE_FIELDS = 'index username agentId authorName text at deleted';
 const ATTACHMENT_FIELDS = 'id filename contentType sizeBytes';
-const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} } quote { ${QUOTE_FIELDS} } attachments { ${ATTACHMENT_FIELDS} }`; groupMention reached { kind username agentId name }`;
+const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} } quote { ${QUOTE_FIELDS} } attachments { ${ATTACHMENT_FIELDS} } groupMention reached { kind username agentId name }`;
 
 /** A message as this page holds it: one from a frame or an older answer may come without its reactions. */
 function withReactions(message: GroupChatMessage): GroupChatMessage {
