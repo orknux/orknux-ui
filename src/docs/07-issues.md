@@ -424,6 +424,19 @@ new issue directly in that status or move an existing issue into it; if a
 board’s query does not match what was added, the board says so with a link to
 the issue.
 
+Clicking a card opens its issue in a panel on the right, **beside** the board
+rather than instead of it: the same details the issue's page has - status, type,
+assignee, labels, description, links, linked issues, tasks and the comments with
+their box. The board stays beside it, narrower, and a click on another card
+switches the panel. **Escape** or the **×** closes it, and dragging its left
+edge makes it wider. A change made in the panel - status, type, assignee,
+labels - is on the card at once and stored as it is made, and a card dragged to
+another column while its panel is open changes the status the panel shows. The
+address says which issue is open (`?issue=28`), so a reload, Back and Forward
+and a link sent to somebody keep it; **Open full page** goes to the issue's own
+page. Ctrl-click and middle-click still open the issue page in a new tab, and on
+a phone the panel takes the whole width over the board.
+
 ## Notifications
 
 ![The bell, open beside the account menu](/screens/notifications.png)
