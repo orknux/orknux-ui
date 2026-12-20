@@ -1,0 +1,643 @@
+From 95791a6dc765557860b318f9cd527e08f2171a60 Mon Sep 17 00:00:00 2001
+From: "Orknux agent (gpt-6.1-terra)" <agent@orknux.invalid>
+Date: Sun, 20 Dec 2026 17:18:38 +0000
+Subject: [PATCH 1/2] Work in progress on #26 by gpt-6.1-terra, saved when the
+ task was moved to Qwen (rate limit)
+
+---
+ .../task-progress-stub.cpython-312.pyc        | Bin 0 -> 4442 bytes
+ scripts/suite/suite.mjs                       |   7 ++
+ scripts/suite/task-progress-stub.py           |  64 +++++++++++++++
+ scripts/task-progress-check.mjs               |  73 ++++++++++++++++++
+ src/api/tasks.ts                              |  42 +++++++---
+ src/components/TaskProgress.module.css        |  33 ++++++++
+ src/components/TaskProgress.tsx               |  36 +++++++++
+ src/i18n/pl.ts                                |   2 +
+ src/pages/workspace/TaskPage.tsx              |   2 +
+ .../workspace/WorkspaceTasksPage.module.css   |   8 +-
+ src/pages/workspace/WorkspaceTasksPage.tsx    |   5 +-
+ 11 files changed, 260 insertions(+), 12 deletions(-)
+ create mode 100644 scripts/suite/__pycache__/task-progress-stub.cpython-312.pyc
+ create mode 100644 scripts/suite/task-progress-stub.py
+ create mode 100644 scripts/task-progress-check.mjs
+ create mode 100644 src/components/TaskProgress.module.css
+ create mode 100644 src/components/TaskProgress.tsx
+
+diff --git a/scripts/suite/__pycache__/task-progress-stub.cpython-312.pyc b/scripts/suite/__pycache__/task-progress-stub.cpython-312.pyc
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c408fd5bd4275522f0a3ae9c3138849b050655c
+GIT binary patch
+literal 4442
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/scripts/suite/suite.mjs b/scripts/suite/suite.mjs
+index a133b2f7..60749b6d 100644
+--- a/scripts/suite/suite.mjs
++++ b/scripts/suite/suite.mjs
+@@ -7107,6 +7107,13 @@ export const TESTS = [
+   },
+ 
+   // --- tasks -----------------------------------------------------------------
++  {
++    name: 'task-progress-check',
++    what: 'a task publishes progress and its list row and live header show the estimate',
++    needs: ['workspace'],
++    ci: false,
++    /* The server must reach the model stub: python3 scripts/suite/task-progress-stub.py 8201. */
++  },
+   {
+     name: 'task-check',
+     what: 'a task started from the page, its event log filling up, and it reaching an end that says why',
+diff --git a/scripts/suite/task-progress-stub.py b/scripts/suite/task-progress-stub.py
+new file mode 100644
+index 00000000..3c7a9383
+--- /dev/null
++++ b/scripts/suite/task-progress-stub.py
+@@ -0,0 +1,64 @@
++"""OpenAI-shaped provider for task-progress-check, run where the server can reach it.
++
++    python3 scripts/suite/task-progress-stub.py 8201
++
++The tool results in the conversation select the next response. Delays leave the
++page time to draw the first estimate, follow the second, and observe overdue.
++"""
++import json
++import sys
++import time
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++
++
++class Progress(BaseHTTPRequestHandler):
++    protocol_version = "HTTP/1.1"
++
++    def do_GET(self):
++        payload = json.dumps({"data": [{"id": "progress-stub"}]}).encode()
++        self.send_response(200)
++        self.send_header("Content-Type", "application/json")
++        self.send_header("Content-Length", str(len(payload)))
++        self.end_headers()
++        self.wfile.write(payload)
++
++    def do_POST(self):
++        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
++        messages = body.get("messages", [])
++        count = sum(1 for message in messages if message.get("role") == "tool")
++        if count == 0:
++            args = {"percent": 25, "remaining": 12, "note": "Plan ready"}
++        elif count == 1:
++            time.sleep(12)
++            args = {"percent": 50, "remaining": 8, "note": "Half done"}
++        elif count == 2:
++            time.sleep(12)
++            args = {"percent": 75, "remaining": 0, "note": "Almost there"}
++        else:
++            time.sleep(40)
++            args = None
++        tool = "task_progress" if args is not None else "task_done"
++        if args is None:
++            args = {"summary": "Finished."}
++        frames = [
++            {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": f"progress_{count}", "type": "function", "function": {"name": tool, "arguments": json.dumps(args)}}]}}]},
++            {"choices": [{"delta": {}}], "usage": {"prompt_tokens": 20, "completion_tokens": 10}},
++        ]
++        self.send_response(200)
++        self.send_header("Content-Type", "text/event-stream")
++        self.send_header("Connection", "close")
++        self.end_headers()
++        try:
++            for frame in frames:
++                self.wfile.write(("data: " + json.dumps(frame) + "\n\n").encode())
++            self.wfile.write(b"data: [DONE]\n\n")
++            self.wfile.flush()
++        except (BrokenPipeError, ConnectionResetError):
++            pass
++
++    def log_message(self, *_):
++        pass
++
++
++if __name__ == "__main__":
++    ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1]) if len(sys.argv) > 1 else 8201), Progress).serve_forever()
+diff --git a/scripts/task-progress-check.mjs b/scripts/task-progress-check.mjs
+new file mode 100644
+index 00000000..dc4a8067
+--- /dev/null
++++ b/scripts/task-progress-check.mjs
+@@ -0,0 +1,73 @@
++/**
++ * A task publishes from its own tool, and the list and header follow it.
++ *
++ * The provider is a tiny OpenAI-shaped stub the server can reach; unlike a
++ * browser route fixture, this exercises the real task shed, persistence,
++ * GraphQL and state stream. Start scripts/suite/task-progress-stub.py where the
++ * server can reach it and set ORKNUX_PROGRESS_STUB to that address.
++ */
++import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
++
++const STUB = process.env.ORKNUX_PROGRESS_STUB ?? 'http://localhost:8201';
++const stamp = Date.now();
++const title = `zz progress check ${stamp}`;
++const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 1000 } });
++let provider, worker, task;
++try {
++  provider = (await graphql(`mutation($input: CreateModelProviderInput!) {
++    createModelProvider(input: $input) { id }
++  }`, { input: { workspaceId: WORKSPACE, name: `zzProgress${stamp}`, endpoint: STUB, secret: 'sk-scratch' } })).createModelProvider;
++  const model = (await graphql(`mutation($input: CreateModelInput!) { createModel(input: $input) { id } }`, {
++    input: { providerId: provider.id, name: `zzProgress${stamp}`, modelId: 'progress-stub', kind: 'CHAT' },
++  })).createModel;
++  worker = (await graphql(`mutation($id: ID!) { createAgentForModel(modelId: $id) { id } }`, { id: model.id })).createAgentForModel;
++  task = (await graphql(`mutation($input: StartTaskInput!) { startTask(input: $input) { id } }`, {
++    input: { workspaceId: WORKSPACE, agentId: worker.id, title, prompt: 'Publish progress for the browser check.' },
++  })).startTask;
++
++  const query = `query($id: ID!) { task(id: $id) { status progressPercent progressNote progressAt expectedFinishAt } }`;
++  const waitForProgress = async (percent) => {
++    const until = Date.now() + 50_000;
++    while (Date.now() < until) {
++      const found = (await graphql(query, { id: task.id })).task;
++      if (found.progressPercent === percent) return found;
++      if (['FAILED', 'STOPPED'].includes(found.status)) throw new Error(`Task stopped: ${JSON.stringify(found)}`);
++      await new Promise((resolve) => setTimeout(resolve, 300));
++    }
++    throw new Error(`Progress never reached ${percent}%`);
++  };
++  const first = await waitForProgress(25);
++  record(first.progressNote === 'Plan ready' && first.progressAt && first.expectedFinishAt, 'GraphQL reads the first published estimate');
++
++  await page.goto(`${BASE}/workspace/${WORKSPACE}/tasks/${task.id}`, { waitUntil: 'domcontentloaded' });
++  const progress = page.getByTestId('task-progress');
++  await progress.waitFor({ state: 'visible', timeout: 20_000 });
++  record((await progress.innerText()).includes('25%'), 'the task header shows the bar and first percent');
++  record((await progress.getAttribute('title')) === 'Plan ready', 'the header exposes the note as its hover title');
++  record((await progress.getByRole('progressbar').getAttribute('aria-valuenow')) === '25', 'the bar has an accessible value');
++  record((await progress.innerText()).includes('min left'), 'the header shows the estimated time left');
++
++  await waitForProgress(50);
++  await page.waitForFunction(() => document.querySelector('[data-testid="task-progress"]')?.textContent?.includes('50%'), null, { timeout: 20_000 });
++  record((await progress.getAttribute('title')) === 'Half done', 'the header updates live without a reload');
++  await page.goto(`${BASE}/workspace/${WORKSPACE}/tasks`, { waitUntil: 'domcontentloaded' });
++  const row = page.locator(`a[href$="/tasks/${task.id}"]`);
++  await row.waitFor({ state: 'visible', timeout: 20_000 });
++  record((await page.getByText('Progress', { exact: true }).count()) > 0, 'the list has a Progress column');
++  record((await row.getByTestId('task-progress').innerText()).includes('50%'), 'the list shows the published bar and percent');
++  record((await row.getByTestId('task-progress').innerText()).includes('min left'), 'the list shows time left');
++
++  await waitForProgress(75);
++  await page.goto(`${BASE}/workspace/${WORKSPACE}/tasks/${task.id}`, { waitUntil: 'domcontentloaded' });
++  await page.waitForFunction(() => document.querySelector('[data-testid="task-progress"]')?.textContent?.includes('overdue'), null, { timeout: 20_000 });
++  record((await page.getByTestId('task-progress').innerText()).includes('overdue'), 'an elapsed estimate is overdue while still working');
++  console.log(`task ${task.id}: ${JSON.stringify(await graphql(query, { id: task.id }))}`);
++} finally {
++  if (task) {
++    await graphql(`mutation($id: ID!) { stopTask(id: $id) { id } }`, { id: task.id }).catch(() => undefined);
++    await graphql(`mutation($id: ID!) { deleteTask(id: $id) }`, { id: task.id }).catch(() => undefined);
++  }
++  if (worker) await graphql(`mutation($id: ID!) { deleteAgent(id: $id) }`, { id: worker.id }).catch(() => undefined);
++  if (provider) await graphql(`mutation($id: ID!) { removeModelProvider(id: $id) }`, { id: provider.id }).catch(() => undefined);
++}
++await finish(browser);
+diff --git a/src/api/tasks.ts b/src/api/tasks.ts
+index ffcb5c9d..918b5f0e 100644
+--- a/src/api/tasks.ts
++++ b/src/api/tasks.ts
+@@ -97,6 +97,10 @@ export interface Task {
+   createdAt: string;
+   startedAt: string | null;
+   finishedAt: string | null;
++  progressPercent: number | null;
++  progressNote: string | null;
++  progressAt: string | null;
++  expectedFinishAt: string | null;
+   turnsSpent: number;
+   turnsAllowed: number;
+   /** Seconds actually worked. Time parked waiting for somebody counts for none of it. */
+@@ -197,6 +201,24 @@ const TASK_FIELDS = `
+   spent { inputTokens outputTokens cachedInputTokens cost partlyUnpriced }
+ `;
+ 
++const PROGRESS_FIELDS = 'progressPercent progressNote progressAt expectedFinishAt';
++
++/**
++ * A newer client can still read and change tasks on an older server. GraphQL
++ * rejects the whole request on an unknown field, before a mutation executes,
++ * so only that validation error is retried without the four additive fields.
++ */
++async function taskGraphql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
++  try {
++    return await graphql<T>(query.replaceAll(TASK_FIELDS, `${TASK_FIELDS} ${PROGRESS_FIELDS}`), variables);
++  } catch (cause) {
++    const said = cause instanceof Error ? cause.message : '';
++    if (!(said.includes('FieldUndefined') || said.includes('is undefined')) ||
++      !/progressPercent|progressNote|progressAt|expectedFinishAt/.test(said)) throw cause;
++    return graphql<T>(query, variables);
++  }
++}
++
+ /** What the tasks list can be put in the order of; see `TASK_ORDERS` on the server. */
+ export type TaskOrder = 'TASK' | 'DOING' | 'STATE' | 'TURNS' | 'STARTED';
+ 
+@@ -213,7 +235,7 @@ export async function fetchTasks(
+ ): Promise<TaskPage> {
+   // Blank is "every title", which is what absent means to the server.
+   const looking = (options.search ?? '').trim();
+-  const data = await graphql<{ workspaceTasks: TaskPage }>(
++  const data = await taskGraphql<{ workspaceTasks: TaskPage }>(
+     `query (
+        $workspaceId: ID!, $status: TaskStatus, $page: Int, $size: Int, $search: String,
+        $order: String, $ascending: Boolean
+@@ -242,7 +264,7 @@ export async function fetchTasks(
+ 
+ /** Null where there is no such task, or it is not one this person may see. */
+ export async function fetchTask(id: string): Promise<Task | null> {
+-  const data = await graphql<{ task: Task | null }>(
++  const data = await taskGraphql<{ task: Task | null }>(
+     `query ($id: ID!) { task(id: $id) { ${TASK_FIELDS} } }`,
+     { id },
+   );
+@@ -269,7 +291,7 @@ export async function startTask(input: {
+   title?: string;
+   issueId?: string | null;
+ }): Promise<Task> {
+-  const data = await graphql<{ startTask: Task }>(
++  const data = await taskGraphql<{ startTask: Task }>(
+     `mutation ($input: StartTaskInput!) { startTask(input: $input) { ${TASK_FIELDS} } }`,
+     {
+       input: {
+@@ -293,7 +315,7 @@ export async function startTask(input: {
+  * back afterwards.
+  */
+ export async function startIssueTask(issueId: string): Promise<Task> {
+-  const data = await graphql<{ startIssueTask: Task }>(
++  const data = await taskGraphql<{ startIssueTask: Task }>(
+     `mutation ($issueId: ID!) { startIssueTask(issueId: $issueId) { ${TASK_FIELDS} } }`,
+     { issueId },
+   );
+@@ -302,7 +324,7 @@ export async function startIssueTask(issueId: string): Promise<Task> {
+ 
+ /** Everything one issue has started, newest first. The link back. */
+ export async function fetchIssueTasks(issueId: string): Promise<Task[]> {
+-  const data = await graphql<{ issueTasks: Task[] }>(
++  const data = await taskGraphql<{ issueTasks: Task[] }>(
+     `query ($issueId: ID!) { issueTasks(issueId: $issueId) { ${TASK_FIELDS} } }`,
+     { issueId },
+   );
+@@ -316,7 +338,7 @@ export function stillGoing(tasks: Task[]): Task | null {
+ 
+ /** Gives a parked task the one thing it asked for, and lets it carry on. */
+ export async function approveTaskRequest(id: string): Promise<Task> {
+-  const data = await graphql<{ approveTaskRequest: Task }>(
++  const data = await taskGraphql<{ approveTaskRequest: Task }>(
+     `mutation ($id: ID!) { approveTaskRequest(id: $id) { ${TASK_FIELDS} } }`,
+     { id },
+   );
+@@ -324,7 +346,7 @@ export async function approveTaskRequest(id: string): Promise<Task> {
+ }
+ 
+ export async function refuseTaskRequest(id: string): Promise<Task> {
+-  const data = await graphql<{ refuseTaskRequest: Task }>(
++  const data = await taskGraphql<{ refuseTaskRequest: Task }>(
+     `mutation ($id: ID!) { refuseTaskRequest(id: $id) { ${TASK_FIELDS} } }`,
+     { id },
+   );
+@@ -332,7 +354,7 @@ export async function refuseTaskRequest(id: string): Promise<Task> {
+ }
+ 
+ export async function answerTaskRequest(id: string, said: string): Promise<Task> {
+-  const data = await graphql<{ answerTaskRequest: Task }>(
++  const data = await taskGraphql<{ answerTaskRequest: Task }>(
+     `mutation ($id: ID!, $said: String!) { answerTaskRequest(id: $id, said: $said) { ${TASK_FIELDS} } }`,
+     { id, said },
+   );
+@@ -347,7 +369,7 @@ export async function answerTaskRequest(id: string, said: string): Promise<Task>
+  * begins. Refused on a task that has already ended.
+  */
+ export async function sendTaskMessage(id: string, said: string): Promise<Task> {
+-  const data = await graphql<{ sendTaskMessage: Task }>(
++  const data = await taskGraphql<{ sendTaskMessage: Task }>(
+     `mutation ($id: ID!, $said: String!) { sendTaskMessage(id: $id, said: $said) { ${TASK_FIELDS} } }`,
+     { id, said },
+   );
+@@ -355,7 +377,7 @@ export async function sendTaskMessage(id: string, said: string): Promise<Task> {
+ }
+ 
+ export async function stopTask(id: string): Promise<Task> {
+-  const data = await graphql<{ stopTask: Task }>(
++  const data = await taskGraphql<{ stopTask: Task }>(
+     `mutation ($id: ID!) { stopTask(id: $id) { ${TASK_FIELDS} } }`,
+     { id },
+   );
+diff --git a/src/components/TaskProgress.module.css b/src/components/TaskProgress.module.css
+new file mode 100644
+index 00000000..e47e8ef5
+--- /dev/null
++++ b/src/components/TaskProgress.module.css
+@@ -0,0 +1,33 @@
++.progress {
++  display: inline-flex;
++  flex-direction: column;
++  gap: var(--space-2);
++  vertical-align: middle;
++  font-size: var(--text-xs);
++  color: var(--color-text-secondary);
++}
++
++.line {
++  display: inline-flex;
++  align-items: center;
++  gap: var(--space-6);
++}
++
++.track {
++  display: inline-block;
++  width: 64px;
++  height: 6px;
++  overflow: hidden;
++  background: var(--color-border);
++  border-radius: var(--radius-4);
++}
++
++.fill {
++  display: block;
++  height: 100%;
++  background: var(--color-accent-brand);
++}
++
++.remaining {
++  white-space: nowrap;
++}
+diff --git a/src/components/TaskProgress.tsx b/src/components/TaskProgress.tsx
+new file mode 100644
+index 00000000..9f640c10
+--- /dev/null
++++ b/src/components/TaskProgress.tsx
+@@ -0,0 +1,36 @@
++import { useEffect, useState } from 'react';
++import type { Task } from '../api/tasks';
++import { t, tf } from '../i18n';
++import styles from './TaskProgress.module.css';
++
++/** The same estimate on the list and the live task header. */
++export function TaskProgress({ task }: { task: Task }) {
++  const [now, setNow] = useState(Date.now);
++  const working = task.status === 'RUNNING' || task.status === 'QUEUED';
++  useEffect(() => {
++    if (!working || task.expectedFinishAt == null) return;
++    const timer = window.setInterval(() => setNow(Date.now()), 15_000);
++    return () => window.clearInterval(timer);
++  }, [working, task.expectedFinishAt]);
++
++  if (task.progressPercent == null) return null;
++  const end = task.expectedFinishAt == null ? NaN : Date.parse(task.expectedFinishAt);
++  const minutes = Math.ceil((end - now) / 60_000);
++  const left = !working || !Number.isFinite(minutes) ? null
++    : minutes <= 0 ? t('overdue')
++    : minutes < 60 ? tf('about {minutes} min left', { minutes })
++    : tf('about {hours} hr left', { hours: Math.ceil(minutes / 60) });
++
++  return (
++    <span className={styles.progress} title={task.progressNote ?? undefined} data-testid="task-progress">
++      <span className={styles.line}>
++        <span className={styles.track} role="progressbar" aria-label={t('Progress')}
++          aria-valuemin={0} aria-valuemax={100} aria-valuenow={task.progressPercent}>
++          <span className={styles.fill} style={{ width: `${task.progressPercent}%` }} />
++        </span>
++        <span>{task.progressPercent}%</span>
++      </span>
++      {left !== null && <span className={styles.remaining}>{left}</span>}
++    </span>
++  );
++}
+diff --git a/src/i18n/pl.ts b/src/i18n/pl.ts
+index dd34d910..fd974f60 100644
+--- a/src/i18n/pl.ts
++++ b/src/i18n/pl.ts
+@@ -15,6 +15,8 @@
+  * of English on an otherwise Polish screen.
+  */
+ export const PL: Record<string, string> = {
++  "overdue": "po terminie",
++  "about {hours} hr left": "pozostało około {hours} godz.",
+   // What sort of grant an agent asks for, on the card in the chat.
+   "built-in tool": "narzędzie wbudowane",
+   "workspace tool": "narzędzie obszaru roboczego",
+diff --git a/src/pages/workspace/TaskPage.tsx b/src/pages/workspace/TaskPage.tsx
+index fde29866..0c8cf431 100644
+--- a/src/pages/workspace/TaskPage.tsx
++++ b/src/pages/workspace/TaskPage.tsx
+@@ -27,6 +27,7 @@ import { CallLine } from '../../components/CallLine';
+ import { ConfirmDialog } from '../../components/ConfirmDialog';
+ import { FieldHint } from '../../components/FieldHint';
+ import { Loader } from '../../components/Loader';
++import { TaskProgress } from '../../components/TaskProgress';
+ import { Markdown } from '../../components/Markdown';
+ import { Thinking } from '../../components/Thinking';
+ import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
+@@ -354,6 +355,7 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
+             <span className={styles.state} data-state={task.status} data-testid="task-state">
+               {TASK_STATUS_LABEL[task.status]}
+             </span>
++            {task.progressPercent != null && <> {' · '} <TaskProgress task={task} /></>}
+             {' · '}
+             {task.agentName ?? 'a model'}
+             {' · '}
+diff --git a/src/pages/workspace/WorkspaceTasksPage.module.css b/src/pages/workspace/WorkspaceTasksPage.module.css
+index 359a6e1b..82ffddce 100644
+--- a/src/pages/workspace/WorkspaceTasksPage.module.css
++++ b/src/pages/workspace/WorkspaceTasksPage.module.css
+@@ -217,6 +217,7 @@
+ .colTitle,
+ .colWorker,
+ .colState,
++.colProgress,
+ .colTurns,
+ .colWhen {
+   padding: 0 var(--space-16);
+@@ -244,6 +245,11 @@
+   width: 120px;
+ }
+ 
++.colProgress {
++  flex-shrink: 0;
++  width: 145px;
++}
++
+ .colTurns {
+   flex-shrink: 0;
+   width: 90px;
+@@ -354,7 +360,7 @@
+ 
+   :has(> .tableHeader) > .tableHeader,
+   :has(> .tableHeader) .row:not(.row .row) {
+-    min-width: 840px;
++    min-width: 985px;
+   }
+ }
+ 
+diff --git a/src/pages/workspace/WorkspaceTasksPage.tsx b/src/pages/workspace/WorkspaceTasksPage.tsx
+index 6beaab92..236f63a8 100644
+--- a/src/pages/workspace/WorkspaceTasksPage.tsx
++++ b/src/pages/workspace/WorkspaceTasksPage.tsx
+@@ -14,6 +14,7 @@ import { AutoRefresh } from '../../components/AutoRefresh';
+ import { CompactPagination } from '../../components/CompactPagination';
+ import { FieldHint } from '../../components/FieldHint';
+ import { Loader } from '../../components/Loader';
++import { TaskProgress } from '../../components/TaskProgress';
+ import { SearchBox } from '../../components/SearchBox';
+ import { useSearch } from '../../components/useSearch';
+ import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
+@@ -262,7 +263,7 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
+ 
+       <section className={styles.card}>
+         <div className={styles.tableHeader}>
+-          {/* Pressable, every one of them: this list has nothing derived in it. Issue #358. */}
++          {/* Progress is derived from the latest estimate; the other columns are sortable. */}
+           <ColumnHeader
+             label={t('Task')}
+             order="TASK"
+@@ -287,6 +288,7 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
+             onSort={sortBy}
+             className={styles.colState}
+           />
++          <span className={styles.colProgress}>{t('Progress')}</span>
+           <ColumnHeader
+             label={t('Turns')}
+             order="TURNS"
+@@ -350,6 +352,7 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
+                   {TASK_STATUS_LABEL[one.status]}
+                 </span>
+               </span>
++              <span className={styles.colProgress}><TaskProgress task={one} /></span>
+               <span className={`${styles.colTurns} ${styles.muted}`}>
+                 {one.turnsSpent}/{one.turnsAllowed}
+               </span>
+-- 
+2.43.0
+
+
+From 6b9720afa41cf1a2d3b989a2747e15a05ed1c045 Mon Sep 17 00:00:00 2001
+From: Orknux agent <agent@orknux.invalid>
+Date: Sun, 20 Dec 2026 18:15:35 +0000
+Subject: [PATCH 2/2] Show task progress and time left on the task list and
+ header
+
+A task publishes progress with task_progress; the list has a Progress column and the header shows the bar, percent and time left, with the note as its hover title. Adds scripts/task-progress-check.mjs and its model stub, registered in the suite.
+---
+ .../task-progress-stub.cpython-312.pyc           | Bin 4442 -> 0 bytes
+ 1 file changed, 0 insertions(+), 0 deletions(-)
+ delete mode 100644 scripts/suite/__pycache__/task-progress-stub.cpython-312.pyc
+
+diff --git a/scripts/suite/__pycache__/task-progress-stub.cpython-312.pyc b/scripts/suite/__pycache__/task-progress-stub.cpython-312.pyc
+deleted file mode 100644
+index 3c408fd5bd4275522f0a3ae9c3138849b050655c..0000000000000000000000000000000000000000
+GIT binary patch
+literal 0
+HcmV?d00001
+
+literal 4442
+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
+
+-- 
+2.43.0
+
