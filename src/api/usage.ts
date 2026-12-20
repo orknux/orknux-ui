@@ -176,6 +176,10 @@ export interface ModelUsageRow {
   name: string | null;
   /** What its provider's API is given, e.g. gpt-4o. */
   modelId: string | null;
+  /** The provider the model is on; null once it was removed. */
+  providerId: string | null;
+  /** The workspace the model's provider is in, where the model's page is; null once the provider was removed. */
+  providerWorkspaceId: string | null;
   providerName: string | null;
   providerType: string | null;
   workspaceId: string;
@@ -217,7 +221,7 @@ export async function fetchModelUsageReport(
        modelUsageReport(filter: $filter, page: $page, size: $size, order: $order, ascending: $ascending) {
          inputTokens cachedInputTokens outputTokens cost partlyUnpriced calls sessions people total
          rows {
-           id name modelId providerName providerType workspaceId workspaceName calls
+           id name modelId providerId providerWorkspaceId providerName providerType workspaceId workspaceName calls
            inputTokens cachedInputTokens outputTokens cost partlyUnpriced sessions people lastUsedAt
          }
        }

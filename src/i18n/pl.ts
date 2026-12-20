@@ -2838,6 +2838,7 @@ export const PL: Record<string, string> = {
   "{count} model calls": "wywołania modelu: {count}",
   "models": "modeli",
   "Removed model #{id}": "Usunięty model #{id}",
+  "(deleted)": "(usunięty)",
   "Could not load the report.": "Nie udało się wczytać raportu.",
   "Access": "Dostęp",
   "Created": "Utworzono",
