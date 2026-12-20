@@ -49,14 +49,12 @@ export async function fetchIssueBoards(workspaceId: string): Promise<IssueBoard[
   return (await graphql<{ issueBoards: IssueBoard[] }>(`query ($w: ID!) { issueBoards(workspaceId: $w) { ${BOARD} } }`, { w: workspaceId })).issueBoards;
 }
 
+const DRAWN = `board { ${BOARD} } total cut
+  columns { status label color closed total issues { id number title status type labels assignee assigneeKind updatedAt } }`;
+
+/** The board's columns, each card list in the board's own order. */
 export async function fetchIssueBoard(id: string): Promise<IssueBoardDrawn> {
-  const data = await graphql<{ issueBoard: IssueBoardDrawn }>(
-    `query ($id: ID!) { issueBoard(id: $id) {
-       board { ${BOARD} } total cut
-       columns { status label color closed total issues { id number title status type labels assignee assigneeKind updatedAt } }
-     } }`,
-    { id },
-  );
+  const data = await graphql<{ issueBoard: IssueBoardDrawn }>(`query ($id: ID!) { issueBoard(id: $id) { ${DRAWN} } }`, { id });
   return data.issueBoard;
 }
 
@@ -88,4 +86,24 @@ export async function deleteIssueBoard(id: string): Promise<boolean> {
 /** Moves a card: the issue's status, and nothing else about it. */
 export async function moveIssueTo(id: string, status: string): Promise<void> {
   await graphql('mutation ($id: ID!, $status: String!) { updateIssue(id: $id, input: { status: $status }) { id } }', { id, status });
+}
+
+/**
+ * Puts a card at a place on a board: before or after another card of the column
+ * it goes to, or at that column's end when neither is given. `status` is the
+ * column it is going to; left out, the card stays in its column and only its
+ * place changes. Answers with the board as it is drawn now.
+ */
+export async function moveIssueOnBoard(
+  boardId: string,
+  issueId: string,
+  place: { status?: string; beforeIssueId?: string; afterIssueId?: string },
+): Promise<IssueBoardDrawn> {
+  const data = await graphql<{ moveIssueOnBoard: IssueBoardDrawn }>(
+    `mutation ($b: ID!, $i: ID!, $s: String, $before: ID, $after: ID) {
+       moveIssueOnBoard(boardId: $b, issueId: $i, status: $s, beforeIssueId: $before, afterIssueId: $after) { ${DRAWN} }
+     }`,
+    { b: boardId, i: issueId, s: place.status ?? null, before: place.beforeIssueId ?? null, after: place.afterIssueId ?? null },
+  );
+  return data.moveIssueOnBoard;
 }

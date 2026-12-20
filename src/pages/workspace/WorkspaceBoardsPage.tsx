@@ -7,6 +7,7 @@ import {
   deleteIssueBoard,
   fetchIssueBoard,
   fetchIssueBoards,
+  moveIssueOnBoard,
   moveIssueTo,
   updateIssueBoard,
 } from '../../api/boards';
@@ -69,6 +70,13 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState<IssueCard | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  /** Where the dragged card will go: the column, the place among its other cards, and the line's height in the card list. */
+  const [slot, setSlot] = useState<{ status: string; index: number; top: number } | null>(null);
+  /** Where the dragged column will go: the gap between columns it is over (0 is before the first), and the line's left edge. */
+  const [columnSlot, setColumnSlot] = useState<{ index: number; left: number } | null>(null);
+  /** What a screen reader is told after a card is moved from the keyboard, and which card gets the focus back once it is redrawn. */
+  const [announced, setAnnounced] = useState('');
+  const refocus = useRef<number | null>(null);
   const [vocabulary, setVocabulary] = useState<IssueQueryVocabulary>({ statuses: [], types: [], labels: [], people: [] });
 
   // What the query editor completes with: this workspace's statuses, types, labels and people.
@@ -362,29 +370,125 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
     }
   }
 
-  async function drop(status: string) {
-    const card = dragging;
-    setDragging(null);
-    setOver(null);
-    if (card === null || card.status === status || drawn === null) return;
-    // Moved at once on the page, then on the server; read again either way, so the board is what the tracker holds.
+  /**
+   * Where in a column a card held at this height would go, counted among the
+   * column's other cards, and where its line is drawn: just above the card it
+   * goes before, or just below the last one - in the gap, so nothing moves.
+   */
+  function slotIn(column: HTMLElement, clientY: number, held: IssueCard | null) {
+    const list = column.querySelector<HTMLElement>('[data-board-cards]');
+    if (list === null) return null;
+    const others = [...list.querySelectorAll<HTMLElement>('[data-board-card]')].filter((one) => one.getAttribute('data-board-card') !== String(held?.number));
+    const index = others.filter((one) => { const box = one.getBoundingClientRect(); return clientY > box.top + box.height / 2; }).length;
+    const gap = parseFloat(getComputedStyle(list).rowGap) || 0;
+    const listTop = list.getBoundingClientRect().top;
+    const next = others[index];
+    const previous = others[index - 1];
+    const top = next !== undefined ? next.getBoundingClientRect().top - gap / 2 - listTop
+      : previous !== undefined ? previous.getBoundingClientRect().bottom + gap / 2 - listTop
+      : 0;
+    return { index, top };
+  }
+
+  /** The gap between columns a column held at this x would go into, and where its line is drawn. */
+  function columnSlotAt(container: HTMLElement, clientX: number) {
+    const heads = [...container.querySelectorAll<HTMLElement>('[data-board-column]')];
+    const index = heads.filter((one) => { const box = one.getBoundingClientRect(); return clientX > box.left + box.width / 2; }).length;
+    const gap = parseFloat(getComputedStyle(container).columnGap) || 0;
+    const origin = container.getBoundingClientRect().left - container.scrollLeft;
+    const left = heads[index] !== undefined ? heads[index].getBoundingClientRect().left - gap / 2 - origin
+      : heads.length > 0 ? heads[heads.length - 1].getBoundingClientRect().right + gap / 2 - origin
+      : 0;
+    return { index, left };
+  }
+
+  /**
+   * A card put at a place in a column - the column's own other cards, by
+   * `index` - moves its issue there, to another status as well when the column
+   * is another. Shown at once, then written; the board the server answers with
+   * is the one drawn, so what the person sees is what it holds.
+   */
+  async function placeCard(card: IssueCard, status: string, index: number) {
+    if (drawn === null) return;
+    const target = drawn.columns.find((one) => one.status === status);
+    if (target === undefined) return;
+    const others = target.issues.filter((one) => one.id !== card.id);
+    const at = Math.max(0, Math.min(index, others.length));
+    const were = target.issues.map((one) => one.id).join();
+    const would = [...others.slice(0, at), card, ...others.slice(at)];
+    if (card.status === status && would.map((one) => one.id).join() === were) return;
+    const next = others[at];
+    const previous = others[at - 1];
     setDrawn({
       ...drawn,
       columns: drawn.columns.map((column) => ({
         ...column,
-        issues: column.status === status
-          ? [{ ...card, status }, ...column.issues]
-          : column.issues.filter((one) => one.id !== card.id),
-        total: column.status === status ? column.total + 1 : column.status === card.status ? column.total - 1 : column.total,
+        issues: column.status === status ? would.map((one) => (one.id === card.id ? { ...one, status } : one)) : column.issues.filter((one) => one.id !== card.id),
+        total: column.status === status && card.status !== status ? column.total + 1 : column.status === card.status && card.status !== status ? column.total - 1 : column.total,
       })),
     });
     try {
-      await moveIssueTo(card.id, status);
+      setDrawn(await moveIssueOnBoard(drawn.board.id, card.id, {
+        status: status !== card.status ? status : undefined,
+        beforeIssueId: next?.id,
+        afterIssueId: next === undefined ? previous?.id : undefined,
+      }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('The issue could not be moved.'));
+      await loadBoard(drawn.board.id);
     }
-    await loadBoard(drawn.board.id);
   }
+
+  function dragEnded() {
+    setDragging(null);
+    setOver(null);
+    setSlot(null);
+  }
+
+  function drop(column: HTMLElement, status: string, clientY: number) {
+    const card = dragging;
+    const where = card === null ? null : slotIn(column, clientY, card);
+    dragEnded();
+    if (card === null || where === null) return;
+    void placeCard(card, status, where.index);
+  }
+
+  function dropColumn(container: HTMLElement, clientX: number) {
+    const moved = movingColumn;
+    const where = columnSlotAt(container, clientX);
+    setMovingColumn(null);
+    setColumnSlot(null);
+    if (moved === null) return;
+    const from = statuses.findIndex((one) => one.key === moved);
+    if (from === -1) return;
+    // The line stands in a gap of the columns as they are; the column leaves its own place, so a gap after it is one less.
+    void moveColumn(moved, where.index > from ? where.index - 1 : where.index);
+  }
+
+  /** Alt+Up and Alt+Down move the focused card one place within its column. */
+  function moveFromKeyboard(event: React.KeyboardEvent, card: IssueCard, column: { status: string; label: string; issues: IssueCard[] }) {
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+    event.preventDefault();
+    const at = column.issues.findIndex((one) => one.id === card.id);
+    const to = event.key === 'ArrowUp' ? at - 1 : at + 1;
+    if (at === -1 || to < 0 || to >= column.issues.length) {
+      setAnnounced(tf(to < 0 ? 'Issue #{number} is already first in {column}.' : 'Issue #{number} is already last in {column}.', { number: String(card.number), column: column.label }));
+      return;
+    }
+    refocus.current = card.number;
+    window.setTimeout(() => { if (refocus.current === card.number) refocus.current = null; }, 2000);
+    setAnnounced(tf('Issue #{number} moved to position {position} of {total} in {column}.', {
+      number: String(card.number), position: String(to + 1), total: String(column.issues.length), column: column.label,
+    }));
+    void placeCard(card, column.status, to);
+  }
+
+  // A card moved from the keyboard is drawn again in its new place, and a node that moved may have lost the focus: it is given back.
+  useEffect(() => {
+    if (refocus.current === null) return;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    document.querySelector<HTMLElement>(`[data-board-card="${refocus.current}"]`)?.focus();
+  }, [drawn]);
 
   const board = drawn?.board ?? null;
 
@@ -476,35 +580,59 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
           </p>
         )}
 
+        <p className={styles.srOnly} role="status" aria-live="polite" data-testid="board-announce">{announced}</p>
+
         {boards === null ? (
           <Loader />
         ) : boards.length === 0 && editing === null ? (
           <p className={styles.empty}>{t('No boards yet. A board is a query - make one with + New board on the left.')}</p>
         ) : editing !== null && editing.id === null ? null : board !== null && drawn !== null ? (
           <>
-            <div className={styles.columns} data-testid="board-columns">
+            <div className={styles.columns} data-testid="board-columns"
+              onDragOver={(event) => {
+                if (movingColumn === null) return;
+                event.preventDefault();
+                const next = columnSlotAt(event.currentTarget, event.clientX);
+                setColumnSlot((was) => (was !== null && was.index === next.index && was.left === next.left ? was : next));
+              }}
+              onDragLeave={(event) => {
+                if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setColumnSlot(null);
+              }}
+              onDrop={(event) => {
+                if (movingColumn === null) return;
+                event.preventDefault();
+                dropColumn(event.currentTarget, event.clientX);
+              }}
+            >
+              {movingColumn !== null && columnSlot !== null && (
+                <span className={styles.columnDropLine} style={{ left: columnSlot.left }} data-column-drop-line={columnSlot.index} aria-hidden="true" />
+              )}
               {drawn.columns.map((column) => (
                 <div key={column.status}
                   className={over === column.status ? `${styles.column} ${styles.columnOver}` : styles.column}
                   data-board-column={column.status}
-                  onDragOver={(event) => { if (dragging !== null || movingColumn !== null) { event.preventDefault(); setOver(column.status); } }}
-                  onDragLeave={() => setOver((was) => (was === column.status ? null : was))}
-                  onDrop={(event) => {
+                  onDragOver={(event) => {
+                    if (dragging === null) return;
                     event.preventDefault();
-                    if (movingColumn !== null) {
-                      const moved = movingColumn;
-                      setMovingColumn(null);
-                      setOver(null);
-                      void moveColumn(moved, statuses.findIndex((one) => one.key === column.status));
-                    } else {
-                      void drop(column.status);
-                    }
+                    setOver(column.status);
+                    const next = slotIn(event.currentTarget, event.clientY, dragging);
+                    if (next !== null) setSlot((was) => (was !== null && was.status === column.status && was.index === next.index && was.top === next.top ? was : { status: column.status, ...next }));
+                  }}
+                  onDragLeave={(event) => {
+                    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+                    setOver((was) => (was === column.status ? null : was));
+                    setSlot((was) => (was !== null && was.status === column.status ? null : was));
+                  }}
+                  onDrop={(event) => {
+                    if (dragging === null) return;
+                    event.preventDefault();
+                    drop(event.currentTarget, column.status, event.clientY);
                   }}
                 >
                   <div className={styles.columnHead} draggable={renaming?.status !== column.status}
                     data-column-head={column.status}
                     onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', column.status); setMovingColumn(column.status); }}
-                    onDragEnd={() => { setMovingColumn(null); setOver(null); }}
+                    onDragEnd={() => { setMovingColumn(null); setColumnSlot(null); setOver(null); }}
                   >
                     <span className={styles.dot} style={column.color ? { background: column.color } : undefined} aria-hidden="true" />
                     {renaming?.status === column.status ? (
@@ -540,13 +668,18 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                       )}
                     </span>
                   </div>
-                  <div className={styles.cards}>
+                  <div className={styles.cards} data-board-cards={column.status}>
+                    {slot !== null && slot.status === column.status && dragging !== null && (
+                      <span className={styles.dropLine} style={{ top: slot.top }} data-drop-line={slot.index} aria-hidden="true" />
+                    )}
                     {column.issues.map((card) => (
                       <Link key={card.id} to={`/workspace/${workspaceId}/issues/${card.number}`}
                         className={dragging?.id === card.id ? `${styles.cardItem} ${styles.cardDragging}` : styles.cardItem}
                         draggable data-board-card={card.number}
+                        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                         onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', card.id); setDragging(card); }}
-                        onDragEnd={() => { setDragging(null); setOver(null); }}
+                        onDragEnd={dragEnded}
+                        onKeyDown={(event) => moveFromKeyboard(event, card, column)}
                       >
                         <span className={styles.cardTop}>
                           <span className={styles.number}>#{card.number}</span>
