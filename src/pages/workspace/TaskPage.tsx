@@ -12,6 +12,7 @@ import {
   approveTaskRequest,
   asked,
   fetchTask,
+  lastStep,
   openRequest,
   refuseTaskRequest,
   sendTaskMessage,
@@ -19,6 +20,7 @@ import {
   taskState,
   taskStateLabel,
   queuedLine,
+  turnInProgress,
   watchTask,
   workedTime,
 } from '../../api/tasks';
@@ -192,6 +194,20 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
   const [switchingOn, setSwitchingOn] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [watching, setWatching] = useState<TaskWatchState>('live');
+  /**
+   * A clock for the header's "last step … ago", and nothing else.
+   *
+   * The task that most needs that line to move is the one nothing arrives for:
+   * a stuck task sends no steps and no state, so without this it would go on
+   * reading "just now" for as long as the page stayed open. #42.
+   */
+  const [, setNow] = useState(0);
+  const going = task !== null && !OVER.includes(task.status);
+  useEffect(() => {
+    if (!going) return undefined;
+    const clock = window.setInterval(() => setNow((ticks) => ticks + 1), 15_000);
+    return () => window.clearInterval(clock);
+  }, [going]);
   /** How many times the timer has asked, which the scratchpads follow as well. */
   const [refreshes, setRefreshes] = useState(0);
 
@@ -449,6 +465,17 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
                 {t('and copied onto the task when it starts, so changing it later cannot move the goalposts under a task already running.')}
               </FieldHint>
             </span>
+            {/*
+              What it is doing now. The fraction above is finished turns, and a
+              first turn can be an hour of rounds - "0/5000" is what a task hard
+              at work and a stuck one both read. #42.
+            */}
+            {turnInProgress(task) !== null && (
+              <>
+                {' · '}
+                <span data-testid="task-turn">{turnInProgress(task)}</span>
+              </>
+            )}
             {' · '}
             <span className={styles.labelWithHint}>
               <span data-testid="task-worked">
@@ -461,6 +488,19 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
               </FieldHint>
             </span>
             {task.startedAt !== null && ` · started ${timeAgo(task.startedAt)}`}
+            {/*
+              The last line of its log, which the stream may hold before the
+              task's own answer says so - not when it started, which is the
+              same for a task at work and one that stopped moving an hour ago.
+            */}
+            {lastStep(task, log.length > 0 ? log[log.length - 1].at : null) !== null && (
+              <>
+                {' · '}
+                <span data-testid="task-last-step">
+                  {lastStep(task, log.length > 0 ? log[log.length - 1].at : null)}
+                </span>
+              </>
+            )}
             {/*
               What it has cost so far, beside what it has spent in turns and
               time - the stream's state frames carry it as it moves, and the

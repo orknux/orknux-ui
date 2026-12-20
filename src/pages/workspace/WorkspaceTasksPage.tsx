@@ -4,7 +4,18 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { fetchWorkspaceAgents } from '../../api/agents';
 import type { Agent } from '../../api/agents';
 import type { SessionUser } from '../../api/session';
-import { startTask, fetchTasks, openRequest, taskState, taskStateLabel, TASK_STATUSES, TASK_STATUS_LABEL, queuedLine } from '../../api/tasks';
+import {
+  startTask,
+  fetchTasks,
+  lastStep,
+  openRequest,
+  taskState,
+  taskStateLabel,
+  turnInProgress,
+  queuedLine,
+  TASK_STATUSES,
+  TASK_STATUS_LABEL,
+} from '../../api/tasks';
 import type { Task, TaskOrder, TaskPage, TaskStatus } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
 import chevronDown12Icon from '../../assets/chevron-down-12.svg';
@@ -395,6 +406,9 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
 
         {tasks?.content.map((one) => {
           const waiting = openRequest(one);
+          // What it is doing now, under the two numbers that only move when a turn ends. #42.
+          const inTurn = turnInProgress(one);
+          const stepped = lastStep(one);
           return (
             <Link
               key={one.id}
@@ -437,12 +451,22 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
               <span className={styles.colProgress}><TaskProgress task={one} /></span>
               <span className={`${styles.colTurns} ${styles.muted}`}>
                 {one.turnsSpent}/{one.turnsAllowed}
+                {inTurn !== null && (
+                  <span className={styles.now} data-testid="task-row-turn">
+                    {inTurn}
+                  </span>
+                )}
               </span>
               <span className={`${styles.colWhen} ${styles.muted}`}>
                 {one.startedAt === null ? (
                   <span className={styles.nothing}>{t('not yet')}</span>
                 ) : (
                   timeAgo(one.startedAt)
+                )}
+                {stepped !== null && (
+                  <span className={styles.now} data-testid="task-row-last-step">
+                    {stepped}
+                  </span>
                 )}
               </span>
               {/*
