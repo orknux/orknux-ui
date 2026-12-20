@@ -18,6 +18,8 @@ import {
   stopTask,
   taskState,
   taskStateLabel,
+  TASK_STATUS_LABEL,
+  queuedLine,
   watchTask,
   workedTime,
 } from '../../api/tasks';
@@ -573,6 +575,11 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
                 {switchError}
               </span>
             )}
+          </p>
+        )}
+        {task !== null && queuedLine(task) !== null && (
+          <p className={styles.queuedWhy} data-testid="task-queued-why">
+            {queuedLine(task)}
           </p>
         )}
         {continueError !== null && (

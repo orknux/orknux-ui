@@ -232,6 +232,22 @@
   min-width: 0;
 }
 
+/* The title and, under it, why a Queued task is waiting. Issue #41. */
+.titleStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.queuedWhy {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .colWorker {
   flex-shrink: 0;
   width: 160px;
@@ -303,6 +319,13 @@
 
 .state[data-state='WAITING'],
 .state[data-state='PAUSED'] {
+}
+
+.state[data-state='QUEUED'] {
+  font-style: italic;
+}
+
+.state[data-state='WAITING'] {
   color: var(--color-amber);
 }
 

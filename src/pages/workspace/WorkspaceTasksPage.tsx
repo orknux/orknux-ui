@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { fetchWorkspaceAgents } from '../../api/agents';
 import type { Agent } from '../../api/agents';
 import type { SessionUser } from '../../api/session';
-import { startTask, fetchTasks, openRequest, taskState, taskStateLabel, TASK_STATUSES, TASK_STATUS_LABEL } from '../../api/tasks';
+import { startTask, fetchTasks, openRequest, taskState, taskStateLabel, TASK_STATUSES, TASK_STATUS_LABEL, queuedLine } from '../../api/tasks';
 import type { Task, TaskOrder, TaskPage, TaskStatus } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
 import chevronDown12Icon from '../../assets/chevron-down-12.svg';
@@ -402,9 +402,19 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
               to={`/workspace/${workspaceId}/tasks/${one.id}`}
               data-task-status={one.status}
             >
-              <span className={`${styles.colTitle} ${styles.name}`}>
-                {one.title}
-                {waiting !== null && <span className={styles.needs}>{t('needs you')}</span>}
+              <span className={styles.colTitle}>
+                <span className={styles.titleStack}>
+                  <span className={styles.name}>
+                    {one.title}
+                    {waiting !== null && <span className={styles.needs}>{t('needs you')}</span>}
+                  </span>
+                  {/* Why a Queued task has no turn yet, and where it stands. Issue #41. */}
+                  {queuedLine(one) !== null && (
+                    <span className={styles.queuedWhy} data-testid="task-queued-why">
+                      {queuedLine(one)}
+                    </span>
+                  )}
+                </span>
               </span>
               <span className={`${styles.colWorker} ${styles.muted}`}>
                 {one.agentName ?? <span className={styles.nothing}>{t('a model')}</span>}

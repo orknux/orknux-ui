@@ -63,6 +63,13 @@
 
 .state[data-state='WAITING'],
 .state[data-state='PAUSED'] {
+}
+
+.state[data-state='QUEUED'] {
+  font-style: italic;
+}
+
+.state[data-state='WAITING'] {
   color: var(--color-amber);
 }
 
@@ -201,6 +208,13 @@
   itself — it is the standing arrangement rather than the thing to answer — and
   it carries two words and a date, so it is not a paragraph in the open.
 */
+/* Why a Queued task has no turn yet. Issue #41. */
+.queuedWhy {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-md);
+  color: var(--color-text-secondary);
+}
+
 .patience {
   margin: 0;
   padding: var(--space-8) var(--space-16) 0;

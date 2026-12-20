@@ -191,7 +191,7 @@ export function BulkheadsSection({ onPending, busy = false }: BulkheadsSectionPr
       {toggle(
         'turnsEnabled',
         t('Limit agent turns at once'),
-        t('Workflow agent steps, chats and tasks together. A turn past the limit waits for a place and is refused if none comes free in time. A subagent runs inside the turn that asked for it.'),
+        t('Workflow agent steps, chats and tasks together. A chat or a step past the limit waits for a place and is refused if none comes free in time; a task is not refused, it waits as Queued and takes its turn when a place frees. Tasks at once, under Limits, holds tasks to fewer places than this. A subagent runs inside the turn that asked for it.'),
       )}
       {number(
         'turnsAtOnce',

@@ -7244,6 +7244,16 @@ export const TESTS = [
      * Issue #25. Delete is offered only on a task that has ended, and asks
      * first. It makes its own model and agent and removes them, the way
      * task-check does, and it needs no model that answers.
+  },
+  {
+    name: 'task-queued-check',
+    what: 'a task that finds every place for an agent turn taken is Queued - on the list and on its page, with why - and takes its turn when one frees',
+    needs: ['workspace'],
+    /*
+     * Issue #41. Agent turns at once is put to 1 for the run and back after; a
+     * stub model this script runs itself holds its answer, so the first task
+     * keeps the one place and the second has to queue. It used to wait inside
+     * the turn and fail, the page reading Working all the while.
      */
   },
   {
