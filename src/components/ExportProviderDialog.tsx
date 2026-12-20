@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { t, tf } from '../i18n';
+import { SealPassword } from './SealPassword';
 import styles from './Dialog.module.css';
 import own from './CopyWorkspaceDialog.module.css';
 
@@ -69,29 +70,7 @@ export function ExportProviderDialog({ provider, onClose, onExport }: ExportProv
             </span>
           </label>
           {withKey && (
-            <div className={own.passwords}>
-              <input
-                type="password"
-                className={styles.input}
-                autoComplete="new-password"
-                placeholder={t('Password')}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                aria-label={t('Password')}
-                data-export-password=""
-              />
-              <input
-                type="password"
-                className={styles.input}
-                autoComplete="new-password"
-                placeholder={t('Password again')}
-                value={again}
-                onChange={(event) => setAgain(event.target.value)}
-                aria-label={t('Password again')}
-                data-export-password-again=""
-              />
-              {problem !== null && (password !== '' || again !== '') && <span className={own.hint}>{problem}</span>}
-            </div>
+            <SealPassword password={password} again={again} onPassword={setPassword} onAgain={setAgain} problem={problem} seals={t('the API key')} />
           )}
         </div>
 

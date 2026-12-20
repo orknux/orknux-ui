@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 
 import type { WorkspaceCopyPart } from '../api/workspaces';
 import { t } from '../i18n';
+import { SealPassword } from './SealPassword';
 import styles from './Dialog.module.css';
 import own from './CopyWorkspaceDialog.module.css';
 
@@ -238,29 +239,7 @@ export function CopyWorkspaceDialog({ workspace, mode = 'copy', onClose, onCopy 
               </span>
             </label>
             {withCredentials && (
-              <div className={own.passwords}>
-                <input
-                  type="password"
-                  className={styles.input}
-                  autoComplete="new-password"
-                  placeholder={t('Password')}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  aria-label={t('Password')}
-                  data-export-password=""
-                />
-                <input
-                  type="password"
-                  className={styles.input}
-                  autoComplete="new-password"
-                  placeholder={t('Password again')}
-                  value={again}
-                  onChange={(event) => setAgain(event.target.value)}
-                  aria-label={t('Password again')}
-                  data-export-password-again=""
-                />
-                {passwordProblem !== null && (password !== '' || again !== '') && <span className={own.hint}>{passwordProblem}</span>}
-              </div>
+              <SealPassword password={password} again={again} onPassword={setPassword} onAgain={setAgain} problem={passwordProblem} seals={t('every key, token and secret variable')} />
             )}
           </div>
         )}

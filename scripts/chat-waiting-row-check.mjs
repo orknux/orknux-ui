@@ -80,6 +80,12 @@ if (await drawn(page, 'the chat log')) {
   record(seen.waits === 1, `the wait is said once (${seen.waits})`);
   record(seen.rowsAfter === 1 && seen.icons === 1, `one message waits for the answer, with one icon (${seen.rowsAfter} rows, ${seen.icons} icons)`);
   record(seen.named, 'the wait is under the answer’s own name');
+  // The wait moves: a band sweeps across its words, so it reads as something happening.
+  const moving = await waiting.first().evaluate((line) => {
+    const style = getComputedStyle(line);
+    return { animation: style.animationName, running: line.getAnimations().length };
+  }).catch(() => null);
+  record(moving !== null && moving.animation !== 'none' && moving.running > 0, `and its words are animated (${JSON.stringify(moving)})`);
   const marks = await page.evaluate(() =>
     [...document.querySelectorAll('[class*="assistantAvatar"][data-agent-avatar]')].map((one) => ({
       kind: one.getAttribute('data-agent-avatar'),

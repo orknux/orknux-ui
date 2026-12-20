@@ -177,6 +177,15 @@ check(
   'pressing it left no link to the task',
 );
 
+// The announcement is in the thread at once, without a reload: the page read the issue again.
+const shownAtOnce = await page.locator('article[id^="comment-"]', { hasText: 'Started by AI' }).first()
+  .waitFor({ timeout: 10_000 }).then(() => true, () => false);
+check(
+  shownAtOnce,
+  'the "Started by AI" comment shows in the thread right after the press, with no reload',
+  'the "Started by AI" comment was not in the thread until the page was reloaded',
+);
+
 const side = await page.locator('[data-testid="issue-ai"]').locator('xpath=..').innerText();
 check(
   side.includes('In progress'),

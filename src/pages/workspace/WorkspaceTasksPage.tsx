@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { fetchWorkspaceAgents } from '../../api/agents';
 import type { Agent } from '../../api/agents';
@@ -22,6 +22,7 @@ import { useTableSort } from '../../components/tableSort';
 import { usePageWithin } from '../../components/pageWithin';
 import { shellUser } from '../../session/user';
 import styles from './WorkspaceTasksPage.module.css';
+import refreshIcon from '../../assets/refresh-cw.svg';
 import { t } from '../../i18n';
 import { Select } from '../../components/Select';
 
@@ -53,17 +54,41 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
 
   // A new search is a new list, so it starts at its first page.
   useEffect(() => setPage(1), [asked]);
-  const [status, setStatus] = useState<TaskStatus | ''>('');
+  /*
+   * The state filter lives in the address, so going into a task and back - or reloading,
+   * or sharing the link - keeps it: held in the page's own state, it was reset every time
+   * the list was left.
+   */
+  const [searchParams, setSearchParams] = useSearchParams();
+  const status = (searchParams.get('status') ?? '') as TaskStatus | '';
+  /* Who is doing it, kept in the address beside the state for the same reason. */
+  const doer = searchParams.get('agent') ?? '';
+  const setDoer = useCallback((picked: string) => {
+    setSearchParams((was) => {
+      const next = new URLSearchParams(was);
+      if (picked === '') next.delete('agent'); else next.set('agent', picked);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+  const setStatus = useCallback((picked: TaskStatus | '') => {
+    setSearchParams((was) => {
+      const next = new URLSearchParams(was);
+      if (picked === '') next.delete('status'); else next.set('status', picked);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [agents, setAgents] = useState<Agent[] | null>(null);
+  /* Every agent, switched off ones too: the filter asks who did a task, not who could start one. */
+  const [everyAgent, setEveryAgent] = useState<Agent[]>([]);
   const [prompt, setPrompt] = useState('');
   const [worker, setWorker] = useState('');
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
-  useEffect(() => setPage(1), [status]);
+  useEffect(() => setPage(1), [status, doer]);
 
   const load = useCallback(() => {
     if (workspaceId === '') return;
@@ -76,6 +101,7 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
       search: asked,
       order,
       ascending,
+      agentId: doer === '' ? undefined : doer,
     })
       .then((found) => {
         setTasks(found);
@@ -86,7 +112,7 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
         setError(cause instanceof Error ? cause.message : t('Could not load the tasks.'));
         setLoading(false);
       });
-  }, [workspaceId, status, page, pageSize, asked, order, ascending]);
+  }, [workspaceId, status, doer, page, pageSize, asked, order, ascending]);
 
   useEffect(load, [load]);
 
@@ -106,7 +132,9 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
      */
     void fetchWorkspaceAgents(workspaceId, 0, AGENTS)
       .then((found) => {
-        if (current) setAgents(found.content.filter((one) => one.enabled && one.modelId !== null));
+        if (!current) return;
+        setAgents(found.content.filter((one) => one.enabled && one.modelId !== null));
+        setEveryAgent(found.content);
       })
       .catch(() => undefined);
     return () => {
@@ -255,9 +283,37 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
             <img src={chevronDown12Icon} alt="" width={12} height={12} />
           </span>
         </div>
+        <div className={styles.sortRow}>
+          <label className={styles.sortLabel} htmlFor="task-agent">{t('Doing it')}</label>
+          <span className={styles.selectWrapper}>
+            <Select
+              id="task-agent"
+              className={styles.sortSelect}
+              value={doer}
+              onChange={(picked) => setDoer(String(picked))}
+              chevron={false}
+            >
+              <option value="">{t('Any agent')}</option>
+              {everyAgent.map((one) => (
+                <option key={one.id} value={String(one.id)}>
+                  {one.name}
+                </option>
+              ))}
+            </Select>
+            <img src={chevronDown12Icon} alt="" width={12} height={12} />
+          </span>
+        </div>
         {/* A task changes without anybody touching the page, so the list is out
             of date the moment it is drawn. */}
-        <AutoRefresh onRefresh={load} busy={loading} />
+        {/* On by default: a task list is watched while agents work. */}
+        <span className={styles.refreshing}>
+          <AutoRefresh onRefresh={load} busy={loading} defaultSeconds={5} />
+          {/* And by hand, as the Sessions and Runs lists offer: a label that never changes. */}
+          <button type="button" className={styles.refresh} onClick={() => void load()} disabled={loading} data-testid="tasks-refresh">
+            <img src={refreshIcon} alt="" width={14} height={14} />
+            {t('Refresh')}
+          </button>
+        </span>
       </div>
 
       <section className={styles.card}>

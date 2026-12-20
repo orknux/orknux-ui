@@ -59,6 +59,9 @@
 }
 
 .secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
   padding: var(--space-6) var(--space-12);
   background: none;
   border: 1px solid var(--color-border);
@@ -140,8 +143,13 @@
   color: var(--color-text-muted);
 }
 
-/* The columns side by side, scrolling sideways when the statuses outnumber the width. */
+/*
+ * The columns side by side, scrolling sideways when the statuses outnumber the width. The row fills
+ * the rest of the board's panel, so its scrollbar sits at the panel's bottom rather than under the
+ * shortest-looking spot below the tallest column.
+ */
 .columns {
+  flex: 1 0 auto;
   display: flex;
   gap: var(--space-12);
   overflow-x: auto;
@@ -663,3 +671,22 @@
 .addIssueCancel:hover:not(:disabled) {
   color: var(--color-text-primary);
 }
+
+/* A person's initials on their own colour; the colour is set inline from their username. */
+.personAvatar {
+  border-color: transparent;
+  color: #fff;
+}
+
+/* Search on the board, in the header beside the count. */
+.boardSearch {
+  width: 220px;
+  height: 32px;
+  padding: 0 var(--space-12);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  color: var(--color-text-body);
+  font-size: var(--text-sm);
+}
+.boardSearch:focus { outline: none; border-color: var(--color-border-strong, var(--color-text-muted)); }

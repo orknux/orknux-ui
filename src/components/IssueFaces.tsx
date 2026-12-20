@@ -17,6 +17,8 @@ import type { MentionMarks } from './mentionMarks';
 export interface IssueFaces {
   /** The agent, or model, a written name belongs to - or undefined for a person or a name nobody holds now. */
   agentNamed: (name: string) => Assignee | undefined;
+  /** The person a written name belongs to, by display name or username - or undefined. */
+  personNamed: (name: string) => Assignee | undefined;
   /** The names an `@` can be followed by, for [Markdown]'s `mentions`: people by name and username, and agents. */
   mentionNames: readonly string[];
 }
@@ -45,9 +47,15 @@ export function useIssueFaces(workspaceId: string): IssueFaces {
         .filter((one) => one.kind !== 'USER' && !usernames.has(one.name.toLowerCase()))
         .map((one) => [one.name.toLowerCase(), one]),
     );
+    const people = new Map<string, Assignee>();
+    for (const one of everybody.filter((who) => who.kind === 'USER')) {
+      people.set(one.name.toLowerCase(), one);
+      people.set(one.hint.toLowerCase(), one);
+    }
     const names = everybody.flatMap((one) => (one.kind === 'USER' ? [one.name, one.hint] : [one.name]));
     return {
       agentNamed: (name: string) => agents.get(name.toLowerCase()),
+      personNamed: (name: string) => people.get(name.toLowerCase()),
       mentionNames: [...new Set(names.filter((one) => one.trim() !== ''))],
     };
   }, [everybody]);

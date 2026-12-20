@@ -21,6 +21,7 @@ import {
   fetchChatSessions,
   markChatRead,
   fetchChatsMentioning,
+  fetchChatsAnswering,
   interruptChat,
   followChat,
   regenerateChatAnswer,
@@ -610,6 +611,18 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     }
     const turnEnded = turnWasOn.current;
     turnWasOn.current = false;
+    /*
+     * What the chat has spent is on its row in the list, so the list is read
+     * again whenever a turn ends here - however it ended. Only the ordinary
+     * endings used to read it: a send or a followed turn that heard its `done`.
+     * A turn let go of because the window was out of sight (the desktop app
+     * behind other windows), a stopped one, or a followed answer whose stream
+     * closed before its last frame read the messages back and left the list as
+     * it was, so a chat that had never been answered before - every chat just
+     * moved off My Claude Code - showed nothing in the corner until a reload.
+     * chat-counter-turn-end-check.
+     */
+    if (turnEnded) refreshCounts();
     // Nothing is waiting for a step once there is no turn to take it.
     queued.current = [];
     setClaudeUnread(false);
@@ -1074,6 +1087,45 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [workspaceId]);
+
+  /*
+   * Which chats have a turn being answered, for the list's working mark.
+   *
+   * Asked of the server on a beat of its own, much faster than the list's
+   * once a minute, because the mark is only worth anything while it is true:
+   * an agent working on a chat somebody left, a turn a watcher or a reminder
+   * woke, My Claude Code being waited on. The query reads what the server
+   * holds in memory and nothing per chat, which is what makes the beat
+   * affordable. Read again at once when the open chat changes, so a chat left
+   * mid-answer keeps its mark rather than losing it until the next beat, and
+   * not at all while nobody can see the page.
+   */
+  const [answeringIds, setAnsweringIds] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    if (workspaceId === null) {
+      setAnsweringIds(new Set());
+      return undefined;
+    }
+    const asked = workspaceId;
+    let live = true;
+    const read = () => {
+      if (document.visibilityState !== 'visible') return;
+      fetchChatsAnswering(asked)
+        .then((ids) => {
+          if (!live || wanted.current !== asked) return;
+          setAnsweringIds((held) => (held.size === ids.length && ids.every((id) => held.has(id)) ? held : new Set(ids)));
+        })
+        .catch(() => undefined);
+    };
+    read();
+    const timer = window.setInterval(read, ANSWERING_EVERY_MS);
+    document.addEventListener('visibilitychange', read);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', read);
+    };
+  }, [workspaceId, currentId]);
 
   /*
    * Channels switched off in Admin -> Settings -> Modules (chat.groups) are
@@ -1650,6 +1702,14 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   }, [draft, attached, currentId]);
 
   const current = sessions?.find((entry) => entry.id === currentId) ?? null;
+  /*
+   * Whether a chat's row is drawn working. The chat open in front of somebody
+   * goes by what this page is following - it knows the moment a turn begins
+   * and ends, where the server's list is a beat behind - and every other chat,
+   * or this one while the page is out of sight and has let its turn go, by
+   * what the server said last.
+   */
+  const answeringRow = (id: string) => (id === currentId && looked ? sending : answeringIds.has(id));
   /*
    * Who answers, drawn as who it is: a chat with the person's own Claude Code shows Claude's mark, an agent
    * its own icon where it chose one, and otherwise the mark of the provider its model is on - a plain
@@ -4540,6 +4600,7 @@ ${named}`;
                   onRename={() => void handleRename(entry)}
                   onDelete={() => handleDelete(entry)}
                   agentIcon={entry.agentId === null ? null : (agentIcons.get(entry.agentId) ?? null)}
+                  answering={answeringRow(entry.id)}
                 />
               ))}
             </div>
@@ -4635,6 +4696,7 @@ ${named}`;
                   onRename={() => void handleRename(entry)}
                   onDelete={() => handleDelete(entry)}
                   agentIcon={entry.agentId === null ? null : (agentIcons.get(entry.agentId) ?? null)}
+                  answering={answeringRow(entry.id)}
                 />
                 );
               })}
@@ -6726,6 +6788,8 @@ ${named}`;
 
 /** How long the unread count's pop lasts when it goes up. */
 const UNREAD_POP_MS = 220;
+/** How often the list asks which chats are being answered; see `answeringIds`. */
+const ANSWERING_EVERY_MS = 4000;
 
 function SessionRow({
   entry,
@@ -6740,9 +6804,12 @@ function SessionRow({
   onRename,
   onDelete,
   agentIcon = null,
+  answering = false,
 }: {
   entry: ChatSession;
   current: boolean;
+  /** A turn is being answered on it now: the face gets a ring that pulses, still where motion is not wanted. */
+  answering?: boolean;
   /** Its agent's own icon, which its face draws before the provider's mark. */
   agentIcon?: string | null;
   /** Whether the window is in front of somebody; the open chat counts as read only then. */
@@ -6776,18 +6843,43 @@ function SessionRow({
     const timer = window.setTimeout(() => setPopping(false), UNREAD_POP_MS);
     return () => window.clearTimeout(timer);
   }, [unread]);
+  const answererName = entry.answeredBy === 'CLAUDE_CODE' ? t('My Claude Code') : (entry.agentName ?? entry.modelName ?? t('Model'));
+  /* What the row is doing, in one word for a check or a style, and in a sentence for whoever hovers it. */
+  const status = answering ? 'answering' : naming ? 'naming' : unread > 0 ? 'unread' : 'idle';
+  const statusTitle =
+    status === 'answering'
+      ? tf('{name} is answering', { name: answererName })
+      : status === 'naming'
+        ? t('Naming this chat…')
+        : status === 'unread'
+          ? tf('{count} unread', { count: unread })
+          : null;
   return (
-    <div className={`${styles.sessionRow} ${current ? styles.sessionRowCurrent : ''}`}>
-      <button type="button" className={styles.sessionButton} onClick={onSelect}>
+    <div
+      className={`${styles.sessionRow} ${current ? styles.sessionRowCurrent : ''}`}
+      data-chat-row={entry.id}
+      data-chat-status={status}
+    >
+      <button type="button" className={styles.sessionButton} onClick={onSelect} title={statusTitle ?? undefined}>
         {/* No icon: the same speech bubble on every row said nothing. A pinned one keeps its dot, which does. */}
         {pinnedRow && <span className={styles.pinDot} aria-hidden="true" />}
-        <Faces
-          faces={[
-            entry.answeredBy === 'CLAUDE_CODE'
-              ? { agent: true, name: t('My Claude Code'), face: { claudeCode: true } }
-              : { agent: true, name: entry.agentName ?? entry.modelName ?? t('Model'), face: { icon: agentIcon, providerType: entry.providerType ?? null } },
-          ]}
-        />
+        {/*
+          Working is drawn on the face of whoever is working: a ring round it that
+          breathes while the turn runs. The ring is a sibling under the faces, not
+          a border on the avatar, so the avatar keeps its size and the row does
+          not move when a turn starts or ends.
+        */}
+        <span className={answering ? `${styles.rowFaces} ${styles.rowFacesAnswering}` : styles.rowFaces} data-chat-answering={answering ? '' : undefined}>
+          <Faces
+            faces={[
+              entry.answeredBy === 'CLAUDE_CODE'
+                ? { agent: true, name: t('My Claude Code'), face: { claudeCode: true } }
+                : { agent: true, name: entry.agentName ?? entry.modelName ?? t('Model'), face: { icon: agentIcon, providerType: entry.providerType ?? null } },
+            ]}
+          />
+          {answering && <span className={styles.answeringRing} aria-hidden="true" data-testid="chat-row-answering" />}
+        </span>
+        {answering && <span className={styles.visuallyHidden} data-chat-answering-said="">{tf('{name} is answering', { name: answererName })}</span>}
         <span className={unread > 0 ? `${styles.sessionTitle} ${styles.sessionTitleUnread}` : styles.sessionTitle}>
           {entry.title}
         </span>

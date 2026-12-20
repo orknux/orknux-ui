@@ -696,6 +696,10 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
       // The server moved the issue to In progress, so the page has to say so.
       setStatus('IN_PROGRESS');
       setIssue((current) => (current === null ? current : { ...current, status: 'IN_PROGRESS' }));
+      // And it wrote the "Started by AI" comment, which the page shows without a reload:
+      // the issue read again, its edits already saved above.
+      const again = await fetchIssue(workspaceId, Number(number)).catch(() => null);
+      if (again !== null) setIssue(again);
     } catch (cause) {
       setStartError(cause instanceof Error ? cause.message : t('Could not start it.'));
     } finally {

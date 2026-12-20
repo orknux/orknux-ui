@@ -209,18 +209,22 @@ export async function fetchTasks(
     search?: string;
     order?: TaskOrder;
     ascending?: boolean;
+    /** Only this agent's tasks. */
+    agentId?: string;
   } = {},
 ): Promise<TaskPage> {
+  // The argument is only written when it is used, so the list still loads from a server that predates it.
+  const byAgent = options.agentId !== undefined && options.agentId !== '';
   // Blank is "every title", which is what absent means to the server.
   const looking = (options.search ?? '').trim();
   const data = await graphql<{ workspaceTasks: TaskPage }>(
     `query (
        $workspaceId: ID!, $status: TaskStatus, $page: Int, $size: Int, $search: String,
-       $order: String, $ascending: Boolean
+       $order: String, $ascending: Boolean${byAgent ? ', $agentId: ID' : ''}
      ) {
        workspaceTasks(
          workspaceId: $workspaceId, status: $status, page: $page, size: $size, search: $search,
-         order: $order, ascending: $ascending
+         order: $order, ascending: $ascending${byAgent ? ', agentId: $agentId' : ''}
        ) {
          totalElements
          content { ${TASK_FIELDS} }
@@ -235,6 +239,7 @@ export async function fetchTasks(
       order: options.order ?? 'STARTED',
       // Newest first unless somebody asked otherwise.
       ascending: options.ascending ?? false,
+      ...(byAgent ? { agentId: options.agentId } : {}),
     },
   );
   return data.workspaceTasks;

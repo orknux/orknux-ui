@@ -4332,6 +4332,53 @@ export const TESTS = [
     /* Makes its own channel and second person, as group-chat-check does. No model. */
   },
   {
+    name: 'preferences-title-check',
+    what: "the Preferences page's title sits on top of its menu and cards, lined up with their left edge, on a wide window",
+    needs: [],
+  },
+  {
+    name: 'tasks-auto-refresh-check',
+    what: 'the Tasks list refreshes itself every 5 seconds unless somebody chose otherwise',
+    needs: ['workspace'],
+  },
+  {
+    name: 'task-prompt-markdown-check',
+    what: "a task's prompt is drawn as Markdown - bold, lists and code - not as its marks",
+    needs: ['workspace'],
+    /* Starts a task on the first enabled agent and stops it at once. */
+  },
+  {
+    name: 'board-refresh-check',
+    what: 'a board refreshes itself every 5 seconds unless chosen otherwise, and has a Refresh button',
+    needs: ['workspace'],
+  },
+  {
+    name: 'board-search-check',
+    what: 'searching a board narrows its cards, counts read shown/total, and Escape clears it',
+    needs: ['workspace'],
+  },
+  {
+    name: 'board-faces-check',
+    what: "a board's cards draw an agent assignee as its own face and a person on their own colour",
+    needs: ['workspace'],
+  },
+  {
+    name: 'task-log-follow-check',
+    what: "the task log's Auto scroll button brings the newest entry into view and is remembered",
+    needs: ['workspace'],
+  },
+  {
+    name: 'tasks-filter-back-check',
+    what: "the Tasks list's state filter survives going into a task and back",
+    needs: ['workspace'],
+  },
+  {
+    name: 'composer-focus-check',
+    what: 'opening a chat or a channel puts the cursor in its message box - by its address, or picked from the list',
+    needs: ['workspace'],
+    /* Makes its own channel and deletes it. No model. */
+  },
+  {
     name: 'group-chat-composer-check',
     what: "a channel's composer: / offers the server's commands (not /goal) and runs one for the sender alone, the marker offers the channel's agents' skills, @ the names - one menu at a time, the open one taking the keys - and Tab takes a completion where the workspace has a Completion model",
     needs: ['workspace'],
@@ -6785,6 +6832,18 @@ export const TESTS = [
     what: 'a chat waiting for its answer draws one message, the wait under the answer’s name, not a second row',
     needs: [],
     // The chat and the send are answered in the browser.
+  },
+  {
+    name: 'chat-row-answering-check',
+    what: "a chat being answered has a ring round its face in the list - one the server answers and the open one's own turn - that moves, keeps still with less motion asked for, and goes when the turn ends",
+    needs: [],
+    // The chat answered elsewhere, who is answering, the history and the send are answered in the browser.
+  },
+  {
+    name: 'chat-counter-turn-end-check',
+    what: "what a chat has spent, in the corner, is read again however a turn ends - a followed answer whose stream closed early, a send let go of while the window was out of sight",
+    needs: [],
+    // The chat, its totals, the follow and the send are answered in the browser.
   },
   {
     name: 'chat-silent-turn-check',

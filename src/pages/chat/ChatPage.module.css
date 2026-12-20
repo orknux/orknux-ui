@@ -1255,6 +1255,38 @@
   color: var(--color-text-muted);
 }
 
+/*
+ * The wait moves, so it reads as something happening rather than a line left
+ * behind: a lighter band sweeps across the words. Still for anybody who asked
+ * for less motion.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .waiting {
+    background: linear-gradient(
+      90deg,
+      var(--color-text-muted) 0%,
+      var(--color-text-muted) 40%,
+      var(--color-text-primary) 50%,
+      var(--color-text-muted) 60%,
+      var(--color-text-muted) 100%
+    );
+    background-size: 250% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: waitingSweep 1.8s linear infinite;
+  }
+}
+
+@keyframes waitingSweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
 /* ---- Composer ---- */
 
 .composer {
@@ -2704,7 +2736,8 @@ button.attachmentName {
 .sectionActions {
   display: flex;
   align-items: stretch;
-  gap: var(--space-4);
+  /* Wide enough that Import and New read as two buttons, not one split control. */
+  gap: var(--space-8);
 }
 
 .sectionImportButton {
@@ -2943,4 +2976,66 @@ button.attachmentName {
 /* Holds an agent's face in the chat list's row of faces; the face inside keeps the row's overlap. */
 .faceHolder {
   display: contents;
+}
+
+/*
+ * A chat being answered, in the list: a ring round the face of whoever is
+ * answering, breathing out and fading while the turn runs. The holder is what
+ * the ring is placed against; the faces inside keep their own size and overlap.
+ */
+.rowFaces {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.answeringRing {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid var(--color-accent-brand);
+  box-shadow: 0 0 6px var(--color-accent-brand-soft);
+  pointer-events: none;
+}
+
+/* And a second ring breaking off it and fading outwards, for anybody who has not asked for less motion. */
+.answeringRing::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--color-accent-brand);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .answeringRing::after {
+    animation: answeringPulse 1.6s ease-out infinite;
+  }
+}
+
+@keyframes answeringPulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  80%,
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+/* Said to a screen reader, drawn for nobody: the row's status where the ring is all a sighted reader gets. */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }

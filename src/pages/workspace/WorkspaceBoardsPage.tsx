@@ -1,3 +1,7 @@
+import { useIssueFaces } from '../../components/IssueFaces';
+import type { IssueFaces } from '../../components/IssueFaces';
+import { AgentAvatar } from '../../components/AgentAvatar';
+import { colourOf } from '../../api/workflowLive';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
@@ -41,6 +45,8 @@ import { shellUser } from '../../session/user';
 import { IssuesNav, rememberedBoards, useArrivedWithinIssues } from './IssuesNav';
 import navStyles from './IssuesNav.module.css';
 import styles from './WorkspaceBoardsPage.module.css';
+import { AutoRefresh } from '../../components/AutoRefresh';
+import refreshIcon from '../../assets/refresh-cw.svg';
 
 export interface WorkspaceBoardsPageProps {
   session: SessionUser;
@@ -58,8 +64,29 @@ const STARTING_QUERY = 'ORDER BY updated DESC';
  */
 export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageProps) {
   const { workspaceId = '' } = useParams();
+  // Who each card's assignee is, so a card draws an agent's own face and a person's own colour.
+  const faces = useIssueFaces(workspaceId);
   const arrivedWithin = useArrivedWithinIssues();
   const [searchParams, setSearchParams] = useSearchParams();
+  /*
+   * Search on the board: narrows the cards it already drew - by title, number, label,
+   * type or assignee, every word having to match - without changing its query. Kept in
+   * the address with the board, so a reload or a link keeps it.
+   */
+  const searching = searchParams.get('search') ?? '';
+  const setSearching = useCallback((typed: string) => {
+    setSearchParams((was) => {
+      const next = new URLSearchParams(was);
+      if (typed.trim() === '') next.delete('search'); else next.set('search', typed);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+  const words = searching.trim().toLowerCase().split(/\s+/).filter((one) => one !== '');
+  const matches = (card: { number: number; title: string; labels: string[]; type: string | null; assignee: string | null }) => {
+    if (words.length === 0) return true;
+    const said = [`#${card.number}`, String(card.number), card.title, ...card.labels, card.type ?? '', card.assignee ?? ''].join(' ').toLowerCase();
+    return words.every((word) => said.includes(word));
+  };
   const chosen = searchParams.get('board');
   const asksNew = searchParams.get('new') === '1';
   const [boards, setBoards] = useState<IssueBoard[] | null>(() => rememberedBoards(workspaceId));
@@ -416,9 +443,27 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
           </div>
           {board !== null && drawn !== null && !(editing !== null && editing.id === null) && (
             <div className={styles.headerActions}>
+              <input
+                type="search"
+                className={styles.boardSearch}
+                value={searching}
+                onChange={(event) => setSearching(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Escape') setSearching(''); }}
+                placeholder={t('Search the board...')}
+                aria-label={t('Search the board')}
+                data-testid="board-search"
+              />
               <span className={styles.count}>
                 {drawn.cut ? tf('Showing the first 500 of {total} - narrow the query.', { total: String(drawn.total) }) : tf('{total} issue(s)', { total: String(drawn.total) })}
               </span>
+              {/* The board changes while it is open - agents move issues, people comment - so it reads
+                  itself again every 5 seconds unless chosen otherwise, and by hand. Not while a card is in
+                  the air: a reload under a drag would draw the card back where it came from. */}
+              <AutoRefresh onRefresh={() => { if (dragging === null) void loadBoard(board.id); }} defaultSeconds={5} />
+              <button type="button" className={styles.secondary} onClick={() => void loadBoard(board.id)} disabled={dragging !== null} data-testid="board-refresh">
+                <img src={refreshIcon} alt="" width={14} height={14} />
+                {t('Refresh')}
+              </button>
               <button type="button" className={settingsOpen ? styles.secondaryOn : styles.secondary} aria-expanded={settingsOpen}
                 onClick={() => {
                   if (settingsOpen) { setEditing(null); return; }
@@ -520,7 +565,9 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                       <span className={styles.columnName} title={t('Double-click to rename')}
                         onDoubleClick={() => setRenaming({ status: column.status, label: column.label })}>{column.label}</span>
                     )}
-                    <span className={styles.columnCount}>{column.total}</span>
+                    <span className={styles.columnCount}>
+                      {words.length === 0 ? column.total : `${column.issues.filter(matches).length}/${column.total}`}
+                    </span>
                     <span className={styles.columnMenuHolder} data-column-menu-holder>
                       <button type="button" className={styles.columnMenuButton} aria-label={tf('Column {name}', { name: column.label })}
                         aria-expanded={menuFor === column.status} data-column-menu={column.status}
@@ -541,7 +588,7 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                     </span>
                   </div>
                   <div className={styles.cards}>
-                    {column.issues.map((card) => (
+                    {column.issues.filter(matches).map((card) => (
                       <Link key={card.id} to={`/workspace/${workspaceId}/issues/${card.number}`}
                         className={dragging?.id === card.id ? `${styles.cardItem} ${styles.cardDragging}` : styles.cardItem}
                         draggable data-board-card={card.number}
@@ -562,9 +609,7 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                                 data-board-card-assignee
                                 title={card.assigneeKind !== null ? `${card.assignee} · ${t(ASSIGNEE_KIND_LABEL[card.assigneeKind])}` : card.assignee}
                               >
-                                <span className={styles.assigneeAvatar} aria-hidden="true">
-                                  {initialsOf(card.assignee)}
-                                </span>
+                                <BoardFace name={card.assignee} faces={faces} />
                                 <span className={styles.assigneeName}>{card.assignee}</span>
                               </span>
                             )}
@@ -573,6 +618,7 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                       </Link>
                     ))}
                     {column.issues.length === 0 && addingIssue?.status !== column.status && <span className={styles.none}>{t('Nothing here')}</span>}
+                    {column.issues.length > 0 && words.length > 0 && !column.issues.some(matches) && <span className={styles.none}>{t('Nothing matches')}</span>}
                   </div>
                   {addingIssue?.status === column.status ? (
                     <div className={styles.addIssueBox} data-column-add-issue-form={column.status}>
@@ -705,5 +751,40 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
       </section>
       </div>
     </AppShell>
+  );
+}
+
+/**
+ * An assignee on a card, drawn as who they are: an agent or a model as the face
+ * every chat gives it (its provider's mark), a person as initials on their own
+ * colour - the one live editing draws their pointer in, keyed by username, so the
+ * same person is the same colour wherever they appear. It used to be grey
+ * initials for everybody, an agent included.
+ */
+function BoardFace({ name, faces }: { name: string; faces: IssueFaces }) {
+  const agent = faces.agentNamed(name);
+  if (agent !== undefined) {
+    return (
+      <AgentAvatar
+        className={styles.assigneeAvatar}
+        size={18}
+        title={name}
+        testId="board-card-face"
+        providerType={agent.providerType}
+        icon={agent.icon}
+      />
+    );
+  }
+  const person = faces.personNamed(name);
+  return (
+    <span
+      className={`${styles.assigneeAvatar} ${styles.personAvatar}`}
+      style={{ background: colourOf(person?.hint ?? name) }}
+      aria-hidden="true"
+      data-testid="board-card-face"
+      data-face="person"
+    >
+      {initialsOf(name)}
+    </span>
   );
 }

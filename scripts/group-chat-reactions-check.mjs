@@ -117,6 +117,18 @@ async function openPicker(on, text) {
     return !(button.right <= time.left || time.right <= button.left || button.bottom <= time.top || time.bottom <= button.top);
   });
   record(!clash, 'the reaction button does not cover the message time');
+  // On somebody else's message it sits right beside the bubble - it was anchored to the row's right
+  // edge, across the whole channel from the message it reacts to.
+  const beside = await message.evaluate((row) => {
+    const button = row.querySelector('[data-testid="group-chat-react"]')?.getBoundingClientRect();
+    const words = row.querySelector('[data-testid="group-chat-text"]') ?? row.querySelector('[class*="assistantBody"]');
+    const bubble = words?.getBoundingClientRect();
+    const mine = row.className.includes('userRow');
+    if (!button || !bubble) return { ok: false, gap: null, mine };
+    const gap = mine ? bubble.left - button.right : button.left - bubble.right;
+    return { ok: gap >= -2 && gap <= 64, gap: Math.round(gap), mine };
+  });
+  record(beside.ok, `the reaction button sits beside the ${beside.mine ? 'own' : "other person's"} message (${beside.gap}px away)`);
   await message.locator('[data-testid="group-chat-react"]').click();
   return on.locator('[data-testid="group-chat-reaction-picker"]').waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
 }

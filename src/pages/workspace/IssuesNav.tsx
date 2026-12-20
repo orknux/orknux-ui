@@ -63,8 +63,10 @@ export function IssuesNav({ workspaceId, current, boards, onNew }: IssuesNavProp
     <nav className={styles.nav} aria-label={t('Issues')} data-testid="issues-nav">
       <Link to={base} state={WITHIN_ISSUES} className={current === 'issues' ? styles.itemActive : styles.item}
         aria-current={current === 'issues' ? 'page' : undefined} data-testid="issues-nav-issues">
-        {t('Issues')}
+        {t('All issues')}
       </Link>
+      {/* A line between the list of every issue and the boards, which are views of some of them. */}
+      <hr className={styles.divider} data-testid="issues-nav-divider" />
       <span className={styles.heading}>{t('Boards')}</span>
       {(shown ?? []).map((board) => (
         <Link key={board.id} to={`${base}/boards?board=${board.id}`} state={WITHIN_ISSUES} title={board.name}

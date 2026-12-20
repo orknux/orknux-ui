@@ -445,6 +445,24 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const composer = useRef<HTMLTextAreaElement>(null);
   /** Where the caret goes once the text a mention was put into is drawn. */
   const caretAfter = useRef<number | null>(null);
+
+  /*
+   * A channel opened puts the cursor in its composer once it has drawn one, as a
+   * chat does, so the first thing typed goes to the channel. Once per channel,
+   * and never taken from a box somebody is already typing in.
+   */
+  const focusedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusedFor.current === groupId) return;
+    const box = composer.current;
+    if (box === null || box.disabled) return;
+    focusedFor.current = groupId;
+    const holding = document.activeElement;
+    const elsewhere = holding !== null && holding !== document.body && holding !== box &&
+      (holding instanceof HTMLInputElement || holding instanceof HTMLTextAreaElement || holding instanceof HTMLSelectElement ||
+        (holding instanceof HTMLElement && holding.isContentEditable));
+    if (!elsewhere) box.focus();
+  });
   /** The conversation's scrolling column, and how to put it at its end and keep it there - set while it is drawn. */
   const log = useRef<HTMLDivElement>(null);
   const pinToEnd = useRef<() => void>(() => undefined);
@@ -1288,7 +1306,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                       <span className={styles.personInitials}>{initialsOf(message.authorName)}</span>
                     </span>
                   )}
-                  <div className={chat.assistantBody}>
+                  <div className={`${chat.assistantBody} ${styles.bodyFit}`}>
                     <span className={chat.assistantName}>
                       {message.authorName}
                       {when !== null && <span className={`${chat.sentAt} ${styles.inlineTime}`}>{when}</span>}

@@ -56,6 +56,9 @@ export interface TaskPageProps {
  */
 const LOG_SIZE = 100;
 
+/** Where the task log's Auto scroll switch is remembered, per browser. */
+const FOLLOW_KEY = 'orknux.taskLog.follow';
+
 /** What the page says it is doing, in one word. */
 const WATCHING_LABEL: Record<TaskWatchState, string> = {
   live: 'Live',
@@ -135,6 +138,8 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
       .catch(() => setCostShown(true));
   }, [workspaceId]);
   /** Continue in chat asked about: the chat writes into the task's session, which the workspace reads. */
+  /** The message box, so a sent message's lines give their height back. */
+  const messageBox = useRef<HTMLTextAreaElement>(null);
   const [askContinue, setAskContinue] = useState(false);
   const [continueError, setContinueError] = useState<string | null>(null);
 
@@ -146,6 +151,28 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
    * into by id; only the drawing turns it round.
    */
   const [oldestFirst, setOldestFirst] = useState(false);
+  /*
+   * Auto scroll: each entry that arrives is scrolled into view - at the bottom when
+   * the oldest is first, at the top of the log when the newest is. Its own switch,
+   * off until pressed, and remembered, because scrolling a page somebody is reading
+   * is only welcome when they asked for it.
+   */
+  const [follow, setFollowState] = useState<boolean>(() => {
+    try { return window.localStorage.getItem(FOLLOW_KEY) === 'on'; } catch { return false; }
+  });
+  const setFollow = useCallback((next: (was: boolean) => boolean) => {
+    setFollowState((was) => {
+      const now = next(was);
+      try { window.localStorage.setItem(FOLLOW_KEY, now ? 'on' : 'off'); } catch { /* private window */ }
+      return now;
+    });
+  }, []);
+  const newestId = log.length === 0 ? null : log[log.length - 1].id;
+  useEffect(() => {
+    if (!follow || newestId === null) return;
+    const line = document.querySelector(`[data-testid="task-log"] [data-id="${newestId}"]`);
+    line?.scrollIntoView({ block: oldestFirst ? 'end' : 'start', behavior: 'smooth' });
+  }, [follow, newestId, oldestFirst]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [answer, setAnswer] = useState('');
@@ -182,11 +209,17 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
    *   forward here: a fetch that answers late must not wind following back to
    *   where the page was a moment ago and replay it.
    */
+  /** Bumped by a decision made on this page, so a refresh read before it is not drawn over it. */
+  const changedHere = useRef(0);
   const pull = useCallback(async (afresh: boolean) => {
     if (taskId === '' || pulling.current) return;
     pulling.current = true;
+    const asOf = changedHere.current;
     try {
       const found = await fetchTask(taskId);
+      // Read before somebody approved, refused or answered on this page: it holds the
+      // request they just settled, and drawing it brought the card back for a moment.
+      if (asOf !== changedHere.current) return;
       setTask(found);
       setError(found === null ? t('That task is not here.') : null);
       if (found?.sessionId != null) {
@@ -284,8 +317,11 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
     if (deciding) return;
     setDeciding(true);
     setDecideError(null);
+    changedHere.current += 1;
     try {
-      setTask(await what());
+      const settled = await what();
+      changedHere.current += 1;
+      setTask(settled);
       setAnswer('');
     } catch (cause: unknown) {
       setDecideError(cause instanceof Error ? cause.message : t('That could not be done.'));
@@ -318,6 +354,7 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
       // without being reloaded, and the effect below reopens the stream.
       setTask(await sendTaskMessage(task.id, words));
       setMessage('');
+      if (messageBox.current !== null) messageBox.current.style.height = '';
     } catch (cause: unknown) {
       setSendError(cause instanceof Error ? cause.message : t('That could not be said.'));
     } finally {
@@ -473,7 +510,9 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
                 )}
               </span>
             </div>
-            <p className={styles.prompt}>{task.prompt}</p>
+            {/* Drawn as Markdown, as the issue it often comes from is: a prompt written there with
+                headings, lists and **bold** read as its source here. */}
+            <div className={styles.prompt} data-testid="task-prompt"><Markdown issuesIn={workspaceId}>{task.prompt}</Markdown></div>
           </section>
 
           {/*
@@ -618,16 +657,29 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
                 </span>
               </div>
               <div className={styles.askingRow}>
-                <input
-                  className={styles.answer}
-                  type="text"
+                {/*
+                  A box that takes lines, as the chat's does: Enter sends, Shift+Enter starts a new line,
+                  and it grows with what is written up to a few lines before it scrolls.
+                */}
+                <textarea
+                  ref={messageBox}
+                  className={`${styles.answer} ${styles.messageBox}`}
+                  rows={1}
                   data-testid="task-message-box"
                   placeholder={over ? t('Ask for a change…') : t('Change what it is doing…')}
                   aria-label={t('Say something to the task')}
                   value={message}
-                  onChange={(event) => setMessage(event.target.value)}
+                  onChange={(event) => {
+                    setMessage(event.target.value);
+                    const box = event.target;
+                    box.style.height = 'auto';
+                    box.style.height = `${Math.min(box.scrollHeight, 200)}px`;
+                  }}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter') void say();
+                    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      void say();
+                    }
                   }}
                 />
                 {/* The word says what pressing it does, which on a task that is
@@ -698,6 +750,16 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
                 <span className={styles.muted} data-testid="task-log-count">
                   {log.length} lines
                 </span>
+                <button
+                  type="button"
+                  className={follow ? styles.followOn : styles.follow}
+                  onClick={() => setFollow((was) => !was)}
+                  aria-pressed={follow}
+                  title={follow ? t('Following the newest entry - press to stop') : t('Keep the newest entry in view as it arrives')}
+                  data-testid="task-log-follow"
+                >
+                  {t('Auto scroll')}
+                </button>
                 <button
                   type="button"
                   className={styles.sortDirection}

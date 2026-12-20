@@ -20,8 +20,16 @@
  * properly, and that is a change to every page that passes the flag.
  */
 .page {
-  display: flex;
+  /*
+   * One centred column the width of the menu and the cards, with the title on
+   * top of it. A grid rather than a row: 1.7.0 moved the title out of the
+   * cards' column, and in a row it became a third column beside the menu.
+   */
+  display: grid;
+  grid-template-columns: minmax(0, auto);
   justify-content: center;
+  align-content: start;
+  row-gap: var(--space-24);
   /*
    * The column is as tall as what is in it, not as tall as the window.
    *

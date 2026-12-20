@@ -53,6 +53,14 @@ try {
   if (drawn) {
     const statuses = await page.locator('[data-board-column]').evaluateAll((all) => all.map((one) => one.getAttribute('data-board-column')));
     record(statuses.length >= 2 && statuses.includes(createIssue.status), `draw: a column per status (${statuses.join(', ')})`);
+    // The row of columns fills the board's panel, so its sideways scrollbar is at the panel's bottom.
+    const placed = await columns.evaluate((row) => {
+      const panel = row.parentElement;
+      const a = row.getBoundingClientRect();
+      const b = panel.getBoundingClientRect();
+      return { rowBottom: Math.round(a.bottom), panelBottom: Math.round(b.bottom - parseFloat(getComputedStyle(panel).paddingBottom)), panelTall: Math.round(b.height) };
+    });
+    record(Math.abs(placed.rowBottom - placed.panelBottom) <= 4, `draw: the columns' row reaches the panel's bottom, where its scrollbar is (${JSON.stringify(placed)})`);
     const card = page.locator(`[data-board-column="${createIssue.status}"] [data-board-card="${createIssue.number}"]`);
     record((await card.count()) === 1, `draw: the issue is a card in its status's column (${createIssue.status})`);
     if (assignee !== null) {
@@ -82,7 +90,7 @@ try {
     // The menu on the left: the list first, then this board, marked, and New board there.
     const nav = page.getByTestId('issues-nav');
     const items = await nav.locator('a, button').evaluateAll((all) => all.map((one) => one.textContent?.trim() ?? ''));
-    record(items[0] === 'Issues' && items.includes(marker) && items.at(-1)?.includes('New board'), `menu: Issues first, the board, then New board (${items.slice(0, 3).join(' | ')} … ${items.at(-1)})`);
+    record(items[0] === 'All issues' && items.includes(marker) && items.at(-1)?.includes('New board'), `menu: All issues first, the board, then New board (${items.slice(0, 3).join(' | ')} … ${items.at(-1)})`);
     record((await nav.locator(`[data-issues-nav-board="${createIssueBoard.id}"][aria-current="page"]`).count()) === 1, 'menu: the open board is marked');
     record((await page.getByTestId('boards').getByTestId('board-new').count()) === 0, 'menu: no New board over the board itself');
 
@@ -228,8 +236,11 @@ try {
     }
     if (onList) await listNav.locator(`[data-issues-nav-board="${createIssueBoard.id}"]`).waitFor({ timeout: 10_000 }).catch(() => undefined);
     const marked = onList ? await listNav.locator('[aria-current="page"]').allInnerTexts() : [];
-    if (!onList || marked[0] !== 'Issues') console.log('menu on the list:', onList, marked);
-    record(onList && marked[0] === 'Issues' && (await listNav.locator(`[data-issues-nav-board="${createIssueBoard.id}"]`).count()) === 1, 'menu: the issue list has it too, Issues marked and the board below');
+    if (!onList || marked[0] !== 'All issues') console.log('menu on the list:', onList, marked);
+    record(onList && marked[0] === 'All issues' && (await listNav.locator(`[data-issues-nav-board="${createIssueBoard.id}"]`).count()) === 1, 'menu: the issue list has it too, All issues marked and the board below');
+    // All issues first, then a line, then the boards.
+    const order = onList ? await listNav.evaluate((nav) => [...nav.children].map((el) => el.getAttribute('data-testid') ?? el.tagName.toLowerCase())) : [];
+    record(order[0] === 'issues-nav-issues' && order[1] === 'issues-nav-divider', `menu: All issues first, a line under it, then Boards (${order.slice(0, 3).join(', ')})`);
   }
 } finally {
   // A column the check added and did not get to remove.

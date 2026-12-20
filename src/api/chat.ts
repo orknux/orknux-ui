@@ -230,6 +230,26 @@ export async function fetchChatSessions(workspaceId: string): Promise<ChatSessio
 }
 
 /**
+ * Which of the caller's chats in the workspace have a turn being answered now -
+ * a model or an agent writing, My Claude Code being waited on, a turn the server
+ * woke by itself. Asked every few seconds for the list's working mark, so it is
+ * a query of its own rather than a field on the list. Empty from a server older
+ * than it, which answers the query with an error: that list has no working
+ * marks, as it never had.
+ */
+export async function fetchChatsAnswering(workspaceId: string): Promise<string[]> {
+  try {
+    const data = await graphql<{ chatsAnswering: string[] }>(
+      'query ChatsAnswering($workspaceId: ID!) { chatsAnswering(workspaceId: $workspaceId) }',
+      { workspaceId },
+    );
+    return data.chatsAnswering;
+  } catch {
+    return [];
+  }
+}
+
+/**
  * One chat, asked for by its own id.
  *
  * The list is fetched per workspace, which is no use to a page that has been

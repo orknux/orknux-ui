@@ -141,7 +141,7 @@ const readPage = () =>
     return {
       state: document.querySelector('[data-testid="task-state"]')?.textContent?.trim() ?? '',
       box: box !== null,
-      typing: box?.querySelector('input') !== null && box?.querySelector('input') !== undefined,
+      typing: box?.querySelector('input, textarea') != null,
       pending: pending?.querySelectorAll('li').length ?? 0,
       button: document.querySelector('[data-testid="task-message-send"]')?.textContent?.trim() ?? '',
       said: pending?.textContent ?? '',
@@ -184,6 +184,20 @@ await page.evaluate(() => {
 });
 
 // --- 2. it is sent, and drawn as something the agent has not read yet -------
+
+// Shift+Enter starts a new line in the box rather than sending it.
+{
+  const box = page.locator('[data-testid="task-message-box"]');
+  await box.click();
+  await page.keyboard.type('line one');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('line two');
+  await page.waitForTimeout(400);
+  const typed = await box.inputValue();
+  const before = await readPage();
+  console.log(`${typed === 'line one\nline two' && before.pending === 0 ? 'PASS' : 'FAIL'}: Shift+Enter starts a new line and sends nothing (${JSON.stringify({ typed, pending: before.pending })})`);
+  await box.fill('');
+}
 
 await page.locator('[data-testid="task-message-box"]').fill(MESSAGE);
 await page.locator('[data-testid="task-message"] button:text("Send")').click();

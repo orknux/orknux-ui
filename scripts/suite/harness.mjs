@@ -391,6 +391,16 @@ export async function saveEditor(page, saveTestId) {
 }
 
 export async function finish(browser, ...extras) {
+  /*
+   * A route still answering when the browser closes - a `route.fetch` for a
+   * list the page re-read as a turn ended - rejects with "Request context
+   * disposed", and that rejection, unhandled, ended the check before it said
+   * how it went. Every route is let go of first, its requests in flight with it.
+   */
+  for (const context of browser?.contexts() ?? []) {
+    await context.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+    for (const page of context.pages()) await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+  }
   await browser?.close().catch(() => {});
 
   const recorded = results.every(Boolean);

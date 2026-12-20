@@ -252,8 +252,15 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
 
   /** A provider whose Export was pressed, asked what its file holds; an administrator's alone, since only they may take its key. */
   const [exporting, setExporting] = useState<{ id: string; name: string } | null>(null);
-  /** A chosen file holding sealed keys, waiting for the password that opens them. */
-  const [sealedFile, setSealedFile] = useState<string | null>(null);
+  /**
+   * Chosen files holding sealed keys, each waiting in turn for the password
+   * that opens it: several files can be picked at once, and each sealed one is
+   * asked about by name.
+   */
+  const [sealedFiles, setSealedFiles] = useState<{ name: string; content: string }[]>([]);
+  const sealedFile = sealedFiles[0] ?? null;
+  /** What the files of one pick brought between them, so the note under the heading sums them. */
+  const picked = useRef<{ done: ModelImport; failed: string[] } | null>(null);
 
   function exportOne(provider: { id: string; name: string }, password?: string) {
     setTransferNote(null);
@@ -261,27 +268,49 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
       setTransferNote({ error: true, text: cause instanceof Error ? cause.message : t('Could not export the provider.'), card: 'providers' }));
   }
 
-  async function importFile(file: File) {
-    setTransferNote(null);
-    const content = await file.text().catch(() => null);
-    if (content === null) {
-      setTransferNote({ error: true, text: t('That file could not be read.'), card: transferCard });
-      return;
+  /** Adds what one file brought to the pick's total, and says the total. */
+  function tally(done: ModelImport | null, failedName: string | null) {
+    const sum = picked.current ?? { done: { providers: [], needsKey: [], models: [], skipped: [], keyed: [] }, failed: [] };
+    if (done !== null) {
+      sum.done = {
+        providers: [...sum.done.providers, ...done.providers],
+        needsKey: [...sum.done.needsKey, ...done.needsKey],
+        models: [...sum.done.models, ...done.models],
+        skipped: [...sum.done.skipped, ...done.skipped],
+        keyed: [...(sum.done.keyed ?? []), ...(done.keyed ?? [])],
+      };
     }
-    if (sealedKeys(content)) {
-      setSealedFile(content);
-      return;
+    if (failedName !== null) sum.failed.push(failedName);
+    picked.current = sum;
+    noteImported(sum.done, transferCard);
+    if (sum.failed.length > 0) {
+      setTransferNote((was) => ({ error: true, text: `${was?.text ?? ''}${was?.text ? ' · ' : ''}${tf('not imported: {files}', { files: sum.failed.join(', ') })}`, card: transferCard }));
     }
-    await importContent(content, undefined);
   }
 
-  async function importContent(content: string, password: string | undefined) {
+  async function importFiles(files: File[]) {
     setTransferNote(null);
+    picked.current = null;
+    const sealed: { name: string; content: string }[] = [];
+    for (const file of files) {
+      const content = await file.text().catch(() => null);
+      if (content === null) {
+        tally(null, file.name);
+        continue;
+      }
+      if (sealedKeys(content)) sealed.push({ name: file.name, content });
+      else await importContent(content, undefined, file.name);
+    }
+    if (sealed.length > 0) setSealedFiles(sealed);
+    load();
+  }
+
+  async function importContent(content: string, password: string | undefined, name: string) {
     try {
-      noteImported(await importModels(workspaceId, content, password), transferCard);
-      load();
+      tally(await importModels(workspaceId, content, password), null);
     } catch (cause) {
-      setTransferNote({ error: true, text: cause instanceof Error ? cause.message : t('Could not import the models.'), card: transferCard });
+      const why = cause instanceof Error ? cause.message : t('Could not import the models.');
+      tally(null, `${name} (${why})`);
     }
   }
 
@@ -577,11 +606,12 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
               ref={importRef}
               type="file"
               accept=".json,application/json"
+              multiple
               hidden
               onChange={(event) => {
-                const file = event.target.files?.[0];
+                const files = [...(event.target.files ?? [])];
                 event.target.value = '';
-                if (file !== undefined) void importFile(file);
+                if (files.length > 0) void importFiles(files);
               }}
               data-testid="models-import-file"
             />
@@ -623,12 +653,14 @@ export function WorkspaceModelsPage({ session, onSignOut }: WorkspaceModelsPageP
           }}
         />
         <ImportPasswordDialog
+          key={sealedFile?.name ?? 'none'}
           open={sealedFile !== null}
-          onCancel={() => setSealedFile(null)}
+          fileName={sealedFile?.name}
+          onCancel={() => setSealedFiles((waiting) => waiting.slice(1))}
           onImport={(password) => {
-            const content = sealedFile;
-            setSealedFile(null);
-            if (content !== null) void importContent(content, password);
+            const file = sealedFile;
+            setSealedFiles((waiting) => waiting.slice(1));
+            if (file !== null) void importContent(file.content, password, file.name).then(load);
           }}
         />
         <ModelTemplatesDialog
