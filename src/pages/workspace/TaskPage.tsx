@@ -27,6 +27,7 @@ import { CallLine } from '../../components/CallLine';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
+import { TaskProgress } from '../../components/TaskProgress';
 import { Markdown } from '../../components/Markdown';
 import { Thinking } from '../../components/Thinking';
 import { WorkspaceSidebar } from '../../components/WorkspaceSidebar';
@@ -354,6 +355,7 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
             <span className={styles.state} data-state={task.status} data-testid="task-state">
               {TASK_STATUS_LABEL[task.status]}
             </span>
+            {task.progressPercent != null && <> {' · '} <TaskProgress task={task} /></>}
             {' · '}
             {task.agentName ?? 'a model'}
             {' · '}

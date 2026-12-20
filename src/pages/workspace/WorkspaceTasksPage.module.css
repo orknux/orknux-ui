@@ -217,6 +217,7 @@
 .colTitle,
 .colWorker,
 .colState,
+.colProgress,
 .colTurns,
 .colWhen {
   padding: 0 var(--space-16);
@@ -242,6 +243,11 @@
 .colState {
   flex-shrink: 0;
   width: 120px;
+}
+
+.colProgress {
+  flex-shrink: 0;
+  width: 145px;
 }
 
 .colTurns {
@@ -354,7 +360,7 @@
 
   :has(> .tableHeader) > .tableHeader,
   :has(> .tableHeader) .row:not(.row .row) {
-    min-width: 840px;
+    min-width: 985px;
   }
 }
 
