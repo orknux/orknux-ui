@@ -74,6 +74,67 @@ const TEMPLATE_FIELDS = `
   contents { kind name } ofModels models ofIntegrations connections mcpServers
 `;
 
+export interface MarketTemplateInput {
+  slug: string;
+  summary: string;
+  version: string;
+  notes: string;
+  tags: string[];
+  envelope: string;
+}
+
+export async function publisherConfigured(): Promise<boolean> {
+  const data = await graphql<{ templatePublisherConfigured: boolean }>(
+    'query TemplatePublisher { templatePublisherConfigured }',
+  );
+  return data.templatePublisherConfigured;
+}
+
+export async function publishMarketTemplate(id: string, input: MarketTemplateInput, publisherToken?: string) {
+  return graphql<{ publishMarketTemplate: boolean }>(
+    `mutation PublishMarketTemplate($id: ID!, $input: MarketTemplateInput!, $publisherToken: String) {
+       publishMarketTemplate(id: $id, input: $input, publisherToken: $publisherToken)
+     }`,
+    { id, input, publisherToken },
+  );
+}
+
+export interface MarketTemplate {
+  slug: string;
+  name: string;
+  summary: string;
+  formatVersion: number;
+  description: string;
+  author: string;
+  tags: string[];
+  version: string;
+  published: string;
+  versions: { version: string; published: string; notes: string }[];
+}
+
+const MARKET_FIELDS = 'slug name summary description formatVersion author tags version published versions { version published notes }';
+
+export async function fetchMarketTemplates(): Promise<MarketTemplate[]> {
+  const data = await graphql<{ marketTemplates: MarketTemplate[] }>(
+    `query MarketTemplates { marketTemplates { ${MARKET_FIELDS} } }`,
+  );
+  return data.marketTemplates;
+}
+
+export type MarketRelease = MarketTemplate & { envelope: string };
+
+export async function fetchMarketRelease(slug: string, version: string, signal: AbortSignal): Promise<MarketRelease> {
+  const data = await graphql<{ marketTemplate: MarketRelease | null }>(
+    `query MarketTemplate($slug: String!, $version: String!) {
+       marketTemplate(slug: $slug, version: $version) { ${MARKET_FIELDS} envelope }
+     }`,
+    { slug, version },
+    signal,
+  );
+  if (!data.marketTemplate?.envelope) throw new Error(t('This release is no longer available.'));
+  return data.marketTemplate;
+}
+
 /** Every template, or only the ones carrying a kind. */
 export async function fetchComponentTemplates(holding?: ComponentKind): Promise<ComponentTemplate[]> {
   const data = await graphql<{ componentTemplates: ComponentTemplate[] }>(

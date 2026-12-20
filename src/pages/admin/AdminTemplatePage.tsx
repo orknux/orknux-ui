@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { PublishMarketTemplate } from './PublishMarketTemplate';
 import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
@@ -66,6 +67,8 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [published, setPublished] = useState(false);
 
   useEffect(() => {
     if (templateId === undefined) return;
@@ -368,6 +371,12 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
                     disabled={saving}
                   >{t('Download')}</button>
                 )}
+                {template?.usable && !template.ofModels && !template.ofIntegrations && (
+                  <button type="button" className={styles.secondaryButton} disabled={changed || saving}
+                    onClick={() => { setPublished(false); setPublishing(true); }}>
+                    {t('Publish to marketplace')}
+                  </button>
+                )}
               </div>
               {fileName !== '' && <p className={styles.fileName}>{fileName}</p>}
             </div>
@@ -399,6 +408,12 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
           )}
         </form>
       )}
+
+      {published && <p role="status">{t('Published to the marketplace.')}</p>}
+      {publishing && template && <PublishMarketTemplate template={template} onClose={done => {
+        setPublishing(false);
+        setPublished(done);
+      }} />}
 
       {!adding && loadError === null && template !== null && !owned && (
         <section className={styles.dangerCard}>

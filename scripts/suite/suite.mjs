@@ -6852,6 +6852,11 @@ export const TESTS = [
     /* Makes two boxes, a recipe catalog, a recipe and an agent, and removes them. */
   },
   {
+    name: 'template-marketplace-check',
+    what: 'Templates shows the exported workflow layout and installs the chosen marketplace release',
+    needs: ['workspace'],
+  },
+  {
     name: 'template-filters-check',
     what: 'Admin -> Templates filters by type and by source (Custom, Plugin, Built-in), each choice counted, and the title keeps its explanation in the hint',
     needs: ['workspace'],

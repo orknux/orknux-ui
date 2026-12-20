@@ -15,6 +15,22 @@
  * of English on an otherwise Polish screen.
  */
 export const PL: Record<string, string> = {
+  "Search templates": "Szukaj szablonów",
+  "Publish to marketplace": "Opublikuj w sklepie",
+  "Published to the marketplace.": "Opublikowano w sklepie.",
+  "Could not publish the template.": "Nie udało się opublikować szablonu.",
+  "Separate tags with commas": "Oddziel tagi przecinkami",
+  "Publisher token": "Token wydawcy",
+  "Replace publisher token (optional)": "Zmień token wydawcy (opcjonalnie)",
+  "Review exported JSON": "Sprawdź eksportowany plik JSON",
+  "Use a token with publish permission. After publishing, Orknux saves it encrypted for your account.": "Użyj tokenu z uprawnieniami do publikacji. Po publikacji Orknux zapisze zaszyfrowany token na Twoim koncie.",
+  "I reviewed this file for private content and want to publish it publicly.": "Sprawdzono plik pod kątem prywatnych treści. Chcę go udostępnić publicznie.",
+  "Workflow layout": "Układ przepływu pracy",
+  "No matching templates.": "Brak pasujących szablonów.",
+  "This release is no longer available.": "Ta wersja nie jest już dostępna.",
+  "Could not install the template.": "Nie udało się zainstalować szablonu.",
+  "Invalid template file.": "Nieprawidłowy plik szablonu.",
+  "Local name": "Nazwa lokalna",
   // What sort of grant an agent asks for, on the card in the chat.
   "built-in tool": "narzędzie wbudowane",
   "workspace tool": "narzędzie obszaru roboczego",
