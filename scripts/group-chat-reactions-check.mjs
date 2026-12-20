@@ -201,6 +201,16 @@ try {
     `a message naming the reader, drawn as Markdown on their page, marks their name as theirs (${JSON.stringify(named)})`,
   );
 
+  // On a line that names the reader the row is drawn in amber; the actions hang below it, never inside it (#60).
+  const amberRow = page.locator('[data-testid="group-chat-message"][data-for-me="true"]').filter({ hasText: back }).last();
+  await amberRow.hover();
+  const underAmber = await amberRow.evaluate((row) => {
+    const actions = row.querySelector('[data-reaction-picker]')?.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    return actions ? { below: Math.round(actions.top - box.bottom), right: Math.round(box.right - actions.right) } : null;
+  });
+  record(underAmber !== null && underAmber.below >= 0 && underAmber.below <= 12, `on a line naming the reader the actions sit below its amber row, not on it (${JSON.stringify(underAmber)})`);
+
   /* ----------------------------------------------------------- reactions */
 
   record(await openPicker(page, back), 'hovering a message shows the reaction button, and it opens the picker');
