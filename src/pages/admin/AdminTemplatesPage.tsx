@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { TemplateMarketplace } from './TemplateMarketplace';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import type { SessionUser } from '../../api/session';
@@ -84,6 +85,7 @@ function sourceLabel(source: TemplateSource): string {
 
 export function AdminTemplatesPage({ session, onSignOut }: AdminTemplatesPageProps) {
   const [templates, setTemplates] = useState<ComponentTemplate[] | null>(null);
+  const [marketOpen, setMarketOpen] = useState(false);
   const [order, ascending, sortBy] = useTableSort<'NAME' | 'HOLDS' | 'FORMAT' | 'WHO' | 'CREATED' | 'UPDATED'>(
     'admin-templates',
     'NAME',
@@ -175,6 +177,14 @@ export function AdminTemplatesPage({ session, onSignOut }: AdminTemplatesPagePro
             </span>
           </h1>
         </div>
+        <button className={styles.addTemplate} onClick={() => setMarketOpen(true)}>{t('Marketplace')}</button>
+        {marketOpen && <TemplateMarketplace
+          onClose={() => setMarketOpen(false)}
+          onInstalled={() => {
+            setMarketOpen(false);
+            load();
+          }}
+        />}
         <Link className={styles.addTemplate} to="/admin/templates/new">
           <img src={plusIcon} alt="" width={14} height={14} />
           {t('New Template')}

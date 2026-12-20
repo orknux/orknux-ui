@@ -74,6 +74,88 @@ const TEMPLATE_FIELDS = `
   contents { kind name } ofModels models ofIntegrations connections mcpServers
 `;
 
+export interface MarketTemplateInput {
+  slug: string;
+  summary: string;
+  version: string;
+  notes: string;
+  tags: string[];
+  envelope: string;
+}
+
+export async function publishingEnabled() {
+  const data = await graphql<{ templatePublishingEnabled: boolean }>(
+    'query TemplatePublishing { templatePublishingEnabled }',
+  );
+  return data.templatePublishingEnabled;
+}
+
+export async function setPublishingEnabled(enabled: boolean) {
+  const data = await graphql<{ setTemplatePublishingEnabled: boolean }>(
+    'mutation SetTemplatePublishing($enabled: Boolean!) { setTemplatePublishingEnabled(enabled: $enabled) }',
+    { enabled },
+  );
+  return data.setTemplatePublishingEnabled;
+}
+
+export interface TemplateSubmission {
+  id: string;
+  confirmUrl: string;
+  expires: string;
+}
+
+export async function submitMarketTemplate(id: string, input: MarketTemplateInput) {
+  const data = await graphql<{ submitMarketTemplate: TemplateSubmission }>(
+    'mutation SubmitMarketTemplate($id: ID!, $input: MarketTemplateInput!) { submitMarketTemplate(id: $id, input: $input) { id confirmUrl expires } }',
+    { id, input },
+  );
+  return data.submitMarketTemplate;
+}
+
+export async function submissionStatus(id: string) {
+  const data = await graphql<{ templateSubmissionStatus: { status: string; error: string | null } }>(
+    'query TemplateSubmissionStatus($id: String!) { templateSubmissionStatus(id: $id) { status error } }',
+    { id },
+  );
+  return data.templateSubmissionStatus;
+}
+
+export interface MarketTemplate {
+  slug: string;
+  name: string;
+  summary: string;
+  formatVersion: number;
+  description: string;
+  author: string;
+  tags: string[];
+  version: string;
+  published: string;
+  versions: { version: string; published: string; notes: string }[];
+}
+
+const MARKET_FIELDS = 'slug name summary description formatVersion author tags version published versions { version published notes }';
+
+export async function fetchMarketTemplates(): Promise<MarketTemplate[]> {
+  const data = await graphql<{ marketTemplates: MarketTemplate[] }>(
+    `query MarketTemplates { marketTemplates { ${MARKET_FIELDS} } }`,
+  );
+  return data.marketTemplates;
+}
+
+export type MarketRelease = MarketTemplate & { envelope: string };
+
+export async function fetchMarketRelease(slug: string, version: string, signal: AbortSignal): Promise<MarketRelease> {
+  const data = await graphql<{ marketTemplate: MarketRelease | null }>(
+    `query MarketTemplate($slug: String!, $version: String!) {
+       marketTemplate(slug: $slug, version: $version) { ${MARKET_FIELDS} envelope }
+     }`,
+    { slug, version },
+    signal,
+  );
+  if (!data.marketTemplate?.envelope) throw new Error(t('This release is no longer available.'));
+  return data.marketTemplate;
+}
+
 /** Every template, or only the ones carrying a kind. */
 export async function fetchComponentTemplates(holding?: ComponentKind): Promise<ComponentTemplate[]> {
   const data = await graphql<{ componentTemplates: ComponentTemplate[] }>(
