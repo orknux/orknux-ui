@@ -63,7 +63,8 @@ if (madeBox !== null) await graphql(`mutation ($id: ID!) { deleteBox(id: $id) }`
 
 await page.goto(`${BASE}/workspace/${WORKSPACE}/integrations`, { waitUntil: 'domcontentloaded' });
 record(await drawn(page, 'MCP Servers'), 'the integrations page opens');
-await page.getByRole('button', { name: '+ Add Server' }).click();
+// The workspace's own card: Private MCP Servers under it has a + Add Server too.
+await page.locator('#mcp-servers').locator('xpath=ancestor::section[1]').getByRole('button', { name: '+ Add Server', exact: true }).click();
 const mcpAddress = page.locator('#mcp-server-address');
 const mcpPlaceholder = (await mcpAddress.getAttribute('placeholder').catch(() => null)) ?? '';
 record(!mcpPlaceholder.includes('://'), `the MCP placeholder does not ask for a scheme ("${mcpPlaceholder}")`);

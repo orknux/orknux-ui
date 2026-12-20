@@ -1759,7 +1759,15 @@ export const TESTS = [
   {
     name: 'slack-thread-links-check',
     what: "the Slack plugin's Admin page Thread Links: one row per linked pair of threads in every workspace, a workspace filter and a search, inset from the card",
-    needs: [],
+    needs: ['fixture'],
+    ci: false,
+    /*
+     * Needs the Slack plugin (1.45.0 or later) loaded, because the page it
+     * drives is the plugin's own and only its `links` answer is stood in for.
+     * The plugin lives in orknux-extension and CI's installation is built from
+     * nothing and loads none, so there it can only ever report the plugin
+     * missing. Run it where the plugin is loaded.
+     */
   },
   {
     name: 'memory-export-check',

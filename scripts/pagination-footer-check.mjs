@@ -232,6 +232,8 @@ const LISTS = [
   { file: 'ErrorsReport.tsx', path: null, title: 'Reports', unit: 'errors', sourceOnly: true, column: null },
   // The Flags report: one answer somebody flagged a row.
   { file: 'FlagsReport.tsx', path: null, title: 'Reports', unit: 'flags', sourceOnly: true, column: null },
+  // The Models report: tokens by model, one model a row.
+  { file: 'ModelUsageReport.tsx', path: null, title: 'Reports', unit: 'models', sourceOnly: true, column: null },
   // Research is its own word in the singular; empty until somebody has run one, as CI's fixture is.
   // The Tools and Boxes reports: a row is a tool or box with an agent and a workspace, so neither noun alone fits.
   { file: 'UseReport.tsx', path: null, title: 'Reports', unit: 'rows', sourceOnly: true, column: null },

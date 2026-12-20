@@ -1239,7 +1239,8 @@ try {
    * be made here so that a panel reading only the parameter's name would be
    * caught answering about it. Since the server's d1ed8ce4 ("Refuse a message
    * action on a connection that cannot send one") such an action cannot exist:
-   * a message goes through Slack or is refused on save. So what is asserted is
+   * a message goes through Slack - or Teams, since 1.7.0 - or is refused on
+   * save. So what is asserted is
    * the refusal - the reason there is no non-Slack `target` for a panel to be
    * asked about - and the panel's half of it below went with the action.
    */
@@ -1262,7 +1263,7 @@ try {
     (failure) => String(failure.message ?? failure),
   );
   record(
-    refused !== null && /Slack connection/.test(refused),
+    refused !== null && /Slack (or Teams )?connection/.test(refused),
     `a send through the mail server is refused, so no node can bind a target that is not Slack's (${refused ?? 'it was saved'})`,
   );
 

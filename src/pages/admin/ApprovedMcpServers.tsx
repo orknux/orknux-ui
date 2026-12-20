@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { deleteApprovedMcpServer, fetchApprovedMcpServers, saveApprovedMcpServer } from '../../api/personalMcp';
 import type { ApprovedMcpServer, McpAuthType } from '../../api/personalMcp';
+import { Select } from '../../components/Select';
 import { t } from '../../i18n';
 import own from '../preferences/MyMcpServers.module.css';
 
@@ -89,13 +90,13 @@ export function ApprovedMcpServers() {
         <input className={own.input} placeholder={t('Name')} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} aria-label={t('Name')} />
         <input className={own.input} placeholder="https://mcp.example.com/mcp" value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} aria-label={t('Address')} />
         <input className={own.input} placeholder={t('What it is for, in a sentence')} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} aria-label={t('Description')} />
-        <select className={own.input} value={form.authType} onChange={(event) => setForm({ ...form, authType: event.target.value as McpAuthType })} aria-label={t('Authentication')}>
+        <Select className={own.input} value={form.authType} onChange={(picked) => setForm({ ...form, authType: picked as McpAuthType })} aria-label={t('Authentication')}>
           {AUTH.map((one) => (
             <option key={one} value={one}>
               {one}
             </option>
           ))}
-        </select>
+        </Select>
         <div className={own.row}>
           <button type="button" className={own.small} onClick={() => void save()} disabled={form.name.trim() === '' || form.address.trim() === ''} data-testid="approved-mcp-save">
             {editing === null ? t('Approve') : t('Save')}

@@ -20,7 +20,8 @@ const ADDRESS = 'http://127.0.0.1:9/rpc';
 
 await page.goto(`${BASE}/workspace/${WORKSPACE}/integrations`, { waitUntil: 'domcontentloaded' });
 await drawn(page, 'MCP Servers');
-await page.getByRole('button', { name: '+ Add Server' }).click();
+// The workspace's own card: Private MCP Servers under it has a + Add Server too.
+await page.locator('#mcp-servers').locator('xpath=ancestor::section[1]').getByRole('button', { name: '+ Add Server', exact: true }).click();
 await page.locator('#mcp-server-name').fill(NAME);
 await page.locator('#mcp-server-address').fill(ADDRESS);
 

@@ -75,6 +75,12 @@ async function settled(want) {
   return now;
 }
 
+/** Until the page has closed the picker after a choice, which it does once it has reloaded its chats. */
+const pickerClosed = () =>
+  page
+    .waitForFunction(() => document.querySelector('[data-testid="chat-picker"]')?.getAttribute('aria-expanded') !== 'true', null, { timeout: 15_000 })
+    .catch(() => undefined);
+
 const onModel = (now) => now?.agentId === null && now?.modelId === model.id;
 
 /** Chooses this model's entry, opening the picker first unless it is open; answers whether the entry was there to choose. */
@@ -138,10 +144,18 @@ try {
   );
   const agent = agents.workspaceAgents.content.find((one) => one.enabled && one.modelId !== null);
   if (agent !== undefined) {
+    await pickerClosed();
     await page.locator('[data-testid="chat-picker"]').click();
     await page.locator(`[data-picker-entry="${agent.id}"]`).click();
     const onAgent = await settled((now) => now?.agentId === agent.id);
     record(onAgent?.agentId === agent.id, `choosing an agent moves the chat onto it (${JSON.stringify(onAgent)})`);
+    /*
+     * The server has it before the page does: the picker closes only once the
+     * page has reloaded its chats. Choosing again before then found the entry
+     * in a list about to close, and clicked it as it went - CI's 1.7.0 run
+     * timed out on exactly that. So the page is waited for too.
+     */
+    await pickerClosed();
     await chooseModel();
     const back = await settled(onModel);
     record(onModel(back), `choosing the model again takes the agent off again (${JSON.stringify(back)})`);
