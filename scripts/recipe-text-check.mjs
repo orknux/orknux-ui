@@ -75,7 +75,13 @@ try {
   // Written whole, as a paste is: typed, the list would take each Enter.
   await area.fill(`${await area.inputValue()}\nThen {{param:repo_url\nAnd {{params:repo_url}} and {{param:nobody}} and {{param:git_token}}\n`);
   const said = await page.locator('[data-recipe-text-problems]').innerText().catch(() => '');
-  record(/Line 3\b[\s\S]*not closed/.test(said), `check: an unclosed one is said, by line (${said.split('\n')[0]})`);
+  /*
+   * By line: since 1.6.2 a problem shows what was written, and its line is the
+   * title of the button that goes there - "Line 74" named a line nobody could
+   * count once the text wraps.
+   */
+  const unclosed = await page.locator('[data-recipe-text-problems] li', { has: page.locator('button[title="Line 3"]') }).innerText().catch(() => '');
+  record(/not closed/.test(unclosed), `check: an unclosed one is said, by line (${unclosed.replace(/\s+/g, ' ')})`);
   record(said.includes('without the s'), 'check: {{params: is said to be misspelt');
   record(said.includes('nobody is not one of'), 'check: a name the recipe does not declare is said');
   record(said.includes('$GIT_TOKEN'), 'check: a secret written into the text is said, with what to write instead');

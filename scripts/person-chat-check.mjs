@@ -83,12 +83,19 @@ try {
   const person = page.locator(`[data-picker-entry="person:${MATE}"]`);
   const personText = (await person.innerText().catch(() => '')).replace(/\s+/g, ' ');
   record(personText.includes(MATE_NAME) && /Person|Osoba/.test(personText), `the picker lists the workspace's people, a row saying Person ("${personText}")`);
-  const agentRows = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-picker-entry]')]
-      .filter((one) => !one.getAttribute('data-picker-entry').startsWith('person:') && one.getAttribute('data-picker-entry') !== 'claude-code')
-      .map((one) => one.querySelector('[data-kind-tag]')?.getAttribute('data-kind-tag') ?? null),
-  );
+  /*
+   * Since 1.7.0 the workspace's chat models are offered too, as `model:<id>`
+   * rows tagged Model; an agent's row is the one keyed by its bare id.
+   */
+  const tagsOf = (prefix) =>
+    page.evaluate((prefix) =>
+      [...document.querySelectorAll('[data-picker-entry]')]
+        .filter((one) => (prefix === '' ? /^\d+$/.test(one.getAttribute('data-picker-entry')) : one.getAttribute('data-picker-entry').startsWith(prefix)))
+        .map((one) => one.querySelector('[data-kind-tag]')?.getAttribute('data-kind-tag') ?? null), prefix);
+  const agentRows = await tagsOf('');
   record(agentRows.length > 0 && agentRows.every((one) => one === 'AGENT'), `and every agent's row says Agent (${JSON.stringify(agentRows)})`);
+  const modelRows = await tagsOf('model:');
+  record(modelRows.every((one) => one === 'MODEL'), `and every model's row says Model (${JSON.stringify(modelRows)})`);
   const order = await page.evaluate(() => [...document.querySelectorAll('[data-picker-entry]')].map((one) => one.getAttribute('data-picker-entry').startsWith('person:')));
   record(order.indexOf(true) > order.lastIndexOf(false), 'agents first, then people');
   const self = await page.locator(`[data-picker-entry="person:${USER}"]`).count();

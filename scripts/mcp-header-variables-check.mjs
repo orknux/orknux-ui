@@ -68,7 +68,8 @@ try {
 
   // The add dialog: the same switch on a new row.
   await page.goto(`${BASE}/workspace/${WORKSPACE}/integrations`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: '+ Add Server' }).click({ timeout: 20_000 }).catch(() => undefined);
+  // The workspace's own card: Private MCP Servers under it has a + Add Server too.
+  await page.locator('#mcp-servers').locator('xpath=ancestor::section[1]').getByRole('button', { name: '+ Add Server', exact: true }).click({ timeout: 20_000 }).catch(() => undefined);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Add Header' }).click({ timeout: 10_000 }).catch(() => undefined);
   record((await dialog.getByRole('group', { name: 'Header 1 source' }).count()) === 1, 'the Add Server dialog offers Value and Reference too');

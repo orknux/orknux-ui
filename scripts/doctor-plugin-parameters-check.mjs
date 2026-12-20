@@ -47,11 +47,13 @@ try {
   await tree.waitFor({ timeout: 5_000 }).catch(() => undefined);
   record((await tree.count()) === 1, 'the card draws a list, not one sentence');
 
-  const link = tree.locator(':scope > li > a', { hasText: workspace.name }).first();
+  // By its whole name: on CI the second worker's copy is "Northwind Support #2", which holds the first's name too.
+  const exactly = new RegExp(`^${workspace.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+  const link = tree.locator(':scope > li > a').filter({ hasText: exactly }).first();
   record((await link.count()) === 1, `the workspace ${workspace.name} is an entry of it`);
   record((await link.getAttribute('href').catch(() => null)) === `/workspace/${WORKSPACE}/plugins`, 'linking its Plugins page');
   // `has` is read from inside each item, so it names the link from there and not from the tree.
-  const entry = tree.locator(':scope > li').filter({ has: page.locator(':scope > a', { hasText: workspace.name }) });
+  const entry = tree.locator(':scope > li').filter({ has: page.locator(':scope > a', { hasText: exactly }) });
   const plugin = entry.locator('li', { hasText: KEY }).first();
   record((await plugin.count()) === 1, 'under it, the plugin');
   record((await plugin.locator('li', { hasText: 'scratchToken' }).count()) === 1, 'and under that, the parameter it lacks');

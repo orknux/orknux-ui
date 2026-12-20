@@ -28,14 +28,15 @@ const said = "the team's Confluence, read only";
 
 // ---- the add dialog ---------------------------------------------------------
 await page.goto(integrations, { waitUntil: 'domcontentloaded' });
-await page.getByRole('button', { name: '+ Add Server', exact: true }).click();
+// The workspace's own card: Private MCP Servers under it has a + Add Server too.
+await page.locator('#mcp-servers').locator('xpath=ancestor::section[1]').getByRole('button', { name: '+ Add Server', exact: true }).click();
 const describe = page.locator('#mcp-server-description');
 record(await describe.waitFor({ timeout: 20_000 }).then(() => true).catch(() => false), 'the add dialog has a Description');
 await page.locator('#mcp-server-name').fill(name);
 await page.locator('#mcp-server-address').fill('http://wiki.example.invalid/mcp');
 await describe.fill(said);
 await chooseOption(page, '#mcp-server-auth', 'NONE');
-await page.locator('button[type="submit"]', { hasText: 'Add Server' }).click();
+await page.locator('dialog[open] button[type="submit"]', { hasText: 'Add Server' }).click();
 await page.waitForTimeout(1_500);
 const made = (await listed()).find((one) => one.name === name);
 record(made?.description === said, `the server stores it (${made?.description})`);

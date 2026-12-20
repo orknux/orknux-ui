@@ -355,7 +355,7 @@ try {
     const texts = Object.fromEntries(offered.map((one) => [one.value, one.text]));
     record(
       offered.map((one) => one.value).join('|') ===
-        '|SLACK|SMTP|IMAP|SMPP|REDDIT|HTTP|prometheus/server|confluence/wiki|mediawiki/wiki',
+        '|SLACK|TEAMS|SMTP|IMAP|SMPP|REDDIT|HTTP|prometheus/server|confluence/wiki|mediawiki/wiki',
       `dialog: core kinds first, then the plugins' (${offered.map((one) => one.value).join(', ')})`,
     );
     record(texts['prometheus/server'] === 'Prometheus server', `dialog: a kind is offered by its label (${texts['prometheus/server']})`);

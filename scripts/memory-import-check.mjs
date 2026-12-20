@@ -49,7 +49,17 @@ try {
   record((await into.count()) === 1, 'the open catalog has an import button beside its name');
   if ((await into.count()) === 1) {
     await into.click();
-    const named = await page.locator('[data-memory-import-catalog]').inputValue().catch(() => '');
+    /*
+     * The field is filled by the effect that opens the dialog, a render after
+     * the click, and the input is in the page closed too - read at once it is
+     * the closed dialog's empty value. Waited for, open and filled.
+     */
+    const field = page.locator('dialog[open] [data-memory-import-catalog]');
+    await field.waitFor({ timeout: 10_000 }).catch(() => undefined);
+    await page
+      .waitForFunction((name) => document.querySelector('dialog[open] [data-memory-import-catalog]')?.value === name, home.name, { timeout: 5_000 })
+      .catch(() => undefined);
+    const named = await field.inputValue().catch(() => '');
     record(named === home.name, `the dialog imports into the open catalog (${named})`);
     const csv = Buffer.from(`title,content\n"Rota ${stamp}","Monday: Ola, Tuesday: Ben"\n"Wifi ${stamp}","guest / tea"\n`);
     const said = await imported({ name: 'rota.csv', mimeType: 'text/csv', buffer: csv });

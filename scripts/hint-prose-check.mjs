@@ -1145,6 +1145,61 @@ const IN_THE_OPEN = [
     because: 'status',
     why: 'the state of the list just narrowed, so an empty list is not read as no templates at all',
   },
+  // ---- Added in 1.6 and 1.7 -------------------------------------------------
+  {
+    file: 'src/components/ClaudeCodeGuide.tsx',
+    says: 'Paste one line into any Claude Code session.',
+    because: 'label',
+    why: "the short way's own sentence, above the button that makes the line: like every step of this guide, the sentence is the step",
+  },
+  {
+    file: 'src/components/ClaudeCodeGuide.tsx',
+    says: 'What Claude Code will follow',
+    because: 'label',
+    why: 'the text of a link to the setup file the pasted line points Claude Code at, not an explanation of a field',
+  },
+  {
+    file: 'src/pages/admin/ModelUsageReport.tsx',
+    says: 'Nothing recorded in this period.',
+    because: 'status',
+    why: 'the models report empty, in place of an empty table, as the other reports say',
+  },
+  {
+    file: 'src/pages/workspace/MemoryImportDialog.tsx',
+    says: 'Delete memories the file does not hold',
+    because: 'label',
+    why: "the checkbox's own name",
+  },
+  {
+    file: 'src/pages/workspace/ScratchpadExportDialog.tsx',
+    says: 'With the transcript, the pads go under scratchpads/ in one .zip.',
+    because: 'status',
+    why: 'the result of a choice the reader just made: drawn only while the transcript is ticked, saying what that does to the download',
+  },
+  {
+    file: 'src/pages/workspace/WorkspaceBoxesPage.tsx',
+    says: 'There are no boxes yet.',
+    because: 'status',
+    why: 'an empty list of boxes, in place of the list, saying who can fill it',
+  },
+  {
+    file: 'src/pages/workspace/WorkspaceMemoryPage.tsx',
+    says: 'Only you see this.',
+    because: 'status',
+    why: "the state of the catalog open: it is the reader's personal one, which nobody else sees and agents use only in their own conversations",
+  },
+  {
+    file: 'src/pages/workspace/WorkspaceMemoryPage.tsx',
+    says: 'Nothing written down here yet.',
+    because: 'status',
+    why: 'an empty catalog, in place of an empty list',
+  },
+  {
+    file: 'src/pages/workspace/WorkspaceBoardsPage.tsx',
+    says: 'No matching issues outside this column.',
+    because: 'status',
+    why: 'what the search for an issue to add to a column found: nothing, in place of an empty list',
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -1209,6 +1264,22 @@ function pastBraces(src, i) {
     }
     if (c === '/' && src[i + 1] === '/') {
       i = src.indexOf('\n', i) + 1;
+      continue;
+    }
+    /*
+     * JSX inside the expression - `cond ? (<>…</>) : …`, `list.map((x) => <li>…`
+     * - is walked as JSX, where a quote is only a quote: the apostrophe in
+     * "the chat's total" was otherwise read as a string opening and carried the
+     * walk hundreds of lines on. An element is told from a generic by what is
+     * before it - `(`, `?`, `:`, `,`, `&&`, `||` or `=>` start JSX, an
+     * identifier (`Record<string, …>`) does not.
+     */
+    if (c === '<' && src[i + 1] === '>') {
+      i = pastFragment(src, i + 2, src.length) + 3;
+      continue;
+    }
+    if (c === '<' && /[A-Za-z]/.test(src[i + 1] ?? '') && /(?:[(?:,{]|&&|\|\||=>|\breturn)\s*$/.test(src.slice(Math.max(0, i - 12), i))) {
+      i = pastElement(src, i);
       continue;
     }
     if (c === '{') depth += 1;
@@ -1333,8 +1404,14 @@ function pastFragment(src, from, to) {
       i = pastElement(src, i);
       continue;
     }
-    if (src[i] === '"' || src[i] === "'" || src[i] === '`') {
-      i = pastString(src, i);
+    /*
+     * Text between the tags is JSX text, where a quote is a quote: "the chat's
+     * total" is an apostrophe, and reading it as the start of a string ran the
+     * walk hundreds of lines past the fragment. Only inside braces is a quote
+     * the start of a string, and `pastBraces` knows that.
+     */
+    if (src[i] === '{') {
+      i = pastBraces(src, i);
       continue;
     }
     i += 1;

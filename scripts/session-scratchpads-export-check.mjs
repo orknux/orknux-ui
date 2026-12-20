@@ -73,9 +73,38 @@ if (chosen === null) {
         if ((await pads.count()) === 0) return null;
         await pads.check();
         if (!transcript) await dialog.locator('[data-session-export-transcript]').uncheck();
-        for (const name of untick) await dialog.locator(`[data-scratchpad-export-pad="${name}"]`).uncheck();
+        for (const name of untick) {
+          const row = dialog.locator(`[data-scratchpad-export-pad="${name}"]`);
+          if (!(await row.waitFor({ timeout: 10_000 }).then(() => true, () => false))) {
+            const listed = await dialog.locator('[data-scratchpad-export-pad]').evaluateAll((all) => all.map((one) => one.getAttribute('data-scratchpad-export-pad')));
+            record(false, `the dialog lists ${name} to untick (${JSON.stringify(listed)}) ${JSON.stringify((await dialog.innerText()).slice(0, 600))}`);
+            await page.keyboard.press('Escape');
+            return null;
+          }
+          await row.uncheck();
+        }
         if (flat) await dialog.locator('[data-scratchpad-export-folders]').uncheck();
-        const [download] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }), dialog.locator('[data-scratchpad-export-download]').click()]);
+        const asked = [];
+        const heard = (response) => {
+          if (/\/api\/sessions\/\d+\/(scratchpads|export)\.zip/.test(response.url())) asked.push(`${response.request().method()} ${response.status()}`);
+        };
+        page.on('response', heard);
+        const [download] = await Promise.all([
+          page.waitForEvent('download', { timeout: 15_000 }).catch(() => null),
+          dialog.locator('[data-scratchpad-export-download]').click(),
+        ]);
+        page.off('response', heard);
+        /*
+         * No download is a failure with a reason rather than a timeout thrown
+         * out of the run: CI's 1.7.0 run stopped here on its research session's
+         * pads alone and said nothing about what the server answered.
+         */
+        if (download === null) {
+          const enabled = await dialog.locator('[data-scratchpad-export-download]').isEnabled().catch(() => null);
+          record(false, `a download arrives (${JSON.stringify({ untick, flat, transcript, asked, dialogStillOpen: await dialog.isVisible(), downloadEnabled: enabled })})`);
+          if (await dialog.isVisible()) await page.keyboard.press('Escape');
+          return null;
+        }
         const bytes = readFileSync(await download.path());
         return { name: download.suggestedFilename(), bytes, inside: entries(bytes) };
       }
