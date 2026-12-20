@@ -2948,6 +2948,18 @@ export const TESTS = [
     /* Makes its own wireframe and removes it; the model's answer is answered here, since CI has none. */
   },
   {
+    name: 'wireframe-viewport-check',
+    what: 'each wireframe remembers its zoom and position after reload, in a new tab and after visiting another; a new wireframe fits, Fit is remembered, and unavailable or invalid storage is safe',
+    needs: ['workspace'],
+    /* Makes two wireframes and removes them. */
+  },
+  {
+    name: 'diagram-viewport-check',
+    what: 'a diagram remembers its zoom and position after reload and in a new tab, another starts fitted, and a node link still centres that node',
+    needs: ['workspace'],
+    /* Makes two diagrams and removes them. */
+  },
+  {
     name: 'function-editor-check',
     what: "the function editor fills the window - details, code, chat, left to right, no menu and no floating Ask AI; auto-completion on by default beside the wand, remembered, drawn as ghost text Tab takes; the chat's rewrite offered with Accept and taken into a function not created yet",
     needs: ['workspace'],

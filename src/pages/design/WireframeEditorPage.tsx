@@ -191,6 +191,30 @@ const POLISH: Idea = {
 /** The conversation is kept for the length of the browser tab, so a reload does not lose it. */
 const talkKey = (id: string) => `orknux.wireframe.talk.${id}`;
 const modelKey = (workspaceId: string) => `orknux.wireframe.model.${workspaceId}`;
+const viewKey = (id: string) => `orknux.wireframe.view.${id}`;
+
+/** A view is a browser convenience, never part of the shared wireframe. */
+function readView(id: string): View | null {
+  try {
+    const held: unknown = JSON.parse(window.localStorage.getItem(viewKey(id)) ?? 'null');
+    if (held === null || typeof held !== 'object') return null;
+    const { x, y, zoom } = held as Partial<View>;
+    if (typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y)
+      || typeof zoom !== 'number' || !Number.isFinite(zoom) || zoom < ZOOM_LEAST || zoom > ZOOM_MOST) return null;
+    return { x, y, zoom };
+  } catch {
+    // Private browsing or a disabled store: start fitted, as before.
+    return null;
+  }
+}
+
+function keepView(id: string, view: View) {
+  try {
+    window.localStorage.setItem(viewKey(id), JSON.stringify(view));
+  } catch {
+    // A browser that keeps nothing still lets the person move the canvas.
+  }
+}
 
 /** The editor as the routes hold it: one page per wireframe, so another one opens afresh. */
 export function WireframeEditorRoute(props: WireframeEditorPageProps) {
@@ -221,7 +245,10 @@ export function WireframeEditorPage({ session, onSignOut }: WireframeEditorPageP
   const [saved, setSaved] = useState('[]');
   const [selected, setSelected] = useState<string[]>([]);
   const [tool, setTool] = useState<Tool>('select');
-  const [view, setView] = useState<View>({ x: 40, y: 40, zoom: 1 });
+  // Read once before any canvas update, and hold the result until the drawing arrives.
+  const [restoredView] = useState<View | null>(() => readView(wireframeId));
+  const [view, setView] = useState<View>(() => restoredView ?? { x: 40, y: 40, zoom: 1 });
+  const [viewReady, setViewReady] = useState(restoredView !== null);
   const [past, setPast] = useState<WireframeElement[][]>([]);
   const [future, setFuture] = useState<WireframeElement[][]>([]);
   const [gesture, setGesture] = useState<Gesture | null>(null);
@@ -351,8 +378,8 @@ export function WireframeEditorPage({ session, onSignOut }: WireframeEditorPageP
     setSelected((held) => held.filter((id) => drawn.some((one) => one.id === id)));
     if (!fitted.current) {
       fitted.current = true;
-      // After the canvas has its size.
-      window.requestAnimationFrame(() => fit(drawn));
+      // A new wireframe is fitted after the canvas has its size; a remembered view is already in state.
+      if (restoredView === null) window.requestAnimationFrame(() => fit(drawn));
     }
   }
 
@@ -416,7 +443,14 @@ export function WireframeEditorPage({ session, onSignOut }: WireframeEditorPageP
 
   // -- The view -----------------------------------------------------------
 
+  // Keep every settled React view, including Fit, a wheel pan or a drag. A
+  // placeholder before the first fit must never overwrite a remembered view.
+  useEffect(() => {
+    if (wireframe !== null && viewReady) keepView(wireframe.id, view);
+  }, [wireframe, view, viewReady]);
+
   function fit(drawn: WireframeElement[] = elements) {
+    setViewReady(true);
     const area = canvasRef.current?.getBoundingClientRect();
     const bounds = boundsOf(drawn);
     if (area === undefined || bounds === null) {
