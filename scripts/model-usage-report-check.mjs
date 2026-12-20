@@ -22,7 +22,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const dayOf = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const filter = { from: dayOf(new Date(Date.now() - 29 * 86_400_000)), to: dayOf(new Date()) };
 const REPORT = `query($filter: UsageReportFilter, $size: Int) {
-  modelUsageReport(filter: $filter, size: $size) { total calls rows { id name modelId calls } }
+  modelUsageReport(filter: $filter, size: $size) { total calls rows { id name modelId providerId providerWorkspaceId providerName workspaceId workspaceName calls } }
 }`;
 const { modelUsageReport: report } = await graphql(REPORT, { filter, size: 200 });
 
@@ -76,6 +76,39 @@ if (report.total === 0) {
   record(shown === Math.min(report.total, 25), `a row per model, a page of them (${shown} of ${report.total})`);
   const ids = await rows.evaluateAll((all) => all.map((one) => one.getAttribute('data-model')));
   record(ids[0] === report.rows[0].id, `biggest first, as the server orders it (${ids[0]} against ${report.rows[0].id})`);
+
+  /* ---- the model, its provider and its workspace are links to their pages ---- */
+
+  const linked = report.rows.find((one) => one.name !== null && one.providerId !== null && one.providerWorkspaceId !== null && one.workspaceName !== null);
+  if (linked === undefined) {
+    console.log('NOTE: the link half needs a model whose provider and workspace are still there; none in the period');
+  } else {
+    const row = table.locator(`[data-testid="model-usage-row"][data-model="${linked.id}"]`);
+    const modelHref = await row.locator('[data-model-link]').getAttribute('href').catch(() => null);
+    const providerHref = await row.locator('[data-provider-link]').getAttribute('href').catch(() => null);
+    const workspaceHref = await row.locator('[data-workspace-link]').getAttribute('href').catch(() => null);
+    record(
+      modelHref === `/workspace/${linked.providerWorkspaceId}/models/${linked.id}`,
+      `the model's name links to its page in its workspace (${modelHref})`,
+    );
+    record(
+      providerHref === `/workspace/${linked.providerWorkspaceId}/models/providers/${linked.providerId}`,
+      `the provider's name links to its page (${providerHref})`,
+    );
+    record(
+      workspaceHref === `/workspace/${linked.workspaceId}`,
+      `the workspace's name links to the workspace (${workspaceHref})`,
+    );
+    const target = await row.locator('[data-model-link]').getAttribute('target').catch(() => null);
+    record(target === null || target === '_self', `the links open in the same tab (target ${target ?? 'none'})`);
+
+    await row.locator('[data-model-link]').click();
+    const landed = await page.waitForURL(`**/workspace/${linked.providerWorkspaceId}/models/${linked.id}`, { timeout: 15_000 })
+      .then(() => true).catch(() => false);
+    record(landed, `following the model's link lands on its page (${page.url()})`);
+    await page.goto(`${BASE}/admin/reports?report=models`, { waitUntil: 'domcontentloaded' });
+    await table.waitFor({ timeout: 15_000 });
+  }
 
   /* ---- every column a sort control; Calls both ways ---- */
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { tokenCount } from '../../api/chat';
 import { ApiError } from '../../api/client';
@@ -265,23 +266,45 @@ function removedModel(model: ModelUsageRow): string {
 }
 
 function ModelRow({ model }: { model: ModelUsageRow }) {
+  // A model's page is in the workspace its provider is in; a removed one has no page and stays plain text.
+  const modelPage = model.name !== null && model.providerWorkspaceId !== null
+    ? `/workspace/${model.providerWorkspaceId}/models/${model.id}`
+    : null;
+  const providerPage = model.providerId !== null && model.providerWorkspaceId !== null
+    ? `/workspace/${model.providerWorkspaceId}/models/providers/${model.providerId}`
+    : null;
+  const workspacePage = model.workspaceName !== null ? `/workspace/${model.workspaceId}` : null;
   return (
     <tr data-testid="model-usage-row" data-model={model.id}>
       <td>
         <span className={styles.person}>
-          <span className={styles.personName} data-model-name="">{model.name ?? removedModel(model)}</span>
+          {modelPage !== null ? (
+            <Link className={`${styles.personName} ${styles.cellLink}`} to={modelPage} data-model-name="" data-model-link="">{model.name}</Link>
+          ) : (
+            <span className={styles.personName} data-model-name="">{model.name ?? t('(deleted)')}</span>
+          )}
           {model.modelId !== null && <span className={styles.personDetail} data-model-id="">{model.modelId}</span>}
         </span>
       </td>
       <td>
         <span className={styles.person}>
-          <span>{model.providerName ?? '—'}</span>
+          {providerPage !== null ? (
+            <Link className={styles.cellLink} to={providerPage} data-provider-link="">{model.providerName}</Link>
+          ) : (
+            <span>{model.providerName ?? t('(deleted)')}</span>
+          )}
           {model.providerType !== null && (
             <span className={styles.personDetail}>{providerTypeLabel(model.providerType as ProviderType)}</span>
           )}
         </span>
       </td>
-      <td className={styles.muted}>{model.workspaceName ?? t('Removed workspace')}</td>
+      <td className={styles.muted}>
+        {workspacePage !== null ? (
+          <Link className={styles.cellLink} to={workspacePage} data-workspace-link="">{model.workspaceName}</Link>
+        ) : (
+          t('Removed workspace')
+        )}
+      </td>
       <td className={styles.number} data-model-calls="">{model.calls}</td>
       <td className={styles.number}>{model.sessions}</td>
       <td className={styles.number}>{model.people}</td>
