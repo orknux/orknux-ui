@@ -64,6 +64,26 @@ def pieces(text, into):
     return [text[at:at + size] for at in range(0, len(text), size)]
 
 
+def told_about_table(body):
+    """
+    Whether the message reached this round: [TABLE] in anything said after the
+    model's first answer. Not the whole request, because the briefing and the
+    tool list are prose of their own and may mention a table without anybody
+    having asked for one - the sheet tools' note does.
+    """
+    try:
+        messages = json.loads(body).get("messages") or []
+    except ValueError:
+        return TABLE in body
+    answered = False
+    for message in messages:
+        if message.get("role") == "assistant":
+            answered = True
+        elif answered and TABLE in json.dumps(message.get("content")):
+            return True
+    return False
+
+
 class Works(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -74,7 +94,7 @@ class Works(BaseHTTPRequestHandler):
             self.refuse()
             return
 
-        told = TABLE in body
+        told = told_about_table(body)
         sys.stderr.write("round: %s\n" % ("told about the table" if told else "working"))
 
         self.send_response(200)

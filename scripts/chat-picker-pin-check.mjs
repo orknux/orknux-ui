@@ -64,7 +64,7 @@ try {
     const after = await rowIds();
     record(after[0] === target, `the pinned agent is first in the list (${after[0]} of ${after.length})`);
     record(after.length === before.length, 'pinning moves a row; it does not add or drop one');
-    const headings = await page.locator('[data-testid="chat-picker-heading"]').allInnerTexts();
+    const headings = await page.locator('[data-testid="chat-picker-heading"]').allTextContents();
     record(headings[0]?.trim() === 'Pinned', `the first heading is Pinned (${JSON.stringify(headings)})`);
     record(
       (await page.locator(`[data-picker-pin="${target}"]`).getAttribute('aria-pressed')) === 'true',
