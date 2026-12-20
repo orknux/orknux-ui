@@ -110,6 +110,18 @@ export interface Task {
   messages: TaskMessage[];
   /** What its session has spent so far; the numbers its session's page shows. Null before it has one. */
   spent: SessionSpend | null;
+  /** The newest line of its session, or null while it has written none. What a list shows it doing now. */
+  lastActivity: TaskActivity | null;
+}
+
+/** One line of a task's session, as a list shows it: who wrote it, and what it said or called. */
+export interface TaskActivity {
+  /** ISO-8601 offset date-time. */
+  at: string;
+  kind: LlmSessionEventKind;
+  /** The agent that spoke, or the tool it called. */
+  actor: string;
+  text: string | null;
 }
 
 export interface TaskPage {
@@ -195,6 +207,7 @@ const TASK_FIELDS = `
   grants { ${GRANT_FIELDS} }
   messages { ${MESSAGE_FIELDS} }
   spent { inputTokens outputTokens cachedInputTokens cost partlyUnpriced }
+  lastActivity { at kind actor text }
 `;
 
 /** What the tasks list can be put in the order of; see `TASK_ORDERS` on the server. */

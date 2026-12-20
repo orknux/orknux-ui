@@ -7318,6 +7318,19 @@ export const TESTS = [
      */
   },
   {
+    name: 'issue-tasks-check',
+    what: 'an issue lists every task it started, with state, and the working one shows its latest line live',
+    needs: ['workspace'],
+    /*
+     * Issue #38. Needs a model that takes its time, so `ci: false`, for the reason
+     * `task-live-check` gives. Run by hand:
+     *
+     *   python scripts/suite/reasoning-stub.py 8198
+     *   node scripts/suite/run.mjs --only issue-tasks-check
+     */
+    ci: false,
+  },
+  {
     name: 'issue-start-by-ai-check',
     what: 'Start by AI on an agent-assigned issue, and the link from it to the task',
     needs: ['workspace'],
