@@ -4332,6 +4332,12 @@ export const TESTS = [
     /* Makes its own channel and second person, as group-chat-check does. No model. */
   },
   {
+    name: 'group-chat-reply-check',
+    what: "replying to a channel message by quoting it: hover shows Reply beside the reaction button (and the menu, and R on a focused message), the composer shows the quoted message above the box with a cross, the sent message draws the card above its words - a bar on the left, author, time, three lines - clicking it scrolls to the original and flashes it, live on the other page, Escape and the cross put a reply away",
+    needs: ['workspace'],
+    /* Makes its own channel and second person, as group-chat-reactions-check does. No model. */
+  },
+  {
     name: 'group-chat-composer-check',
     what: "a channel's composer: / offers the server's commands (not /goal) and runs one for the sender alone, the marker offers the channel's agents' skills, @ the names - one menu at a time, the open one taking the keys - and Tab takes a completion where the workspace has a Completion model",
     needs: ['workspace'],

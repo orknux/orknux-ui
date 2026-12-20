@@ -32,6 +32,7 @@ import type {
   GroupChatMember,
   GroupChatMessage,
   GroupChatNotice,
+  GroupChatQuote,
   GroupChatReaction,
   GroupChatReactionChange,
   GroupChatReplies,
@@ -83,6 +84,67 @@ const FOLLOW_MOST_MS = 30_000;
 
 /** How long a note about an agent - it passed, it was stopped - stays under the messages. */
 const NOTE_MS = 6000;
+
+/** How long the message a quote was followed to stays flashed. */
+const FLASH_MS = 1600;
+
+/**
+ * The message a reply answers, drawn as a card: a coloured bar on its left, the author's name and the time,
+ * and what was said cut to a few lines - Teams' way. In a sent message a click goes to the original ([onOpen])
+ * and flashes it; where the original was deleted the card says so and goes nowhere. Above the box, with
+ * [onCancel], it carries a cross instead.
+ */
+function QuoteCard({
+  quote,
+  me,
+  onOpen,
+  onCancel,
+  inBubble = false,
+}: {
+  quote: GroupChatQuote;
+  me: string;
+  onOpen?: (index: number) => void;
+  onCancel?: () => void;
+  /** Drawn on the reader's own bubble, which is the accent's colour: the card is a shade of it. */
+  inBubble?: boolean;
+}) {
+  const when = quote.at === null ? null : formatAt(new Date(quote.at), { hour: '2-digit', minute: '2-digit' });
+  const name = quote.username === me ? t('You') : quote.authorName;
+  const body = (
+    <>
+      <span className={styles.quoteHead}>
+        <span className={styles.quoteName} data-testid="group-chat-quote-name">{name}</span>
+        {when !== null && <span className={styles.quoteTime}>{when}</span>}
+      </span>
+      <span className={quote.deleted ? styles.quoteGone : styles.quoteText} data-testid="group-chat-quote-text">
+        {quote.deleted ? t('This message was deleted') : (quote.text ?? '')}
+      </span>
+    </>
+  );
+  return (
+    <div
+      className={`${inBubble ? styles.quoteCardInBubble : styles.quoteCard} ${onCancel !== undefined ? styles.quoteCardOpen : ''}`}
+      data-testid="group-chat-quote"
+      data-quote-index={quote.index}
+      data-deleted={quote.deleted ? 'true' : undefined}
+    >
+      {onOpen !== undefined && !quote.deleted ? (
+        <button type="button" className={styles.quoteBody} title={t('Go to the message')} data-testid="group-chat-quote-open" onClick={() => onOpen(quote.index)}>
+          {body}
+        </button>
+      ) : (
+        <span className={styles.quoteBody}>{body}</span>
+      )}
+      {onCancel !== undefined && (
+        <button type="button" className={styles.quoteCancel} aria-label={t('Cancel reply')} title={t('Cancel reply')} data-testid="group-chat-reply-cancel" onClick={onCancel}>
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+            <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** One thing a click on "is working" shows: a thought, a call with what came back, or a remark between calls. */
 type WorkLine =
@@ -424,6 +486,17 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [candidates, setCandidates] = useState<GroupChatCandidates | null>(null);
   /** The message whose reaction picker is open, by its index, and whether it shows the fuller grid. */
   const [picking, setPicking] = useState<{ index: number; more: boolean } | null>(null);
+  /** The message whose "more" menu is open, by its index. */
+  const [moreOn, setMoreOn] = useState<number | null>(null);
+  /** The message the next one answers by quoting it: shown above the box, and sent with the text. */
+  const [replyingTo, setReplyingTo] = useState<GroupChatMessage | null>(null);
+  /** The message a click on a quote scrolled to, flashed for a moment so the eye finds it. */
+  const [flashing, setFlashing] = useState<number | null>(null);
+  const flashTimer = useRef<number | null>(null);
+  /** Lets go of the end of the conversation so a scroll to an older message is not undone; set while it is drawn. */
+  const unpinFromEnd = useRef<() => void>(() => undefined);
+  /** A `?message=` the page was opened with has been scrolled to. */
+  const openedAt = useRef<string | null>(null);
   /** What a slash at the start of the box offers: the server's commands, run as the person and answered to them alone. */
   const [commands, setCommands] = useState<ChatCommand[]>([]);
   const [commandAt, setCommandAt] = useState(-1);
@@ -490,6 +563,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setMenu(null);
     setMembersOpen(false);
     setPicking(null);
+    setMoreOn(null);
+    setReplyingTo(null);
+    setFlashing(null);
     setAnswers([]);
     let live = true;
     Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
@@ -661,6 +737,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       stuck = true;
       pin();
     };
+    unpinFromEnd.current = () => {
+      stuck = false;
+    };
     const gesture = () => {
       gestureUntil = performance.now() + 1000;
     };
@@ -687,6 +766,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     pin();
     return () => {
       pinToEnd.current = () => undefined;
+      unpinFromEnd.current = () => undefined;
       follow.disconnect();
       arrivals.disconnect();
       scroller.removeEventListener('scroll', onScroll);
@@ -763,6 +843,60 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       window.removeEventListener('keydown', close);
     };
   }, [picking]);
+
+  // The "more" menu closes the same ways: a click elsewhere, Escape.
+  useEffect(() => {
+    if (moreOn === null) return undefined;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
+      if (event.target instanceof Element && event.target.closest('[data-more-menu]') !== null) return;
+      setMoreOn(null);
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('keydown', close);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', close);
+    };
+  }, [moreOn]);
+
+  /** Scrolls to the message at [index] and flashes it; nothing where it is not on the page. */
+  const jumpTo = useCallback((index: number) => {
+    const row = log.current?.querySelector<HTMLElement>(`[data-testid="group-chat-message"][data-index="${index}"]`);
+    if (row === null || row === undefined) return;
+    // Left alone, the conversation would put itself back at its end the moment what is drawn changes.
+    unpinFromEnd.current();
+    row.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+    setFlashing(index);
+    flashTimer.current = window.setTimeout(() => setFlashing(null), FLASH_MS);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+    },
+    [],
+  );
+
+  // Opened at a message - from the bell, or a link - it is scrolled to once, as soon as it is drawn.
+  useEffect(() => {
+    if (!ready) return;
+    const wanted = new URLSearchParams(window.location.search).get('message');
+    const key = `${groupId}:${wanted ?? ''}`;
+    if (wanted === null || openedAt.current === key || !/^\d+$/.test(wanted)) return;
+    openedAt.current = key;
+    const timer = window.setTimeout(() => jumpTo(Number(wanted)), 50);
+    return () => window.clearTimeout(timer);
+  }, [ready, groupId, jumpTo]);
+
+  /** Makes the next message an answer to [message]: it is quoted above the box, and the caret goes there. */
+  function startReply(message: GroupChatMessage) {
+    setReplyingTo(message);
+    setMoreOn(null);
+    setPicking(null);
+    composer.current?.focus();
+  }
 
   /** Puts [emoji] on the message at [index] for the reader, or takes theirs back; the answer is the message's reactions now. */
   async function react(index: number, emoji: string, on: boolean) {
@@ -1021,9 +1155,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         ]);
         return;
       }
-      const said = await sendGroupChatMessage(groupId, text);
+      const answered = replyingTo;
+      const said = await sendGroupChatMessage(groupId, text, answered?.index ?? null);
       // Whatever was typed while it went is the next message, not something to throw away.
       setDraft((now) => (now.trim() === text ? '' : now));
+      setReplyingTo((now) => (now === answered ? null : now));
       setMessages((held) => (held === null || held.some((one) => one.index === said.index) ? held : [...held, said].sort((a, b) => a.index - b.index)));
       onChangedRef.current();
     } catch (cause) {
@@ -1111,6 +1247,12 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         setSuggest(null);
         return;
       }
+    }
+    // With nothing else to put away, Escape puts the reply away: the message goes as itself.
+    if (event.key === 'Escape' && replyingTo !== null) {
+      event.preventDefault();
+      setReplyingTo(null);
+      return;
     }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
@@ -1235,14 +1377,36 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             <FragmentWithFailures key={message.index} failures={failures.filter((one) => one.after === message.index)} before={before}>
             {/* Drawn as a one-to-one chat draws its lines: your own as a bubble on the right, everybody else's - people and agents - on the left under their name. */}
             <div
-              className={`${mine ? chat.userRow : chat.assistantRow} ${styles.reactable} ${forMe ? styles.forMe : ''}`}
+              className={`${mine ? chat.userRow : chat.assistantRow} ${styles.reactable} ${forMe ? styles.forMe : ''} ${flashing === message.index ? styles.flash : ''}`}
               data-testid="group-chat-message"
+              data-flash={flashing === message.index ? 'true' : undefined}
+              /* Focused with Tab, R answers it: the keyboard's way to the Reply button. */
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+                if (event.key !== 'r' && event.key !== 'R') return;
+                event.preventDefault();
+                startReply(message);
+              }}
               data-author={message.username ?? `agent:${message.agentId ?? ''}`}
               data-index={message.index}
               data-for-me={forMe ? 'true' : undefined}
             >
               {/* Shown on hover: a reaction, chosen from a short row with the rest behind "more". */}
-              <div className={mine ? styles.reactAnchorMine : styles.reactAnchor} data-reaction-picker="">
+              <div className={mine ? styles.reactAnchorMine : styles.reactAnchor} data-reaction-picker="" data-more-menu="">
+                <button
+                  type="button"
+                  className={styles.reactButton}
+                  aria-label={t('Reply')}
+                  title={`${t('Reply')} (R)`}
+                  data-testid="group-chat-reply"
+                  onClick={() => startReply(message)}
+                >
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                    <path d="M6.5 3.2 2.2 7.2l4.3 4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M2.5 7.2h6.2c2.6 0 4.8 1.9 4.8 4.6v1" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                  </svg>
+                </button>
                 <button
                   type="button"
                   className={picking?.index === message.index ? styles.reactButtonOpen : styles.reactButton}
@@ -1250,7 +1414,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   title={t('Add a reaction')}
                   aria-expanded={picking?.index === message.index}
                   data-testid="group-chat-react"
-                  onClick={() => setPicking(picking?.index === message.index ? null : { index: message.index, more: false })}
+                  onClick={() => {
+                    setMoreOn(null);
+                    setPicking(picking?.index === message.index ? null : { index: message.index, more: false });
+                  }}
                 >
                   <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
                     <circle cx="7" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
@@ -1270,13 +1437,58 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                     }}
                   />
                 )}
+                <button
+                  type="button"
+                  className={moreOn === message.index ? styles.reactButtonOpen : styles.reactButton}
+                  aria-label={t('More')}
+                  title={t('More')}
+                  aria-expanded={moreOn === message.index}
+                  aria-haspopup="menu"
+                  data-testid="group-chat-more"
+                  onClick={() => {
+                    setPicking(null);
+                    setMoreOn(moreOn === message.index ? null : message.index);
+                  }}
+                >
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                    <circle cx="3.5" cy="8" r="1.2" fill="currentColor" />
+                    <circle cx="8" cy="8" r="1.2" fill="currentColor" />
+                    <circle cx="12.5" cy="8" r="1.2" fill="currentColor" />
+                  </svg>
+                </button>
+                {moreOn === message.index && (
+                  <div className={styles.moreMenu} role="menu" data-testid="group-chat-more-menu">
+                    <button type="button" role="menuitem" className={styles.menuItem} data-testid="group-chat-more-reply" onClick={() => startReply(message)}>
+                      {t('Reply')}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      data-testid="group-chat-more-copy"
+                      onClick={() => {
+                        setMoreOn(null);
+                        void navigator.clipboard?.writeText(message.content).catch(() => undefined);
+                      }}
+                    >
+                      {t('Copy')}
+                    </button>
+                  </div>
+                )}
               </div>
               {mine ? (
                 <div className={chat.userBody}>
                   {when !== null && <span className={chat.sentAt}>{when}</span>}
                   <div className={chat.userLine}>
                     <span className={chat.userAvatar} aria-hidden="true">{initialsOf(message.authorName)}</span>
-                    <div className={chat.userBubble} data-testid="group-chat-text"><MentionedText text={message.content} names={marks.names} me={me} /></div>
+                    <div className={chat.userBubble} data-testid="group-chat-text">
+                      {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} inBubble />}
+                      {message.quote != null ? (
+                        <div data-testid="group-chat-words"><MentionedText text={message.content} names={marks.names} me={me} /></div>
+                      ) : (
+                        <MentionedText text={message.content} names={marks.names} me={me} />
+                      )}
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -1293,6 +1505,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                       {message.authorName}
                       {when !== null && <span className={`${chat.sentAt} ${styles.inlineTime}`}>{when}</span>}
                     </span>
+                    {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} />}
                     <div className={`${chat.assistantText} ${styles.markdownText}`} data-testid="group-chat-text">
                       {/* Markdown with the members' @-names set apart, outside code: `@Helper` in backticks stays code. */}
                       <Markdown mentions={marks}>{message.content}</Markdown>
@@ -1443,6 +1656,27 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           void send();
         }}
       >
+        {/* What the next message answers: its author, time and first lines, with a cross to leave it unquoted. */}
+        {replyingTo !== null && (
+          <div className={styles.replyingTo} role="group" aria-label={tf('Replying to {name}', { name: replyingTo.authorName })} data-testid="group-chat-replying">
+            <QuoteCard
+              quote={{
+                index: replyingTo.index,
+                username: replyingTo.username,
+                agentId: replyingTo.agentId,
+                authorName: replyingTo.authorName,
+                text: replyingTo.content,
+                at: replyingTo.at,
+                deleted: false,
+              }}
+              me={me}
+              onCancel={() => {
+                setReplyingTo(null);
+                composer.current?.focus();
+              }}
+            />
+          </div>
+        )}
         <div
           className={`${chat.composerBox} ${styles.composerHeight}`}
           onMouseDown={(event) => {
