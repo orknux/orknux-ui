@@ -774,7 +774,9 @@
   display: flex;
   flex: 1 0 0;
   flex-direction: column;
-  gap: var(--space-24);
+  /* A variable, so what tucks itself under a message (a channel's reaction chips) takes back the gap that is really there. */
+  --log-gap: var(--space-24);
+  gap: var(--log-gap);
   min-height: 0;
   padding: var(--space-32);
   overflow-y: auto;
@@ -2801,7 +2803,7 @@ button.attachmentName {
   }
 
   .log {
-    gap: var(--space-16);
+    --log-gap: var(--space-16);
     padding: var(--space-16) var(--space-12);
   }
 

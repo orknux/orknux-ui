@@ -286,6 +286,18 @@ try {
     `under somebody else's line the chip starts where the words do (${theirChip?.left} against ${theirChip?.bubbleLeft})`,
   );
   record(theirChip !== undefined && theirChip.bubbleGap >= 2 && theirChip.bubbleGap <= 8, `a few pixels below them (${theirChip?.bubbleGap}px)`);
+  // On a phone the log's rows are closer together, and the chips must still clear the message (Codex, at 390 px).
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(600);
+  const phoneOwn = (await chips(page, `in code ${stamp}`))?.[0];
+  const phoneTheirs = (await chips(page, back))?.[0];
+  record(
+    phoneOwn !== undefined && phoneTheirs !== undefined && phoneOwn.bubbleGap >= 2 && phoneOwn.bubbleGap <= 8 && phoneTheirs.bubbleGap >= 2 && phoneTheirs.bubbleGap <= 8,
+    `at phone width the chips are still a few pixels under their messages, never on them (${phoneOwn?.bubbleGap}px, ${phoneTheirs?.bubbleGap}px)`,
+  );
+  if (wide) await page.setViewportSize(wide);
+  await page.waitForTimeout(400);
   await page.screenshot({ path: shot('group-chat-reactions-aligned.png') });
 
   // And after a reload, the thread brings its reactions with it.
