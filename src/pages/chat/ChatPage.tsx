@@ -152,6 +152,7 @@ import { GroupChatView, KindTag } from './GroupChatView';
 import { useModulesOff } from '../../session/modules';
 import { isModuleOff } from '../../navigation';
 import { NewGroupChatDialog } from './NewGroupChatDialog';
+import { ImportClaudeChatDialog } from './ImportClaudeChatDialog';
 import { fetchDirectChats, fetchGroupChat, fetchGroupChatCandidates, fetchGroupChats, startDirectChat } from '../../api/groupChats';
 import type { GroupChat } from '../../api/groupChats';
 import { formatAt } from '../../session/timeZone';
@@ -318,6 +319,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   /** Whether the section lists every group chat rather than the first few the person chose in Preferences. */
   const [allGroups, setAllGroups] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
+  const [importClaudeOpen, setImportClaudeOpen] = useState(false);
   /** A batch of files the desktop app's "Open in Orknux" sent here, which becomes a chat of its own; see below. */
   const openBatch = new URLSearchParams(useLocation().search).get('open');
   /** The same, for the callbacks that would otherwise open the newest chat over it. */
@@ -4559,14 +4561,24 @@ ${named}`;
               />
               {t('Chats')}
             </button>
-            <button
-              type="button"
-              className={styles.sectionNewButton}
-              onClick={() => void handleNew()}
-              disabled={noAgents}
-              title={noAgents ? t('This workspace has no agent to chat with yet.') : t('New chat')}
-              data-testid="new-chat-button"
-            >{t('+ New')}</button>
+            <div className={styles.sectionActions}>
+              <button
+                type="button"
+                className={styles.sectionImportButton}
+                onClick={() => setImportClaudeOpen(true)}
+                disabled={workspaceId === null || noAgents}
+                title={noAgents ? t('This workspace has no agent to chat with yet.') : t('Import chats from Claude')}
+                data-testid="import-claude-chat-button"
+              >{t('Import')}</button>
+              <button
+                type="button"
+                className={styles.sectionNewButton}
+                onClick={() => void handleNew()}
+                disabled={noAgents}
+                title={noAgents ? t('This workspace has no agent to chat with yet.') : t('New chat')}
+                data-testid="new-chat-button"
+              >{t('+ New')}</button>
+            </div>
           </div>
           {recentOpen && recentRows.length === 0 && pinned.length === 0 && (
             <p className={styles.sidebarNotice}>{t('No chats yet.')}</p>
@@ -6686,6 +6698,21 @@ ${named}`;
             setNewGroupOpen(false);
             loadGroupChats();
             navigate(`/chat/group/${made.id}`, { replace: true });
+          }}
+        />
+      )}
+
+      {workspaceId !== null && (
+        <ImportClaudeChatDialog
+          open={importClaudeOpen}
+          workspaceId={workspaceId}
+          agents={agents}
+          chatModels={chatModels}
+          claudeCodeAvailable={claudeCode?.available ?? false}
+          onClose={() => setImportClaudeOpen(false)}
+          onImported={(imported) => {
+            setImportClaudeOpen(false);
+            if (imported.length > 0) void loadSessions(imported[0].id);
           }}
         />
       )}
