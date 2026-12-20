@@ -69,6 +69,8 @@
 
 .starterRow {
   display: flex;
+  /* On a phone Start went past the card's edge: the picker gives way first, and the row wraps only if it must. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
   width: 100%;
@@ -76,6 +78,8 @@
 
 .selectWrapper {
   position: relative;
+  flex: 0 1 220px;
+  min-width: 140px;
   display: inline-flex;
   align-items: center;
 }
@@ -101,7 +105,8 @@
 }
 
 .select {
-  min-width: 220px;
+  width: 100%;
+  min-width: 0;
 }
 
 .select:hover,
