@@ -43,7 +43,8 @@ try {
   await page.goto(`${BASE}/workspace/${WORKSPACE}`, { waitUntil: 'domcontentloaded' });
   ({ createUserToken: token } = await graphql('mutation($id: ID, $name: String!) { createUserToken(id: $id, name: $name) { token { id } secret } }', {
     id: owner.id,
-    name: `zz mcp clients ${stamp}`,
+    // Long on purpose: a token's name is a line under the person, and a long one must be cut short, not widen the table.
+    name: `zz mcp clients ${stamp} ${'a-long-token-name-'.repeat(6)}`,
   }));
   ({ createWorkspace: other } = await graphql('mutation($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { id } }', {
     input: { name: `zz mcp clients ${stamp}` },

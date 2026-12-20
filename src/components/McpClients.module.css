@@ -126,14 +126,26 @@
   font-weight: 500;
 }
 
+/*
+ * A second line under a name - a user agent, a token, a host name. Cut short with an
+ * ellipsis (the whole of it is the cell's title), and short enough that the columns
+ * holding one can still give way: a nowrap line is as wide as its box allows and a
+ * table never lays a column out narrower than that, so at 240px the Client and Person
+ * columns alone were 528px and the table 1159px in a 1078px card at 1440 in CI.
+ */
 .sub {
   display: block;
-  max-width: 240px;
+  max-width: 160px;
   overflow: hidden;
   font-size: var(--text-xs);
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--color-text-muted);
+}
+
+/* The time a session began is a fixed width and never what makes a column wide. */
+.when .sub {
+  max-width: none;
 }
 
 .muted {
