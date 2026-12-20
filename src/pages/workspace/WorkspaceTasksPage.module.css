@@ -253,7 +253,7 @@
 
 .colWorker {
   flex-shrink: 0;
-  width: 160px;
+  width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -262,26 +262,26 @@
 .colState {
   flex-shrink: 0;
   /* Wide enough for "Paused" and why under it - "gpt-x is switched off" - before it is cut. */
-  width: 190px;
+  width: 120px;
   /* A flex child holding a line that is cut has to be told it may shrink. */
   min-width: 0;
 }
 
 .colProgress {
   flex-shrink: 0;
-  width: 145px;
+  width: 120px;
 }
 
 /* Wide enough for "turn 12 · 137 rounds" under the fraction, on one line. */
 .colTurns {
   flex-shrink: 0;
-  width: 160px;
+  width: 120px;
 }
 
 /* And for "last step 59 minutes ago" under when it started. */
 .colWhen {
   flex-shrink: 0;
-  width: 180px;
+  width: 140px;
 }
 
 /*
@@ -418,7 +418,8 @@
 
 :has(> .tableHeader) > .tableHeader,
 :has(> .tableHeader) .row:not(.row .row) {
-  min-width: 1150px;
+  /* The title's 200 px, the fixed columns (706 px) and the row's padding: it fits 1280 px with the sidebar open. */
+  min-width: 940px;
 }
 
 /* A narrow window: the filters wrap onto further lines rather than running off the window. */
@@ -469,7 +470,7 @@
   display: flex;
   justify-content: flex-end;
   flex-shrink: 0;
-  width: 76px;
+  width: 56px;
 }
 
 .rowDelete {
