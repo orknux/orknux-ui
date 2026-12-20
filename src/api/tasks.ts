@@ -73,6 +73,28 @@ export interface TaskGrant {
   grantedAt: string;
 }
 
+/** Why a task that is not over is not moving, where the reason is not a person. Issue #40. */
+export type TaskPauseKind = 'AGENT_OFF' | 'MODEL_OFF' | 'MODEL_UNREACHABLE';
+
+/**
+ * What is holding a task: its agent or its model switched off, or the model
+ * out of reach and being tried again.
+ *
+ * The status does not say it - a task held for a switched-off agent is still
+ * RUNNING on the server, because the fact is the agent's and is read from
+ * there - so everything that shows a state reads this beside it, through
+ * [taskStateLabel] and [pausedLine].
+ */
+export interface TaskPause {
+  kind: TaskPauseKind;
+  /** In words: "Worker is switched off". */
+  reason: string;
+  agentId: string | null;
+  agentName: string | null;
+  modelId: string | null;
+  modelName: string | null;
+}
+
 /**
  * A problem given to an agent, and the agent working at it until it is done.
  *
@@ -110,6 +132,11 @@ export interface Task {
   messages: TaskMessage[];
   /** What its session has spent so far; the numbers its session's page shows. Null before it has one. */
   spent: SessionSpend | null;
+  /**
+   * Why it is not moving, or null for a task at work or over. Absent from a
+   * server older than the field, which reads the same as null.
+   */
+  paused?: TaskPause | null;
 }
 
 export interface TaskPage {
@@ -128,6 +155,36 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
 };
 
 /** The states worth offering as a filter, in the order somebody scans for them. */
+/**
+ * What a state badge is drawn as: the task's status, or PAUSED where it is
+ * held and would otherwise read Working or Queued. Issue #40.
+ *
+ * A task waiting for a person keeps saying so - that is the thing somebody can
+ * act on first - and its pause is said beside it rather than instead of it.
+ */
+export function taskState(task: Task): TaskStatus | 'PAUSED' {
+  const held = task.paused ?? null;
+  if (held === null) return task.status;
+  return task.status === 'RUNNING' || task.status === 'QUEUED' ? 'PAUSED' : task.status;
+}
+
+/** The word on a state badge: "Paused" for a held task, the status's own otherwise. */
+export function taskStateLabel(task: Task): string {
+  const state = taskState(task);
+  return state === 'PAUSED' ? t('Paused') : TASK_STATUS_LABEL[state];
+}
+
+/**
+ * "Paused - Worker is switched off", or null for a task nothing is holding.
+ *
+ * The whole sentence, for a row with room for one line: the state and why.
+ */
+export function pausedLine(task: Task): string | null {
+  const held = task.paused ?? null;
+  if (held === null || ['DONE', 'FAILED', 'STOPPED'].includes(task.status)) return null;
+  return `${t('Paused')} - ${held.reason}`;
+}
+
 export const TASK_STATUSES: TaskStatus[] = [
   'WAITING',
   'RUNNING',
@@ -195,6 +252,7 @@ const TASK_FIELDS = `
   grants { ${GRANT_FIELDS} }
   messages { ${MESSAGE_FIELDS} }
   spent { inputTokens outputTokens cachedInputTokens cost partlyUnpriced }
+  paused { kind reason agentId agentName modelId modelName }
 `;
 
 /** What the tasks list can be put in the order of; see `TASK_ORDERS` on the server. */
@@ -307,6 +365,20 @@ export async function fetchIssueTasks(issueId: string): Promise<Task[]> {
     { issueId },
   );
   return data.issueTasks;
+}
+
+/**
+ * What an agent is doing that is not over yet, oldest first. Issue #40.
+ *
+ * Asked before an agent is switched off, so the tasks that will pause can be
+ * named. Only what naming them needs: a row here is a number and a title.
+ */
+export async function fetchAgentTasksInFlight(agentId: string): Promise<Array<Pick<Task, 'id' | 'title' | 'status'>>> {
+  const data = await graphql<{ agentTasksInFlight: Array<Pick<Task, 'id' | 'title' | 'status'>> }>(
+    `query ($agentId: ID!) { agentTasksInFlight(agentId: $agentId) { id title status } }`,
+    { agentId },
+  );
+  return data.agentTasksInFlight;
 }
 
 /** The one still going, or null. What decides whether the button is a button. */

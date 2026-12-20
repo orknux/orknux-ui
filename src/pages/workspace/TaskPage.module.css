@@ -61,8 +61,28 @@
   opacity: 0.5;
 }
 
-.state[data-state='WAITING'] {
+.state[data-state='WAITING'],
+.state[data-state='PAUSED'] {
   color: var(--color-amber);
+}
+
+/* Why the task is not moving, and the way to set it going again. Issue #40. */
+.paused {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin: var(--space-8) 0 0;
+  font-size: var(--text-md);
+  color: var(--color-amber);
+}
+
+.pausedLink {
+  color: var(--color-text-secondary);
+}
+
+.pausedError {
+  color: var(--color-danger);
 }
 
 .state[data-state='RUNNING'] {

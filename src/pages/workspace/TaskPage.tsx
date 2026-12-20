@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
+import { setAgentEnabled } from '../../api/agents';
 import { costAmount, startChat, tokensSpent } from '../../api/chat';
 import { fetchWorkspace } from '../../api/workspaces';
 import { fetchLlmSessionEvents, fetchSessionScratchpad, fetchSessionScratchpads } from '../../api/llmSessions';
@@ -15,7 +16,8 @@ import {
   refuseTaskRequest,
   sendTaskMessage,
   stopTask,
-  TASK_STATUS_LABEL,
+  taskState,
+  taskStateLabel,
   watchTask,
   workedTime,
 } from '../../api/tasks';
@@ -154,6 +156,9 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  // Switching the task's agent back on from here; see the paused line in the header. #40.
+  const [switchingOn, setSwitchingOn] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
   const [watching, setWatching] = useState<TaskWatchState>('live');
   /** How many times the timer has asked, which the scratchpads follow as well. */
   const [refreshes, setRefreshes] = useState(0);
@@ -307,6 +312,29 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
    * because the task finished a second earlier has somewhere else to put those
    * words, and retyping them is a second chance to lose them.
    */
+  /**
+   * Switches the task's agent back on, from the line that says it is off.
+   *
+   * The agent's own switch, pressed from where its being off is in the way.
+   * The task is read again afterwards rather than waited for: the server sets
+   * it going at once, and the stream carries what it does next.
+   */
+  async function switchOn() {
+    const agentId = task?.paused?.agentId ?? null;
+    if (switchingOn || task === null || agentId === null) return;
+    setSwitchingOn(true);
+    setSwitchError(null);
+    try {
+      await setAgentEnabled(agentId, true);
+      const now = await fetchTask(task.id);
+      if (now !== null) setTask(now);
+    } catch (cause: unknown) {
+      setSwitchError(cause instanceof Error ? cause.message : t('It could not be switched on.'));
+    } finally {
+      setSwitchingOn(false);
+    }
+  }
+
   async function say() {
     const words = message.trim();
     if (sending || task === null || words === '') return;
@@ -351,8 +379,8 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
         <h1 className={styles.title}>{task?.title ?? 'Task'}</h1>
         {task !== null && (
           <p className={styles.subtitle}>
-            <span className={styles.state} data-state={task.status} data-testid="task-state">
-              {TASK_STATUS_LABEL[task.status]}
+            <span className={styles.state} data-state={taskState(task)} data-testid="task-state">
+              {taskStateLabel(task)}
             </span>
             {' · '}
             {task.agentName ?? 'a model'}
@@ -437,6 +465,54 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
                   {t('Continue in chat')}
                 </button>
               </>
+            )}
+          </p>
+        )}
+        {/*
+          Why nothing is happening, where the reason is not this task's own:
+          its agent switched off, its model switched off or out of reach. Issue
+          #40 - the header read Working over a task whose agent had been
+          switched off an hour before, and nothing on the page said so. With
+          the way out beside it: the agent's switch, and its settings.
+        */}
+        {task !== null && !over && (task.paused ?? null) !== null && (
+          <p className={styles.paused} data-testid="task-paused" data-pause={task.paused?.kind}>
+            <span data-testid="task-paused-reason">
+              {t('Paused')} - {task.paused?.reason}
+            </span>
+            {task.paused?.kind === 'AGENT_OFF' && task.paused.agentId !== null && (
+              <>
+                <Link
+                  className={styles.pausedLink}
+                  to={`/workspace/${workspaceId}/agents/${task.paused.agentId}/settings`}
+                  data-testid="task-paused-agent"
+                >
+                  {t('Agent settings')}
+                </Link>
+                <button
+                  type="button"
+                  className={styles.continue}
+                  data-testid="task-switch-on"
+                  disabled={switchingOn}
+                  onClick={() => void switchOn()}
+                >
+                  {switchingOn ? t('Switching on…') : t('Switch it on')}
+                </button>
+              </>
+            )}
+            {task.paused?.kind !== 'AGENT_OFF' && task.paused?.modelId != null && (
+              <Link
+                className={styles.pausedLink}
+                to={`/workspace/${workspaceId}/models/${task.paused.modelId}`}
+                data-testid="task-paused-model"
+              >
+                {t('Model settings')}
+              </Link>
+            )}
+            {switchError !== null && (
+              <span className={styles.pausedError} role="alert">
+                {switchError}
+              </span>
             )}
           </p>
         )}

@@ -55,7 +55,8 @@ export type ConfirmKind =
   | 'removeMember'
   | 'purgeRecycleEntry'
   | 'emptyRecycleBin'
-  | 'continueShared';
+  | 'continueShared'
+  | 'switchOffAgent';
 
 /**
  * Which kinds take something away rather than change its state.
@@ -507,6 +508,18 @@ export function ConfirmDialog({ subject, kind, detail, onClose, onConfirm }: Con
       title: t('Clear chat'),
       message: <>{t('Clear this chat? Everything said in it goes, and there is no way back.')}</>,
       button: submitting ? t('Clearing…') : t('Clear chat'),
+    },
+    /* Not destructive: its tasks pause and carry on when it is switched on again. Issue #40. */
+    switchOffAgent: {
+      title: t('Switch off agent'),
+      message: (
+        <>
+          {tf('Switch off {name}? Its tasks pause where they stand - they do not fail - and carry on when it is switched on again.', {
+            name: `"${subject ?? ''}"`,
+          })}
+        </>
+      ),
+      button: submitting ? t('Switching off…') : t('Switch off'),
     },
     leaveGroupChat: {
       title: t('Leave channel'),

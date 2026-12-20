@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { fetchWorkspaceAgents } from '../../api/agents';
 import type { Agent } from '../../api/agents';
 import type { SessionUser } from '../../api/session';
-import { startTask, fetchTasks, openRequest, TASK_STATUSES, TASK_STATUS_LABEL } from '../../api/tasks';
+import { startTask, fetchTasks, openRequest, taskState, taskStateLabel, TASK_STATUSES, TASK_STATUS_LABEL } from '../../api/tasks';
 import type { TaskOrder, TaskPage, TaskStatus } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
 import chevronDown12Icon from '../../assets/chevron-down-12.svg';
@@ -346,9 +346,19 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
                 {one.agentName ?? <span className={styles.nothing}>{t('a model')}</span>}
               </span>
               <span className={styles.colState}>
-                <span className={styles.state} data-state={one.status}>
-                  {TASK_STATUS_LABEL[one.status]}
+                <span className={styles.state} data-state={taskState(one)} data-testid="task-row-state">
+                  {taskStateLabel(one)}
                 </span>
+                {/*
+                  Why it is not moving, under the state it explains: an agent
+                  switched off, a model out of reach. Issue #40 - the row read
+                  Working, and nothing on it said the work had stopped.
+                */}
+                {(one.paused ?? null) !== null && !['DONE', 'FAILED', 'STOPPED'].includes(one.status) && (
+                  <span className={styles.pausedWhy} data-testid="task-row-paused" title={one.paused?.reason}>
+                    {one.paused?.reason}
+                  </span>
+                )}
               </span>
               <span className={`${styles.colTurns} ${styles.muted}`}>
                 {one.turnsSpent}/{one.turnsAllowed}

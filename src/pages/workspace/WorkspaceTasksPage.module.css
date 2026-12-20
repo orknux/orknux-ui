@@ -241,7 +241,10 @@
 
 .colState {
   flex-shrink: 0;
-  width: 120px;
+  /* Wide enough for "Paused" and why under it - "gpt-x is switched off" - before it is cut. */
+  width: 190px;
+  /* A flex child holding a line that is cut has to be told it may shrink. */
+  min-width: 0;
 }
 
 .colTurns {
@@ -292,8 +295,19 @@
   color: var(--color-text-secondary);
 }
 
-.state[data-state='WAITING'] {
+.state[data-state='WAITING'],
+.state[data-state='PAUSED'] {
   color: var(--color-amber);
+}
+
+/* Why a task is paused, under its state: one line, cut, whole on hover. */
+.pausedWhy {
+  display: block;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .state[data-state='RUNNING'] {
