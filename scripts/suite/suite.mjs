@@ -6804,6 +6804,12 @@ export const TESTS = [
     /* It makes a chat and deletes it. */
   },
   {
+    name: 'issues-nav-new-board-accent-check',
+    what: "the Issues menu's + New board is filled with the main accent, beside the issue list and beside a board",
+    needs: ['workspace'],
+    /* It only reads the menu. */
+  },
+  {
     name: 'header-display-name-check',
     what: 'the top bar calls somebody by their display name, and by their username only where there is none',
     needs: [],

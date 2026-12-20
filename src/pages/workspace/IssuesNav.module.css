@@ -20,8 +20,7 @@
   white-space: nowrap;
 }
 
-.item:hover,
-.add:hover {
+.item:hover {
   background: var(--color-surface-raised);
   color: var(--color-text-primary);
 }
@@ -42,14 +41,27 @@
   color: var(--color-text-muted);
 }
 
+/*
+ * New board is the menu's one create button, so it is filled with the main
+ * accent as each page's own create button is - the colour a person chose on
+ * Preferences - rather than drawn as one more grey row of the list.
+ */
 .add {
-  margin-top: var(--space-4);
-  background: none;
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: var(--space-8);
+  background: var(--accent-brand-fill, var(--color-accent-brand));
   border: 0;
   font: inherit;
+  font-weight: 600;
   font-size: var(--text-md);
+  color: var(--color-on-accent-brand);
   text-align: left;
   cursor: pointer;
+}
+
+.add:hover {
+  filter: brightness(1.1);
 }
 
 /* The menu and the page beside it. */
