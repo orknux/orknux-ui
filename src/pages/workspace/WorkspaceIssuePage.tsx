@@ -1940,15 +1940,15 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                 )}
 
               {/*
-                The tasks this issue started, where the control above is not
-                drawn - the issue closed, or handed to a person since. The work
-                is still on those pages, and the agent's announcement in the
-                thread is not the only way back to it.
+                The tasks this issue started, with their state and what each is
+                doing - on every issue that has any, the open one an agent holds
+                included (#38): the control above links only the one still going,
+                and the agent's announcement in the thread is not the only way
+                back to the rest.
               */}
               {!creating &&
                 issue !== null &&
-                issueTasks.length > 0 &&
-                !(assignee?.kind === 'AGENT' && !isClosedStatus(issue.status, definitions)) && (
+                issueTasks.length > 0 && (
                   <div className={styles.sideField}>
                     <IssueTasks
                       workspaceId={workspaceId}
