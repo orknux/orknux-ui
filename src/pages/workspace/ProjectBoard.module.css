@@ -3,11 +3,47 @@
   flex-direction: column;
   gap: var(--space-16);
   width: 100%;
-  min-height: 100%;
-  padding: var(--space-24);
-  background: var(--color-surface);
+}
+
+/* The project's boards, side by side above the open one. */
+.boardList {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.boardTab,
+.boardTabOn,
+.boardNew {
+  overflow: hidden;
+  max-width: 220px;
+  padding: var(--space-6) var(--space-12);
+  background: none;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-8);
+  border-radius: var(--radius-6);
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.boardTab:hover,
+.boardNew:hover {
+  color: var(--color-text-primary);
+}
+
+.boardTabOn {
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.boardNew {
+  border-style: dashed;
 }
 
 .header {

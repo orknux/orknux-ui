@@ -29,6 +29,7 @@ export type EntityKind =
   | 'Tool'
   | 'Issue'
   | 'Board'
+  | 'Project'
   | 'Document'
   | 'Diagram'
   | 'Diagram node'
@@ -160,6 +161,23 @@ const QUERIES: { kind: EntityKind; query: string; read: (data: any) => NamedEnti
         kind: 'Board' as const,
         id: one.id,
         name: one.name,
+      })),
+  },
+  {
+    /*
+     * Projects, by name, and by key as the second name: typing `ORK` finds
+     * Orknux server. Archived ones are left out - nothing new is filed in them.
+     */
+    kind: 'Project',
+    query: `query PaletteProjects($workspaceId: ID!) {
+      issueProjects(workspaceId: $workspaceId, includeArchived: false) { id key name }
+    }`,
+    read: (data) =>
+      data.issueProjects.map((one: { id: string; key: string; name: string }) => ({
+        kind: 'Project' as const,
+        id: one.id,
+        name: one.name,
+        also: one.key,
       })),
   },
   {

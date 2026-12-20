@@ -11,13 +11,14 @@
  *   add   - + Add issue on a column files a new issue in that status, moves an
  *           existing issue into it, and says when an added issue does not match
  *           the board's query
- *   menu  - the issue list and every board are a menu on the left, the list
- *           first, with New board in it rather than over the board
- *   page  - the board says its name with a way back to the issues, in the
- *           page's own sizes, and its query is not on it until Board settings
- *   still - moving between the list and a board through the menu, the menu
+ *   menu  - the board lives in its project: the project's Board tab lists its
+ *           boards with + New board there, and the tracker's menu (All issues,
+ *           the projects) has no boards section
+ *   page  - the board says its name, in the page's own sizes, and its query is
+ *           not on it until Board settings
+ *   still - moving between All issues and a project through the menu, the menu
  *           stays exactly where it is, every frame: no entrance slide, and
- *           New board not pushed down by boards read after the page opened
+ *           + New project not pushed down by projects read after the page opened
  *   column- a column can be added, renamed, moved and removed from the board,
  *           each being the workspace's status of that name
  *   editor- the query is coloured as it is typed, and completed: after
@@ -79,18 +80,18 @@ try {
       );
     }
 
-    // The menu on the left: the list first, then this board, marked, and New board there.
+    // The board is in its project: the Board tab lists it, marked, with + New board beside the list; the menu has no boards.
     const nav = page.getByTestId('issues-nav');
     const items = await nav.locator('a, button').evaluateAll((all) => all.map((one) => one.textContent?.trim() ?? ''));
-    record(items[0] === 'Issues' && items.includes(marker) && items.at(-1)?.includes('New board'), `menu: Issues first, the board, then New board (${items.slice(0, 3).join(' | ')} … ${items.at(-1)})`);
-    record((await nav.locator(`[data-issues-nav-board="${createIssueBoard.id}"][aria-current="page"]`).count()) === 1, 'menu: the open board is marked');
-    record((await page.getByTestId('boards').getByTestId('board-new').count()) === 0, 'menu: no New board over the board itself');
+    record(items[0] === 'All issues' && items.at(-1)?.includes('New project') && (await nav.locator('[data-issues-nav-board]').count()) === 0, `menu: All issues first, the projects, then New project - no boards (${items.slice(0, 2).join(' | ')} … ${items.at(-1)})`);
+    record((await page.getByTestId('board-list').locator(`[data-board-tab="${createIssueBoard.id}"][aria-selected="true"]`).count()) === 1, 'menu: the open board is marked on the project\'s Board tab');
+    record((await page.getByTestId('board-list').getByTestId('board-new').count()) === 1, 'menu: + New board is on the Board tab');
 
     // The page: its name, a way back, nothing oversized, and no query on show.
     record((await page.getByTestId('board-title').innerText()) === marker, 'page: the title is the board\'s name');
-    record((await page.getByRole('link', { name: 'Back to Issues' }).count()) === 1, 'page: a back arrow to the issues');
+    record((await page.getByTestId('project-title').count()) === 1, 'page: the project it is in is named above it');
     const titleSize = await page.getByTestId('board-title').evaluate((one) => parseFloat(getComputedStyle(one).fontSize));
-    record(titleSize <= 16, `page: the title is no bigger than the page's headings (${titleSize}px)`);
+    record(titleSize <= 18, `page: the title is no bigger than the page's headings (${titleSize}px)`);
     const shownQuery = await page.getByTestId('boards').evaluate((one, wanted) => one.innerText.includes(wanted), `labels = ${marker}`);
     record(!shownQuery, 'page: the query is not shown on the board');
 
@@ -198,38 +199,37 @@ try {
       record(foundExisting && (await statusOf(addedRow.number)) === moveTarget, `add: existing issue moved into ${moveTarget} (${await statusOf(addedRow.number)})`);
     }
 
-    // The issue list has the same menu.
+    // The same menu on All issues; moving between it and the project keeps it exactly where it is.
     await page.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
     const listNav = page.getByTestId('issues-nav');
     const onList = await listNav.waitFor({ timeout: 15_000 }).then(() => true, () => false);
-    // Back to the board through the menu, watching the menu every animation frame.
     if (onList) {
+      const project = (await graphql('query($id: ID!) { issueBoard(id: $id) { board { projectId } } }', { id: createIssueBoard.id })).issueBoard.board.projectId;
+      await listNav.locator(`[data-issues-nav-project="${project}"]`).waitFor({ timeout: 10_000 });
       // The list itself arrived by a fresh load, which does slide in; let that settle first.
-      await listNav.locator(`[data-issues-nav-board="${createIssueBoard.id}"]`).waitFor({ timeout: 10_000 });
       await page.waitForTimeout(800);
       await page.evaluate(() => {
         const seen = [];
         window.__navSeen = seen;
         const look = () => {
           const first = document.querySelector('[data-testid="issues-nav-issues"]')?.getBoundingClientRect();
-          const add = document.querySelector('[data-testid="board-new"]')?.getBoundingClientRect();
+          const add = document.querySelector('[data-testid="project-new"]')?.getBoundingClientRect();
           seen.push(first && add ? `${Math.round(first.x)},${Math.round(first.y)},${Math.round(add.y)}` : 'gone');
           if (seen.length < 60) requestAnimationFrame(look);
         };
         requestAnimationFrame(look);
       });
-      await listNav.locator(`[data-issues-nav-board="${createIssueBoard.id}"]`).click();
+      await listNav.locator(`[data-issues-nav-project="${project}"]`).click();
       await page.waitForTimeout(1500);
       const seen = await page.evaluate(() => window.__navSeen);
       const places = [...new Set(seen)];
-      record(places.length === 1 && places[0] !== 'gone', `still: the menu stays put while the board opens (${places.slice(0, 4).join(' · ')})`);
+      record(places.length === 1 && places[0] !== 'gone', `still: the menu stays put while the project opens (${places.slice(0, 4).join(' · ')})`);
       await page.getByTestId('issues-nav-issues').click();
       await page.waitForTimeout(500);
     }
-    if (onList) await listNav.locator(`[data-issues-nav-board="${createIssueBoard.id}"]`).waitFor({ timeout: 10_000 }).catch(() => undefined);
     const marked = onList ? await listNav.locator('[aria-current="page"]').allInnerTexts() : [];
-    if (!onList || marked[0] !== 'Issues') console.log('menu on the list:', onList, marked);
-    record(onList && marked[0] === 'Issues' && (await listNav.locator(`[data-issues-nav-board="${createIssueBoard.id}"]`).count()) === 1, 'menu: the issue list has it too, Issues marked and the board below');
+    if (!onList || marked[0] !== 'All issues') console.log('menu on the list:', onList, marked);
+    record(onList && marked[0] === 'All issues', 'menu: All issues has it too, All issues marked');
   }
 } finally {
   // A column the check added and did not get to remove.

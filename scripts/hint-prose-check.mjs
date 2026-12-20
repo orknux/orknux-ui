@@ -476,13 +476,25 @@ const IN_THE_OPEN = [
     why: 'the empty state of the agent list, in the place its rows would have been',
   },
   {
-    file: 'src/pages/workspace/WorkspaceBoardsPage.tsx',
-    says: 'No boards yet. A board is a query - make one with + New board on the left.',
+    file: 'src/pages/workspace/ProjectBoard.tsx',
+    says: 'No boards in this project yet. A board is a query over its issues - make one with + New board.',
     because: 'status',
-    why: 'the state of the workspace, where the boards would have been, and where to make the first',
+    why: 'the state of the project, where the boards would have been, and where to make the first',
   },
   {
-    file: 'src/pages/workspace/WorkspaceBoardsPage.tsx',
+    file: 'src/pages/workspace/ProjectPage.tsx',
+    says: 'No automation rules for this project yet.',
+    because: 'status',
+    why: 'the state of the project, where its rules would have been listed',
+  },
+  {
+    file: 'src/pages/workspace/ProjectPage.tsx',
+    says: 'That project does not exist, or you do not have access to it.',
+    because: 'status',
+    why: 'what the read of the project found: nothing, in the place its page would have been',
+  },
+  {
+    file: 'src/pages/workspace/ProjectBoard.tsx',
     says: 'A new status, at the end. Enter adds it.',
     because: 'status',
     why: 'the column being added, drawn where it will go: what Enter does with the name typed in it',
@@ -1201,7 +1213,7 @@ const IN_THE_OPEN = [
     why: 'an empty catalog, in place of an empty list',
   },
   {
-    file: 'src/pages/workspace/WorkspaceBoardsPage.tsx',
+    file: 'src/pages/workspace/ProjectBoard.tsx',
     says: 'No matching issues outside this column.',
     because: 'status',
     why: 'what the search for an issue to add to a column found: nothing, in place of an empty list',

@@ -1583,6 +1583,18 @@ export const TESTS = [
     /* An issue and a board are made for the check and removed at the end. */
   },
   {
+    name: 'issue-projects-check',
+    what: 'the tracker menu is All issues and the projects (no boards), a project has Issues / Board / Automation / Settings tabs, an issue is filed in a project and shows ORK #n, the list filters by project, a move keeps the number, a board shows only its project and its old address goes on to it, and Quick actions finds a project',
+    needs: ['workspace'],
+    /* Projects, issues and a board are made for the check; a project that holds an issue is archived at the end, as it cannot be deleted. */
+  },
+  {
+    name: 'issue-projects-check',
+    what: 'the tracker menu is All issues, the projects and + New project; a project is made, filled, filtered, renamed and archived on its page with its Issues / Board / Automation / Settings tabs; an issue is filed in a project, shows its key beside the number and moves with the number kept; a board belongs to its project and shows only its issues',
+    needs: ['workspace'],
+    /* Projects, issues and a board are made for the check; what holds an issue is archived at the end, as it cannot be deleted. */
+  },
+  {
     name: 'chat-error-clears-check',
     what: "an error under the chat that only said the server could not be reached clears once it answers again, and a refusal stays",
     needs: ['workspace'],

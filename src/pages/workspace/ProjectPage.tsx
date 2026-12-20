@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+
+import { fetchIssueProjects, projectPath } from '../../api/projects';
+import type { IssueProject, ProjectTab } from '../../api/projects';
+import type { SessionUser } from '../../api/session';
+import { BackLink } from '../../components/BackLink';
+import { Loader } from '../../components/Loader';
+import { t } from '../../i18n';
+import { isModuleOff } from '../../navigation';
+import { useModulesOff } from '../../session/modules';
+import { IssuesFrame } from './IssuesFrame';
+import { IssuesList } from './WorkspaceIssuesPage';
+import { ProjectBoard } from './ProjectBoard';
+import { ProjectForm } from './ProjectForm';
+import { rememberProjects } from './IssuesNav';
+import { projectIcon } from './projectIcons';
+import styles from './ProjectPage.module.css';
+
+export interface ProjectPageProps {
+  session: SessionUser;
+  onSignOut: () => void;
+}
+
+const TABS: { tab: ProjectTab; label: () => string }[] = [
+  { tab: 'issues', label: () => t('Issues') },
+  { tab: 'board', label: () => t('Board') },
+  { tab: 'automation', label: () => t('Automation') },
+  { tab: 'settings', label: () => t('Settings') },
+];
+
+/**
+ * A project's page: its key and name, and four tabs - Issues (that project's
+ * issues), Board (its boards: list, open, + New board), Automation and Settings.
+ */
+export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
+  const { workspaceId = '', projectId = '' } = useParams();
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const modulesOff = useModulesOff();
+  const [projects, setProjects] = useState<IssueProject[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    try {
+      const held = await fetchIssueProjects(workspaceId, true);
+      setProjects(held);
+      rememberProjects(workspaceId, held.filter((one) => !one.archived));
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not read the projects.'));
+    }
+  }, [workspaceId]);
+  useEffect(() => { void reload(); }, [reload]);
+
+  const project = projects?.find((one) => one.id === projectId) ?? null;
+  const boardsOff = modulesOff !== null && isModuleOff('workspace.boards', modulesOff);
+  const tabs = TABS.filter((one) => !(one.tab === 'board' && boardsOff));
+  const asked = params.get('tab');
+  const tab: ProjectTab = tabs.find((one) => one.tab === asked)?.tab ?? 'issues';
+
+  function openTab(next: ProjectTab) {
+    // Another tab starts clean: the filters and the open board belong to the one left.
+    setParams(next === 'issues' ? {} : { tab: next }, { replace: false });
+  }
+
+  return (
+    <IssuesFrame session={session} onSignOut={onSignOut} workspaceId={workspaceId} current={projectId}
+      projects={projects === null ? undefined : projects.filter((one) => !one.archived)}
+      title={project === null ? undefined : `${project.key} · ${project.name}`}>
+      <section className={styles.card} data-testid="project-page">
+        {error !== null && <p className={styles.error} role="alert">{error}</p>}
+        {projects === null && error === null && <Loader />}
+        {projects !== null && project === null && (
+          <p className={styles.empty} role="alert">{t('That project does not exist, or you do not have access to it.')}</p>
+        )}
+        {project !== null && (
+          <>
+            <header className={styles.header}>
+              <p className={styles.crumbs}>
+                <BackLink to={`/workspace/${workspaceId}/issues/projects`} label={t('Projects')} />
+                <Link className={styles.crumb} to={`/workspace/${workspaceId}/issues`}>{t('Issues')}</Link>
+                <span>/</span>
+                <Link className={styles.crumb} to={`/workspace/${workspaceId}/issues/projects`}>{t('Projects')}</Link>
+              </p>
+              <h1 className={styles.title} data-testid="project-title">
+                <span className={styles.badge} style={project.color === null ? undefined : { background: project.color }} aria-hidden="true">
+                  <img src={projectIcon(project.icon)} alt="" width={14} height={14} />
+                </span>
+                <span className={styles.key} data-testid="project-title-key">{project.key}</span>
+                <span>·</span>
+                <span>{project.name}</span>
+                {project.archived && <span className={styles.archivedTag}>{t('Archived')}</span>}
+              </h1>
+              <div className={styles.tabs} role="tablist" aria-label={project.name}>
+                {tabs.map((one) => (
+                  <button key={one.tab} type="button" role="tab" aria-selected={tab === one.tab}
+                    className={tab === one.tab ? styles.tabOn : styles.tab} data-project-tab={one.tab}
+                    onClick={() => openTab(one.tab)}>{one.label()}</button>
+                ))}
+              </div>
+            </header>
+
+            {tab === 'issues' && <IssuesList workspaceId={workspaceId} project={project} />}
+            {tab === 'board' && <ProjectBoard workspaceId={workspaceId} project={project} projects={projects ?? []} />}
+            {tab === 'automation' && (
+              <p className={styles.empty} data-testid="project-automation">{t('No automation rules for this project yet.')}</p>
+            )}
+            {tab === 'settings' && (
+              <ProjectForm workspaceId={workspaceId} project={project}
+                onSaved={() => void reload()}
+                onDeleted={() => navigate(`/workspace/${workspaceId}/issues/projects`, { state: { withinIssues: true } })} />
+            )}
+          </>
+        )}
+      </section>
+    </IssuesFrame>
+  );
+}
+
+/** The path of this page, re-exported so the pages that link here need not know its shape. */
+export { projectPath };

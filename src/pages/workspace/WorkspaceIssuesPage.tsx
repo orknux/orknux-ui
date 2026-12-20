@@ -19,6 +19,8 @@ import type {
   IssueType,
   IssueTypeFilter,
 } from '../../api/issues';
+import { fetchIssueProjects } from '../../api/projects';
+import type { IssueProject } from '../../api/projects';
 import type { SessionUser } from '../../api/session';
 import { timeAgo } from '../../api/tools';
 import { initialsOf } from '../../api/users';
@@ -112,7 +114,53 @@ const ORDERS: { label: string; order: IssueOrder }[] = [
 export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageProps) {
   const { workspaceId = '' } = useParams();
   const arrivedWithin = useArrivedWithinIssues();
+
+  return (
+    <AppShell
+      user={shellUser(session)}
+      workspacePath={`/workspace/${workspaceId}`}
+      showAdmin={session.admin}
+      onSignOut={onSignOut}
+      sidebar={<WorkspaceSidebar workspaceId={workspaceId} />}
+      still={arrivedWithin}
+      /*
+       * The list scrolls inside the frame rather than growing it.
+       *
+       * Without this the page simply gets taller: the filters, the search and
+       * the paging scroll away with the rows, so a tracker with fifty issues on
+       * a page means scrolling back to the top to change anything. Four other
+       * pages already ask for this; the tracker is the one that needed it most
+       * and did not have it.
+       */
+      scrollContent
+    >
+      <div className={navStyles.layout}>
+        <IssuesNav workspaceId={workspaceId} current="issues" />
+        <IssuesList workspaceId={workspaceId} />
+      </div>
+    </AppShell>
+  );
+}
+
+export interface IssuesListProps {
+  workspaceId: string;
+  /**
+   * The project whose issues these are, on its page's Issues tab; absent is All
+   * issues - every issue of the workspace, across projects, with a project
+   * filter of its own.
+   */
+  project?: IssueProject;
+}
+
+/**
+ * The tracker's list: filters, search, sort, rows and paging. All issues draws
+ * it over the whole workspace and a project's Issues tab over that project.
+ */
+export function IssuesList({ workspaceId, project }: IssuesListProps) {
   const navigate = useNavigate();
+  /** Where the list lives: the way back from an issue opened out of it. */
+  const listPath = project === undefined ? `/workspace/${workspaceId}/issues` : `/workspace/${workspaceId}/issues/projects/${project.id}`;
+  const [projects, setProjects] = useState<IssueProject[]>([]);
 
   const [issues, setIssues] = useState<IssuePage | null>(null);
   const [labels, setLabels] = useState<string[]>([]);
@@ -160,6 +208,9 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
   /** The labels the list is narrowed to, each carried by every row shown. Issue #610. */
   const labelsWanted = params.getAll('label');
   const labelsKey = labelsWanted.length === 0 ? '' : JSON.stringify(labelsWanted);
+  /** The project the whole-workspace list is narrowed to, by id; a project's own list is always its project. */
+  const projectParam = project === undefined ? params.get('project') : null;
+  const projectId = project?.id ?? projectParam;
   const page = Number(params.get('page') ?? '1') || 1;
   const order = (params.get('order') as IssueOrder | null) ?? 'NUMBER';
   const ascending = params.get('dir') === 'asc';
@@ -172,7 +223,10 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
    * add it here. Empty when nothing is filtered, which is what makes appending
    * it to a path safe.
    */
-  const filters = params.toString() === '' ? '' : `?${params.toString()}`;
+  const carried = new URLSearchParams(params);
+  // Which tab a project page is on is the page's, not a filter of the list.
+  carried.delete('tab');
+  const filters = carried.toString() === '' ? '' : `?${carried.toString()}`;
 
   /**
    * Writes the filters back into the address.
@@ -289,6 +343,7 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
         typeId: typeFilter,
         search: search.trim() || undefined,
         labels: labelsKey === '' ? undefined : (JSON.parse(labelsKey) as string[]),
+        projectIds: projectId === null ? undefined : [projectId],
         page: page - 1,
         size: pageSize,
         order,
@@ -311,7 +366,7 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
       current = false;
       window.clearTimeout(timer);
     };
-  }, [workspaceId, status, typeFilter, search, labelsKey, page, pageSize, order, ascending, asked]);
+  }, [workspaceId, status, typeFilter, search, labelsKey, projectId, page, pageSize, order, ascending, asked]);
 
   /*
    * Coming back to the window catches the list up, quietly and not always.
@@ -344,6 +399,14 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
       .catch(() => setLabels([]));
   }, [workspaceId, issues]);
 
+  // The projects, for the filter and for the key drawn beside each number.
+  useEffect(() => {
+    if (workspaceId === '' || project !== undefined) return;
+    fetchIssueProjects(workspaceId)
+      .then(setProjects)
+      .catch(() => setProjects([]));
+  }, [workspaceId, project]);
+
   /*
    * The types are the workspace's, not the tracker's, so this is read once and
    * not again with every list: a label appears the moment somebody types it on
@@ -370,38 +433,21 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
   }, [workspaceId]);
 
   return (
-    <AppShell
-      user={shellUser(session)}
-      workspacePath={`/workspace/${workspaceId}`}
-      showAdmin={session.admin}
-      onSignOut={onSignOut}
-      sidebar={<WorkspaceSidebar workspaceId={workspaceId} />}
-      still={arrivedWithin}
-      /*
-       * The list scrolls inside the frame rather than growing it.
-       *
-       * Without this the page simply gets taller: the filters, the search and
-       * the paging scroll away with the rows, so a tracker with fifty issues on
-       * a page means scrolling back to the top to change anything. Four other
-       * pages already ask for this; the tracker is the one that needed it most
-       * and did not have it.
-       */
-      scrollContent
-    >
-      <div className={navStyles.layout}>
-      <IssuesNav workspaceId={workspaceId} current="issues" />
       <section className={styles.card}>
         <header className={styles.header}>
-          <div className={styles.titleGroup}>
-            <h1 className={styles.title}>{t('Issues')}</h1>
-            <p className={styles.subtitle}>
-              {t('What is wrong with this workspace\'s work, and who is looking at it.')}
-            </p>
-          </div>
+          {project === undefined ? (
+            <div className={styles.titleGroup}>
+              <h1 className={styles.title}>{t('All issues')}</h1>
+              <p className={styles.subtitle}>
+                {t('What is wrong with this workspace\'s work, and who is looking at it.')}
+              </p>
+            </div>
+          ) : <div />}
           <button
             type="button"
             className={styles.create}
-            onClick={() => navigate(`/workspace/${workspaceId}/issues/new`)}
+            onClick={() => navigate(project === undefined ? `/workspace/${workspaceId}/issues/new` : `/workspace/${workspaceId}/issues/new?project=${project.id}`)}
+            data-testid="issue-new"
           >
             <img src={plusIcon} alt="" width={14} height={14} />
             {t('New Issue')}
@@ -443,6 +489,23 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
                 </option>
               ))}
               <option value="untyped">{t('Untyped')}</option>
+            </Select>
+          )}
+
+          {project === undefined && projects.length > 1 && (
+            <Select
+              className={styles.typeFilter}
+              aria-label={t('Filter by project')}
+              value={projectParam ?? ''}
+              onChange={(picked) => filterBy({ project: picked === '' ? null : picked })}
+              data-testid="issue-project-filter"
+            >
+              <option value="">{t('Any project')}</option>
+              {projects.map((one) => (
+                <option key={one.id} value={one.id}>
+                  {one.key} · {one.name}
+                </option>
+              ))}
             </Select>
           )}
 
@@ -530,7 +593,7 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
                  * why a reload of the issue still knows the way back. Issue
                  * #317.
                  */
-                state={{ from: filters }}
+                state={{ from: filters, list: listPath }}
               >
                 <span className={styles.rowMain}>
                   <span className={styles.rowTitle}>
@@ -562,6 +625,7 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
                       looked like sorting had failed - which is exactly what it
                       was reported as.
                     */}
+                    {issue.project !== null && <><span className={styles.projectKey} data-issue-project-key>{issue.project.key}</span>{' '}</>}
                     #{issue.number} opened by {issue.reporter} · {timeAgo(issue.createdAt)}
                     {/*
                       And when the sort is by last change, the thing sorted on
@@ -636,8 +700,6 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
           />
         )}
       </section>
-      </div>
-    </AppShell>
   );
 }
 

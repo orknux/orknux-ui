@@ -907,3 +907,9 @@ button.attachmentName {
   color: var(--color-amber);
   box-shadow: inset 0 0 0 1px var(--color-amber);
 }
+
+/* The project's key before the number: ORK #28. */
+.projectKey {
+  margin-right: var(--space-4);
+  font-family: var(--font-mono);
+}

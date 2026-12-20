@@ -38,6 +38,8 @@ import type {
   IssueStatusDefinition,
   IssueType,
 } from '../../api/issues';
+import { fetchIssueProjects, lastProjectOf, rememberProject } from '../../api/projects';
+import type { IssueProject } from '../../api/projects';
 import type { SessionUser } from '../../api/session';
 import { TASK_STATUS_LABEL, fetchIssueTasks, startIssueTask, stillGoing } from '../../api/tasks';
 import type { Task } from '../../api/tasks';
@@ -150,7 +152,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
    */
   const { workspaceId = '', number = '' } = useParams();
   const navigate = useNavigate();
-  const { pathname, state: arrivedWith } = useLocation();
+  const { pathname, search, state: arrivedWith } = useLocation();
   const creating = number === '';
 
   /** The Share menu next to Move, and what it last said ("Link copied", or the address where copying failed). */
@@ -205,6 +207,14 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
    */
   const [typeId, setTypeId] = useState<string>('');
   const [types, setTypes] = useState<IssueType[]>([]);
+  /*
+   * The project, as the id the form posts back. A new issue opens on the one
+   * the address names (`?project=`, from a project's own page), else the one
+   * last filed into, else the first open one - the only one, where there is one.
+   * An issue already filed is moved by choosing another: the number stays.
+   */
+  const [projects, setProjects] = useState<IssueProject[]>([]);
+  const [projectId, setProjectId] = useState<string>('');
   /**
    * The workspace's statuses, in order: what the button walks, what each is
    * called and coloured, and which of them count as done. Empty until they
@@ -359,7 +369,9 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
    * this always went to. Issue #317.
    */
   const cameFrom = (arrivedWith as { from?: string } | null)?.from ?? '';
-  const issueList = `/workspace/${workspaceId}/issues${cameFrom}`;
+  /* The list it was opened from: All issues, or a project's own Issues tab. */
+  const cameFromList = (arrivedWith as { list?: string } | null)?.list ?? `/workspace/${workspaceId}/issues`;
+  const issueList = `${cameFromList}${cameFrom}`;
 
   const trouble = (arrivedWith as { linkTrouble?: string } | null)?.linkTrouble ?? null;
   useEffect(() => {
@@ -367,7 +379,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
     setError(trouble);
     // The way back survives; only the refusal is taken off, which is the one
     // thing on this entry that describes a moment rather than a place.
-    navigate(pathname, { replace: true, state: cameFrom === '' ? null : { from: cameFrom } });
+    navigate(pathname, { replace: true, state: cameFrom === '' ? null : { from: cameFrom, list: cameFromList } });
   }, [trouble, pathname, cameFrom, navigate]);
 
   useEffect(() => {
@@ -388,6 +400,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
         setDescription(found.description ?? '');
         setLabels(found.labels);
         setTypeId(found.type?.id ?? '');
+        setProjectId(found.project?.id ?? '');
         setAssignee(found.assignee);
         setStatus(found.status);
       })
@@ -463,6 +476,20 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
       .catch(() => setTypes([]));
   }, [workspaceId]);
 
+  const askedProject = new URLSearchParams(search).get('project');
+  useEffect(() => {
+    if (workspaceId === '') return;
+    fetchIssueProjects(workspaceId)
+      .then((held) => {
+        setProjects(held);
+        if (!creating) return;
+        const open = held.filter((one) => !one.archived);
+        const wanted = [askedProject, lastProjectOf(workspaceId)].find((id) => id !== null && open.some((one) => one.id === id));
+        setProjectId((was) => (was !== '' && open.some((one) => one.id === was) ? was : wanted ?? open[0]?.id ?? ''));
+      })
+      .catch(() => setProjects([]));
+  }, [workspaceId, creating, askedProject]);
+
   useEffect(() => {
     if (workspaceId === '') return;
     fetchIssueStatuses(workspaceId)
@@ -504,6 +531,8 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
         // Empty is untyped, for the reason an empty assigneeId is nobody: the
         // page posts what its boxes show, and an absent field means untouched.
         typeId,
+        // Where it is filed; an issue already filed is moved by its own picker, at once.
+        ...(creating && projectId !== '' ? { projectId } : {}),
         assigneeKind: assignee?.kind ?? null,
         /*
          * "No one" is an empty id, not an absent one.
@@ -517,6 +546,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
       };
       if (creating) {
         const made = await createIssue({ workspaceId, ...details });
+        if (made.project !== null) rememberProject(workspaceId, made.project.id);
         // The files went up before there was an issue to put them on; this is
         // the moment there is one.
         if (pending.length > 0) {
@@ -619,6 +649,27 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
       (assignee?.id ?? null) !== (issue.assignee?.id ?? null)
     );
   }, [creating, title, description, labels, pendingLinks, pending, issue, assignee]);
+
+  /** Moves the issue to another project, at once: the number stays, and the history says so. */
+  async function moveToProject(wanted: string) {
+    if (creating) {
+      setProjectId(wanted);
+      return;
+    }
+    if (issue === null || saving || wanted === (issue.project?.id ?? '')) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const held = await updateIssue(issue.id, { projectId: wanted });
+      setIssue(held);
+      setProjectId(held.project?.id ?? '');
+      if (held.project !== null) rememberProject(workspaceId, held.project.id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not move the issue to that project.'));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   /*
    * The ways out, and the one question before any of them.
@@ -1000,7 +1051,7 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
 
   return (
     <AppShell
-      title={creating ? t('New issue') : issue === null ? undefined : `#${issue.number} ${issue.title}`}
+      title={creating ? t('New issue') : issue === null ? undefined : `${issue.project?.key ?? ''} #${issue.number} ${issue.title}`.trim()}
       user={shellUser(session)}
       workspacePath={`/workspace/${workspaceId}`}
       showAdmin={session.admin}
@@ -1022,7 +1073,12 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
           <header className={styles.header}>
             <div className={styles.titleRow}>
               <BackLink to={issueList} label={t('Issues')} />
-              {!creating && <span className={styles.number}>#{issue?.number}</span>}
+              {!creating && (
+                <span className={styles.number} data-testid="issue-number">
+                  {issue?.project != null && <><span className={styles.projectKey} data-testid="issue-project-key">{issue.project.key}</span>{' '}</>}
+                  #{issue?.number}
+                </span>
+              )}
               <input
                 className={styles.titleInput}
                 type="text"
@@ -1637,6 +1693,33 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                   ))}
                 </Select>
               </div>
+
+              {/*
+                Which project it is filed in. One of a short, closed list, so a
+                select. Shown when there is a choice, or when the issue holds a
+                project that is not on the list: an archived one still reads.
+              */}
+              {(projects.length > 1 || creating === false) && (
+                <div className={styles.sideField}>
+                  <span className={styles.label}>{t('Project')}</span>
+                  <Select
+                    className={styles.typeSelect}
+                    aria-label={t('Issue project')}
+                    value={projectId}
+                    onChange={(picked) => void moveToProject(picked)}
+                    disabled={saving}
+                    data-testid="issue-project"
+                  >
+                    {projects
+                      .filter((one) => !one.archived || one.id === projectId)
+                      .map((one) => (
+                        <option key={one.id} value={one.id}>
+                          {one.key} · {one.name}
+                        </option>
+                      ))}
+                  </Select>
+                </div>
+              )}
 
               <AssigneePicker workspaceId={workspaceId} chosen={assignee} onChoose={setAssignee} />
 
@@ -2258,6 +2341,13 @@ function said(event: IssueEvent, statuses: IssueStatusDefinition[]) {
       return (
         <>
           {who} changed the type from <span className={styles.historyChip}>{event.was}</span> to{' '}
+          <span className={styles.historyChip}>{event.became}</span>
+        </>
+      );
+    case 'PROJECT':
+      return (
+        <>
+          {who} moved this from project <span className={styles.historyChip}>{event.was}</span> to{' '}
           <span className={styles.historyChip}>{event.became}</span>
         </>
       );
