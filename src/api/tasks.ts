@@ -147,6 +147,18 @@ export interface Task {
    * server older than the field, which reads the same as null.
    */
   paused?: TaskPause | null;
+  /** The newest line of its session, or null while it has written none. What a list shows it doing now. */
+  lastActivity: TaskActivity | null;
+}
+
+/** One line of a task's session, as a list shows it: who wrote it, and what it said or called. */
+export interface TaskActivity {
+  /** ISO-8601 offset date-time. */
+  at: string;
+  kind: LlmSessionEventKind;
+  /** The agent that spoke, or the tool it called. */
+  actor: string;
+  text: string | null;
 }
 
 export interface TaskPage {
@@ -274,6 +286,7 @@ const TASK_FIELDS = `
   messages { ${MESSAGE_FIELDS} }
   spent { inputTokens outputTokens cachedInputTokens cost partlyUnpriced }
   paused { kind reason agentId agentName modelId modelName }
+  lastActivity { at kind actor text }
 `;
 
 const PROGRESS_FIELDS = 'progressPercent progressNote progressAt expectedFinishAt';

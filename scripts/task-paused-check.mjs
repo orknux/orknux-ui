@@ -260,11 +260,12 @@ const issue = await graphql(`mutation($input: IssueInput!) { createIssue(input: 
 try {
   await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/${issue.createIssue.number}`, { waitUntil: 'domcontentloaded' });
   await drawn(page, 'the issue page');
+  // The issue's task panel (#38) names the agent and, beside it, the state - which for a paused task says why.
   const row = page.locator('[data-testid="issue-tasks"] [data-testid="issue-task-link"]');
   await row.first().waitFor({ state: 'visible', timeout: 20_000 }).catch(() => undefined);
   const rowText = await text(row);
   record(
-    /^gpt-x · (Paused|Wstrzymane) - gpt-x is switched off$/.test(rowText),
+    /gpt-x\s*(·\s*)?(Paused|Wstrzymane) - gpt-x is switched off/.test(rowText),
     `the issue's task row says it is paused and why (it reads "${rowText}")`,
   );
   await page.screenshot({ path: shot('task-paused-issue.png') });

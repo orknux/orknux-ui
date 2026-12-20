@@ -45,6 +45,7 @@ import { timeAgo } from '../../api/tools';
 import { AppShell } from '../../components/AppShell';
 import { IssueAuthorFace, issueMentionMarks, useIssueFaces } from '../../components/IssueFaces';
 import type { IssueFaces } from '../../components/IssueFaces';
+import { IssueTasks } from '../../components/IssueTasks';
 import type { MentionMarks } from '../../components/mentionMarks';
 import { AssigneePicker } from '../../components/AssigneePicker';
 import { AttachmentViewer } from '../../components/AttachmentViewer';
@@ -449,6 +450,35 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
       current = false;
     };
   }, [creating, issue]);
+
+  /*
+   * What the tasks are doing now, kept live while one is going.
+   *
+   * Read again every few seconds while a task on this issue has not ended, and
+   * stopped when none has - the same stop the task page makes when it sees
+   * `end`. One query per page, not per row. A reader who only opens an issue
+   * whose tasks have all finished costs nothing.
+   */
+  const anyGoing = stillGoing(issueTasks) !== null;
+  const issueId = issue?.id ?? null;
+  useEffect(() => {
+    if (creating || issueId === null || !anyGoing) return;
+    let current = true;
+    const timer = window.setInterval(() => {
+      fetchIssueTasks(issueId)
+        .then((found) => {
+          if (current) setIssueTasks(found);
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => {
+      current = false;
+      window.clearInterval(timer);
+    };
+  }, [creating, issueId, anyGoing]);
+
+  /* Which task rows the person opened or closed; absent means the default (the newest is open). */
+  const [openTasks, setOpenTasks] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (workspaceId === '') return;
@@ -1733,18 +1763,14 @@ function Issue({ session, onSignOut }: WorkspaceIssuePageProps) {
                 issue !== null &&
                 issueTasks.length > 0 &&
                 !(assignee?.kind === 'AGENT' && !isClosedStatus(issue.status, definitions)) && (
-                  <div className={styles.sideField} data-testid="issue-tasks">
-                    <span className={styles.label}>{t('Tasks')}</span>
-                    {issueTasks.map((task) => (
-                      <Link
-                        key={task.id}
-                        className={styles.aiLast}
-                        data-testid="issue-task-link"
-                        to={`/workspace/${workspaceId}/tasks/${task.id}`}
-                      >
-                        {task.agentName ?? task.title} · {pausedLine(task) ?? taskStateLabel(task).toLowerCase()}
-                      </Link>
-                    ))}
+                  <div className={styles.sideField}>
+                    <IssueTasks
+                      workspaceId={workspaceId}
+                      tasks={issueTasks}
+                      faces={faces}
+                      open={openTasks}
+                      onToggle={(id, now) => setOpenTasks((before) => ({ ...before, [id]: now }))}
+                    />
                   </div>
                 )}
 
