@@ -22,6 +22,7 @@ import {
   renameGroupChat,
   discardGroupChatAttachment,
   sendGroupChatMessage,
+  setGroupChatGroupMentionsAskAgents,
   stopGroupChatAgent,
   uploadGroupChatAttachments,
 } from '../../api/groupChats';
@@ -31,6 +32,7 @@ import type {
   GroupChat,
   GroupChatRead,
   GroupChatCandidates,
+  GroupChatGroupMention,
   GroupChatMember,
   GroupChatMessage,
   GroupChatNotice,
@@ -38,6 +40,7 @@ import type {
   GroupChatReaction,
   GroupChatReactionChange,
   GroupChatReplies,
+  GroupMention,
   GroupWorkFrame,
   GroupWorking,
 } from '../../api/groupChats';
@@ -284,10 +287,50 @@ function mentionAt(text: string, caret: number): { start: number; query: string 
 type Offer =
   | { kind: 'member'; member: GroupChatMember }
   | { kind: 'person'; username: string; name: string }
-  | { kind: 'agent'; agentId: string; name: string };
+  | { kind: 'agent'; agentId: string; name: string }
+  | { kind: 'group'; reach: GroupChatGroupMention };
+
+/** What choosing adds somebody for: the offers that are not already in the channel, and not a group. */
+type Invitable = Exclude<Offer, { kind: 'member' } | { kind: 'group' }>;
 
 function offerKey(offer: Offer): string {
+  if (offer.kind === 'group') return `g:${offer.reach.mention}`;
   return offer.kind === 'member' ? `m:${offer.member.id}` : offer.kind === 'person' ? `p:${offer.username}` : `a:${offer.agentId}`;
+}
+
+/**
+ * The two group mentions, as the words that follow @. `@all` is everybody in the channel but the author; `@online`
+ * those of them online now. Read the way the server reads them (`GroupChats.groupMentionsIn`): whole and
+ * case-blind. They are what a message says to notify people, and name nobody in particular.
+ */
+const GROUP_WORDS: Record<GroupMention, string> = { ALL: 'all', ONLINE: 'online' };
+const GROUP_MENTION_WORDS: readonly string[] = Object.values(GROUP_WORDS);
+
+/** Whether [message] reached the reader with a group mention: told as a mention tells, so drawn "for me". */
+function reachedMe(message: GroupChatMessage, me: string): boolean {
+  return (message.reached ?? []).some((one) => one.username !== null && one.username.toLowerCase() === me.toLowerCase());
+}
+
+/**
+ * The line the @ menu says beside a group mention: who it reaches now - "everybody here (5)", "online now (2)" - and
+ * whether the agents among them answer in this channel, which the channel's setting decides.
+ */
+function groupHint(reach: GroupChatGroupMention, asksAgents: boolean): string {
+  const count = reach.people + reach.agents;
+  const who = reach.mention === 'ALL' ? tf('everybody here ({count})', { count }) : tf('online now ({count})', { count });
+  return `${who} - ${asksAgents ? t('agents answer') : t('agents do not answer')}`;
+}
+
+/** The line under a message that made a group mention, saying who it reached when it was said. */
+function reachedSentence(message: GroupChatMessage): string | null {
+  const reached = message.reached ?? [];
+  if (message.groupMention == null) return null;
+  const word = `@${GROUP_WORDS[message.groupMention]}`;
+  if (reached.length === 0) return tf('{mention} reached nobody', { mention: word });
+  const shown = reached.slice(0, 3).map((one) => one.name).join(', ');
+  return reached.length > 3
+    ? tf('{mention} reached {names} and {count} more', { mention: word, names: shown, count: reached.length - 3 })
+    : tf('{mention} reached {names}', { mention: word, names: shown });
 }
 
 /**
@@ -555,7 +598,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
   const [confirming, setConfirming] = useState<'delete' | 'leave' | 'hide' | null>(null);
   /** Somebody chosen from @ who is not in the channel yet, waiting for a yes before they are added. */
-  const [inviting, setInviting] = useState<{ offer: Exclude<Offer, { kind: 'member' }>; start: number; query: string } | null>(null);
+  const [inviting, setInviting] = useState<{ offer: Invitable; start: number; query: string } | null>(null);
   /** The workspace's people and agents, for @ to invite whoever is not in it yet. */
   const [candidates, setCandidates] = useState<GroupChatCandidates | null>(null);
   /** The message whose reaction picker is open, by its index, and whether it shows the fuller grid. */
@@ -1026,6 +1069,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     if (suggest === null) return [];
     const query = suggest.query.toLowerCase();
     const fits = (mention: string, name: string) => mention.toLowerCase().startsWith(query) || name.toLowerCase().includes(query);
+    // @all and @online come first: a message to everybody is the one most often reached for. A conversation of two has none.
+    const groups: Offer[] = (group?.direct ? [] : group?.groupMentions ?? [])
+      .filter((one) => GROUP_WORDS[one.mention].startsWith(query))
+      .map((reach) => ({ kind: 'group', reach }));
     const inIt: Offer[] = members
       .filter((one) => one.username !== me)
       .filter((one) => fits(one.mention, one.name))
@@ -1039,8 +1086,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       .filter((one) => one.usable && !members.some((member) => member.agentId === one.id))
       .filter((one) => fits(one.name, one.name))
       .map((one) => ({ kind: 'agent', agentId: one.id, name: one.name }));
-    return [...inIt, ...people, ...agents].slice(0, 8);
-  }, [suggest, members, me, candidates, group?.direct]);
+    return [...groups, ...inIt, ...people, ...agents].slice(0, 8);
+  }, [suggest, members, me, candidates, group?.direct, group?.groupMentions]);
 
   /*
    * The slash commands the draft asks for, as a one-to-one chat offers them: only at the very start of the
@@ -1099,14 +1146,14 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   });
   const ghost = caret === draft.length && !menuOpen && !sending ? stillSuggested(draft) : null;
   /** The draft cut at the members it names, so the overlay can tint each @mention as the box is typed in. */
-  const draftPieces = useMemo(() => splitMentions(draft, members.map((one) => one.mention)), [draft, mentionKey]);
+  const draftPieces = useMemo(() => splitMentions(draft, [...members.map((one) => one.mention), ...GROUP_MENTION_WORDS]), [draft, mentionKey]);
   const draftNames = draftPieces.some((one) => one.mention !== null);
   /** The copy over the box is drawn for a suggestion to finish the sentence, or for a mention to tint. */
   const overlaid = ghost !== null || draftNames;
 
   /** The members' names set apart where a message says them with @, the reader's own more strongly. */
   const marks = useMemo<MentionMarks>(
-    () => ({ names: members.map((one) => one.mention), mine: [me], className: styles.mention, mineClassName: styles.mentionMine }),
+    () => ({ names: [...members.map((one) => one.mention), ...GROUP_MENTION_WORDS], mine: [me], className: styles.mention, mineClassName: styles.mentionMine }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mentionKey, me],
   );
@@ -1149,6 +1196,16 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     return true;
   }
 
+  /** Who @online reaches changes as people come and go, so the menu's counts are read again when it opens. */
+  const menuWasOpen = useRef(false);
+  useEffect(() => {
+    const open = suggest !== null;
+    if (open && !menuWasOpen.current && !(group?.direct ?? true)) void loadGroup().catch(() => undefined);
+    menuWasOpen.current = open;
+    // Only the opening of the menu asks, not each letter typed into it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggest === null]);
+
   function readSuggest(text: string, caret: number) {
     const found = mentionAt(text, caret);
     setSuggest(found === null ? null : { ...found, at: 0 });
@@ -1156,6 +1213,15 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
 
   function choose(offer: Offer) {
     if (suggest === null) return;
+    if (offer.kind === 'group') {
+      // A group names nobody to add: it is written as it is, and the server reads it.
+      const word = GROUP_WORDS[offer.reach.mention];
+      const caret = composer.current?.selectionStart ?? draft.length;
+      setDraft(`${draft.slice(0, suggest.start)}@${word} ${draft.slice(caret)}`);
+      setSuggest(null);
+      caretAfter.current = suggest.start + word.length + 2;
+      return;
+    }
     if (offer.kind !== 'member') {
       // Adding somebody lets them read the whole channel, so it is asked first rather than done by a keystroke.
       setInviting({ offer, start: suggest.start, query: suggest.query });
@@ -1177,7 +1243,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
    * are in. Refused, the reason is shown and nothing is put in the box: a name of somebody who will
    * never read it is worse than none.
    */
-  async function invite(offer: Exclude<Offer, { kind: 'member' }>, start: number, query: string) {
+  async function invite(offer: Invitable, start: number, query: string) {
     setError(null);
     // Refused, it throws, and the confirmation says why.
     const next: GroupChat =
@@ -1541,7 +1607,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         {messages.map((message) => {
           const before = happened.filter((one) => one.index === message.index);
           const mine = message.username === me;
-          const forMe = !mine && names(message.content, me);
+          const forMe = !mine && (names(message.content, me) || reachedMe(message, me));
+          const reachedLine = reachedSentence(message);
           const when = message.at === null ? null : formatAt(new Date(message.at), { hour: '2-digit', minute: '2-digit' });
           return (
             <FragmentWithFailures key={message.index} failures={failures.filter((one) => one.after === message.index)} before={before}>
@@ -1688,6 +1755,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 </>
               )}
             </div>
+            {reachedLine !== null && (
+              <p className={mine ? styles.reachedLineMine : styles.reachedLine} data-testid="group-chat-reached" data-mention={message.groupMention ?? undefined}>
+                {reachedLine}
+              </p>
+            )}
             <ReactionChips reactions={message.reactions} mine={mine} me={me} onToggle={(emoji, on) => void react(message.index, emoji, on)} />
             <SeenBy reads={seen.get(message.index) ?? []} mine={mine} me={me} />
             </FragmentWithFailures>
@@ -2021,6 +2093,28 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         {mentionsOpen && suggest !== null && (
           <ul className={styles.suggestions} role="listbox" data-testid="group-chat-mentions">
             {options.map((one, at) => {
+              if (one.kind === 'group') {
+                const word = GROUP_WORDS[one.reach.mention];
+                return (
+                  <li key={offerKey(one)} role="option" aria-selected={at === suggest.at}>
+                    <button
+                      type="button"
+                      className={at === suggest.at ? styles.suggestionCurrent : styles.suggestion}
+                      data-testid="group-chat-mention"
+                      data-group={word}
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        choose(one);
+                      }}
+                    >
+                      <span className={styles.suggestionName}>@{word}</span>
+                      <span className={styles.suggestionHint} data-testid="group-chat-mention-hint">
+                        {groupHint(one.reach, group.groupMentionsAskAgents === true)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              }
               const agent = one.kind === 'member' ? one.member.kind === 'AGENT' : one.kind === 'agent';
               const name = one.kind === 'member' ? one.member.name : one.name;
               const mention = one.kind === 'member' ? one.member.mention : one.kind === 'person' ? one.username : one.name;
@@ -2223,6 +2317,18 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
           </li>
         ))}
       </ul>
+      {/* A channel's own setting: @all and @online are for notifying people, and ask the agents to answer only where this is on. */}
+      {!group.direct && (
+        <label className={styles.settingRow} title={t('@all and @online are for notifying people; with this on, the agents they reach answer as well')}>
+          <input
+            type="checkbox"
+            checked={group.groupMentionsAskAgents === true}
+            data-testid="group-chat-mentions-ask-agents"
+            onChange={(event) => void act(() => setGroupChatGroupMentionsAskAgents(group.id, event.target.checked))}
+          />
+          <span>{t('@all and @online also ask the agents here to answer')}</span>
+        </label>
+      )}
       {/* One field for both: what is typed narrows the workspace's people and agents who are not in it yet, and a click adds one. */}
       <div className={styles.addSearch}>
         <input

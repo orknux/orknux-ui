@@ -198,6 +198,11 @@ try {
   await typeFresh('@');
   now = await menus();
   record(JSON.stringify(drawnMenus(now)) === JSON.stringify(['mentions']), `@ opens the names, and only them (${drawnMenus(now).join(', ')})`);
+  // @all and @online (#46) are offered before the members; the agent is the third.
+  const groups = await page.locator('[data-testid="group-chat-mention"]').evaluateAll((all) => all.slice(0, 2).map((one) => one.getAttribute('data-group')));
+  record(groups.join() === 'all,online', `@ offers @all and @online before the names (${groups.join()})`);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   const agentName = `${PREFIX}Agent${stamp}`;
   record((await draft()).startsWith(`@${agentName}`), `Enter takes the highlighted name, not the message ("${await draft()}")`);

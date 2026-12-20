@@ -42,6 +42,28 @@ export interface GroupChat {
   mayDelete: boolean;
   /** A direct conversation between two people, listed among Chats; its title is then the other person's name. */
   direct: boolean;
+  /** Whether @all and @online also ask the channel's agents to answer; off unless the channel says so. Absent from a server before group mentions. */
+  groupMentionsAskAgents?: boolean;
+  /** What @all and @online reach in it now, the caller not counted; empty for a direct conversation, absent from a server before group mentions. */
+  groupMentions?: GroupChatGroupMention[];
+}
+
+/** The two group mentions of a channel: everybody in it, and those of them online now. */
+export type GroupMention = 'ALL' | 'ONLINE';
+
+/** What one group mention reaches in a channel now. */
+export interface GroupChatGroupMention {
+  mention: GroupMention;
+  people: number;
+  agents: number;
+}
+
+/** One member a group mention reached when the message was said, by the name they had then. */
+export interface GroupChatReached {
+  kind: 'PERSON' | 'AGENT';
+  username: string | null;
+  agentId: string | null;
+  name: string;
 }
 
 export interface GroupChatMessage {
@@ -57,6 +79,10 @@ export interface GroupChatMessage {
   quote?: GroupChatQuote | null;
   /** The pictures and files it came with, oldest first; absent from a server before channels took attachments. */
   attachments?: Attachment[];
+  /** The group mention it made - @all or @online - or null; absent from a server before group mentions. */
+  groupMention?: GroupMention | null;
+  /** Who that mention reached when it was said; empty where it made none. */
+  reached?: GroupChatReached[];
 }
 
 /**
@@ -122,11 +148,11 @@ export interface GroupChatCandidates {
 }
 
 const GROUP_FIELDS =
-  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct members { id kind username agentId name replies mention providerType icon }';
+  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct members { id kind username agentId name replies mention providerType icon } groupMentionsAskAgents groupMentions { mention people agents }';
 const REACTION_FIELDS = 'emoji kind username agentId name at';
 const QUOTE_FIELDS = 'index username agentId authorName text at deleted';
 const ATTACHMENT_FIELDS = 'id filename contentType sizeBytes';
-const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} } quote { ${QUOTE_FIELDS} } attachments { ${ATTACHMENT_FIELDS} }`;
+const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} } quote { ${QUOTE_FIELDS} } attachments { ${ATTACHMENT_FIELDS} }`; groupMention reached { kind username agentId name }`;
 
 /** A message as this page holds it: one from a frame or an older answer may come without its reactions. */
 function withReactions(message: GroupChatMessage): GroupChatMessage {
@@ -135,6 +161,7 @@ function withReactions(message: GroupChatMessage): GroupChatMessage {
     reactions: (message.reactions ?? []).map((one) => ({ ...one, agentId: one.agentId === null ? null : String(one.agentId) })),
     // A frame carries ids as numbers and an answer as strings; the page holds them as strings, as a chat's files are.
     attachments: (message.attachments ?? []).map((one) => ({ ...one, id: String(one.id) })),
+    reached: (message.reached ?? []).map((one) => ({ ...one, agentId: one.agentId === null || one.agentId === undefined ? null : String(one.agentId) })),
   };
 }
 const NOTICE_FIELDS = 'id index kind actorUsername actorName people agents detail at text';
@@ -266,6 +293,18 @@ export async function renameGroupChat(id: string, title: string): Promise<GroupC
     { id, title },
   );
   return data.renameGroupChat;
+}
+
+/**
+ * Sets whether @all and @online also ask the channel's agents to answer. Off by default: the two are for notifying
+ * people. Any member may change it.
+ */
+export async function setGroupChatGroupMentionsAskAgents(id: string, on: boolean): Promise<GroupChat> {
+  const data = await graphql<{ setGroupChatGroupMentionsAskAgents: GroupChat }>(
+    `mutation SetGroupChatGroupMentionsAskAgents($id: ID!, $on: Boolean!) { setGroupChatGroupMentionsAskAgents(id: $id, on: $on) { ${GROUP_FIELDS} } }`,
+    { id, on },
+  );
+  return data.setGroupChatGroupMentionsAskAgents;
 }
 
 export async function deleteGroupChat(id: string): Promise<void> {

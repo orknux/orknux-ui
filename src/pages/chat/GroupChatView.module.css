@@ -1354,3 +1354,25 @@ button.quoteBody:focus-visible {
   background: var(--color-surface-raised);
   box-shadow: var(--shadow-menu);
 }
+
+/* ---- @all and @online (#46): the line saying who a group mention reached, and the channel's setting ---- */
+
+.reachedLine,
+.reachedLineMine {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.reachedLineMine {
+  text-align: right;
+}
+
+.settingRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--color-text-primary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}

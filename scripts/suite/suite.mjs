@@ -4433,6 +4433,12 @@ export const TESTS = [
     /* Makes its own channel and second person, as group-chat-reply-check does. No model. Uploads to the real store and removes the channel, which removes the files. */
   },
   {
+    name: 'group-chat-group-mention-check',
+    what: "@all and @online in a channel: typing @ offers both first, each saying who it reaches and whether the agents answer, a message with @all is drawn as a mention and says who it reached, for the other member it is highlighted for me and on their bell and not on the author's, and the members panel's setting - off by default - turns the agents answering on and changes the completion's line",
+    needs: ['workspace'],
+    /* Makes its own channel and second person, as group-chat-reply-check does. No model. */
+  },
+  {
     name: 'group-chat-composer-check',
     what: "a channel's composer: / offers the server's commands (not /goal) and runs one for the sender alone, the marker offers the channel's agents' skills, @ the names - one menu at a time, the open one taking the keys - and Tab takes a completion where the workspace has a Completion model",
     needs: ['workspace'],
