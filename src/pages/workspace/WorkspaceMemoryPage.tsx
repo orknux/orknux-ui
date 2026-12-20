@@ -41,8 +41,9 @@ import { DuplicateButton } from '../../components/ComponentTransfer';
 import { duplicateMemory } from '../../api/transfer';
 import { MemoryExportMenu } from './MemoryExportMenu';
 import { MemoryImportDialog } from './MemoryImportDialog';
+import { ClaudeMemoryImportDialog } from './ClaudeMemoryImportDialog';
 import uploadIcon from '../../assets/upload.svg';
-import { t } from '../../i18n';
+import { t, tf } from '../../i18n';
 import { Select } from '../../components/Select';
 
 export interface WorkspaceMemoryPageProps {
@@ -148,6 +149,7 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
   const [error, setError] = useState<string | null>(null);
   /** The catalog the Import dialog writes into: '' for a new one, null while it is closed. */
   const [importInto, setImportInto] = useState<string | null>(null);
+  const [claudeImportOpen, setClaudeImportOpen] = useState(false);
   /** What the last import did, said until the next change. */
   const [imported, setImported] = useState<string | null>(null);
 
@@ -426,6 +428,20 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
               title={t('New catalog')}
             >
               <img src={plusIcon} alt="" width={10} height={10} />
+            </button>
+            {/* What Claude remembers about the person: a claude.ai export or Claude Code's memory files. */}
+            <button
+              type="button"
+              className={styles.newCatalog}
+              onClick={() => {
+                setImported(null);
+                setClaudeImportOpen(true);
+              }}
+              aria-label={t('Import from Claude')}
+              title={t('Import from Claude')}
+              data-claude-memory-import-button=""
+            >
+              <img src={uploadIcon} alt="" width={12} height={12} />
             </button>
             {/* A .zip or .csv into a new catalog, or one of the same name. */}
             <button
@@ -769,6 +785,22 @@ export function WorkspaceMemoryPage({ session, onSignOut }: WorkspaceMemoryPageP
         </section>
       </div>
 
+      <ClaudeMemoryImportDialog
+        open={claudeImportOpen}
+        workspaceId={workspaceId}
+        onClose={() => setClaudeImportOpen(false)}
+        onImported={(done) => {
+          setClaudeImportOpen(false);
+          setImported(
+            tf('{imported} memories imported from Claude into catalog {catalog}; {skipped} duplicates skipped.', { imported: done.imported, catalog: done.catalog, skipped: done.skipped }),
+          );
+          void (async () => {
+            const found = await fetchMemoryCatalogs(workspaceId);
+            await loadCatalogs(found.find((catalog) => catalog.name === done.catalog)?.id);
+            await reloadMemories();
+          })();
+        }}
+      />
       <MemoryImportDialog
         open={importInto !== null}
         workspaceId={workspaceId}
