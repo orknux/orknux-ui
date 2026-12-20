@@ -965,11 +965,14 @@
  * On somebody else's message, in the row right after the bubble, level with it: anchored to the row's
  * right edge it sat across the whole channel from the message it reacts to.
  */
+/*
+ * On somebody else's message, under its text at the message's right edge: beside the bubble it read as part of the
+ * text, and anchored to the row it sat across the channel from the message it reacts to (#60).
+ */
 .reactAnchor {
   position: static;
-  order: 1;
-  align-self: center;
-  margin-left: calc(var(--space-8) - var(--space-16));
+  align-self: flex-end;
+  margin-top: var(--space-2);
 }
 
 /* Somebody else's message is as wide as what it says, so whatever follows it in the row sits beside it. */

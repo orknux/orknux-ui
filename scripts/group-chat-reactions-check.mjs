@@ -125,10 +125,17 @@ async function openPicker(on, text) {
     const bubble = words?.getBoundingClientRect();
     const mine = row.className.includes('userRow');
     if (!button || !bubble) return { ok: false, gap: null, mine };
-    const gap = mine ? bubble.left - button.right : button.left - bubble.right;
-    return { ok: gap >= -2 && gap <= 64, gap: Math.round(gap), mine };
+    if (mine) {
+      const gap = bubble.left - button.right;
+      return { ok: gap >= -2 && gap <= 64, gap: Math.round(gap), mine };
+    }
+    // Somebody else's: under the text, its right edge at the message's (#60).
+    const body = row.querySelector('[class*="assistantBody"]')?.getBoundingClientRect() ?? bubble;
+    const below = button.top - bubble.bottom;
+    const right = Math.abs(button.right - body.right);
+    return { ok: below >= -2 && below <= 40 && right <= 12, gap: `${Math.round(below)}px below, ${Math.round(right)}px off the right edge`, mine };
   });
-  record(beside.ok, `the reaction button sits beside the ${beside.mine ? 'own' : "other person's"} message (${beside.gap}px away)`);
+  record(beside.ok, `the reaction button sits ${beside.mine ? 'beside the own message' : "under the other person's message, at its right"} (${beside.gap})`);
   await message.locator('[data-testid="group-chat-react"]').click();
   return on.locator('[data-testid="group-chat-reaction-picker"]').waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
 }

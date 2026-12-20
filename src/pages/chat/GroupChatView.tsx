@@ -1610,6 +1610,92 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           const forMe = !mine && (names(message.content, me) || reachedMe(message, me));
           const reachedLine = reachedSentence(message);
           const when = message.at === null ? null : formatAt(new Date(message.at), { hour: '2-digit', minute: '2-digit' });
+          // The reaction menu: beside the face on your own message, under the text at its right edge on anybody else's.
+          const reactAnchor = (
+          <div className={mine ? styles.reactAnchorMine : styles.reactAnchor} data-reaction-picker="" data-more-menu="">
+            <button
+              type="button"
+              className={styles.reactButton}
+              aria-label={t('Reply')}
+              title={`${t('Reply')} (R)`}
+              data-testid="group-chat-reply"
+              onClick={() => startReply(message)}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path d="M6.5 3.2 2.2 7.2l4.3 4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M2.5 7.2h6.2c2.6 0 4.8 1.9 4.8 4.6v1" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={picking?.index === message.index ? styles.reactButtonOpen : styles.reactButton}
+              aria-label={t('Add a reaction')}
+              title={t('Add a reaction')}
+              aria-expanded={picking?.index === message.index}
+              data-testid="group-chat-react"
+              onClick={() => {
+                setMoreOn(null);
+                setPicking(picking?.index === message.index ? null : { index: message.index, more: false });
+              }}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <circle cx="7" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                <path d="M4.9 9.9c.5.8 1.2 1.2 2.1 1.2s1.6-.4 2.1-1.2" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                <circle cx="5.2" cy="7" r=".8" fill="currentColor" />
+                <circle cx="8.8" cy="7" r=".8" fill="currentColor" />
+                <path d="M13 1.5v4M11 3.5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+              </svg>
+            </button>
+            {picking?.index === message.index && (
+              <ReactionPicker
+                more={picking.more}
+                onMore={() => setPicking({ index: message.index, more: true })}
+                onPick={(emoji) => {
+                  const held = message.reactions.some((one) => one.emoji === emoji && one.kind === 'PERSON' && one.username === me);
+                  void react(message.index, emoji, !held);
+                }}
+              />
+            )}
+            <button
+              type="button"
+              className={moreOn === message.index ? styles.reactButtonOpen : styles.reactButton}
+              aria-label={t('More')}
+              title={t('More')}
+              aria-expanded={moreOn === message.index}
+              aria-haspopup="menu"
+              data-testid="group-chat-more"
+              onClick={() => {
+                setPicking(null);
+                setMoreOn(moreOn === message.index ? null : message.index);
+              }}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <circle cx="3.5" cy="8" r="1.2" fill="currentColor" />
+                <circle cx="8" cy="8" r="1.2" fill="currentColor" />
+                <circle cx="12.5" cy="8" r="1.2" fill="currentColor" />
+              </svg>
+            </button>
+            {moreOn === message.index && (
+              <div className={styles.moreMenu} role="menu" data-testid="group-chat-more-menu">
+                <button type="button" role="menuitem" className={styles.menuItem} data-testid="group-chat-more-reply" onClick={() => startReply(message)}>
+                  {t('Reply')}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  data-testid="group-chat-more-copy"
+                  onClick={() => {
+                    setMoreOn(null);
+                    void navigator.clipboard?.writeText(message.content).catch(() => undefined);
+                  }}
+                >
+                  {t('Copy')}
+                </button>
+              </div>
+            )}
+          </div>
+          );
           return (
             <FragmentWithFailures key={message.index} failures={failures.filter((one) => one.after === message.index)} before={before}>
             {/* Drawn as a one-to-one chat draws its lines: your own as a bubble on the right, everybody else's - people and agents - on the left under their name. */}
@@ -1629,90 +1715,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               data-index={message.index}
               data-for-me={forMe ? 'true' : undefined}
             >
-              {/* Shown on hover: a reaction, chosen from a short row with the rest behind "more". */}
-              <div className={mine ? styles.reactAnchorMine : styles.reactAnchor} data-reaction-picker="" data-more-menu="">
-                <button
-                  type="button"
-                  className={styles.reactButton}
-                  aria-label={t('Reply')}
-                  title={`${t('Reply')} (R)`}
-                  data-testid="group-chat-reply"
-                  onClick={() => startReply(message)}
-                >
-                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                    <path d="M6.5 3.2 2.2 7.2l4.3 4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                    <path d="M2.5 7.2h6.2c2.6 0 4.8 1.9 4.8 4.6v1" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  className={picking?.index === message.index ? styles.reactButtonOpen : styles.reactButton}
-                  aria-label={t('Add a reaction')}
-                  title={t('Add a reaction')}
-                  aria-expanded={picking?.index === message.index}
-                  data-testid="group-chat-react"
-                  onClick={() => {
-                    setMoreOn(null);
-                    setPicking(picking?.index === message.index ? null : { index: message.index, more: false });
-                  }}
-                >
-                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                    <circle cx="7" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
-                    <path d="M4.9 9.9c.5.8 1.2 1.2 2.1 1.2s1.6-.4 2.1-1.2" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                    <circle cx="5.2" cy="7" r=".8" fill="currentColor" />
-                    <circle cx="8.8" cy="7" r=".8" fill="currentColor" />
-                    <path d="M13 1.5v4M11 3.5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                  </svg>
-                </button>
-                {picking?.index === message.index && (
-                  <ReactionPicker
-                    more={picking.more}
-                    onMore={() => setPicking({ index: message.index, more: true })}
-                    onPick={(emoji) => {
-                      const held = message.reactions.some((one) => one.emoji === emoji && one.kind === 'PERSON' && one.username === me);
-                      void react(message.index, emoji, !held);
-                    }}
-                  />
-                )}
-                <button
-                  type="button"
-                  className={moreOn === message.index ? styles.reactButtonOpen : styles.reactButton}
-                  aria-label={t('More')}
-                  title={t('More')}
-                  aria-expanded={moreOn === message.index}
-                  aria-haspopup="menu"
-                  data-testid="group-chat-more"
-                  onClick={() => {
-                    setPicking(null);
-                    setMoreOn(moreOn === message.index ? null : message.index);
-                  }}
-                >
-                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                    <circle cx="3.5" cy="8" r="1.2" fill="currentColor" />
-                    <circle cx="8" cy="8" r="1.2" fill="currentColor" />
-                    <circle cx="12.5" cy="8" r="1.2" fill="currentColor" />
-                  </svg>
-                </button>
-                {moreOn === message.index && (
-                  <div className={styles.moreMenu} role="menu" data-testid="group-chat-more-menu">
-                    <button type="button" role="menuitem" className={styles.menuItem} data-testid="group-chat-more-reply" onClick={() => startReply(message)}>
-                      {t('Reply')}
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={styles.menuItem}
-                      data-testid="group-chat-more-copy"
-                      onClick={() => {
-                        setMoreOn(null);
-                        void navigator.clipboard?.writeText(message.content).catch(() => undefined);
-                      }}
-                    >
-                      {t('Copy')}
-                    </button>
-                  </div>
-                )}
-              </div>
+              {mine && reactAnchor}
               {mine ? (
                 <div className={chat.userBody}>
                   {when !== null && <span className={chat.sentAt}>{when}</span>}
@@ -1751,6 +1754,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                       </div>
                     )}
                     <MessageFiles files={message.attachments ?? []} side="assistant" onOpen={setPreviewId} />
+                    {reactAnchor}
                   </div>
                 </>
               )}
