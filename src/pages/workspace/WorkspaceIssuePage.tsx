@@ -1331,13 +1331,12 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
               {panel !== undefined && (
                 <button
                   type="button"
-                  className={styles.panelClose}
+                  className={`${styles.ghost} ${styles.panelClose}`}
                   onClick={panel.onClose}
-                  aria-label={t('Close')}
-                  title={`${t('Close')} (Esc)`}
+                  title={`${t('Close details')} (Esc)`}
                   data-testid="board-issue-close"
                 >
-                  ×
+                  {t('Close details')}
                 </button>
               )}
             </div>

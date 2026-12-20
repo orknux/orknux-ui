@@ -150,8 +150,18 @@ try {
   // ---- close ----------------------------------------------------------------
   await card(first.number).click();
   await wait(panel);
-  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  const closeDetails = panel.getByTestId('board-issue-close');
+  const labelledClose = () => closeDetails.evaluate((button) => {
+    const bounds = button.getBoundingClientRect();
+    const header = button.closest('header').getBoundingClientRect();
+    return button.innerText.trim() === 'Close details' && button.scrollWidth <= button.clientWidth + 1
+      && bounds.width > 0 && bounds.height > 0 && bounds.left >= header.left && bounds.right <= Math.min(header.right, window.innerWidth) + 1;
+  });
+  const beforeClose = await statusOf(first.number);
+  record(await labelledClose(), 'close: the header visibly labels the button Close details');
+  await closeDetails.click();
   record(await gone(panel) && issueParam() === null, 'close: the close control closes it too');
+  record((await statusOf(first.number)) === beforeClose, 'close: dismissing details leaves the status alone');
 
   // ---- history --------------------------------------------------------------
   await card(first.number).click();
@@ -187,7 +197,7 @@ try {
   }
 
   // ---- tab ------------------------------------------------------------------
-  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeDetails.click();
   await gone(panel);
   const openedTab = context.waitForEvent('page', { timeout: 8000 }).catch(() => null);
   await card(first.number).click({ modifiers: ['Control'] });
@@ -209,6 +219,7 @@ try {
   const narrowBox = narrow ? await page.getByTestId('board-issue-panel').boundingBox() : null;
   record(narrowBox !== null && Math.abs(narrowBox.width - 480) <= 1 && Math.abs(narrowBox.x) <= 1, `phone: the panel takes the whole width (${Math.round(narrowBox?.width ?? 0)} of 480px)`);
   if (narrow) {
+    record(await labelledClose(), 'phone: the Close details label fits inside the panel');
     await page.keyboard.press('Escape');
     record(await gone(page.getByTestId('board-issue-panel')), 'phone: and closes, leaving the board');
   }

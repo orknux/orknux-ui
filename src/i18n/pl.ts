@@ -2465,6 +2465,7 @@ export const PL: Record<string, string> = {
   "Left out": "Pominięte",
 
   // --- what a control does --------------------------------------------------
+  "Close details": "Zamknij szczegóły",
   "Close issue": "Zamknij zgłoszenie",
   "Reopen issue": "Otwórz zgłoszenie ponownie",
   "Update Issue": "Zaktualizuj zgłoszenie",
