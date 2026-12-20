@@ -35,7 +35,7 @@ const { issueAssignees = [] } = await graphql(
 ).catch(() => ({ issueAssignees: [] }));
 const assignee = issueAssignees[0] ?? null;
 const { createIssue } = await graphql(
-  'mutation($w: ID!, $t: String!, $l: [String!], $ak: AssigneeKind, $ai: String) { createIssue(input: { workspaceId: $w, title: $t, labels: $l, assigneeKind: $ak, assigneeId: $ai }) { id number status } }',
+  'mutation($w: ID!, $t: String!, $l: [String!], $ak: AssigneeKind, $ai: ID) { createIssue(input: { workspaceId: $w, title: $t, labels: $l, assigneeKind: $ak, assigneeId: $ai }) { id number status } }',
   { w: WORKSPACE, t: `Board card ${marker}`, l: [marker], ak: assignee?.kind ?? null, ai: assignee?.id ?? null },
 );
 const { createIssueBoard } = await graphql(

@@ -131,7 +131,16 @@ try {
   const first = await settled(onModel);
   record(onModel(first), `the chat is on the model with no agent (${JSON.stringify(first)})`);
 
-  // The button names it, with its provider's mark beside the name.
+  // The button names it, with its provider's mark beside the name - once the
+  // page has drawn the chat again, which on a slow runner is after the server
+  // has already answered.
+  await page
+    .waitForFunction(
+      (name) => (document.querySelector('[data-testid="chat-picker"]')?.textContent ?? '').includes(name),
+      model.name,
+      { timeout: 10_000 },
+    )
+    .catch(() => undefined);
   const button = ((await page.locator('[data-testid="chat-picker"]').textContent()) ?? '').trim();
   record(button.includes(model.name), `the button above the chat names it (${JSON.stringify(button)})`);
   const mark = await page.locator('[data-testid="chat-model-mark"] [data-provider-logo]').count();
