@@ -4,7 +4,8 @@ import { AgentAvatar } from '../../components/AgentAvatar';
 import { colourOf } from '../../api/workflowLive';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 
 import {
   checkIssueQuery,
@@ -183,6 +184,13 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
   /** What a screen reader is told after a card is moved from the keyboard, and which card gets the focus back once it is redrawn. */
   const [announced, setAnnounced] = useState('');
   const refocus = useRef<number | null>(null);
+  // A card's menu, opened by a right-click or the context-menu key on it: the card and where the menu opens.
+  const [cardMenu, setCardMenu] = useState<{ card: IssueCard; x: number; y: number } | null>(null);
+  const cardMenuRef = useRef<HTMLDivElement | null>(null);
+  // A long press on a card opens its menu; the click that ends it must not open the issue.
+  const pressTimer = useRef<number | null>(null);
+  const pressedLong = useRef(false);
+  const navigate = useNavigate();
   const [vocabulary, setVocabulary] = useState<IssueQueryVocabulary>({ statuses: [], types: [], labels: [], people: [] });
 
   // What the query editor completes with: this workspace's statuses, types, labels and people.
@@ -550,6 +558,15 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
     }
   }
 
+  /**
+   * What a card menu's Move to does: the card goes to the top of the column it is
+   * moved to (#53), through the same placing a drop uses (#31).
+   */
+  async function moveCard(card: IssueCard, status: string) {
+    if (card.status === status) return;
+    await placeCard(card, status, 0);
+  }
+
   function dragEnded() {
     setDragging(null);
     setOver(null);
@@ -600,6 +617,59 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
     if (document.activeElement !== null && document.activeElement !== document.body) return;
     document.querySelector<HTMLElement>(`[data-board-card="${refocus.current}"]`)?.focus();
   }, [drawn]);
+  /**
+   * A card's menu opens at the pointer - or, from the keyboard, at the card - and
+   * is kept on screen. It takes the same moves a drop does; the card goes to the top
+   * of the column it is moved to, as a drop puts it.
+   */
+  function openCardMenu(at: { clientX?: number; clientY?: number; currentTarget: Element }, card: IssueCard) {
+    let x = at.clientX ?? 0;
+    let y = at.clientY ?? 0;
+    if (x === 0 && y === 0) {
+      const box = at.currentTarget.getBoundingClientRect();
+      x = box.left + 12;
+      y = box.top + 12;
+    }
+    const width = 200;
+    const height = (drawn?.columns.length ?? 1) * 34 + 80;
+    setCardMenu({
+      card,
+      x: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
+      y: Math.max(8, Math.min(y, window.innerHeight - height - 8)),
+    });
+  }
+
+  // The menu takes the focus on its first item, and arrow keys go through it.
+  const cardMenuOpen = cardMenu !== null;
+  useEffect(() => {
+    if (!cardMenuOpen) return;
+    cardMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    const away = (event: PointerEvent) => {
+      if (!(event.target instanceof Node) || !(cardMenuRef.current?.contains(event.target) ?? false)) setCardMenu(null);
+    };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setCardMenu(null); };
+    const close = () => setCardMenu(null);
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', key);
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', key);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [cardMenuOpen]);
+
+  function cardMenuKeys(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+    if (items.length === 0) return;
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = event.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
+    event.preventDefault();
+    items[next]?.focus();
+  }
 
   const board = drawn?.board ?? null;
 
@@ -898,10 +968,37 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                         data-board-card-open={openNumber === card.number ? '' : undefined}
                         aria-current={openNumber === card.number ? 'true' : undefined}
-                        onClick={(event) => openCard(event, card.number)}
+                        onClick={(event) => {
+                          // The click that ends a long press opened the card's menu; it must not open the issue too.
+                          if (pressedLong.current) { event.preventDefault(); pressedLong.current = false; return; }
+                          openCard(event, card.number);
+                        }}
                         onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', card.id); setDragging(card); }}
                         onDragEnd={dragEnded}
-                        onKeyDown={(event) => moveFromKeyboard(event, card, column)}
+                        onContextMenu={(event) => { event.preventDefault(); openCardMenu(event, card); }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+                            event.preventDefault();
+                            openCardMenu(event, card);
+                            return;
+                          }
+                          moveFromKeyboard(event, card, column);
+                        }}
+                        onTouchStart={(event) => {
+                          const touch = event.touches[0];
+                          const target = event.currentTarget;
+                          if (touch === undefined) return;
+                          pressTimer.current = window.setTimeout(() => {
+                            pressTimer.current = null;
+                            pressedLong.current = true;
+                            openCardMenu({ clientX: touch.clientX, clientY: touch.clientY, currentTarget: target }, card);
+                          }, 500);
+                        }}
+                        onTouchMove={() => { if (pressTimer.current !== null) { window.clearTimeout(pressTimer.current); pressTimer.current = null; } }}
+                        onTouchEnd={(event) => {
+                          if (pressTimer.current !== null) { window.clearTimeout(pressTimer.current); pressTimer.current = null; }
+                          if (pressedLong.current) { event.preventDefault(); pressedLong.current = false; }
+                        }}
                       >
                         <span className={styles.cardTop}>
                           <span className={styles.number}>#{card.number}</span>
@@ -1052,6 +1149,26 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                 </div>
               )}
             </div>
+            {cardMenu !== null && drawn !== null && createPortal(
+              <div ref={cardMenuRef} className={styles.cardMenu} role="menu" data-testid="card-menu"
+                style={{ left: cardMenu.x, top: cardMenu.y }} onKeyDown={cardMenuKeys}>
+                <span className={styles.cardMenuHead}>{t('Move to')}</span>
+                {drawn.columns.filter((column) => column.status !== cardMenu.card.status).map((column) => (
+                  <button key={column.status} type="button" role="menuitem" className={styles.cardMenuItem}
+                    data-card-menu-move={column.status}
+                    onClick={() => { const card = cardMenu.card; setCardMenu(null); void moveCard(card, column.status); }}>
+                    <span className={styles.dot} style={column.color ? { background: column.color } : undefined} aria-hidden="true" />
+                    {column.label}
+                  </button>
+                ))}
+                <span className={styles.cardMenuRule} aria-hidden="true" />
+                <button type="button" role="menuitem" className={styles.cardMenuItem} data-card-menu-open
+                  onClick={() => { const number = cardMenu.card.number; setCardMenu(null); navigate(`/workspace/${workspaceId}/issues/${number}`); }}>
+                  {t('Open')}
+                </button>
+              </div>,
+              document.body,
+            )}
           </>
         ) : chosen !== null && error === null ? (
           <Loader />
