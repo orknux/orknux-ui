@@ -296,6 +296,9 @@ try {
     phoneOwn !== undefined && phoneTheirs !== undefined && phoneOwn.bubbleGap >= 2 && phoneOwn.bubbleGap <= 8 && phoneTheirs.bubbleGap >= 2 && phoneTheirs.bubbleGap <= 8,
     `at phone width the chips are still a few pixels under their messages, never on them (${phoneOwn?.bubbleGap}px, ${phoneTheirs?.bubbleGap}px)`,
   );
+  // And the channel's header still says which channel it is: its faces squeezed the title to one letter there.
+  const phoneTitle = Math.round((await page.getByTestId('group-chat-title').boundingBox())?.width ?? 0);
+  record(phoneTitle >= Math.min(100, Math.round((await page.getByTestId('group-chat-title').evaluate((h) => h.scrollWidth)))), `at phone width the channel's name has room (${phoneTitle}px)`);
   if (wide) await page.setViewportSize(wide);
   await page.waitForTimeout(400);
   await page.screenshot({ path: shot('group-chat-reactions-aligned.png') });

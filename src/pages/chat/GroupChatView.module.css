@@ -113,9 +113,24 @@
 
 .titleBlock {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
+}
+
+/*
+ * A phone: the faces go - Members shows the same people - so the channel's name and its count have the room.
+ * Kept, they squeezed the title to one letter and stacked "4 people, 1 agent" a word to a line.
+ */
+@media (max-width: 600px) {
+  .faces {
+    display: none;
+  }
+
+  .header {
+    padding: var(--space-12) var(--space-16);
+  }
 }
 
 .title {
@@ -131,6 +146,9 @@
 .subtitle {
   font-size: var(--text-sm);
   color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .headerButton,
