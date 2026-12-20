@@ -1177,3 +1177,180 @@
   max-height: 360px;
   overflow-y: auto;
 }
+
+/* ---- Replying by quoting a message (#48) ---- */
+
+/*
+ * The card a reply carries above its words, and the same card above the box while it is being written:
+ * a coloured bar on the left, the author and the time, and what was said cut to three lines.
+ */
+.quoteCard,
+.quoteCardInBubble {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  max-width: 60ch;
+  margin-bottom: var(--space-6);
+  border-left: 3px solid var(--color-accent-brand);
+  border-radius: var(--radius-4);
+  background: var(--color-surface-raised);
+  text-align: left;
+  white-space: normal;
+}
+
+.quoteCardInBubble {
+  border-left-color: var(--color-text-primary);
+  background: rgb(0 0 0 / 22%);
+}
+
+.quoteBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-6) var(--space-10);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.quoteBody {
+  cursor: pointer;
+}
+
+button.quoteBody:hover,
+button.quoteBody:focus-visible {
+  background: var(--color-surface-hover);
+}
+
+.quoteCardInBubble button.quoteBody:hover,
+.quoteCardInBubble button.quoteBody:focus-visible {
+  background: rgb(0 0 0 / 18%);
+}
+
+.quoteHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  font-size: var(--text-sm);
+}
+
+.quoteName {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.quoteTime {
+  color: var(--color-text-muted);
+}
+
+.quoteText,
+.quoteGone {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: var(--text-sm);
+  line-height: 18px;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.quoteGone {
+  font-style: italic;
+  color: var(--color-text-muted);
+}
+
+.quoteCancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  align-self: flex-start;
+  width: 24px;
+  height: 24px;
+  margin: var(--space-4);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-4);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.quoteCancel:hover,
+.quoteCancel:focus-visible {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+/* Above the box, in the composer's column: the card is the box's first line. */
+.replyingTo {
+  display: flex;
+  width: 100%;
+  margin-bottom: var(--space-6);
+}
+
+.replyingTo .quoteCard {
+  max-width: none;
+  margin-bottom: 0;
+}
+
+/* The message a click on a quote went to: lit, then let go. */
+.flash {
+  animation: quoteFlash 1.6s ease-out;
+}
+
+@keyframes quoteFlash {
+  0%,
+  35% {
+    background: var(--color-accent-brand-soft);
+    box-shadow: 0 0 0 4px var(--color-accent-brand-soft);
+  }
+
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flash {
+    animation: none;
+    background: var(--color-accent-brand-soft);
+  }
+}
+
+/* A message focused with Tab shows where R will act. */
+.reactable:focus-visible {
+  outline: 2px solid var(--color-accent-brand);
+  outline-offset: 2px;
+  border-radius: var(--radius-6);
+}
+
+/* Reply, reaction and "more" side by side; the picker and the menu hang from the row. */
+.reactAnchor,
+.reactAnchorMine {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.moreMenu {
+  position: absolute;
+  top: calc(100% + var(--space-4));
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-menu);
+}

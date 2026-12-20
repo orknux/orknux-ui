@@ -50,6 +50,24 @@ export interface GroupChatMessage {
   at: string | null;
   /** The emoji put on it, in the order they were put on: one per member per emoji. */
   reactions: GroupChatReaction[];
+  /** The message it answers, where it is a reply that quotes one; absent from a server before replies. */
+  quote?: GroupChatQuote | null;
+}
+
+/**
+ * The message a reply answers, as the card above it draws it: who said it, when, and what - as it was when
+ * it was answered, so an original edited afterwards does not rewrite what was answered. [index] is where the
+ * original sits in the thread, which a click on the card scrolls to. [deleted]: the original is gone, and the
+ * card says so; [text] is then null.
+ */
+export interface GroupChatQuote {
+  index: number;
+  username: string | null;
+  agentId: string | null;
+  authorName: string;
+  text: string | null;
+  at: string | null;
+  deleted: boolean;
 }
 
 /** One emoji one member - a person or an agent - put on a message. */
@@ -101,7 +119,8 @@ export interface GroupChatCandidates {
 const GROUP_FIELDS =
   'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct members { id kind username agentId name replies mention providerType icon }';
 const REACTION_FIELDS = 'emoji kind username agentId name at';
-const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} }`;
+const QUOTE_FIELDS = 'index username agentId authorName text at deleted';
+const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} } quote { ${QUOTE_FIELDS} }`;
 
 /** A message as this page holds it: one from a frame or an older answer may come without its reactions. */
 function withReactions(message: GroupChatMessage): GroupChatMessage {
@@ -270,10 +289,14 @@ export async function removeGroupChatMember(id: string, memberId: string): Promi
   return data.removeGroupChatMember;
 }
 
-export async function sendGroupChatMessage(id: string, text: string): Promise<GroupChatMessage> {
+/**
+ * Says something in a group chat. With [replyTo] - the index of one of its messages - it answers that message by
+ * quoting it: the server keeps the reference and a snapshot of its words, and tells its author as a mention does.
+ */
+export async function sendGroupChatMessage(id: string, text: string, replyTo: number | null = null): Promise<GroupChatMessage> {
   const data = await graphql<{ sendGroupChatMessage: GroupChatMessage }>(
-    `mutation SendGroupChatMessage($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { ${MESSAGE_FIELDS} } }`,
-    { id, text },
+    `mutation SendGroupChatMessage($id: ID!, $text: String!, $replyTo: Int) { sendGroupChatMessage(id: $id, text: $text, replyTo: $replyTo) { ${MESSAGE_FIELDS} } }`,
+    { id, text, replyTo },
   );
   return withReactions(data.sendGroupChatMessage);
 }
