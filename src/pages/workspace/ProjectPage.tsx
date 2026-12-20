@@ -11,6 +11,7 @@ import { isModuleOff } from '../../navigation';
 import { useModulesOff } from '../../session/modules';
 import { IssuesFrame } from './IssuesFrame';
 import { IssuesList } from './WorkspaceIssuesPage';
+import { ProjectAutomation } from './ProjectAutomation';
 import { ProjectBoard } from './ProjectBoard';
 import { ProjectForm } from './ProjectForm';
 import { rememberProjects } from './IssuesNav';
@@ -103,9 +104,7 @@ export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
 
             {tab === 'issues' && <IssuesList workspaceId={workspaceId} project={project} />}
             {tab === 'board' && <ProjectBoard workspaceId={workspaceId} project={project} projects={projects ?? []} />}
-            {tab === 'automation' && (
-              <p className={styles.empty} data-testid="project-automation">{t('No automation rules for this project yet.')}</p>
-            )}
+            {tab === 'automation' && <ProjectAutomation workspaceId={workspaceId} project={project} />}
             {tab === 'settings' && (
               <ProjectForm workspaceId={workspaceId} project={project}
                 onSaved={() => void reload()}

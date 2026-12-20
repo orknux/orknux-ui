@@ -482,7 +482,25 @@ const IN_THE_OPEN = [
     why: 'the state of the project, where the boards would have been, and where to make the first',
   },
   {
-    file: 'src/pages/workspace/ProjectPage.tsx',
+    file: 'src/pages/workspace/ProjectAutomation.tsx',
+    says: 'Choose a rule, or add one.',
+    because: 'status',
+    why: 'the state of the tab: rules exist and none is open, in the place the open rule would be drawn',
+  },
+  {
+    file: 'src/pages/workspace/ProjectAutomation.tsx',
+    says: 'Write as a query instead',
+    because: 'label',
+    why: 'the name of a button that switches the conditions to text, not an explanation of anything',
+  },
+  {
+    file: 'src/pages/workspace/ProjectAutomation.tsx',
+    says: 'This rule has not fired yet.',
+    because: 'status',
+    why: 'the state of the rule, in the place its firings would have been listed',
+  },
+  {
+    file: 'src/pages/workspace/ProjectAutomation.tsx',
     says: 'No automation rules for this project yet.',
     because: 'status',
     why: 'the state of the project, where its rules would have been listed',

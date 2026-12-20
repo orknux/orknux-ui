@@ -1,0 +1,135 @@
+.builder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+}
+
+/* A group inside a group sits on the page's own colour, so the nesting reads as steps. */
+.nested {
+  background: var(--color-bg);
+}
+
+.groupHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.matchWord {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.modeSelect {
+  min-width: 72px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.joiner {
+  flex: none;
+  min-width: 28px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.row .joiner {
+  min-width: 28px;
+}
+
+.innerGroup {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.innerGroup > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.fieldSelect {
+  min-width: 140px;
+}
+
+.opSelect {
+  min-width: 130px;
+}
+
+.value,
+.valueNone {
+  flex: 1;
+  min-width: 0;
+}
+
+.value {
+  padding: var(--space-4) var(--space-8);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+}
+
+.value:focus {
+  border-color: var(--color-accent-brand);
+  outline: none;
+}
+
+.remove {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-4);
+  font: inherit;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.remove:hover {
+  color: var(--color-text-primary);
+  background: var(--color-surface-hover);
+}
+
+.adders {
+  display: flex;
+  gap: var(--space-12);
+}
+
+.add {
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.add:hover {
+  color: var(--color-text-primary);
+}
+
+.add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

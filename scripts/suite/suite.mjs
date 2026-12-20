@@ -1595,6 +1595,12 @@ export const TESTS = [
     /* Projects, issues and a board are made for the check; what holds an issue is archived at the end, as it cannot be deleted. */
   },
   {
+    name: 'issue-automation-check',
+    what: "a project's Automation tab: a rule (a comment by a person -> an HTTP request through a workspace connection) is made with the condition builder, its All/Any groups nest and read back from the board's query text, a comment sends the templated request with the connection's credential and lands in the rule's history (a 502 shows as failed), the dry run sends nothing, a query the builder cannot show opens as text with a note, and a rule is disabled and deleted",
+    needs: ['workspace'],
+    /* A project, a connection, issues and a rule are made for the check and removed at the end; a stub server stands in for the webhook. */
+  },
+  {
     name: 'chat-error-clears-check',
     what: "an error under the chat that only said the server could not be reached clears once it answers again, and a refusal stays",
     needs: ['workspace'],
