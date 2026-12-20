@@ -104,15 +104,23 @@ export function ReportExport({
   columns,
   rows,
   csv,
+  xlsx,
   testId,
+  className,
+  buttonClassName,
 }: {
   name: string;
   columns: string[];
   rows: () => Promise<ExportCell[][]>;
   /** The server's own CSV of the report, where it writes one, used instead of one made from [rows]. */
   csv?: () => Promise<string>;
+  /** The server's own workbook of the report, base64, where it writes one, used instead of one made from [rows] - for an export that is not the administrators' alone. */
+  xlsx?: () => Promise<string>;
   /** Kept on the CSV button, for a report whose CSV a check already downloads by it. */
   testId?: string;
+  /** For a page that is not a report: how the control sits there, and its button drawn as that page's own buttons are. */
+  className?: string;
+  buttonClassName?: string;
 }) {
   const [busy, setBusy] = useState<'csv' | 'xlsx' | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -137,9 +145,9 @@ export function ReportExport({
         const text = csv === undefined ? csvOf(columns, await rows()) : await csv();
         save(new Blob([text], { type: 'text/csv;charset=utf-8' }), `${file}.csv`);
       } else {
-        const held = await rows();
+        const held = xlsx === undefined ? await rows() : [];
         const text = held.map((line) => line.map((value) => (value === null || value === undefined ? null : String(value))));
-        const encoded = (
+        const encoded = xlsx !== undefined ? await xlsx() : (
           await graphql<{ reportWorkbook: string }>('query ($n: String!, $c: [String!]!, $r: [[String]!]!) { reportWorkbook(name: $n, columns: $c, rows: $r) }', {
             n: name,
             c: columns,
@@ -157,10 +165,10 @@ export function ReportExport({
   }
 
   return (
-    <div className={styles.exportMenu} ref={menu} data-report-export="">
+    <div className={className ?? styles.exportMenu} ref={menu} data-report-export="">
       <button
         type="button"
-        className={styles.exportButton}
+        className={buttonClassName ?? styles.exportButton}
         disabled={busy !== null}
         onClick={() => setOpen((held) => !held)}
         aria-haspopup="menu"

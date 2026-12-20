@@ -663,3 +663,10 @@
 .addIssueCancel:hover:not(:disabled) {
   color: var(--color-text-primary);
 }
+
+/* Export sits among the board's actions; its menu hangs under it, and what went wrong is said beneath. */
+.exportHolder {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}

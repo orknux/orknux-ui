@@ -1583,6 +1583,12 @@ export const TESTS = [
     /* An issue and a board are made for the check and removed at the end. */
   },
   {
+    name: 'board-export-check',
+    what: 'a board has Export beside Board settings, and its CSV and .xlsx hold the issues its query finds, in its order',
+    needs: ['workspace'],
+    /* Three issues and a board are made for the check and removed at the end. */
+  },
+  {
     name: 'chat-error-clears-check',
     what: "an error under the chat that only said the server could not be reached clears once it answers again, and a refusal stays",
     needs: ['workspace'],
