@@ -103,6 +103,15 @@ export interface BoxRemoteSession {
   orknuxSessionUrl: string | null;
   agentName: string | null;
   active: boolean;
+  /**
+   * Who holds it, with agentName and lastActivityAt: the task it works for - null for a chat's or a step's
+   * session, one nobody here opened, and one no longer active - and the branch its clone was last seen on.
+   */
+  taskId: string | null;
+  taskTitle: string | null;
+  taskStatus: string | null;
+  taskUrl: string | null;
+  branch: string | null;
 }
 
 export interface BoxConnectionTest {
@@ -202,7 +211,7 @@ export async function fetchBoxSessions(id: string, token?: string): Promise<BoxR
     `query BoxSessions($id: ID!${typed ? ', $token: String' : ''}) {
        boxSessions(id: $id${typed ? ', token: $token' : ''}) {
          id status runtime image labels createdAt lastActivityAt expiresAt runningExecutions totalExecutions
-         orknuxSessionId orknuxSessionUrl agentName active
+         orknuxSessionId orknuxSessionUrl agentName active taskId taskTitle taskStatus taskUrl branch
        }
      }`,
     typed ? { id, token } : { id },

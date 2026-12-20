@@ -43,7 +43,7 @@ import menuStyles from '../../components/SectionMenu.module.css';
 /** How many of a box's sessions are shown at once: the sizes a person's sessions in Reports offer. */
 const SESSION_PAGE_SIZES = [5, 10, 25];
 
-type SessionOrder = 'SESSION' | 'AGENT' | 'RUNTIME' | 'LAST_ACTIVITY' | 'EXPIRES' | 'COMMANDS';
+type SessionOrder = 'SESSION' | 'AGENT' | 'TASK' | 'BRANCH' | 'RUNTIME' | 'LAST_ACTIVITY' | 'EXPIRES' | 'COMMANDS';
 
 /** What a column of the sessions table holds for one session, for putting them in its order. */
 function sessionKey(one: BoxRemoteSession, column: SessionOrder): string | number | null {
@@ -52,6 +52,10 @@ function sessionKey(one: BoxRemoteSession, column: SessionOrder): string | numbe
       return one.id;
     case 'AGENT':
       return one.agentName;
+    case 'TASK':
+      return one.taskId === null ? null : Number(one.taskId);
+    case 'BRANCH':
+      return one.branch;
     case 'RUNTIME':
       return one.runtime === null ? null : `${one.runtime} ${one.image ?? ''}`;
     case 'LAST_ACTIVITY':
@@ -664,10 +668,13 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
               <p className={styles.empty}>{t('No sessions.')}</p>
             ) : (
               <div className={styles.table}>
-                <div className={styles.tableHead}>
+                <div className={`${styles.tableHead} ${styles.sessionRow}`}>
                   {([
                     ['SESSION', t('Session'), styles.colId],
                     ['AGENT', t('Agent'), styles.colStatus],
+                    // Who holds it: with the agent and the last activity, what says which session may go when the box is full.
+                    ['TASK', t('Task'), styles.colTask],
+                    ['BRANCH', t('Branch'), styles.colBranch],
                     ['RUNTIME', t('Runtime'), styles.colRuntime],
                     ['LAST_ACTIVITY', t('Last activity'), styles.colWhen],
                     ['EXPIRES', t('Expires'), styles.colWhen],
@@ -688,7 +695,7 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
                   ))}
                 </div>
                 {sessionsShown.map((one) => (
-                  <div key={one.id} className={styles.tableRow} data-box-session={one.id}>
+                  <div key={one.id} className={`${styles.tableRow} ${styles.sessionRow}`} data-box-session={one.id}>
                     <span className={`${styles.colId} ${styles.mono}`} title={one.labels === '{}' ? undefined : one.labels}>
                       {/* A session an agent here opened links to its conversation, with the box's log open. */}
                       {one.orknuxSessionUrl !== null ? (
@@ -702,6 +709,22 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
                     <span className={styles.colStatus} title={one.status}>
                       <span className={`${styles.dot} ${one.active ? styles.dotUp : styles.dotIdle}`} aria-hidden="true" />{' '}
                       {one.agentName ?? (one.orknuxSessionId === null ? t('another client') : '—')}
+                    </span>
+                    <span
+                      className={styles.colTask}
+                      data-box-session-task=""
+                      title={one.taskId === null ? undefined : `#${one.taskId} ${one.taskTitle ?? ''} · ${one.taskStatus ?? ''}`}
+                    >
+                      {one.taskId === null || one.taskUrl === null ? (
+                        '—'
+                      ) : (
+                        <Link to={one.taskUrl} className={styles.sessionLink}>
+                          #{one.taskId} {one.taskTitle}
+                        </Link>
+                      )}
+                    </span>
+                    <span className={`${styles.colBranch} ${styles.mono}`} data-box-session-branch="" title={one.branch ?? undefined}>
+                      {one.branch ?? '—'}
                     </span>
                     <span className={styles.colRuntime} title={one.image ?? undefined}>
                       {one.runtime === null ? '—' : one.image === null ? one.runtime : `${one.runtime} · ${one.image}`}

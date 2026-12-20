@@ -73,7 +73,7 @@ record((await ids()).join(',') === 'ses_06,ses_07,ses_08,ses_09,ses_10', `and Ne
 
 // Every heading is a press.
 const headings = await card.locator('[aria-sort] button').allInnerTexts();
-record(headings.length === 6, `all six headings order the list (${headings.join(' | ')})`);
+record(headings.length === 8, `all eight headings order the list (${headings.join(' | ')})`);
 
 await card.locator('[aria-sort] button', { hasText: /^Agent$/ }).click();
 await page.waitForTimeout(200);
@@ -86,7 +86,7 @@ record(reversed[0] === 'Mira', `a second press turns it round (${reversed.join('
 
 await card.locator('[aria-sort] button', { hasText: /^Commands$/ }).click();
 await page.waitForTimeout(200);
-const counts = await rows.evaluateAll((all) => all.map((one) => Number((one.children[5]?.textContent ?? '').split('/')[1])));
+const counts = await rows.evaluateAll((all) => all.map((one) => Number((one.children[7]?.textContent ?? '').split('/')[1])));
 record(counts.every((n, at) => at === 0 || counts[at - 1] >= n), `Commands orders by commands run, most first (${counts.join(', ')})`);
 
 await graphql(`mutation ($id: ID!) { deleteBox(id: $id) }`, { id: box.id }).catch(() => undefined);
