@@ -1026,7 +1026,13 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
     if (sessionId === '') return;
     fetchSessionScratchpads(sessionId)
       .then(setScratchpads)
-      .catch(() => setScratchpads(null));
+      /*
+       * A refresh that fails keeps the list it had. This runs on every beat of
+       * a live session, and one failed read used to blank the list - and with
+       * it the Export dialog's pads, which then dropped what was ticked and
+       * left Download disabled under the person choosing.
+       */
+      .catch(() => setScratchpads((had) => had));
   }, [sessionId]);
   useEffect(loadScratchpads, [loadScratchpads]);
 

@@ -73,7 +73,16 @@ if (chosen === null) {
         if ((await pads.count()) === 0) return null;
         await pads.check();
         if (!transcript) await dialog.locator('[data-session-export-transcript]').uncheck();
-        for (const name of untick) await dialog.locator(`[data-scratchpad-export-pad="${name}"]`).uncheck();
+        for (const name of untick) {
+          const row = dialog.locator(`[data-scratchpad-export-pad="${name}"]`);
+          if (!(await row.waitFor({ timeout: 10_000 }).then(() => true, () => false))) {
+            const listed = await dialog.locator('[data-scratchpad-export-pad]').evaluateAll((all) => all.map((one) => one.getAttribute('data-scratchpad-export-pad')));
+            record(false, `the dialog lists ${name} to untick (${JSON.stringify(listed)}) ${JSON.stringify((await dialog.innerText()).slice(0, 600))}`);
+            await page.keyboard.press('Escape');
+            return null;
+          }
+          await row.uncheck();
+        }
         if (flat) await dialog.locator('[data-scratchpad-export-folders]').uncheck();
         const asked = [];
         const heard = (response) => {
