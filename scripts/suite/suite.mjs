@@ -1577,16 +1577,16 @@ export const TESTS = [
     /* The note is canned onto the bell; nothing is written and push is not switched on. */
   },
   {
-    name: 'issue-board-check',
-    what: 'a board draws a column per status with the cards its JQL-style query finds, a dragged card moves its issue, and the editor says what a query finds or what is wrong with it',
-    needs: ['workspace'],
-    /* An issue and a board are made for the check and removed at the end. */
-  },
-  {
     name: 'board-export-check',
     what: 'a board has Export beside Board settings, and its CSV and .xlsx hold the issues its query finds, in its order',
     needs: ['workspace'],
     /* Three issues and a board are made for the check and removed at the end. */
+  },
+  {
+    name: 'issue-board-check',
+    what: 'a board draws a column per status with the cards its JQL-style query finds, a dragged card moves its issue, and the editor says what a query finds or what is wrong with it',
+    needs: ['workspace'],
+    /* An issue and a board are made for the check and removed at the end. */
   },
   {
     name: 'chat-error-clears-check',

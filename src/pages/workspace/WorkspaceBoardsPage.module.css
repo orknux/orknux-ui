@@ -322,6 +322,13 @@
   gap: var(--space-8);
 }
 
+/* Export sits among the board's actions; its menu hangs under it, and what went wrong is said beneath. */
+.exportHolder {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
 .secondaryOn {
   padding: var(--space-6) var(--space-12);
   background: var(--color-surface-raised);
@@ -662,11 +669,4 @@
 
 .addIssueCancel:hover:not(:disabled) {
   color: var(--color-text-primary);
-}
-
-/* Export sits among the board's actions; its menu hangs under it, and what went wrong is said beneath. */
-.exportHolder {
-  position: relative;
-  display: flex;
-  flex-direction: column;
 }
