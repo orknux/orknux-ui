@@ -9,12 +9,9 @@ import { BackLink } from '../../components/BackLink';
 import { Loader } from '../../components/Loader';
 import plusIcon from '../../assets/plus.svg';
 import { t } from '../../i18n';
-import { isModuleOff } from '../../navigation';
-import { useModulesOff } from '../../session/modules';
 import { IssuesFrame } from './IssuesFrame';
 import { IssuesList } from './WorkspaceIssuesPage';
 import { ProjectAutomation } from './ProjectAutomation';
-import { ProjectBoard } from './ProjectBoard';
 import { ProjectForm } from './ProjectForm';
 import { rememberProjects } from './IssuesNav';
 import { projectIcon } from './projectIcons';
@@ -27,20 +24,18 @@ export interface ProjectPageProps {
 
 const TABS: { tab: ProjectTab; label: () => string }[] = [
   { tab: 'issues', label: () => t('Issues') },
-  { tab: 'board', label: () => t('Board') },
   { tab: 'automation', label: () => t('Automation') },
   { tab: 'settings', label: () => t('Settings') },
 ];
 
 /**
- * A project's page: its key and name, and four tabs - Issues (that project's
- * issues), Board (its boards: list, open, + New board), Automation and Settings.
+ * A project's page: its key and name, and three tabs - Issues (that project's
+ * issues), Automation and Settings.
  */
 export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
   const { workspaceId = '', projectId = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const modulesOff = useModulesOff();
   const [projects, setProjects] = useState<IssueProject[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -69,8 +64,7 @@ export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
   useEffect(() => { void reload(); }, [reload]);
 
   const project = projects?.find((one) => one.id === projectId) ?? null;
-  const boardsOff = modulesOff !== null && isModuleOff('workspace.boards', modulesOff);
-  const tabs = TABS.filter((one) => !(one.tab === 'board' && boardsOff));
+  const tabs = TABS;
   const asked = params.get('tab');
   const tab: ProjectTab = tabs.find((one) => one.tab === asked)?.tab ?? 'issues';
 
@@ -134,7 +128,6 @@ export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
             </header>
 
             {tab === 'issues' && <IssuesList workspaceId={workspaceId} project={project} />}
-            {tab === 'board' && <ProjectBoard session={session} workspaceId={workspaceId} project={project} projects={projects ?? []} />}
             {tab === 'automation' && <ProjectAutomation workspaceId={workspaceId} project={project} />}
             {tab === 'settings' && (
               <ProjectForm workspaceId={workspaceId} project={project}
