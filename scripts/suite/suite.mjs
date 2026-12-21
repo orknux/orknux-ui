@@ -7083,6 +7083,12 @@ export const TESTS = [
     // Canned: boxSessions is answered with four sessions, on a scratch box under .invalid.
   },
   {
+    name: 'connection-github-app-check',
+    what: "an HTTP connection signing in as a GitHub App asks for the App ID, the Installation ID and the private key, and Test sends all three",
+    needs: ['workspace'],
+    // Canned test and create mutations, so nothing reaches the database or GitHub.
+  },
+  {
     name: 'connection-draft-test-check',
     what: "the Add Connection dialog tests what is typed before adding it, and a plugin's guide reads as one document, unscrolled",
     needs: ['workspace'],

@@ -89,7 +89,12 @@ export interface ConnectionFieldValue {
 }
 /** How the session with a mail server is secured; the port follows from it. */
 export type MailSecurity = 'NONE' | 'STARTTLS' | 'TLS';
-export type AuthType = 'NONE' | 'API_KEY' | 'BEARER_TOKEN' | 'BASIC';
+/**
+ * How an HTTP connection signs in. GITHUB_APP is a GitHub App (#79): the App's
+ * id in `clientId`, its installation in `installationId`, its private key as the
+ * secret; the server mints a short-lived installation token for each use.
+ */
+export type AuthType = 'NONE' | 'API_KEY' | 'BEARER_TOKEN' | 'BASIC' | 'GITHUB_APP';
 /** CONNECTED only once a check has reached the service. */
 export type ConnectionStatus = 'NOT_CONFIGURED' | 'NOT_CHECKED' | 'CONNECTED' | 'FAILED';
 
@@ -225,6 +230,8 @@ export interface WorkspaceConnection {
   clientId: string | null;
   /** A Teams bot's directory; null on any other kind. */
   tenantId: string | null;
+  /** A GitHub App connection's installation id; null on any other. Older servers do not send it. */
+  installationId?: string | null;
   status: ConnectionStatus;
   lastCheckMessage: string | null;
   lastCheckedAt: string | null;
@@ -275,7 +282,7 @@ export const WORKSPACE_CONNECTION_FIELDS =
   'userTokenSet userTokenVariableId userTokenVariableName userTokenVariableCatalog userTokenVariableMissing ' +
   'clientCertificate clientCertificateVariableId clientCertificateVariableName clientCertificateVariableCatalog clientCertificateVariableMissing clientKeySet clientKeyVariableId clientKeyVariableName clientKeyVariableCatalog clientKeyVariableMissing ' +
   'clientKeyPasswordSet clientKeyPasswordVariableId clientKeyPasswordVariableName clientKeyPasswordVariableCatalog clientKeyPasswordVariableMissing ' +
-  'smtpPort smtpUsername smtpFrom smtpSecurity mailFolder clientId tenantId status lastCheckMessage lastCheckedAt';
+  'smtpPort smtpUsername smtpFrom smtpSecurity mailFolder clientId tenantId installationId status lastCheckMessage lastCheckedAt';
 const MCP_SERVER_FIELDS =
   'id workspaceId name address description authType headers { name value variableId variableName } secretSet ' +
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing ' +
@@ -597,6 +604,8 @@ export async function createWorkspaceConnection(input: {
   /** A Reddit connection's app's client id; its secret is `secret` or `secretVariableId`. */
   clientId?: string;
   tenantId?: string;
+  /** A GitHub App connection's installation id; its App id is `clientId` and its private key the secret. */
+  installationId?: string;
   headers?: HttpHeader[];
   /** Whether agents granted it may call it at a path through the HTTP tools, and with which methods. */
   agentHttpPaths?: boolean;
@@ -650,6 +659,8 @@ export async function updateWorkspaceConnection(
     clientId?: string;
     /** A Teams bot's directory. Omitted leaves it alone; empty takes it off. */
     tenantId?: string;
+    /** A GitHub App connection's installation id. Omitted leaves it alone; empty takes it off. */
+    installationId?: string;
     urlOverride?: string;
     grantNewAgents?: boolean;
     agentHttpPaths?: boolean;
@@ -1238,6 +1249,7 @@ export function authLabel(authType: AuthType, secretSet: boolean): string {
 
 /** What the secret field holds for this kind of auth: Basic is sent as the base64 of username:password. */
 export function secretPlaceholder(authType: AuthType): string {
+  if (authType === 'GITHUB_APP') return '-----BEGIN RSA PRIVATE KEY-----';
   return authType === 'BASIC' ? t('username:password') : t('Enter token or key...');
 }
 
@@ -1251,6 +1263,8 @@ export function authTypeLabel(authType: AuthType): string {
       return t('Bearer Token');
     case 'BASIC':
       return t('Basic');
+    case 'GITHUB_APP':
+      return t('GitHub App');
   }
 }
 
@@ -1265,5 +1279,7 @@ export function authTypeHint(authType: AuthType): string {
       return t('Sends the token as Authorization: Bearer.');
     case 'BASIC':
       return t('Sends username:password, base64-encoded, as Basic authorization.');
+    case 'GITHUB_APP':
+      return t("Signs a JWT with the App's private key and sends a one-hour installation token, minted on the server, as Authorization: Bearer.");
   }
 }
