@@ -58,7 +58,10 @@ try {
   const first = (await nav.locator('a').first().innerText()).trim();
   record(first === 'All issues', `menu: the first item is All issues (${JSON.stringify(first)})`);
   const navText = await nav.innerText();
-  record(/PROJECTS/i.test(navText) && !/BOARDS/i.test(navText), 'menu: a PROJECTS heading and no BOARDS section');
+  // Boards are listed too, below the projects (alice #666: "I wanted boards to be listed below projects").
+  const projectsAt = navText.search(/PROJECTS/i);
+  const boardsAt = navText.search(/BOARDS/i);
+  record(projectsAt >= 0 && (boardsAt === -1 || boardsAt > projectsAt), `menu: a PROJECTS heading, and any BOARDS section below it (${projectsAt}, ${boardsAt})`);
   const row = nav.locator(`[data-issues-nav-project="${other.id}"]`);
   const rowText = (await row.innerText()).replace(/\s+/g, ' ').trim();
   record(rowText.includes(KEY_TWO) && rowText.includes(`${marker} two`), `menu: a project is listed by key and name (${rowText})`);
