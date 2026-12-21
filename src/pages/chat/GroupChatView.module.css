@@ -1496,14 +1496,11 @@ button.quoteBody:focus-visible {
   position: relative;
 }
 
-/*
- * Under one's own bubble at its left edge, out of the flow: in the row beside the face it took its width from the
- * bubble on a phone, and the right edge under the bubble is the reaction chips', the reply count's and the receipts'.
- */
+/* Under one's own bubble at its right edge, out of the flow (#515). */
 .ownThreadAnchor {
   position: absolute;
   top: 100%;
-  left: 0;
+  right: 0;
   z-index: 1;
   margin-top: var(--space-2);
 }
