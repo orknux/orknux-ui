@@ -92,7 +92,7 @@ const read = () =>
     const pending = document.querySelector('[data-testid="task-message-pending"]');
     return {
       card: card !== null,
-      typing: card?.querySelector('input') != null,
+      typing: card?.querySelector('input, textarea') != null, // a textarea since it grows with what is typed
       lines: pending?.querySelectorAll('li').length ?? 0,
       said: pending?.textContent ?? '',
       button: document.querySelector('[data-testid="task-message-send"]')?.textContent?.trim() ?? '',
