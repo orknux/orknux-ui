@@ -1052,7 +1052,13 @@ a.ghost {
 .cardPanel .split {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: var(--space-16);
+}
+
+.cardPanel .main,
+.cardPanel .side {
+  width: 100%;
 }
 
 .cardPanel .side {
