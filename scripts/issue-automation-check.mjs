@@ -104,6 +104,35 @@ try {
   record(offered.some((one) => /Run workflow/.test(one)) && offered.some((one) => /Send HTTP request/.test(one)), `then: a "Then…" list offers what a rule can do (${JSON.stringify(offered)})`);
   await page.getByRole('option', { name: 'Send HTTP request' }).click();
   record((await steps()) === 1 && (await page.locator('[data-automation-action][data-kind="send_http"]').count()) === 1, 'then: choosing one adds that step');
+
+  // ---- then: the workspace's own actions are in the list, with a field for what each takes (alice #977) ------
+  const own = (await graphql('mutation ($i: CreateActionInput!) { createAction(input: $i) { id } }', { i: { workspaceId: WORKSPACE, name: `Own ${marker}`, type: 'EXECUTE', subtype: 'HTTP_REQUEST', method: 'POST', url: `${stubUrl}/own/action` } })).createAction.id;
+  const ruled = (await graphql('mutation ($p: ID!, $i: IssueAutomationInput!) { createIssueAutomation(projectId: $p, input: $i) { id } }', { p: project.id, i: { name: `Runs own ${marker}`, enabled: true, trigger: { kind: 'issue_created' }, actions: [{ kind: 'run_action', action: own }] } })).createIssueAutomation.id;
+  await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/projects/${project.id}?tab=automation&rule=${ruled}`, { waitUntil: 'domcontentloaded' });
+  const ownStep = page.locator('[data-automation-action][data-kind="run_action"]');
+  await ownStep.first().waitFor({ timeout: 15_000 });
+  record((await ownStep.innerText()).includes(`Own ${marker}`), "action: a step that runs a workspace action is called by the action's name");
+  await page.getByTestId('automation-then').click();
+  const named = await page.getByRole('option').allInnerTexts();
+  record(named.some((one) => one.includes(`Own ${marker}`)), `action: the workspace's actions are in the "Then…" list (${named.length} choices)`);
+  await page.keyboard.press('Escape');
+  const params = await ownStep.locator('[data-automation-param]').evaluateAll((all) => all.map((one) => one.getAttribute('data-automation-param')));
+  record(params.includes('url') && params.includes('body'), `action: it has a field for each thing the action takes (${params.join(', ')})`);
+  const field = ownStep.locator('[data-automation-param="body"]').locator('textarea, input').first();
+  await field.fill('Own says {{issue.title}}');
+  await page.getByTestId('automation-save').click();
+  await page.getByTestId('automation-saved').waitFor({ timeout: 10_000 }).catch(() => undefined);
+  const heard = received.length;
+  await issue(`Seen by own ${marker}`);
+  for (let tries = 0; tries < 20 && received.length === heard; tries += 1) await new Promise((resolve) => setTimeout(resolve, 250));
+  const got = received.slice(heard).find((one) => one.url === '/own/action');
+  record(got?.body === `Own says Seen by own ${marker}`, `action: saved, a new issue runs it with the words typed (${got?.body})`);
+  await page.screenshot({ path: 'scripts/suite/shots/automation-run-action.png' });
+  await graphql('mutation ($id: ID!) { deleteIssueAutomation(id: $id) }', { id: ruled }).catch(() => undefined);
+  await graphql('mutation ($id: ID!) { deleteAction(id: $id) }', { id: own }).catch(() => undefined);
+  await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/projects/${project.id}?tab=automation`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('automation-add').click();
+  await page.getByTestId('automation-editor').waitFor({ timeout: 10_000 });
   await page.getByTestId('automation-name').fill(`Notify ${marker}`);
   record((await page.getByTestId('automation-trigger').innerText()).includes('A comment is added'), 'rule: a new rule starts on "a comment is added"');
   await page.getByTestId('automation-by').waitFor({ timeout: 5_000 });

@@ -17,6 +17,9 @@ export interface ActionDraft {
   kind: AutomationActionKind;
   /** run_workflow: the workflow's id. */
   workflow: string;
+  /** run_action: one of the workspace's actions, by id, and what each of its parameters is given. */
+  action: string;
+  given: Record<string, string>;
   /** run_workflow: extra input as JSON text. */
   inputMapping: string;
   /** send_http: a workspace connection's id; empty is a call by full address. */
@@ -31,7 +34,7 @@ export interface ActionDraft {
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 export function blankAction(kind: AutomationActionKind = 'send_http'): ActionDraft {
-  return { kind, workflow: '', inputMapping: '', connection: '', method: 'POST', path: '', url: '', headers: [], body: '' };
+  return { kind, workflow: '', action: '', given: {}, inputMapping: '', connection: '', method: 'POST', path: '', url: '', headers: [], body: '' };
 }
 
 function pretty(json: string | null): string {
@@ -53,11 +56,18 @@ function headerRows(json: string | null): HeaderRow[] {
   }
 }
 
+/** What a run_action step gives the action, read back from the JSON it is kept as. */
+function givenOf(json: string | null): Record<string, string> {
+  return Object.fromEntries(headerRows(json).map((row) => [row.name, row.value]));
+}
+
 export function actionDraft(action: AutomationAction): ActionDraft {
   return {
     kind: action.kind,
     workflow: action.workflowId ?? '',
-    inputMapping: pretty(action.inputMapping),
+    action: action.actionId ?? '',
+    given: action.kind === 'run_action' ? givenOf(action.inputMapping) : {},
+    inputMapping: action.kind === 'run_action' ? '' : pretty(action.inputMapping),
     connection: action.connectionId ?? '',
     method: action.method ?? 'POST',
     path: action.path ?? '',
@@ -71,6 +81,10 @@ export function actionDraft(action: AutomationAction): ActionDraft {
 export function actionInput(draft: ActionDraft): AutomationActionInput {
   if (draft.kind === 'run_workflow') {
     return { kind: 'run_workflow', workflow: draft.workflow, inputMapping: draft.inputMapping.trim() === '' ? null : draft.inputMapping };
+  }
+  if (draft.kind === 'run_action') {
+    const given = Object.entries(draft.given).filter(([, value]) => value.trim() !== '');
+    return { kind: 'run_action', action: draft.action, inputMapping: given.length === 0 ? null : JSON.stringify(Object.fromEntries(given)) };
   }
   const named = draft.headers.filter((row) => row.name.trim() !== '');
   return {

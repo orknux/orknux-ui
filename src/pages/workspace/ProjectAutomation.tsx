@@ -14,6 +14,7 @@ import {
   writeAutomationConditions,
 } from '../../api/automations';
 import type {
+  AutomationActionKind,
   AutomationBy,
   AutomationFiring,
   AutomationTestResult,
@@ -22,6 +23,8 @@ import type {
   ConditionGroup,
   IssueAutomation,
 } from '../../api/automations';
+import { fetchWorkspaceActions } from '../../api/actions';
+import type { Action } from '../../api/actions';
 import { fetchWorkspaceConnections } from '../../api/integrations';
 import type { WorkspaceConnection } from '../../api/integrations';
 import { fetchAssignees, fetchIssueLabels, fetchIssueStatuses, fetchIssueTypes } from '../../api/issues';
@@ -68,10 +71,48 @@ interface Context {
   project: IssueProject;
   statuses: IssueStatusDefinition[];
   workflows: WorkspaceWorkflow[];
+  /** The workspace's actions a rule can run: those that perform something. One that waits or speaks needs a run. */
+  actions: Action[];
   connections: WorkspaceConnection[];
   vocabulary: AutomationVocabulary;
   words: ConditionWords;
   queryWords: IssueQueryVocabulary;
+}
+
+/** Before an action's id in the "Then…" list, whose other values are kinds of step. */
+const RUN_ACTION = 'action:';
+
+/** What a step is called: the kind, or for one of the workspace's actions its own name. */
+function stepTitle(action: ActionDraft, actions: Action[]): string {
+  if (action.kind === 'run_workflow') return t('Run workflow');
+  if (action.kind === 'send_http') return t('Send HTTP request');
+  return tf('Action: {name}', { name: actions.find((one) => one.id === action.action)?.name ?? `#${action.action}` });
+}
+
+interface RunActionFieldsProps {
+  at: number;
+  action: ActionDraft;
+  actions: Action[];
+  placeholders: FieldOption[];
+  onChange: (next: ActionDraft) => void;
+}
+
+/** What a run_action step gives its action: a field for each parameter the action takes. */
+function RunActionFields({ at, action, actions, placeholders, onChange }: RunActionFieldsProps) {
+  const held = actions.find((one) => one.id === action.action);
+  if (held === undefined) return <p className={styles.error} role="alert">{t('That action is not in this workspace any more. Take this step out, or choose another.')}</p>;
+  if (held.inputParams.length === 0) return <p className={styles.fieldLabel}>{t('It takes nothing.')}</p>;
+  return (
+    <>
+      {held.inputParams.map((param) => (
+        <div key={param.name} data-automation-param={param.name}>
+          <label className={styles.fieldLabel} htmlFor={`param-${at}-${param.name}`}>{param.display}</label>
+          <PlaceholderField id={`param-${at}-${param.name}`} value={action.given[param.name] ?? ''} options={placeholders} placeholder="{{issue.title}}"
+            onChange={(next) => onChange({ ...action, given: { ...action.given, [param.name]: next } })} />
+        </div>
+      ))}
+    </>
+  );
 }
 
 const NO_VOCABULARY: AutomationVocabulary = { triggers: [], fields: [], operators: [], placeholders: [] };
@@ -118,7 +159,8 @@ export function ProjectAutomation({ workspaceId, project }: ProjectAutomationPro
       fetchWorkspaceWorkflows(workspaceId, 0, 500).then((page) => page.content).catch(() => []),
       fetchWorkspaceConnections(workspaceId).catch(() => []),
       fetchAutomationVocabulary().catch(() => NO_VOCABULARY),
-    ]).then(([statuses, types, labels, people, projects, workflows, connections, vocabulary]) => {
+      fetchWorkspaceActions(workspaceId, 0, 500).then((page) => page.content).catch(() => []),
+    ]).then(([statuses, types, labels, people, projects, workflows, connections, vocabulary, actions]) => {
       if (!current) return;
       const names = [...new Set(people.map((one) => one.name))];
       setContext({
@@ -126,6 +168,7 @@ export function ProjectAutomation({ workspaceId, project }: ProjectAutomationPro
         project,
         statuses,
         workflows: workflows.filter((one) => !one.hidden),
+        actions: actions.filter((one) => one.type === 'EXECUTE' && one.subtype !== 'SPEAK'),
         connections: connections.filter((one) => one.type === 'HTTP'),
         vocabulary,
         words: {
@@ -425,9 +468,11 @@ function RuleEditor({ rule, context, startSaved, onSaved, onDeleted, onFired }: 
           // eslint-disable-next-line react/no-array-index-key
           <div key={at} className={styles.action} data-automation-action={at} data-kind={action.kind}>
             <div className={styles.actionHead}>
-              <span className={styles.actionTitle}>{at + 1}&nbsp;&nbsp;{action.kind === 'run_workflow' ? t('Run workflow') : t('Send HTTP request')}</span>
-              <FieldHint label={action.kind === 'run_workflow' ? t('Run workflow') : t('Send HTTP request')}>
-                {action.kind === 'run_workflow'
+              <span className={styles.actionTitle}>{at + 1}&nbsp;&nbsp;{stepTitle(action, context.actions)}</span>
+              <FieldHint label={stepTitle(action, context.actions)}>
+                {action.kind === 'run_action'
+                  ? t('One of the workspace\'s actions, run by itself as a workflow would run it. What it takes may hold {{issue.title}}-style placeholders; what is left empty is what the action itself says.')
+                  : action.kind === 'run_workflow'
                   ? t('The workflow runs with an input object: { issue: { number, title, status, type, labels, assignee, url, ... }, event: { kind, from, to, comment, by } }. Extra input is a JSON object whose text values may hold {{issue.title}}-style placeholders.')
                   : t('The call goes out like any other: through a workspace connection, so its address and credential come from the connection and are never typed into a rule, or to a full address with no credential. Headers and the body may hold {{issue.title}}-style placeholders; a placeholder in the body is escaped as JSON text.')}
               </FieldHint>
@@ -437,7 +482,9 @@ function RuleEditor({ rule, context, startSaved, onSaved, onDeleted, onFired }: 
               <button type="button" className={styles.small} onClick={() => { setActions((was) => was.filter((_, index) => index !== at)); setSaved(false); }}
                 aria-label={t('Remove action')} title={t('Remove action')} data-testid="automation-action-remove">×</button>
             </div>
-            {action.kind === 'run_workflow' ? (
+            {action.kind === 'run_action' ? (
+              <RunActionFields at={at} action={action} actions={context.actions} placeholders={placeholders} onChange={(next) => setAction(at, next)} />
+            ) : action.kind === 'run_workflow' ? (
               <>
                 <Select value={action.workflow} className={styles.wide} aria-label={t('Workflow')} onChange={(picked) => setAction(at, { ...action, workflow: picked })} data-testid="automation-workflow">
                   <option value="">{t('Choose a workflow…')}</option>
@@ -485,14 +532,17 @@ function RuleEditor({ rule, context, startSaved, onSaved, onDeleted, onFired }: 
             aria-label={t('Then…')}
             data-testid="automation-then"
             onChange={(picked) => {
-              if (picked !== 'run_workflow' && picked !== 'send_http') return;
-              setActions((was) => [...was, blankAction(picked)]);
+              if (picked === '') return;
+              const named = picked.startsWith(RUN_ACTION) ? picked.slice(RUN_ACTION.length) : null;
+              setActions((was) => [...was, named === null ? blankAction(picked as AutomationActionKind) : { ...blankAction('run_action'), action: named }]);
               setSaved(false);
             }}
           >
             <option value="">{actions.length === 0 ? t('Then…') : t('And then…')}</option>
             <option value="run_workflow">{t('Run workflow')}</option>
             <option value="send_http">{t('Send HTTP request')}</option>
+            {/* The workspace's own actions, each by its name (alice #977). */}
+            {context.actions.map((one) => <option key={one.id} value={`${RUN_ACTION}${one.id}`}>{tf('Action: {name}', { name: one.name })}</option>)}
           </Select>
         </div>
       </div>

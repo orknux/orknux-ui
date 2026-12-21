@@ -157,7 +157,8 @@ await page.waitForSelector('[data-testid="group-chat-list"]', { timeout: 25_000 
 await page.waitForTimeout(800);
 
 const layout = await page.evaluate(() => {
-  const headers = [...document.querySelectorAll('button')].filter((one) => ['Channels', 'Chats'].includes((one.textContent ?? '').trim()));
+  // The section headings, not the Chats tab above them (alice #985).
+  const headers = [...document.querySelectorAll('button:not([role="tab"])')].filter((one) => ['Channels', 'Chats'].includes((one.textContent ?? '').trim()));
   const top = (name) => headers.find((one) => one.textContent.trim() === name)?.getBoundingClientRect().top ?? null;
   return { groups: top('Channels'), recent: top('Chats') };
 });
@@ -166,7 +167,7 @@ record(layout.recent === null || layout.groups < layout.recent, `and it is above
 // Room between the end of one section and the next one's header, so the two lists do not read as one.
 const between = await page.evaluate(() => {
   const list = document.querySelector('[data-testid="group-chat-list"]');
-  const dm = [...document.querySelectorAll('button')].find((one) => (one.textContent ?? '').trim() === 'Chats')?.parentElement;
+  const dm = [...document.querySelectorAll('button:not([role="tab"])')].find((one) => (one.textContent ?? '').trim() === 'Chats')?.parentElement;
   return list && dm ? Math.round(dm.getBoundingClientRect().top - list.getBoundingClientRect().bottom) : null;
 });
 record(between !== null && between >= 20, `there is room between Channels and the Chats header (${between}px, at least 20: the 12 of any two rows was what read as one list)`);
