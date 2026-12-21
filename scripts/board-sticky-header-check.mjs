@@ -55,15 +55,19 @@ try {
     await page.waitForTimeout(250);
     const after = await page.evaluate(() => {
       const main = document.querySelector('main');
+      const projectHeader = document.querySelector('[data-testid="project-header"]');
       const header = document.querySelector('[data-testid="board-header"]');
       const title = document.querySelector('[data-testid="board-title"]');
       const search = document.querySelector('[data-testid="board-search"]');
+      const pRect = projectHeader?.getBoundingClientRect();
       const hRect = header.getBoundingClientRect();
       const mRect = main.getBoundingClientRect();
       const tRect = title?.getBoundingClientRect();
       const sRect = search?.getBoundingClientRect();
       return {
         scrollTop: Math.round(main.scrollTop),
+        projectHeaderTop: pRect ? Math.round(pRect.top) : null,
+        projectHeaderBottom: pRect ? Math.round(pRect.bottom) : null,
         headerTop: Math.round(hRect.top),
         headerBottom: Math.round(hRect.bottom),
         mainTop: Math.round(mRect.top),
@@ -71,9 +75,12 @@ try {
         searchVisible: sRect !== undefined && sRect.top >= hRect.top - 1 && sRect.bottom <= hRect.bottom + 1,
       };
     });
+    const stackedUnder = after.projectHeaderBottom !== null
+      ? Math.abs(after.projectHeaderTop - after.mainTop) <= 2 && Math.abs(after.headerTop - after.projectHeaderBottom) <= 2
+      : Math.abs(after.headerTop - after.mainTop) <= 2;
     record(
-      after.scrollTop > 100 && Math.abs(after.headerTop - after.mainTop) <= 2 && after.titleVisible && after.searchVisible,
-      `${vp.name}: scrolling ${after.scrollTop}px keeps board header pinned at top with title & search visible (${JSON.stringify({ before, after })})`,
+      after.scrollTop > 100 && stackedUnder && after.titleVisible && after.searchVisible,
+      `${vp.name}: scrolling ${after.scrollTop}px keeps project and board headers pinned cleanly with title & search visible (${JSON.stringify({ before, after })})`,
     );
   }
 } finally {

@@ -26,8 +26,8 @@
 
 .stickyHeader {
   position: sticky;
-  /* Offset <main>'s padding-top (--space-40 desktop, --space-16 phone) so scrolled cards don't peek above it. */
-  top: calc(var(--space-40) * -1);
+  /* Stack directly beneath ProjectPage's sticky header (#656), flushing off <main>'s padding-top. */
+  top: calc(var(--project-header-height, 0px) - var(--space-40));
   z-index: 4;
   display: flex;
   flex-direction: column;
@@ -41,7 +41,7 @@
 
 @media (max-width: 900px) {
   .stickyHeader {
-    top: calc(var(--space-16) * -1);
+    top: calc(var(--project-header-height, 0px) - var(--space-16));
   }
 }
 
@@ -905,7 +905,7 @@
  */
 .panel {
   position: sticky;
-  top: 0;
+  top: calc(var(--project-header-height, 0px) - var(--space-40) + var(--space-16));
   flex: none;
   align-self: flex-start;
   box-sizing: border-box;

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { fetchIssueProjects, projectPath } from '../../api/projects';
@@ -41,6 +42,18 @@ export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
   const modulesOff = useModulesOff();
   const [projects, setProjects] = useState<IssueProject[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (el === null) return;
+    const measure = () => setHeaderHeight(Math.ceil(el.getBoundingClientRect().height));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [projects, projectId]);
 
   const reload = useCallback(async () => {
     try {
@@ -69,7 +82,11 @@ export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
     <IssuesFrame session={session} onSignOut={onSignOut} workspaceId={workspaceId} current={projectId}
       projects={projects === null ? undefined : projects.filter((one) => !one.archived)}
       title={project === null ? undefined : `${project.key} · ${project.name}`}>
-      <section className={styles.card} data-testid="project-page">
+      <section
+        className={styles.card}
+        data-testid="project-page"
+        style={headerHeight > 0 ? ({ '--project-header-height': `${headerHeight}px` } as CSSProperties) : undefined}
+      >
         {error !== null && <p className={styles.error} role="alert">{error}</p>}
         {projects === null && error === null && <Loader />}
         {projects !== null && project === null && (
@@ -77,7 +94,7 @@ export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
         )}
         {project !== null && (
           <>
-            <header className={styles.header}>
+            <header ref={headerRef} className={styles.header} data-testid="project-header">
               <p className={styles.crumbs}>
                 <BackLink to={`/workspace/${workspaceId}/issues/projects`} label={t('Projects')} />
                 <Link className={styles.crumb} to={`/workspace/${workspaceId}/issues`}>{t('Issues')}</Link>
