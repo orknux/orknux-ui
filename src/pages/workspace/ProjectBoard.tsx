@@ -38,6 +38,7 @@ import {
 import type { IssueStatusDefinition, Issue, IssueStatus } from '../../api/issues';
 import { projectPath } from '../../api/projects';
 import type { IssueProject } from '../../api/projects';
+import type { SessionUser } from '../../api/session';
 import { IssueTypeBadge } from '../../components/IssueTypeBadge';
 import { initialsOf } from '../../api/users';
 import { ResizeHandle, useDragSize, useRoom } from '../../components/DragSize';
@@ -55,6 +56,7 @@ import settingsIcon from '../../assets/settings-14.svg';
 import { WorkspaceIssuePanel } from './WorkspaceIssuePage';
 
 export interface ProjectBoardProps {
+  session: SessionUser;
   workspaceId: string;
   /** The project whose boards these are: a board shows this project's issues, and its query never says so. */
   project: IssueProject;
@@ -132,7 +134,7 @@ function boardWith(drawn: IssueBoardDrawn, issue: Issue): IssueBoardDrawn {
  * dragged to another column is that issue moved to that status, so a board is
  * a way of working the tracker rather than a copy of it.
  */
-export function ProjectBoard({ workspaceId, project, projects }: ProjectBoardProps) {
+export function ProjectBoard({ session, workspaceId, project, projects }: ProjectBoardProps) {
   const navigate = useNavigate();
   // Who each card's assignee is, so a card draws an agent's own face and a person's own colour.
   const faces = useIssueFaces(workspaceId);
@@ -192,7 +194,6 @@ export function ProjectBoard({ workspaceId, project, projects }: ProjectBoardPro
   // A long press on a card opens its menu; the click that ends it must not open the issue.
   const pressTimer = useRef<number | null>(null);
   const pressedLong = useRef(false);
-  const navigate = useNavigate();
   const [vocabulary, setVocabulary] = useState<IssueQueryVocabulary>({ statuses: [], types: [], labels: [], people: [] });
 
   // What the query editor completes with: this workspace's statuses, types, labels and people.

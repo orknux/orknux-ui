@@ -103,7 +103,7 @@ export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
             </header>
 
             {tab === 'issues' && <IssuesList workspaceId={workspaceId} project={project} />}
-            {tab === 'board' && <ProjectBoard workspaceId={workspaceId} project={project} projects={projects ?? []} />}
+            {tab === 'board' && <ProjectBoard session={session} workspaceId={workspaceId} project={project} projects={projects ?? []} />}
             {tab === 'automation' && <ProjectAutomation workspaceId={workspaceId} project={project} />}
             {tab === 'settings' && (
               <ProjectForm workspaceId={workspaceId} project={project}

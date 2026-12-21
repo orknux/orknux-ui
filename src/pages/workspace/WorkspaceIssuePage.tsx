@@ -1332,7 +1332,6 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
       embedded={embedded}
       shell={{
         title: creating ? t('New issue') : issue === null ? undefined : `${issue.project?.key ?? ''} #${issue.number} ${issue.title}`.trim(),
-        title: creating ? t('New issue') : issue === null ? undefined : `#${issue.number} ${issue.title}`,
         user: shellUser(session),
         workspacePath: `/workspace/${workspaceId}`,
         showAdmin: session.admin,

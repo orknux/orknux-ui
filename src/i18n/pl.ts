@@ -6167,7 +6167,6 @@ export const PL: Record<string, string> = {
   "Chat completions, and Responses where a reasoning model is handed tools. Once another is saved, it stays chosen.": "Chat completions, a Responses tam, gdzie model rozumujący dostaje narzędzia. Gdy zapiszesz inny wybór, zostaje on na stałe.",
 
   "+ New project": "+ Nowy projekt",
-  "All issues": "Wszystkie zgłoszenia",
   "Any project": "Dowolny projekt",
   "Archive project": "Archiwizuj projekt",
   "Archived": "Zarchiwizowane",
@@ -6236,8 +6235,6 @@ export const PL: Record<string, string> = {
   "The connection adds: {names}": "Połączenie dodaje: {names}",
   "HISTORY": "HISTORIA",
   "This rule has not fired yet.": "Ta reguła jeszcze nie zadziałała.",
-  "Labels": "Etykiety",
-  "Reporter": "Zgłaszający",
   "Last commented": "Ostatnio komentowane",
   "Who acted": "Kto to zrobił",
   "is": "jest",
