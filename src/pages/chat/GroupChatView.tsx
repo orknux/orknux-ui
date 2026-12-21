@@ -1939,7 +1939,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             )}
             <ReactionChips reactions={message.reactions} mine={mine} me={me} onToggle={(emoji, on) => void react(message.index, emoji, on)} />
             {/* One's own message: Reply in thread below it, at its right edge, where its replies' link would be (alice #873). */}
-            {mine && threadButton !== null && <div className={styles.ownThreadBelow}>{threadButton}</div>}
+            {mine && threadButton !== null && <div className={styles.ownThreadBelow} data-thread-for={message.index}>{threadButton}</div>}
             {!group.direct && message.replyCount > 0 && (
               <button
                 type="button"

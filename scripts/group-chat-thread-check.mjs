@@ -69,24 +69,23 @@ try {
   /* ------------------------------------------------ the way in */
   const row = messages.filter({ hasText: 'what do we ship?' }).first();
   await row.hover();
-  const reply = row.locator('[data-testid="group-chat-thread-reply"]');
+  // One's own message carries it below the message, at its right edge (alice #873), not inside the message's row.
+  const reply = page.locator(`[data-thread-for="${root}"] [data-testid="group-chat-thread-reply"]`);
   record((await reply.count()) === 1, 'a message of a channel - one\'s own included - has a Reply in thread action');
-  const ownPlacement = await row.evaluate((el) => {
-    const btn = el.querySelector('[data-testid="group-chat-thread-reply"]')?.getBoundingClientRect();
+  const ownPlacement = await row.evaluate((el, at) => {
+    const btn = document.querySelector(`[data-thread-for="${at}"] [data-testid="group-chat-thread-reply"]`)?.getBoundingClientRect();
     const bubble = el.querySelector('[data-testid="group-chat-text"]')?.getBoundingClientRect();
     if (!btn || !bubble) return null;
     const overlaps = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
-    const next = el.nextElementSibling;
-    const seen = next?.matches('[data-testid="group-chat-seen"]') ? next.getBoundingClientRect() : null;
+    const seen = [...document.querySelectorAll('[data-testid="group-chat-seen"]')].map((one) => one.getBoundingClientRect());
     return {
-      aboveBubble: btn.bottom <= bubble.top + 1,
+      belowBubble: btn.top >= bubble.bottom - 1,
+      atRight: btn.left > bubble.left + bubble.width / 2,
       overlapsBubble: overlaps(btn, bubble),
-      overlapsSeen: seen !== null && overlaps(btn, seen),
-      btnRight: Math.round(btn.right),
-      bubbleRight: Math.round(bubble.right),
+      overlapsSeen: seen.some((one) => overlaps(btn, one)),
     };
-  });
-  record(ownPlacement !== null && ownPlacement.aboveBubble && !ownPlacement.overlapsBubble && !ownPlacement.overlapsSeen, `own Reply in thread sits above the bubble with no overlap on bubble or read receipts (${JSON.stringify(ownPlacement)})`);
+  }, root);
+  record(ownPlacement !== null && ownPlacement.belowBubble && ownPlacement.atRight && !ownPlacement.overlapsBubble && !ownPlacement.overlapsSeen, `own Reply in thread sits below the bubble at its right edge, over neither the bubble nor the read receipts (${JSON.stringify(ownPlacement)})`);
   record((await page.locator('[data-testid="group-chat-thread"]').count()) === 0, 'and no thread panel is open until it is used');
 
   await reply.click();
