@@ -1607,6 +1607,12 @@ export const TESTS = [
     /* Two issues and a board are made for the check and removed at the end. */
   },
   {
+    name: 'board-sticky-header-check',
+    what: 'scrolling a tall board keeps the board header (title, tabs, search and buttons) pinned at the top of the viewport at 1280, 1600 and 390 px',
+    needs: ['workspace'],
+    /* Filler issues and a board are made for the check and removed at the end. */
+  },
+  {
     name: 'issue-board-menu-check',
     what: 'right-clicking a card on a board opens a menu at the pointer: Move to lists each other column and not its own, choosing one moves the issue at once and it survives a reload, the context-menu key and arrow keys work, and the browser menu is not shown over a card',
     needs: ['workspace'],

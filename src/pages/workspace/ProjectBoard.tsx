@@ -765,6 +765,7 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
   return (
     <div className={openNumber === null ? styles.boardRow : `${styles.boardRow} ${styles.layoutWithPanel}`} ref={rowRef}>
       <section className={styles.card} data-testid="boards">
+        <div className={styles.stickyHeader} data-testid="board-header">
         <header className={styles.header}>
           <div className={styles.boardList} role="tablist" aria-label={t('Boards')} data-testid="board-list">
             {(boards ?? []).map((one) => (
@@ -830,6 +831,7 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
 
         {editing !== null && editing.id === null && <h2 className={styles.title} data-testid="board-title">{heading}</h2>}
         {board !== null && !(editing !== null && editing.id === null) && <h2 className={styles.title} data-testid="board-title">{board.name}</h2>}
+        </div>
 
         {editing !== null && (
           <div className={styles.editor} data-testid="board-editor">
