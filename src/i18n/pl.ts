@@ -3102,7 +3102,6 @@ export const PL: Record<string, string> = {
   "Could not load the tasks.": "Nie udało się wczytać zadań.",
   "Could not start the task.": "Nie udało się rozpocząć zadania.",
   "Could not start it.": "Nie udało się tego rozpocząć.",
-  "That task is not here.": "Tego zadania tu nie ma.",
   "Doing it": "W trakcie",
   "Needs you": "Czeka na Ciebie",
   "number {place} in the queue": "numer {place} w kolejce",

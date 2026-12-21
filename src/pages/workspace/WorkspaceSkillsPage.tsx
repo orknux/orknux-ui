@@ -68,11 +68,12 @@ export interface WorkspaceSkillsPageProps {
  */
 const PLUGIN_PREFIX = 'plugin:';
 
-const LAST_CATALOG_SAID =
-  'The only skill catalog this workspace has cannot be deleted: add another catalog first, or rename this one.';
+/** Why the last catalog cannot be deleted. A function, so its words are a literal the catalogue check can find. */
+const lastCatalogSaid = (): string =>
+  t('The only skill catalog this workspace has cannot be deleted: add another catalog first, or rename this one.');
 
 /** A workspace catalog's name as drawn: the one every workspace starts with is translated, any other is as typed. */
-const catalogLabel = (name: string): string => (name === 'Workspace skills' ? t(name) : name);
+const catalogLabel = (name: string): string => (name === 'Workspace skills' ? t('Workspace skills') : name);
 
 /** A catalog is a page's worth. */
 const PAGE_SIZE = 50;
@@ -917,7 +918,7 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
                     className={styles.iconButton}
                     onClick={() => void handleDeleteCatalog()}
                     aria-label={`Delete ${current.name}`}
-                    title={onlyCatalog ? t(LAST_CATALOG_SAID) : t('Delete')}
+                    title={onlyCatalog ? lastCatalogSaid() : t('Delete')}
                     disabled={onlyCatalog}
                     data-last-catalog={onlyCatalog ? 'true' : undefined}
                   >
@@ -925,7 +926,7 @@ export function WorkspaceSkillsPage({ session, onSignOut }: WorkspaceSkillsPageP
                   </button>
                 </div>
               </header>
-              {onlyCatalog && <p className={styles.sidebarNote} data-last-catalog-note>{t(LAST_CATALOG_SAID)}</p>}
+              {onlyCatalog && <p className={styles.sidebarNote} data-last-catalog-note>{lastCatalogSaid()}</p>}
               <div className={styles.rule} />
 
               <div className={styles.toolbar}>

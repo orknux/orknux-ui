@@ -150,7 +150,8 @@ if (record(fresh.length === 1, `exactly one agent was made (${fresh.length} appe
       agent.tools.every((name) => startsGranted(name) || (agent.orknuxAccess && orknuxTools.has(name))) &&
       // And the skills the server brings, granted by default since e3d262b4,
       // with every plugin's skill catalog since 1.0.8.
-      agent.skillCatalogs.every((name) => name === 'orknux_skills' || name.endsWith('_plugin')) &&
+      // And, since #33, the catalog every workspace starts with, which every new agent is granted.
+      agent.skillCatalogs.every((name) => name === 'orknux_skills' || name.endsWith('_plugin') || name === 'Workspace skills') &&
       // Since 1.0.8 a new agent holds the workspace's memory catalogs, and nothing else.
       agent.memoryCatalogs.every((name) => workspaceCatalogs.includes(name)) &&
       agent.mcpServers.length === 0,

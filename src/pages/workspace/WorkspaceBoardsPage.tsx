@@ -601,7 +601,9 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
     const at = column.issues.findIndex((one) => one.id === card.id);
     const to = event.key === 'ArrowUp' ? at - 1 : at + 1;
     if (at === -1 || to < 0 || to >= column.issues.length) {
-      setAnnounced(tf(to < 0 ? 'Issue #{number} is already first in {column}.' : 'Issue #{number} is already last in {column}.', { number: String(card.number), column: column.label }));
+      setAnnounced(to < 0
+        ? tf('Issue #{number} is already first in {column}.', { number: String(card.number), column: column.label })
+        : tf('Issue #{number} is already last in {column}.', { number: String(card.number), column: column.label }));
       return;
     }
     refocus.current = card.number;
