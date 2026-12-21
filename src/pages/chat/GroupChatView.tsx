@@ -2455,6 +2455,14 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   )}
                   <span className={styles.threadAuthor}>{one.authorName}</span>
                   {one.at !== null && <span className={styles.threadTime}>{formatAt(new Date(one.at), { hour: '2-digit', minute: '2-digit' })}</span>}
+                </div>
+                {one.quote != null && <QuoteCard quote={one.quote} me={me} onOpen={jumpTo} />}
+                {one.content !== '' && (
+                  <div className={`${styles.markdownText} ${styles.threadText}`}><Markdown mentions={marks}>{one.content}</Markdown></div>
+                )}
+                <MessageFiles files={one.attachments ?? []} side="assistant" onOpen={setPreviewId} />
+                <div className={styles.threadFooter}>
+                  <ReactionChips reactions={one.reactions} mine={one.username === me} me={me} onToggle={(emoji, on) => void react(one.index, emoji, on)} />
                   {one.username !== me && (
                     <span className={styles.threadReactAnchor} data-reaction-picker="">
                       <button
@@ -2490,12 +2498,6 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                     </span>
                   )}
                 </div>
-                {one.quote != null && <QuoteCard quote={one.quote} me={me} onOpen={jumpTo} />}
-                {one.content !== '' && (
-                  <div className={`${styles.markdownText} ${styles.threadText}`}><Markdown mentions={marks}>{one.content}</Markdown></div>
-                )}
-                <MessageFiles files={one.attachments ?? []} side="assistant" onOpen={setPreviewId} />
-                <ReactionChips reactions={one.reactions} mine={one.username === me} me={me} onToggle={(emoji, on) => void react(one.index, emoji, on)} />
               </div>
             );
           })}

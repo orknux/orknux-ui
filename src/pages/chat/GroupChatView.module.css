@@ -1600,11 +1600,18 @@ button.quoteBody:focus-visible {
   min-width: 0;
 }
 
+.threadFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  padding-left: calc(24px + var(--space-8));
+}
+
 .threadReactAnchor {
   position: relative;
   display: inline-flex;
   align-items: center;
-  margin-left: auto;
   z-index: 15;
 }
 
