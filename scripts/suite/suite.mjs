@@ -4500,6 +4500,19 @@ export const TESTS = [
      */
   },
   {
+    name: 'group-chat-ack-check',
+    what: "an agent asked for work in a channel answers in a thread on the asking message while it works: an agent that calls chat_say has its acknowledgement drawn under the message, quoting it, within seconds and while its working row is still up, for a second member too and after a reload; one that says nothing gets the server's own one-line acknowledgement, once; the answer lands in the same thread and the row clears",
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * Needs a model the server calls, which holds its turn open for sixteen seconds:
+     *
+     *   python3 scripts/suite/ack-stub.py 8234
+     *
+     * with ORKNUX_ACK_STUB set to it as the server reaches it. Makes its own channel, agents, provider and second person.
+     */
+  },
+  {
     name: 'group-chat-working-check',
     what: 'a group chat says "<Agent> is working…"; clicked it shows the lookup and the thinking, right-clicked it offers Open session and Stop, and Stop ends the turn',
     needs: ['workspace'],
