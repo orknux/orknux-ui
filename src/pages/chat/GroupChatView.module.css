@@ -1698,6 +1698,18 @@ button.quoteBody:focus-visible {
   padding-left: calc(24px + var(--space-8));
 }
 
+/* The row already stands under the words: the chips' own indent and tuck, made for the channel, moved them off it (alice #1149). */
+.threadFooter .reactions,
+.threadFooter .reactionsMine {
+  padding-left: 0;
+  margin-top: 0;
+}
+
+/* Pictures and files line up with the words, not with the face. */
+.threadMessage > [data-message-files] {
+  padding-left: calc(24px + var(--space-8));
+}
+
 .threadReactAnchor {
   position: relative;
   display: inline-flex;

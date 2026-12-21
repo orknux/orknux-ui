@@ -1052,6 +1052,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
 
   const ready = group !== null && messages !== null;
   const { log, pinToEnd, stayAtEnd, unpinFromEnd } = useFollowingLog(ready ? groupId : null);
+  /** The open thread's list, which keeps to its end as the channel's does (alice #1151). */
+  const { log: threadLog, pinToEnd: pinThreadToEnd, unpinFromEnd: unpinThread } = useFollowingLog(ready && thread !== null ? `${groupId}:${thread}` : null);
 
   /*
    * The newest line in view as lines arrive - for a reader at the end. One who has scrolled up to read
@@ -1171,6 +1173,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       flashTimer.current = window.setTimeout(() => setFlashing(null), FLASH_MS);
       // Once the panel is drawn.
       window.setTimeout(() => {
+        unpinThread.current();
         document.querySelector<HTMLElement>(`[data-testid="group-chat-thread-message"][data-index="${index}"]`)?.scrollIntoView({ block: 'nearest' });
       }, 50);
       return;
@@ -1627,6 +1630,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       setThreadAttached((now) => now.filter((one) => !going.some((sent) => sent.id === one.id)));
       setThreadDraft((now) => (now.trim() === text ? '' : now));
       if (threadInput.current !== null) threadInput.current.style.height = '';
+      // One's own reply is followed down, wherever the thread was scrolled to, and its picture as it loads.
+      pinThreadToEnd.current();
       setMessages((held) => withMessage(held, said));
       onChangedRef.current();
     } catch (cause) {
@@ -2614,7 +2619,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           <span className={styles.threadWhere}>{group.title}</span>
           <button type="button" className={styles.threadClose} aria-label={t('Close thread')} title={t('Close thread')} data-testid="group-chat-thread-close" onClick={() => setThread(null)}>&times;</button>
         </header>
-        <div className={styles.threadLog} data-testid="group-chat-thread-messages">
+        <div ref={threadLog} className={styles.threadLog} data-testid="group-chat-thread-messages">
           {messages.filter((one) => one.index === thread || one.parentIndex === thread).map((one) => {
             const forMe = one.username !== me && (names(one.content, me) || reachedMe(one, me));
             return (

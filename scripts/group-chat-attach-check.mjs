@@ -200,6 +200,39 @@ try {
   const threadPicture = page.locator('[data-testid="group-chat-thread-messages"] [data-testid="group-chat-picture"]');
   record(await until(async () => (await threadPicture.count()) >= 2, 10_000), 'sent with no words, the reply shows the picture in the thread');
   record((await page.locator('[data-testid="group-chat-thread-attached"]').count()) === 0, 'and the row above the box is gone');
+  // A thread longer than its panel: one's own picture is followed to the very end, once it has loaded too (alice #1151).
+  for (let n = 0; n < 5; n += 1) {
+    const before = await page.locator('[data-testid="group-chat-thread-message"]').count();
+    const next = await makePicture(page, `more-${n}.png`);
+    await page.locator('[data-testid="group-chat-thread-input"]').focus();
+    await page.evaluate((transfer) => {
+      document.querySelector('[data-testid="group-chat-thread-input"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+    }, next);
+    await until(async () => (await page.locator('[data-testid="group-chat-thread-attached"]').count()) === 1, 10_000);
+    await page.locator('[data-testid="group-chat-thread-send"]').click();
+    await until(async () => (await page.locator('[data-testid="group-chat-thread-message"]').count()) > before, 10_000);
+  }
+  await page.waitForTimeout(1000);
+  const end = await page.evaluate(() => {
+    const list = document.querySelector('[data-testid="group-chat-thread-messages"]');
+    const words = list.querySelector('p').getBoundingClientRect();
+    const picture = list.querySelector('[data-testid="group-chat-picture"]').getBoundingClientRect();
+    return { over: list.scrollHeight - list.clientHeight, left: Math.round(list.scrollHeight - list.scrollTop - list.clientHeight), indent: Math.round(picture.left - words.left) };
+  });
+  record(end.over > 200 && end.left <= 2, `a picture sent in a long thread is scrolled to, to the very bottom (${JSON.stringify(end)})`);
+  record(Math.abs(end.indent) <= 2, `and pictures line up with the words (${end.indent}px off)`);
+  // Scrolled up by hand, then something said: down to it (alice #1152).
+  const list = page.locator('[data-testid="group-chat-thread-messages"]');
+  const away = () => list.evaluate((one) => Math.round(one.scrollHeight - one.scrollTop - one.clientHeight));
+  await list.hover();
+  await page.mouse.wheel(0, -2000);
+  await page.waitForTimeout(1300);
+  const up = await away();
+  await page.fill('[data-testid="group-chat-thread-input"]', 'said from further up');
+  await page.locator('[data-testid="group-chat-thread-send"]').click();
+  await until(async () => (await list.innerText()).includes('said from further up'), 10_000);
+  await page.waitForTimeout(500);
+  record(up > 200 && (await away()) <= 2, `sent while scrolled up, the thread goes down to it (${up}px up, then ${await away()}px)`);
   await page.screenshot({ path: 'scripts/suite/shots/thread-attached-sent.png' });
   await page.locator('[data-testid="group-chat-thread-close"]').click();
 

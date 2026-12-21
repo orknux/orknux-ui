@@ -150,6 +150,17 @@ try {
   const fromMate = await mateSays('I can take the docs', root);
   record(fromMate?.parentIndex === root, 'the second person\'s reply goes in the same thread');
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="group-chat-thread-message"]').length === 4, null, { timeout: 10_000 });
+  // A reaction on it, somebody else's: in line with the words, not indented a second time (alice #1149).
+  await graphql('mutation ($g: ID!, $i: Int!) { reactToGroupChatMessage(groupChatId: $g, messageIndex: $i, emoji: "👍", on: true) { emoji } }', { g: id, i: fromMate.index });
+  await page.waitForFunction((at) => document.querySelector(`[data-testid="group-chat-thread-message"][data-index="${at}"] [data-testid="group-chat-reaction"]`) !== null, fromMate.index, { timeout: 10_000 }).catch(() => undefined);
+  const lined = await page.evaluate((at) => {
+    const reply = document.querySelector(`[data-testid="group-chat-thread-message"][data-index="${at}"]`);
+    const chip = reply?.querySelector('[data-testid="group-chat-reaction"]')?.getBoundingClientRect();
+    const words = reply?.querySelector('p')?.getBoundingClientRect();
+    return chip && words ? { offset: Math.round(chip.left - words.left), below: Math.round(chip.top - words.bottom) } : null;
+  }, fromMate.index);
+  record(lined !== null && Math.abs(lined.offset) <= 1 && lined.below >= 0, `a reaction given to somebody's reply starts under its first word (${JSON.stringify(lined)})`);
+  await page.screenshot({ path: shot('group-chat-thread-reaction.png') });
   const theirs = await mateSays('a message of mine in the channel');
   await page.waitForSelector(`[data-testid="group-chat-message"][data-index="${theirs.index}"]`, { timeout: 10_000 });
   const theirRow = page.locator(`[data-testid="group-chat-message"][data-index="${theirs.index}"]`);
