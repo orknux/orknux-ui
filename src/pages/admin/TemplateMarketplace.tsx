@@ -115,7 +115,7 @@ export function TemplateMarketplace({ onClose, onInstalled }: { onClose: () => v
                 <span>{item.author} · {item.version}</span>
               </button>
             ))}
-            {!selected && <p>{t('No matching templates.')}</p>}
+            {!selected && <p>{query.trim() === '' && items?.length === 0 ? t('orknux.ai offers no templates yet.') : t('No matching templates.')}</p>}
           </div>
           {selected && <Release key={selected.slug} listing={selected} onInstalled={onInstalled} busy={busy} setBusy={setBusy} />}
         </div>}
