@@ -115,6 +115,8 @@ export function IssuesNav({ workspaceId, current, projects }: IssuesNavProps) {
               </Link>
             );
           })}
+          {/* The way to a first board, now that a project has no Board tab to make one from (alice #974). */}
+          <Link to={`${base}/boards?new=1`} state={WITHIN_ISSUES} className={styles.add} data-testid="issues-nav-board-new">{t('+ New board')}</Link>
         </>
       )}
     </nav>

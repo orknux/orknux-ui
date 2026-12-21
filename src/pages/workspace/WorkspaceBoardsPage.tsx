@@ -28,6 +28,7 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
   const { workspaceId = '' } = useParams();
   const [params] = useSearchParams();
   const board = params.get('board');
+  const making = params.get('new') === '1';
   const [held, setHeld] = useState<{ board: string; project: IssueProject; projects: IssueProject[] } | null>(null);
   const [first, setFirst] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -36,6 +37,14 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
     let current = true;
     setFailed(null);
     async function find() {
+      if (board === null && making) {
+        // A new board from the menu: drawn on the first project's boards, its editor open.
+        const projects = (await fetchIssueProjects(workspaceId, false)).filter((one) => !one.archived);
+        if (!current) return;
+        if (projects.length === 0) setFirst('');
+        else setHeld({ board: '', project: projects[0], projects });
+        return;
+      }
       if (board === null) {
         const boards = await fetchIssueBoards(workspaceId);
         if (current) setFirst(boards[0]?.id ?? '');
@@ -49,9 +58,9 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
     }
     find().catch((cause: unknown) => { if (current) setFailed(cause instanceof Error ? cause.message : t('The board could not be read.')); });
     return () => { current = false; };
-  }, [workspaceId, board]);
+  }, [workspaceId, board, making]);
 
-  if (board === null && first !== null) {
+  if (board === null && !making && first !== null) {
     const to = first === '' ? `/workspace/${workspaceId}/issues/projects` : `/workspace/${workspaceId}/issues/boards?board=${encodeURIComponent(first)}`;
     return <Navigate to={to} replace state={{ withinIssues: true }} />;
   }

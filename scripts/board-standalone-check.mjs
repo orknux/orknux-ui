@@ -53,6 +53,23 @@ try {
   record(copy !== undefined && (await page.locator(`[data-issues-nav-board="${copy.id}"]`).count()) === 1, `the imported board is listed under Boards without a reload (${before} -> ${await page.locator('[data-issues-nav-board]').count()})`);
   const after = new URL(page.url());
   record(copy !== undefined && after.pathname.endsWith('/issues/boards') && after.searchParams.get('board') === copy.id, `and opens on its own (${after.pathname}${after.search})`);
+
+  // ---- + New board from the menu: the way to a board now that projects have no Board tab (alice #974) ----
+  await page.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
+  const add = page.getByTestId('issues-nav-board-new');
+  await add.waitFor({ timeout: 15_000 }).catch(() => undefined);
+  record((await add.count()) === 1, 'the menu has + New board under Boards');
+  await add.click().catch(() => undefined);
+  const editorOpen = await page.getByTestId('board-editor').waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  record(editorOpen, 'it opens a new board to name');
+  if (editorOpen) {
+    await page.locator('#board-name').fill(`${marker} from the menu`);
+    await page.getByTestId('board-save').click();
+    await page.getByTestId('board-columns').waitFor({ timeout: 15_000 }).catch(() => undefined);
+    const fresh = (await graphql('query($w: ID!) { issueBoards(workspaceId: $w) { id name } }', { w: WORKSPACE })).issueBoards.find((one) => one.name === `${marker} from the menu`);
+    if (fresh !== undefined) made.boards.push(fresh.id);
+    record(fresh !== undefined && (await page.locator(`[data-issues-nav-board="${fresh.id}"]`).count()) === 1, 'saved, it is listed under Boards at once');
+  }
 } catch (cause) {
   record(false, `the check stopped: ${cause?.message ?? cause}`);
 } finally {
