@@ -20,7 +20,7 @@ try {
   board = createIssueBoard;
   for (let i = 0; i < 18; i++) {
     const { createIssue } = await graphql(
-      'mutation($w: ID!, $t: String!, $d: String!) { createIssue(workspaceId: $w, title: $t, description: $d) { id } }',
+      'mutation($w: ID!, $t: String!, $d: String!) { createIssue(input: { workspaceId: $w, title: $t, description: $d }) { id } }',
       { w: WORKSPACE, t: `${tag} card ${i + 1}`, d: 'filler to make the board taller than the viewport' },
     );
     made.push(createIssue.id);

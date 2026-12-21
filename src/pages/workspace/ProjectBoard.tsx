@@ -78,8 +78,8 @@ const exportColumns = () => [t('Number'), t('Title'), t('Type'), t('Status'), t(
 const PANEL_OPENS_AT = 520;
 const PANEL_NARROWEST = 360;
 const BOARD_NARROWEST = 340;
-/** The menu on the left and the gaps between the three, which the row's width has to carry as well. */
-const ROW_FURNITURE = 184 + 16 * 2 + 24;
+/** The handle and the gap between the board and the panel (the Issues menu sits outside this row in ProjectPage). */
+const ROW_FURNITURE = 16 + 24;
 
 /**
  * The board after one of its issues was changed in the panel.
@@ -759,6 +759,29 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
   const panelWidest = rowWidth > 0 ? Math.max(PANEL_NARROWEST, rowWidth - ROW_FURNITURE - BOARD_NARROWEST) : null;
   const panelWidth = useDragSize({ storageKey: 'orknux.board.issue-panel-width', initial: PANEL_OPENS_AT, min: PANEL_NARROWEST, max: panelWidest, edge: 'left' });
 
+  // Fit the sticky panel cleanly inside the scroll viewport even while ProjectPage's header sits above it.
+  const panelRef = useRef<HTMLElement>(null);
+  const [panelHeight, setPanelHeight] = useState<number | null>(null);
+  useEffect(() => {
+    if (openNumber === null) { setPanelHeight(null); return; }
+    const panelEl = panelRef.current;
+    const scroller = panelEl?.closest('main') ?? null;
+    if (panelEl === null || scroller === null) return;
+    const measure = () => {
+      if (window.innerWidth <= 900) { setPanelHeight(null); return; }
+      const mainBox = scroller.getBoundingClientRect();
+      const panelTop = Math.max(mainBox.top, panelEl.getBoundingClientRect().top);
+      setPanelHeight(Math.max(320, Math.floor(mainBox.bottom - panelTop - 16)));
+    };
+    measure();
+    scroller.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+    return () => {
+      scroller.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+    };
+  }, [openNumber]);
+
   const settingsOpen = editing !== null && editing.id !== null;
   const heading = editing !== null && editing.id === null ? t('New board') : board?.name ?? t('Boards');
 
@@ -1203,7 +1226,7 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
           <ResizeHandle orientation="vertical" label={t('Resize the issue panel')} valueNow={panelWidth.size} valueMin={PANEL_NARROWEST}
             valueMax={panelWidest ?? PANEL_OPENS_AT} title={t('Drag to resize; double-click to put it back')} dragging={panelWidth.dragging}
             handlers={panelWidth.handlers} className={styles.panelHandle} />
-          <aside className={styles.panel} style={{ width: panelWidth.size }} data-testid="board-issue-panel" aria-label={tf('Issue #{number}', { number: String(openNumber) })}>
+          <aside ref={panelRef} className={styles.panel} style={{ width: panelWidth.size, ...(panelHeight !== null ? { height: panelHeight } : {}) }} data-testid="board-issue-panel" aria-label={tf('Issue #{number}', { number: String(openNumber) })}>
             <WorkspaceIssuePanel
               session={session}
               workspaceId={workspaceId}

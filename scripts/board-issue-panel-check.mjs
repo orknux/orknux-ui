@@ -245,14 +245,19 @@ try {
   const where = () => page.evaluate(() => {
     const panelBox = document.querySelector('[data-testid="board-issue-panel"]').getBoundingClientRect();
     const close = document.querySelector('[data-testid="board-issue-close"]').getBoundingClientRect();
-    const main = document.querySelector('main').getBoundingClientRect();
-    return { top: Math.round(panelBox.top), bottom: Math.round(panelBox.bottom), closeTop: Math.round(close.top), mainTop: Math.round(main.top), mainBottom: Math.round(main.bottom) };
+    const main = document.querySelector('main');
+    const mainBox = main.getBoundingClientRect();
+    return { scrollTop: Math.round(main.scrollTop), top: Math.round(panelBox.top), bottom: Math.round(panelBox.bottom), closeTop: Math.round(close.top), mainTop: Math.round(mainBox.top), mainBottom: Math.round(mainBox.bottom) };
   });
   const atTop = await where();
+  record(atTop.bottom <= atTop.mainBottom && atTop.mainBottom - atTop.bottom <= 24, `sticky: at top of the page the panel fits inside the viewport (${JSON.stringify(atTop)})`);
+  await page.evaluate(() => { const main = document.querySelector('main'); main.scrollTop = 320; });
+  await page.waitForTimeout(200);
+  const mid = await where();
   await page.evaluate(() => { const main = document.querySelector('main'); main.scrollTop = main.scrollHeight; });
   await page.waitForTimeout(300);
   const atEnd = await where();
-  record(atEnd.top === atTop.top && atEnd.closeTop === atTop.closeTop && atEnd.closeTop >= atEnd.mainTop, `sticky: scrolled to the end, the panel and Close details are where they were (${JSON.stringify(atTop)} -> ${JSON.stringify(atEnd)})`);
+  record(atEnd.scrollTop > mid.scrollTop + 50 && Math.abs(atEnd.top - mid.top) <= 1 && Math.abs(atEnd.closeTop - mid.closeTop) <= 1 && atEnd.closeTop >= atEnd.mainTop, `sticky: scrolled to the end, the panel and Close details stay locked at top (${JSON.stringify(mid)} -> ${JSON.stringify(atEnd)})`);
   record(atEnd.bottom <= atEnd.mainBottom && atEnd.mainBottom - atEnd.bottom <= 24, `sticky: and the panel reaches down to the strip at the bottom (${atEnd.mainBottom - atEnd.bottom}px short)`);
 
   // ---- tall -----------------------------------------------------------------
@@ -358,7 +363,7 @@ try {
   const narrowBox = narrow ? await page.getByTestId('board-issue-panel').boundingBox() : null;
   record(narrowBox !== null && Math.abs(narrowBox.width - 480) <= 1 && Math.abs(narrowBox.x) <= 1, `phone: the panel takes the whole width (${Math.round(narrowBox?.width ?? 0)} of 480px)`);
   if (narrow) {
-    record(await labelledClose(), 'phone: the Close details label fits inside the panel');
+    record(await closeIcon(), 'phone: the Close details X icon sits inside the panel header');
     await page.keyboard.press('Escape');
     record(await gone(page.getByTestId('board-issue-panel')), 'phone: and closes, leaving the board');
   }
