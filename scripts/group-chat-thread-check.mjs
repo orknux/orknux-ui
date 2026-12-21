@@ -71,6 +71,22 @@ try {
   await row.hover();
   const reply = row.locator('[data-testid="group-chat-thread-reply"]');
   record((await reply.count()) === 1, 'a message of a channel - one\'s own included - has a Reply in thread action');
+  const ownPlacement = await row.evaluate((el) => {
+    const btn = el.querySelector('[data-testid="group-chat-thread-reply"]')?.getBoundingClientRect();
+    const bubble = el.querySelector('[data-testid="group-chat-text"]')?.getBoundingClientRect();
+    if (!btn || !bubble) return null;
+    const overlaps = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+    const next = el.nextElementSibling;
+    const seen = next?.matches('[data-testid="group-chat-seen"]') ? next.getBoundingClientRect() : null;
+    return {
+      aboveBubble: btn.bottom <= bubble.top + 1,
+      overlapsBubble: overlaps(btn, bubble),
+      overlapsSeen: seen !== null && overlaps(btn, seen),
+      btnRight: Math.round(btn.right),
+      bubbleRight: Math.round(bubble.right),
+    };
+  });
+  record(ownPlacement !== null && ownPlacement.aboveBubble && !ownPlacement.overlapsBubble && !ownPlacement.overlapsSeen, `own Reply in thread sits above the bubble with no overlap on bubble or read receipts (${JSON.stringify(ownPlacement)})`);
   record((await page.locator('[data-testid="group-chat-thread"]').count()) === 0, 'and no thread panel is open until it is used');
 
   await reply.click();

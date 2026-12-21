@@ -1879,13 +1879,16 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             >
               {mine ? (
                 <div className={chat.userBody}>
-                  {when !== null && <span className={chat.sentAt}>{when}</span>}
+                  {(when !== null || threadButton !== null) && (
+                    <div className={styles.ownMetaRow}>
+                      {threadButton !== null && <span className={styles.ownThreadAnchor}>{threadButton}</span>}
+                      {when !== null && <span className={chat.sentAt}>{when}</span>}
+                    </div>
+                  )}
                   <div className={chat.userLine}>
                     <span className={chat.userAvatar} aria-hidden="true">{initialsOf(message.authorName)}</span>
                     {/* What was said above what came with it, as everybody else is shown it: side by side, a caption was squeezed to a few words a line on a phone. */}
-                    <div className={`${styles.ownStack} ${styles.ownThreadHolder}`} data-testid="group-chat-own-stack">
-                    {/* Nobody reacts to their own message or quotes it, but anybody may start a thread under it: out of the flow, so it takes no width from the bubble. */}
-                    {threadButton !== null && <div className={styles.ownThreadAnchor}>{threadButton}</div>}
+                    <div className={styles.ownStack} data-testid="group-chat-own-stack">
                     {/* No bubble for a picture sent alone: an empty one was drawn beside it (#65). */}
                     {(message.content !== '' || message.quote != null) && (
                       <div className={chat.userBubble} data-testid="group-chat-text">

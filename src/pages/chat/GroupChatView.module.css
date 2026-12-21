@@ -1060,7 +1060,8 @@
   position: absolute;
   top: 100%;
   right: 0;
-  margin-top: var(--space-2);
+  /* 8px matches the read-receipt eye's vertical offset (24px log gap - 16px) and separates actions from message text (#652). */
+  margin-top: var(--space-8);
   z-index: 1;
 }
 
@@ -1491,18 +1492,17 @@ button.quoteBody:focus-visible {
 
 /* ---- Threads in channels (#7): the panel beside the channel, and the count under a message that opened one ---- */
 
-/* What the Reply in thread button on one's own message hangs from. */
-.ownThreadHolder {
-  position: relative;
+/* Timestamp and Reply in thread action above one's own bubble, so the button never overlaps read receipts, chips or reply links (#650). */
+.ownMetaRow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-6);
 }
 
-/* Under one's own bubble at its right edge, out of the flow (#515). */
 .ownThreadAnchor {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  z-index: 1;
-  margin-top: var(--space-2);
+  display: inline-flex;
+  align-items: center;
 }
 
 /* The row the channel and its thread panel share; positioned, so on a phone the panel can cover the channel. */
