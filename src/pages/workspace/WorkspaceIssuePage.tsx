@@ -1371,7 +1371,20 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                 aria-label={t('Title')}
                 onChange={(event) => setTitle(event.target.value.replace(/\s*[\r\n]+\s*/g, ' '))}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') event.preventDefault();
+                  if (event.key === 'Escape' && !creating && issue !== null && title !== issue.title) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setTitle(issue.title);
+                    event.currentTarget.blur();
+                    return;
+                  }
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (event.shiftKey || creating || event.repeat || saving || title.trim() === '') return;
+                  void save().then((ok) => {
+                    if (ok) titleBox.current?.blur();
+                  });
                 }}
               />
               {panel !== undefined && (
