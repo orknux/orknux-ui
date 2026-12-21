@@ -211,7 +211,13 @@ try {
   await card(second.number).dragTo(page.locator(`[data-board-column="${dragTo.key}"]`));
   await page.waitForFunction((label) => document.querySelector('[data-testid="board-issue-panel"] [data-testid="issue-status"]')?.textContent === label, dragTo.label, { timeout: 8000 }).catch(() => undefined);
   const saysAfterDrag = await panel.getByTestId('issue-status').innerText().catch(() => null);
-  const heldAfterDrag = await statusOf(second.number).catch(() => null);
+  // The panel answers at once; the server is asked again for a few seconds, as the move is saved behind it.
+  let heldAfterDrag = null;
+  for (let tries = 0; tries < 10; tries += 1) {
+    heldAfterDrag = await statusOf(second.number).catch(() => null);
+    if (heldAfterDrag === dragTo.key) break;
+    await page.waitForTimeout(500);
+  }
   record(saysAfterDrag === dragTo.label && heldAfterDrag === dragTo.key, `drag: a card moved to ${dragTo.key} while its panel is open, the panel says ${dragTo.label} (it says ${JSON.stringify(saysAfterDrag)}; the server holds ${heldAfterDrag})`);
   record((await panel.count()) === 1 && issueParam() === String(second.number), 'drag: and the panel stays open');
 

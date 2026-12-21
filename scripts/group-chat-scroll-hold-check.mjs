@@ -53,8 +53,9 @@ try {
   record(followed !== null && followed.count >= 41 && followed.gap <= 2, `at the end, a new message is followed (${JSON.stringify(followed)})`);
 
   // Scrolled up with the wheel, as a reader does, an arrival leaves them where they are.
-  const box = await page.locator('[data-testid="group-chat-message"]').first().boundingBox();
-  await page.mouse.move((box?.x ?? 400) + 50, (box?.y ?? 300) + 10);
+  // Over the log itself: its first message is far above the window by now.
+  const box = await page.locator(LOG).boundingBox();
+  await page.mouse.move((box?.x ?? 400) + (box?.width ?? 400) / 2, (box?.y ?? 300) + (box?.height ?? 300) / 2);
   for (let n = 0; n < 6; n += 1) {
     await page.mouse.wheel(0, -600);
     await page.waitForTimeout(80);
