@@ -78,8 +78,6 @@
 
 .selectWrapper {
   position: relative;
-  flex: 0 1 220px;
-  min-width: 140px;
   display: inline-flex;
   align-items: center;
 }
@@ -105,6 +103,19 @@
 }
 
 .select {
+  min-width: 220px;
+}
+
+/*
+ * In the starter row only: the agent picker gives way on a phone so Start stays in its card. Set on every
+ * wrapper it widened the State filter's box, leaving its arrow standing apart from the select (rc.9).
+ */
+.starterRow .selectWrapper {
+  flex: 0 1 220px;
+  min-width: 140px;
+}
+
+.starterRow .select {
   width: 100%;
   min-width: 0;
 }

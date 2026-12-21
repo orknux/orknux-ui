@@ -77,6 +77,13 @@ const start = await page.evaluate(() => {
   return box && card ? { right: Math.round(box.right), card: Math.round(card.right), window: window.innerWidth } : null;
 });
 record(start !== null && start.right <= start.card && start.right <= start.window, `at 360 px Start stays inside its card and the window (${JSON.stringify(start)})`);
+// The State filter's arrow sits inside its box: a rule meant for the starter row once widened every wrapper (rc.9).
+const arrow = await page.evaluate(() => {
+  const select = document.querySelector('#task-status');
+  const img = select?.closest('[class*="selectWrapper"]')?.querySelector('img');
+  return select && img ? Math.round(select.getBoundingClientRect().right - img.getBoundingClientRect().right) : null;
+});
+record(arrow !== null && arrow >= 0 && arrow <= 24, `the State filter's arrow is inside its box (${arrow}px from its right edge)`);
 record(measured.squeezedCount === 0, `every task's name keeps room to be read (${measured.squeezedCount} squeezed: ${JSON.stringify(measured.squeezed)})`);
 
 await finish(browser);
