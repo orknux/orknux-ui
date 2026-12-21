@@ -70,7 +70,7 @@ export function HeaderRowsEditor({
   }));
 
   return (
-    <div className={styles.block}>
+    <div className={compact ? `${styles.block} ${styles.blockCompact}` : styles.block}>
       <p className={styles.heading}>{heading}</p>
 
       {/*

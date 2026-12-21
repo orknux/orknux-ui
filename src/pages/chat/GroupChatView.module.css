@@ -1598,6 +1598,19 @@ button.quoteBody:focus-visible {
   min-width: 0;
 }
 
+.threadReactAnchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  z-index: 15;
+}
+
+.threadMessage:hover .reactButton,
+.threadMessage:focus-within .reactButton {
+  opacity: 1;
+}
+
 .threadAvatar {
   display: inline-flex;
   flex: 0 0 24px;

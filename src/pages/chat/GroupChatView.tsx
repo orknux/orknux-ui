@@ -2443,6 +2443,40 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   )}
                   <span className={styles.threadAuthor}>{one.authorName}</span>
                   {one.at !== null && <span className={styles.threadTime}>{formatAt(new Date(one.at), { hour: '2-digit', minute: '2-digit' })}</span>}
+                  {one.username !== me && (
+                    <span className={styles.threadReactAnchor} data-reaction-picker="">
+                      <button
+                        type="button"
+                        className={picking?.index === one.index ? styles.reactButtonOpen : styles.reactButton}
+                        aria-label={t('Add a reaction')}
+                        title={t('Add a reaction')}
+                        aria-expanded={picking?.index === one.index}
+                        data-testid="group-chat-thread-react"
+                        onClick={() => {
+                          setMoreOn(null);
+                          setPicking(picking?.index === one.index ? null : { index: one.index, more: false });
+                        }}
+                      >
+                        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                          <circle cx="7" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                          <path d="M4.9 9.9c.5.8 1.2 1.2 2.1 1.2s1.6-.4 2.1-1.2" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                          <circle cx="5.2" cy="7" r=".8" fill="currentColor" />
+                          <circle cx="8.8" cy="7" r=".8" fill="currentColor" />
+                          <path d="M13 1.5v4M11 3.5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                        </svg>
+                      </button>
+                      {picking?.index === one.index && (
+                        <ReactionPicker
+                          more={picking.more}
+                          onMore={() => setPicking({ index: one.index, more: true })}
+                          onPick={(emoji) => {
+                            const held = one.reactions.some((r) => r.emoji === emoji && r.kind === 'PERSON' && r.username === me);
+                            void react(one.index, emoji, !held);
+                          }}
+                        />
+                      )}
+                    </span>
+                  )}
                 </div>
                 {one.quote != null && <QuoteCard quote={one.quote} me={me} onOpen={jumpTo} />}
                 {one.content !== '' && (
