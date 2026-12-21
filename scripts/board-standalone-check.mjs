@@ -35,7 +35,8 @@ try {
   const tabs = await page.getByRole('tab').allInnerTexts().catch(() => []);
   const projectTabs = tabs.filter((one) => /^(Issues|Automation|Settings)$/.test(one.trim()));
   record(projectTabs.length === 0, `with no project tabs over it (${JSON.stringify(tabs)})`);
-  record((await page.locator(`[data-board-card="${issue.number}"]`).count()) === 1, 'and the board itself, its card on it');
+  const columns = await page.getByTestId('board-columns').boundingBox();
+  record((await page.locator(`[data-board-card="${issue.number}"]`).isVisible()) && columns !== null && columns.width > 300, `and the board itself, drawn at its width with its card on it (${Math.round(columns?.width ?? 0)}px wide)`);
   record((await link.getAttribute('aria-current')) === 'page', 'the menu marks the board as open');
   await page.screenshot({ path: shot('board-standalone.png') });
 

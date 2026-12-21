@@ -9,6 +9,7 @@ import { Loader } from '../../components/Loader';
 import { t } from '../../i18n';
 import { IssuesFrame } from './IssuesFrame';
 import { ProjectBoard } from './ProjectBoard';
+import styles from './WorkspaceBoardsPage.module.css';
 
 export interface WorkspaceBoardsPageProps {
   session: SessionUser;
@@ -62,7 +63,9 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
         <Loader />
       ) : (
         // Keyed by project, so moving to a board of another project starts that board afresh.
-        <ProjectBoard key={held.project.id} session={session} workspaceId={workspaceId} project={held.project} projects={held.projects} standalone />
+        <section className={styles.board} data-testid="board-alone">
+          <ProjectBoard key={held.project.id} session={session} workspaceId={workspaceId} project={held.project} projects={held.projects} standalone />
+        </section>
       )}
     </IssuesFrame>
   );

@@ -1,0 +1,12 @@
+/*
+ * What the board alone is drawn in: the width and height a project's page gives it, without the project's
+ * card and tabs. With nothing around it the board's columns shrank to no width at all.
+ */
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+}
