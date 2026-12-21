@@ -142,7 +142,7 @@ import { copyText } from '../../components/clipboard';
 import { OpenDefinitionIcon } from '../../components/OpenDefinitionIcon';
 import { ChatSidePanel, PanelMark, useChatSidePanel } from './ChatSidePanel';
 import { ChatWidgets } from '../../components/ChatWidgets';
-import { pasteAsCode } from '../../components/pastedCode';
+import { CodeBoxes, useCodeBoxes } from '../../components/CodeBoxes';
 import { actOnChatWidget, fetchChatWidgets, removeChatWidget, type ChatWidget } from '../../api/widgets';
 import { PromptMeter, SpeedMeter, speedText } from './speedMeter';
 import styles from './ChatPage.module.css';
@@ -843,6 +843,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    */
   const [logBox, setLogBox] = useState<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  /** The code blocks of the message being written; the message box holds what comes after them. Issue #9. */
+  const codeBoxes = useCodeBoxes(draft, setDraft, composerRef);
   const searchRef = useRef<HTMLInputElement>(null);
   /** Set when the collapsed search icon was the thing that opened the column. */
   const wantsSearch = useRef(false);
@@ -3411,7 +3413,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    */
   async function handleSend(event: FormEvent, chosen?: string) {
     event.preventDefault();
-    const typed = chosen ?? draft;
+    const typed = chosen ?? codeBoxes.compose(draft);
     // Words or a file: a picture sent on its own is a message.
     if (currentId === null || (typed.trim() === '' && attached.length === 0)) return;
 
@@ -3440,7 +3442,10 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     // A command is carried out rather than said to the model: the model has no
     // way to run a workflow, and asking it to would be asking it to answer as
     // though it had.
-    if (typed.trim() !== '' && (await runCommand(typed))) return;
+    if (typed.trim() !== '' && (await runCommand(typed))) {
+      if (chosen === undefined) codeBoxes.clear();
+      return;
+    }
     /*
      * A word after a slash that is no command is said to be none, and nothing
      * is sent: "/gaol" reaching the model as a message is a goal nobody set.
@@ -3453,6 +3458,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       !(marker === '/' && [...progressOffered, ...skillOffers].some((one) => one.key.toLowerCase() === slashed[1].toLowerCase()))
     ) {
       setDraft('');
+      codeBoxes.clear();
       noteCommand(
         typed.trim(),
         tf('There is no /{name}. Try: {commands}', {
@@ -3470,6 +3476,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
      * conversation that mentions "the log I attached" and shows nothing is worse
      * than one that lists what came with it.
      */
+    // Going now, whichever way below - except where nothing can take it while a turn runs, and it stays as written.
+    if (chosen === undefined && (!sending || voice || current?.agentId != null || current?.modelId != null || current?.answeredBy === 'CLAUDE_CODE')) codeBoxes.clear();
     const going = attached;
     /*
      * What was attached goes with the message rather than into it.
@@ -3955,6 +3963,7 @@ ${named}`;
         return null;
       });
       if (posted === null || openChat.current !== id) return;
+      codeBoxes.clear();
       setDraft('');
       setAttached([]);
       // The turn ended before it arrived: it goes as a turn of its own, as a message written then does.
@@ -4129,7 +4138,7 @@ ${named}`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repliesFor]);
   const replyChips =
-    replies !== null && replies.answer === repliesFor && draft.trim() === '' && attached.length === 0 && replies.lines.length > 0
+    replies !== null && replies.answer === repliesFor && draft.trim() === '' && !codeBoxes.filled && attached.length === 0 && replies.lines.length > 0
       ? replies.lines
       : null;
 
@@ -4182,6 +4191,7 @@ ${named}`;
   }, [commandAt, skillAt]);
 
   function handleComposerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (codeBoxes.key(event)) return;
     /*
      * The menu takes the arrows and Enter while it is open, and nothing else.
      * Escape closes it without clearing what was typed, because somebody who
@@ -4290,9 +4300,9 @@ ${named}`;
      * Its own key, chosen on Preferences; with no turn running it sends as
      * Enter does.
      */
-    if (sending && matches(event.nativeEvent, sendNowKey) && (draft.trim() !== '' || attached.length > 0 || queued.current.length > 0)) {
+    if (sending && matches(event.nativeEvent, sendNowKey) && (draft.trim() !== '' || codeBoxes.filled || attached.length > 0 || queued.current.length > 0)) {
       event.preventDefault();
-      const typed = draft.trim() !== '' || attached.length > 0 ? { text: draft, files: attached } : undefined;
+      const typed = draft.trim() !== '' || codeBoxes.filled || attached.length > 0 ? { text: codeBoxes.compose(draft), files: attached } : undefined;
       void sendNow(typed);
       return;
     }
@@ -4469,7 +4479,7 @@ ${named}`;
     // A file alone is something to send too: dropped mid-turn, the button went on saying Waiting… until a word was typed.
     voice ||
     !sending ||
-    ((current?.agentId != null || current?.modelId != null || current?.answeredBy === 'CLAUDE_CODE') && (draft.trim() !== '' || attached.length > 0))
+    ((current?.agentId != null || current?.modelId != null || current?.answeredBy === 'CLAUDE_CODE') && (draft.trim() !== '' || codeBoxes.filled || attached.length > 0))
       ? 'Send'
       : answering
         ? t('Answering…')
@@ -6363,6 +6373,7 @@ ${named}`;
               </div>
             )}
 
+            <CodeBoxes boxes={codeBoxes} />
             {/*
               The whole box is the text field, as far as a pointer is
               concerned.
@@ -6569,6 +6580,7 @@ ${named}`;
                   if (ghostRef.current !== null) ghostRef.current.scrollTop = event.currentTarget.scrollTop;
                 }}
                 onChange={(event) => {
+                  if (codeBoxes.typed(event)) return;
                   setDraft(event.target.value);
                   setCaret(event.target.selectionStart);
                   setSkillAt(-1);
@@ -6584,8 +6596,8 @@ ${named}`;
                   which carries both - still pastes the words.
                 */
                 onPaste={(event) => {
-                  // Code or terminal output is fenced; see pastedCode.ts.
-                  if (pasteAsCode(event)) return;
+                  // Code or terminal output goes in a block of its own; see CodeBoxes.
+                  if (codeBoxes.pasted(event)) return;
                   if (!attachmentsAllowed) return;
                   const pasted = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'));
                   if (pasted.length === 0 || event.clipboardData.getData('text/plain') !== '') return;
@@ -6839,7 +6851,7 @@ ${named}`;
               <button
                 type="submit"
                 className={styles.sendButton}
-                disabled={(draft.trim() === '' && attached.length === 0) || (sending && !voice && current.agentId === null && current.modelId === null && current.answeredBy !== 'CLAUDE_CODE')}
+                disabled={(draft.trim() === '' && !codeBoxes.filled && attached.length === 0) || (sending && !voice && current.agentId === null && current.modelId === null && current.answeredBy !== 'CLAUDE_CODE')}
               >
                 {sendLabel}
               </button>

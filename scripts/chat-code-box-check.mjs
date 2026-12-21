@@ -1,0 +1,131 @@
+/**
+ * Code in a message being written is a box, with no backticks to be seen; the message is still sent as Markdown.
+ *
+ * alice, issue #9: "a code block is a real box in the composer, with no ``` characters visible, and the backticks are
+ * added only when the message is sent" - in a chat, in a channel (#1165) and in a channel's thread. Typed: the third
+ * backtick opens the box. What is sent is read back from the server for the channel and its thread; a chat's request
+ * is read as it leaves and stopped, so no model is asked.
+ */
+import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';
+
+const marker = `zzCodeBox${Date.now()}`;
+const { browser, page, graphql } = await open({ viewport: { width: 1280, height: 900 } });
+let channel = null;
+
+/** The box, against the message box under it. */
+const drawn = (box) => page.evaluate((input) => {
+  const code = document.querySelector('[data-testid="code-box"]')?.getBoundingClientRect();
+  const field = document.querySelector(input).getBoundingClientRect();
+  const form = document.querySelector(input).closest('form').getBoundingClientRect();
+  const face = getComputedStyle(document.querySelector('[data-testid="code-box-text"]')).fontFamily;
+  return code ? { above: code.bottom <= field.top, oneLine: field.height <= 30, inside: code.left >= form.left && code.right <= form.right + 1, wide: Math.round(code.width), mono: /mono/i.test(face) } : null;
+}, box);
+
+/** Types a message with code in it the way a person does, and says what the page showed. */
+async function write(where, input) {
+  await page.locator(input).click();
+  await page.keyboard.type(`look at ${marker}`);
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('```');
+  const box = page.getByTestId('code-box');
+  record((await box.count()) === 1, `${where}: the third backtick opens a code box`);
+  record(!(await page.locator(input).inputValue()).includes('`') && !(await page.getByTestId('code-box-words').inputValue()).includes('`'), `${where}: and no backticks are left to look at`);
+  await page.keyboard.type('kotlin');
+  await page.keyboard.press('Enter');
+  record((await box.getByTestId('code-box-language').inputValue()) === 'kotlin' && (await box.getByTestId('code-box-text').inputValue()) === '', `${where}: a language typed first, as after a fence, names the code`);
+  await page.keyboard.type('fun main() {');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('    println("hi")');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('}');
+  const place = await drawn(input);
+  record(place !== null && place.above && place.oneLine && place.inside && place.mono && place.wide > 200, `${where}: it is drawn above the message box, inside the composer, in the code face (${JSON.stringify(place)})`);
+  await page.screenshot({ path: shot(`code-box-${where}.png`) });
+  await page.keyboard.press('ArrowDown');
+  record(await page.locator(input).evaluate((one) => document.activeElement === one), `${where}: down from its last line is back in the message`);
+  await page.keyboard.type('what is wrong?');
+}
+const SENT = `look at ${marker}\n\`\`\`kotlin\nfun main() {\n    println("hi")\n}\n\`\`\`\nwhat is wrong?`;
+
+try {
+  channel = (await graphql('mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }', { input: { workspaceId: WORKSPACE, title: marker, people: [] } })).createGroupChat.id;
+  const held = async () => (await graphql('query ($id: ID!) { groupChatMessages(id: $id) { index content parentIndex } }', { id: channel })).groupChatMessages;
+  const until = async (test) => { for (let n = 0; n < 40; n += 1) { if (await test()) return true; await page.waitForTimeout(250); } return false; };
+
+  /* ---- a channel ---- */
+  await page.goto(`${BASE}/chat/group/${channel}`, { waitUntil: 'domcontentloaded' });
+  await page.locator('[data-testid="group-chat-input"]').waitFor({ timeout: 25_000 });
+  await write('channel', '[data-testid="group-chat-input"]');
+  await page.keyboard.press('Enter');
+  await until(async () => (await held()).length === 1);
+  record((await held())[0]?.content === SENT, `channel: sent as Markdown, fenced and with its language (${JSON.stringify((await held())[0]?.content)})`);
+  record(await until(async () => (await page.getByTestId('code-box').count()) === 0), 'channel: and the box is gone from the composer');
+  record((await page.locator('[data-testid="group-chat-message"] pre').count()) === 1, 'channel: the message shows it as a code block');
+
+  /* ---- its thread ---- */
+  await page.locator('[data-testid="group-chat-message"]').first().hover();
+  await page.locator('[data-testid="group-chat-thread-reply"]').last().click();
+  await page.locator('[data-testid="group-chat-thread-input"]').waitFor({ timeout: 10_000 });
+  await write('thread', '[data-testid="group-chat-thread-input"]');
+  await page.locator('[data-testid="group-chat-thread-send"]').click();
+  await until(async () => (await held()).length === 2);
+  record((await held())[1]?.content === SENT && (await held())[1]?.parentIndex === 0, 'thread: sent the same way, in the thread');
+  await page.locator('[data-testid="group-chat-thread-close"]').click();
+
+  /* ---- keys ---- */
+  const input = page.locator('[data-testid="group-chat-input"]');
+  await input.click();
+  await page.keyboard.type('```');
+  record(await page.locator('[data-testid="group-chat-send"]').isDisabled(), 'keys: an empty box is nothing to send');
+  await page.keyboard.press('Backspace');
+  record((await page.getByTestId('code-box').count()) === 0 && (await input.evaluate((one) => document.activeElement === one)), 'keys: Backspace in an empty box takes it away');
+  await page.keyboard.type('```');
+  await page.keyboard.type('ls -la');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('```');
+  record((await page.getByTestId('code-box-text').inputValue()) === 'ls -la' && (await input.evaluate((one) => document.activeElement === one)), 'keys: closing backticks typed by habit end the box and are not kept in it');
+  await page.keyboard.press('Backspace');
+  record(await page.getByTestId('code-box-text').evaluate((one) => document.activeElement === one), 'keys: Backspace at the start of the message goes back into it');
+  await page.keyboard.press('Control+Enter');
+  await until(async () => (await held()).length === 3);
+  record((await held())[2]?.content === '```\nls -la\n```', `keys: Ctrl+Enter sends from inside it (${JSON.stringify((await held())[2]?.content)})`);
+  await page.waitForTimeout(500);
+  await input.click();
+  await page.keyboard.type('use `ls` and ``x`` here');
+  record((await page.getByTestId('code-box').count()) === 0, 'keys: backticks inside a line open nothing');
+  await input.fill('');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await input.click();
+  await page.keyboard.type('```');
+  await page.keyboard.type('x'.repeat(120));
+  const phone = await page.evaluate(() => {
+    const code = document.querySelector('[data-testid="code-box"]').getBoundingClientRect();
+    return { left: Math.round(code.left), right: Math.round(code.right), page: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  record(phone.left >= 0 && phone.right <= 390 && phone.page <= 0, `phone: a long line scrolls inside the box, not the page (${JSON.stringify(phone)})`);
+  await page.screenshot({ path: shot('code-box-phone.png') });
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  /* ---- a chat ---- */
+  let asked = null;
+  await page.route('**/*', async (route) => {
+    const body = route.request().method() === 'POST' ? (route.request().postData() ?? '') : '';
+    if (!body.includes('what is wrong?') || body.includes('ompletion')) return route.continue();
+    asked = body;
+    return route.abort();
+  });
+  await page.goto(`${BASE}/chat`, { waitUntil: 'domcontentloaded' });
+  await page.locator('#chat-composer').waitFor({ state: 'visible', timeout: 25_000 });
+  await page.waitForTimeout(800);
+  await page.locator('#chat-composer').fill('');
+  await write('chat', '#chat-composer');
+  await page.keyboard.press('Enter');
+  await until(async () => asked !== null);
+  record(asked !== null && asked.includes(JSON.stringify(SENT).slice(1, -1)), `chat: sent as the same Markdown (${(asked ?? 'nothing sent').slice(0, 220)})`);
+  record((await page.getByTestId('code-box').count()) === 0, 'chat: and the box is gone from the composer');
+} catch (cause) {
+  record(false, `the check stopped: ${cause?.message ?? cause}`);
+} finally {
+  if (channel !== null) await graphql('mutation ($id: ID!) { deleteGroupChat(id: $id) }', { id: channel }).catch(() => undefined);
+  await finish(browser);
+}

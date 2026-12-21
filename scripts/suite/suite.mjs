@@ -4448,6 +4448,12 @@ export const TESTS = [
     needs: ['workspace'],
   },
   {
+    name: 'chat-code-box-check',
+    what: 'code in a message being written is a box with no backticks to be seen, in a chat, a channel and a thread, and is sent as Markdown',
+    needs: ['workspace'],
+    // Makes a channel and deletes it; the chat message is stopped as it leaves, so no model is asked.
+  },
+  {
     name: 'group-chat-scroll-hold-check',
     what: 'a channel scrolled up to read older messages stays where it is when a message arrives; at the end it follows; what the reader sends is followed down',
     needs: ['workspace'],

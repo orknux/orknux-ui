@@ -5,6 +5,7 @@
  * lines became a list, its indentation went, and the fences had to be typed
  * round it by hand. Now the box fences a paste that is clearly code, with the
  * language where it is plain, and leaves everything else exactly as pasted.
+ * Since #9 the chat gives it a block of its own instead of fences; other boxes still fence it.
  *
  * Two halves. The judgement - `pastedLanguage` - is read straight out of the
  * source and asked about texts of every kind, prose included, because the
@@ -139,13 +140,12 @@ await composer.click();
 await composer.pressSequentially('Why does this fail? ');
 await paste(POWERSHELL);
 await page.waitForTimeout(200);
-const fenced = await composer.inputValue();
-record(
-  fenced === `Why does this fail? \n\`\`\`powershell\n${POWERSHELL}\n\`\`\`\n`,
-  `the PowerShell output is fenced as powershell, on its own lines (${JSON.stringify(fenced.slice(0, 60))}…)`,
-);
-const caret = await composer.evaluate((box) => [box.selectionStart, box.value.length]);
-record(caret[0] === caret[1], `and the caret is after the closing fence, on a new line (${caret[0]} of ${caret[1]})`);
+// A block of its own, not fences in the text (issue #9; chat-code-box-check holds the rest of it).
+const block = page.getByTestId('code-box');
+record((await block.count()) === 1 && (await block.getByTestId('code-box-text').inputValue()) === POWERSHELL, 'the PowerShell output is put in a code block of its own');
+record((await block.getByTestId('code-box-language').inputValue()) === 'powershell', 'named as powershell');
+record((await page.getByTestId('code-box-words').inputValue()).trim() === 'Why does this fail?', 'under the words written before it');
+record((await composer.inputValue()) === '' && (await composer.evaluate((box) => document.activeElement === box)), 'and the caret is in the message box after it, with nothing in it');
 
 /* ---- the fenced block is drawn as one, behind the box's own lines ---- */
 /** Where the overlay drew the block, against where the box's lines are: its top edge, line height and the block's lines. */
@@ -185,23 +185,10 @@ const band = () =>
       sameFont: over.fontFamily === style.fontFamily && over.fontSize === style.fontSize && over.lineHeight === style.lineHeight,
     };
   });
-{
-  const drawn = await band();
-  record(drawn !== null, 'the pasted block is drawn as a block in the composer');
-  if (drawn !== null) {
-    const line = Math.round((drawn.top - drawn.textTop) / drawn.lineHeight);
-    record(
-      line === 1 && Math.abs(drawn.top - (drawn.textTop + drawn.lineHeight)) <= 1,
-      `its band starts on the box's second line, under the question (${(drawn.top - drawn.textTop).toFixed(1)}px down, a line is ${drawn.lineHeight}px)`,
-    );
-  }
-}
-
-
 await page.keyboard.press('Control+Z');
 await page.waitForTimeout(200);
 const undone = await composer.inputValue();
-record(undone === `Why does this fail? ${POWERSHELL}`, `Ctrl+Z straight after takes the fences away and keeps the paste (${JSON.stringify(undone.slice(0, 60))}…)`);
+record(undone === `Why does this fail? ${POWERSHELL}`, `Ctrl+Z straight after takes the block away and keeps the paste (${JSON.stringify(undone.slice(0, 60))}…)`);
 
 /* Undoing a replacement selects what it restores; left so, the next key typed over the whole paste. */
 const afterUndo = await composer.evaluate((box) => [box.selectionStart, box.selectionEnd, box.value.length]);

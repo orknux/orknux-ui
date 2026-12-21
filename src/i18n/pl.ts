@@ -3422,7 +3422,6 @@ export const PL: Record<string, string> = {
   "Time": "Czas",
   "Link": "Odnośnik",
   "Import": "Importuj",
-  "Code": "Kod",
 
   // --- the markdown editor's own buttons -------------------------------------
   "Bold": "Pogrubienie",
@@ -5596,6 +5595,11 @@ export const PL: Record<string, string> = {
   "Items arrive when a run of the workflow finishes. Refresh runs it now.": "Wpisy pojawiają się, gdy uruchomienie przepływu pracy się zakończy. Odśwież uruchamia go teraz.",
   "Kind of source": "Rodzaj źródła",
   "Latest": "Najnowsze",
+  "Code": "Kod",
+  "Language of the code": "Język kodu",
+  "Remove the code block": "Usuń blok kodu",
+  "Words before the code": "Tekst przed kodem",
+  "language": "język",
   "Mark all as read": "Oznacz wszystkie jako przeczytane",
   "Tools used": "Użyte narzędzia",
   "Boxes used": "Użyte boxy",

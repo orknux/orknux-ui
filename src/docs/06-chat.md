@@ -199,6 +199,10 @@ table](/screens/chat-rich.png)
 - **Maths.** `$x$`, `$$x$$`, `\(x\)` and `\[x\]` are set as formulas, in a chat
   and wherever else the product draws Markdown - task outcomes, issues. A price
   like "$5 and $10", and anything inside code, stays as written.
+- **Writing code**: type three backticks, or paste code, and a box opens for it
+  above the message, with a place for its language. Down from its last line, or
+  `Escape`, goes back to the message; `Ctrl+Enter` sends from inside it. The
+  same in a channel and in its threads.
 - **Code** in a fenced block has a bar with its language and **Copy**, which
   takes exactly the block's text.
 - **Run on shell blocks.** Beside Copy, an administrator can run a block tagged

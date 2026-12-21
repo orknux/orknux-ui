@@ -69,7 +69,7 @@ import { Markdown } from '../../components/Markdown';
 import { keepComposerFocus } from '../../components/keepComposerFocus';
 import { splitMentions } from '../../components/mentionMarks';
 import type { MentionMarks } from '../../components/mentionMarks';
-import { pasteAsCode } from '../../components/pastedCode';
+import { CodeBoxes, useCodeBoxes } from '../../components/CodeBoxes';
 import { commandAnswer } from './commandAnswer';
 import { Select } from '../../components/Select';
 import { Thinking } from '../../components/Thinking';
@@ -827,6 +827,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   /** The grey copy of the box a suggested completion is drawn in. */
   const ghostRef = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  /** The code blocks of the message, and of the reply, being written; each box holds what comes after its own. Issue #9. */
+  const codeBoxes = useCodeBoxes(draft, setDraft, composer);
+  const threadBoxes = useCodeBoxes(threadDraft, setThreadDraft, threadInput);
   /** Where the caret goes once the text a mention was put into is drawn. */
   const caretAfter = useRef<number | null>(null);
 
@@ -910,6 +913,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setAnswers([]);
     setThread(null);
     setThreadDraft('');
+    threadBoxes.clear();
+    codeBoxes.clear();
     let live = true;
     Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
       .then(([held, said, notices]) => {
@@ -1578,13 +1583,17 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   }
 
   async function send() {
-    const text = draft.trim();
+    const typed = draft.trim();
+    const text = codeBoxes.compose(draft).trim();
     if ((text === '' && attached.length === 0) || sending) return;
     setSending(true);
     setError(null);
     try {
       // A command is carried out, not said: nobody in the channel is told, and the answer is the sender's.
-      if (attached.length === 0 && (await runCommand(text))) return;
+      if (attached.length === 0 && (await runCommand(text))) {
+        codeBoxes.clear();
+        return;
+      }
       /*
        * A word after a slash that is no command is said to be none, as a one-to-one chat says it, rather than
        * sent to everybody as a typo. A path - a second slash in the first word - is a message, and so is a
@@ -1593,6 +1602,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       const slashed = attached.length > 0 ? null : /^\/([A-Za-z][\w-]*)(\s|$)/.exec(text);
       if (slashed !== null && commands.length > 0 && !(marker === '/' && reachable.some((one) => one.key.toLowerCase() === slashed[1].toLowerCase()))) {
         setDraft('');
+        codeBoxes.clear();
         setAnswers((held) => [
           ...held,
           { id: ++noteId.current, said: text, answer: tf('There is no /{name}. Try: {commands}', { name: slashed[1], commands: commands.map((one) => `/${one.name}`).join(', ') }) },
@@ -1604,7 +1614,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       const going = attached;
       const said = await sendGroupChatMessage(groupId, text, answered?.index ?? null, going.map((one) => one.id));
       // Whatever was typed while it went is the next message, not something to throw away.
-      setDraft((now) => (now.trim() === text ? '' : now));
+      setDraft((now) => (now.trim() === typed ? '' : now));
+      codeBoxes.clear();
       setAttached((now) => now.filter((one) => !going.some((sent) => sent.id === one.id)));
       setReplyingTo((now) => (now === answered ? null : now));
       setMessages((held) => (held === null || held.some((one) => one.index === said.index) ? held : [...held, said].sort((a, b) => a.index - b.index)));
@@ -1620,7 +1631,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
 
   /** Says what is typed in the thread panel as a reply under the message the thread is of. */
   async function sendThread() {
-    const text = threadDraft.trim();
+    const typed = threadDraft.trim();
+    const text = threadBoxes.compose(threadDraft).trim();
     if (thread === null || (text === '' && threadAttached.length === 0) || threadSending || threadUploading.length > 0) return;
     const going = threadAttached;
     setThreadSending(true);
@@ -1628,7 +1640,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     try {
       const said = await sendGroupChatMessage(groupId, text, null, going.map((one) => one.id), thread);
       setThreadAttached((now) => now.filter((one) => !going.some((sent) => sent.id === one.id)));
-      setThreadDraft((now) => (now.trim() === text ? '' : now));
+      setThreadDraft((now) => (now.trim() === typed ? '' : now));
+      threadBoxes.clear();
       if (threadInput.current !== null) threadInput.current.style.height = '';
       // One's own reply is followed down, wherever the thread was scrolled to, and its picture as it loads.
       pinThreadToEnd.current();
@@ -1642,6 +1655,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   }
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (codeBoxes.key(event)) return;
     /*
      * One menu is open at a time - the slash commands, the skills, or @ - and while one is, the arrows,
      * Enter, Tab and Escape are its. Escape puts the slash and skill menus away until something more is
@@ -2347,6 +2361,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         )}
         {/* What is going with the message, above the box it is going from: each removable before it is sent. */}
         <PendingFiles name="group-chat" attached={attached} uploading={uploading} onOpen={setPreviewId} onRemove={unattach} />
+        <CodeBoxes boxes={codeBoxes} />
         <div
           className={`${chat.composerBox} ${styles.composerHeight}`}
           onMouseDown={(event) => {
@@ -2533,6 +2548,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           aria-label={t('Message')}
           data-testid="group-chat-input"
           onChange={(event) => {
+            if (codeBoxes.typed(event)) return;
             setDraft(event.target.value);
             setCaret(event.target.selectionStart ?? event.target.value.length);
             setSkillAt(-1);
@@ -2548,7 +2564,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             still pastes the words.
           */
           onPaste={(event) => {
-            if (pasteAsCode(event)) return;
+            if (codeBoxes.pasted(event)) return;
             if (!attachmentsAllowed) return;
             const pasted = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'));
             if (pasted.length === 0 || event.clipboardData.getData('text/plain') !== '') return;
@@ -2560,7 +2576,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         <button
           type="submit"
           className={chat.sendButton}
-          disabled={sending || uploading.length > 0 || (draft.trim() === '' && attached.length === 0)}
+          disabled={sending || uploading.length > 0 || (draft.trim() === '' && !codeBoxes.filled && attached.length === 0)}
           data-testid="group-chat-send"
         >{t('Send')}</button>
         </div>
@@ -2694,6 +2710,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           }}
         >
           <PendingFiles name="group-chat-thread" attached={threadAttached} uploading={threadUploading} onOpen={setPreviewId} onRemove={unattach} />
+          <CodeBoxes boxes={threadBoxes} />
           <div className={chat.composerBox}>
             {attachmentsAllowed && (
               <div className={chat.addWrapper}>
@@ -2778,6 +2795,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               aria-label={t('Reply in thread')}
               data-testid="group-chat-thread-input"
               onChange={(event) => {
+                if (threadBoxes.typed(event)) {
+                  // Its lines went above the block; the box is one line again.
+                  event.target.style.height = '';
+                  return;
+                }
                 setThreadDraft(event.target.value);
                 readThreadSuggest(event.target.value, event.target.selectionStart);
                 // A line at a time, up to a few, then it scrolls: the panel's messages keep the room.
@@ -2793,6 +2815,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               }}
               // A pasted picture is attached, and a paste that carries words is left to the box, as in the channel's.
               onPaste={(event) => {
+                if (threadBoxes.pasted(event)) {
+                  event.currentTarget.style.height = '';
+                  return;
+                }
                 if (!attachmentsAllowed) return;
                 const pasted = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'));
                 if (pasted.length === 0 || event.clipboardData.getData('text/plain') !== '') return;
@@ -2801,6 +2827,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               }}
               onBlur={() => setThreadSuggest(null)}
               onKeyDown={(event) => {
+                if (threadBoxes.key(event)) return;
                 // While the @ menu is open the arrows, Enter, Tab and Escape are its, as in the channel's box.
                 if (threadMentionsOpen && threadSuggest !== null) {
                   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -2829,7 +2856,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 }
               }}
             />
-            <button type="submit" className={chat.sendButton} disabled={threadSending || threadUploading.length > 0 || (threadDraft.trim() === '' && threadAttached.length === 0)} data-testid="group-chat-thread-send">{t('Send')}</button>
+            <button type="submit" className={chat.sendButton} disabled={threadSending || threadUploading.length > 0 || (threadDraft.trim() === '' && !threadBoxes.filled && threadAttached.length === 0)} data-testid="group-chat-thread-send">{t('Send')}</button>
           </div>
         </form>
       </aside>

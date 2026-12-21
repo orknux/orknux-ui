@@ -224,10 +224,7 @@ export function insideFence(before: string): boolean {
  * for the caret to land on.
  */
 export function fencedPaste(pasted: string, language: string, before: string): string {
-  const code = pasted
-    .replace(/\r\n?/g, '\n')
-    .replace(/^\s*\n/, '')
-    .replace(/\s+$/, '');
+  const code = trimmedPaste(pasted);
   const opening = before === '' || before.endsWith('\n') ? '' : '\n';
   return `${opening}\`\`\`${language}\n${code}\n\`\`\`\n`;
 }
@@ -258,6 +255,27 @@ function typeInto(box: HTMLTextAreaElement, text: string) {
   // Where the command is not there, the text still goes in and React still hears it; only the undo step is lost.
   box.setRangeText(text, box.selectionStart, box.selectionEnd, 'end');
   box.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/** The code without the blank lines and trailing space a copy picks up at its ends. */
+function trimmedPaste(pasted: string): string {
+  return pasted.replace(/\r\n?/g, '\n').replace(/^\s*\n/, '').replace(/\s+$/, '');
+}
+
+/**
+ * What a paste is, where it is code: for a box that gives it a block of its own rather than fences (CodeBoxes).
+ * One fenced block and nothing else is that block. Null for everything `pasteAsCode` leaves alone.
+ */
+export function pastedAsCode(event: ReactClipboardEvent<HTMLTextAreaElement>): { code: string; language: string; raw: string } | null {
+  if (event.defaultPrevented || shiftHeld) return null;
+  const data = event.clipboardData;
+  if (data === null || data.files.length > 0) return null;
+  const raw = data.getData('text/plain').replace(/\r\n?/g, '\n');
+  if (insideFence(event.currentTarget.value.slice(0, event.currentTarget.selectionStart))) return null;
+  const fenced = /^\s*```([\w+#.-]*)[ \t]*\n([\s\S]*?)\n?```\s*$/.exec(raw);
+  if (fenced !== null && !fenced[2].includes('```')) return { code: fenced[2], language: fenced[1], raw };
+  const language = pastedLanguage(raw);
+  return language === null ? null : { code: trimmedPaste(raw), language, raw };
 }
 
 /**

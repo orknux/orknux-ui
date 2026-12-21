@@ -1,0 +1,112 @@
+/* The blocks of a message being written, above the box the rest of it is written in. */
+.boxes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: 100%;
+  min-width: 0;
+  max-height: 45vh;
+  margin-bottom: var(--space-8);
+  overflow-y: auto;
+}
+
+.part {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.words {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-4) var(--space-12);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-base);
+  line-height: 20px;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+}
+
+.code {
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.code:focus-within {
+  border-color: var(--color-accent-brand);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px var(--space-8) 2px var(--space-12);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.language {
+  width: 14ch;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  outline: none;
+}
+
+.language::placeholder {
+  color: var(--color-text-muted);
+}
+
+.remove {
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.remove:hover {
+  color: var(--color-text-primary);
+}
+
+.text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-8) var(--space-12);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  white-space: pre;
+  resize: none;
+  overflow: auto;
+  outline: none;
+}
+
+/* 16px, or a phone zooms the page in when a field takes the caret, and leaves it there. */
+@media (max-width: 768px) {
+  .words,
+  .text,
+  .language {
+    font-size: 16px;
+  }
+}
