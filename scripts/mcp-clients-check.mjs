@@ -44,14 +44,17 @@ try {
   ({ createUserToken: token } = await graphql('mutation($id: ID, $name: String!) { createUserToken(id: $id, name: $name) { token { id } secret } }', {
     id: owner.id,
     // Long on purpose: a token's name is a line under the person, and a long one must be cut short, not widen the table.
-    name: `zz mcp clients ${stamp} ${'a-long-token-name-'.repeat(6)}`,
+    // Within the 120 characters a token's name may have, or the server refuses the token outright.
+    name: `zz mcp clients ${stamp} ${'a-long-token-name-'.repeat(5)}`,
   }));
   ({ createWorkspace: other } = await graphql('mutation($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { id } }', {
     input: { name: `zz mcp clients ${stamp}` },
   }));
   const session = await connect(token.secret, WORKSPACE, here);
   record(typeof session === 'string' && session.length > 0, `initialize hands the client an Mcp-Session-Id (${session})`);
-  await connect(token.secret, other.id, there);
+  const otherSession = await connect(token.secret, other.id, there);
+  // A long tool name, refused for want of arguments: the kind of row the history at 1280 broke mid-word.
+  await rpc(token.secret, other.id, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'orknux_set_workflow_enabled', arguments: {} } }, otherSession);
 
   // ---- Admin -> MCP: every workspace ----
   await page.goto(`${BASE}/admin/mcp`, { waitUntil: 'domcontentloaded' });
@@ -90,6 +93,35 @@ try {
   );
   record(tables.every((one) => one.table <= one.room), `at 1440 pixels both tables fit their cards without scrolling (${JSON.stringify(tables)})`);
   record(sideways.scroll <= sideways.width, `the page does not scroll sideways (${sideways.scroll} <= ${sideways.width})`);
+
+  /*
+   * At 1280 with the sidebar open the history broke a tool's name and an
+   * address anywhere - "orknux_update_agent" on four lines, "192.168.32.1" on
+   * three - while Result stood half empty. Both are one line now, with the
+   * arguments the column that gives way. Read off every row the history shows,
+   * with the session let go so it is the whole history and not one call.
+   */
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByTestId('mcp-calls-session').click();
+  await page.waitForTimeout(1500);
+  const lines = await page.getByTestId('mcp-call').evaluateAll((rows) =>
+    rows.map((row) => {
+      const [called, , from] = [...row.querySelectorAll('td')].slice(1, 4);
+      const height = (cell) => cell.firstElementChild.getBoundingClientRect().height;
+      const line = parseFloat(getComputedStyle(called).lineHeight) || 20;
+      return { tool: row.getAttribute('data-tool'), called: height(called) <= line * 1.5, from: height(from) <= line * 1.5 };
+    }),
+  );
+  record(
+    lines.length > 0 && lines.every((one) => one.called && one.from),
+    `at 1280 every tool name and address in the history is one line (${lines.filter((one) => !one.called || !one.from).map((one) => one.tool).join(', ') || `${lines.length} rows`})`,
+  );
+  const fits = await page.evaluate(() => {
+    const table = document.querySelector('[data-testid="mcp-calls"]');
+    return { table: Math.round(table.scrollWidth), room: Math.round(table.parentElement.clientWidth) };
+  });
+  record(fits.table <= fits.room, `and the history still fits its card (${fits.table} <= ${fits.room})`);
+  await page.setViewportSize({ width: 1440, height: 1000 });
 
   // ---- Every heading but Arguments puts its table in order, by the server ----
   const sessionHeads = await page.getByTestId('mcp-sessions').locator('thead button').allInnerTexts();

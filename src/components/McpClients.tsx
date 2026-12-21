@@ -244,12 +244,16 @@ export function McpClients({ workspaceId }: McpClientsProps) {
                 <tr key={call.id} data-testid="mcp-call" data-tool={call.tool ?? call.method}>
                   <td className={styles.when}>{formatDate(call.at)}</td>
                   <td>
-                    <span className={`${styles.strong} ${styles.mono}`}>{call.tool ?? call.method}</span>
+                    <span className={`${styles.strong} ${styles.mono} ${styles.whole}`} title={call.tool ?? call.method}>
+                      {call.tool ?? call.method}
+                    </span>
                     {call.method !== 'tools/call' && <span className={styles.sub}>{call.method}</span>}
                   </td>
                   <td>{call.username}</td>
                   <td>
-                    <span className={styles.mono}>{call.ipAddress}</span>
+                    <span className={`${styles.mono} ${styles.whole} ${styles.address}`} title={call.ipAddress}>
+                      {call.ipAddress}
+                    </span>
                     {call.hostname !== null && <span className={styles.sub} title={call.hostname}>{call.hostname}</span>}
                   </td>
                   {everywhere && <td>{call.workspaceName ?? call.workspaceId}</td>}
@@ -261,10 +265,10 @@ export function McpClients({ workspaceId }: McpClientsProps) {
                     ) : (
                       <span className={`${styles.pill} ${styles.pillOk}`}>{t('OK')}</span>
                     )}
-                    {call.failed && call.error !== null && <span className={styles.sub} title={call.error}>{call.error}</span>}
+                    {call.failed && call.error !== null && <span className={`${styles.sub} ${styles.reason}`} title={call.error}>{call.error}</span>}
                   </td>
                   <td className={styles.number}>{formatDuration(call.durationMs)}</td>
-                  <td className={styles.arguments}>
+                  <td className={styles.arguments} data-testid="mcp-call-arguments">
                     <code title={call.arguments ?? undefined}>{call.arguments ?? ''}</code>
                   </td>
                 </tr>

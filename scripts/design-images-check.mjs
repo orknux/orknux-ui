@@ -385,6 +385,29 @@ const carried = {
 record(carried.prompt === DRAWN.prompt && carried.model === '9191' && carried.quality === 'hd',
   `Open in editor fills in the prompt, model and parameters it was drawn with (${JSON.stringify(carried)})`);
 
+/*
+ * On a phone the gallery's three buttons stood beside the title and left the
+ * description about ninety pixels, one word to a line. They go under it now:
+ * the description reads on at most two lines, and every button is inside the
+ * window.
+ */
+await page.setViewportSize({ width: 390, height: 844 });
+await page.goto(`${BASE}/workspace/${WORKSPACE}/design/images`, { waitUntil: 'domcontentloaded' });
+await page.getByTestId('new-image').waitFor({ timeout: 15_000 }).catch(() => undefined);
+const phone = await page.evaluate(() => {
+  const words = [...document.querySelectorAll('header p')].find((one) => one.textContent?.includes('Every picture'));
+  const lines = words === undefined ? 99 : Math.round(words.getBoundingClientRect().height / (parseFloat(getComputedStyle(words).lineHeight) || 20));
+  const buttons = ['design-images-paste', 'design-images-import', 'new-image'].map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect());
+  return {
+    width: words === undefined ? 0 : Math.round(words.getBoundingClientRect().width),
+    lines,
+    inside: buttons.every((box) => box !== undefined && box.width > 0 && box.left >= 0 && box.right <= window.innerWidth),
+  };
+});
+record(phone.lines <= 2 && phone.width >= 250 && phone.inside,
+  `at 390 the gallery's description reads across the screen and its buttons go under it (${JSON.stringify(phone)})`);
+await page.setViewportSize({ width: 1440, height: 1000 });
+
 // A picture still queued opens in the editor from its tile, with what it was asked with and what it waits for.
 await page.goto(`${BASE}/workspace/${WORKSPACE}/design/images`, { waitUntil: 'domcontentloaded' });
 await page.getByTestId('queued-open').first().click({ timeout: 15_000 }).catch(() => undefined);

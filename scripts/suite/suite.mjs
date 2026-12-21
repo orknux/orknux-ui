@@ -1811,7 +1811,7 @@ export const TESTS = [
   },
   {
     name: 'memory-import-check',
-    what: "the Memory page imports a .csv into the open catalog by title, and its own exported .zip as a new catalog",
+    what: "the Memory page imports a .csv into the open catalog by title, and its own exported .zip as a new catalog; Import from Claude is drawn as the other dialogs are - the app's own Choose files button, a dark paste box, each memory a card with no bullet and its source on one line under the title, at 1400 and 390 px",
     needs: ['workspace'],
   },
   {
@@ -4344,7 +4344,7 @@ export const TESTS = [
   },
   {
     name: 'group-chat-check',
-    what: 'group chats: a section above Recent listing as many as Preferences says, + starting one, @ offering the names, and two people seeing each other live',
+    what: 'group chats: a section above Recent listing as many as Preferences says, + starting one, @ offering the names, and two people seeing each other live; another channel's unread badge in the sidebar follows a message within seconds, without a reload',
     needs: ['workspace'],
     /*
      * Makes its own second person, an internal user, and sets the signed-in
@@ -4369,7 +4369,7 @@ export const TESTS = [
   },
   {
     name: 'group-chat-reactions-check',
-    what: 'reactions in a channel: a hovered message opens a picker, the chip "👍 1" lands under it, live on the other page, "👍 2" when they add theirs, taken back by a second click, "more" opens a grid; @-names are drawn as mention chips, the reader\'s own marked, never inside inline code',
+    what: 'reactions in a channel: a hovered message opens a picker, the chip "👍 1" lands under it, live on the other page, "👍 2" when they add theirs, taken back by a second click, "more" opens a grid; @-names are drawn as mention chips, the reader\'s own marked, never inside inline code; the sender\'s own bubble is Markdown, a fenced block a code box with Copy; at 390 px the picker stays on the screen',
     needs: ['workspace'],
     /* Makes its own channel and second person, as group-chat-check does. No model. */
   },
@@ -4415,6 +4415,15 @@ export const TESTS = [
     needs: ['workspace'],
   },
   {
+    name: 'task-log-header-check',
+    what: "the task log's header says Stopped or Failed in the list's colours rather than a green Finished, says 1 line, and lays out on a phone with Auto's value showing",
+    needs: ['workspace'],
+    /*
+     * Fabricated in the browser, as task-turn-check's tasks are: a task stopped
+     * or failed on cue is not a state a check can hold a real model to.
+     */
+  },
+  {
     name: 'tasks-columns-check',
     what: "the Tasks list's columns line up with the header on every row, deletable or not",
     needs: ['workspace'],
@@ -4427,13 +4436,13 @@ export const TESTS = [
   },
   {
     name: 'group-chat-reply-check',
-    what: "replying to a channel message by quoting it: hover shows Reply beside the reaction button (and the menu, and R on a focused message), the composer shows the quoted message above the box with a cross, the sent message draws the card above its words - a bar on the left, author, time, three lines - clicking it scrolls to the original and flashes it, live on the other page, Escape and the cross put a reply away",
+    what: "replying to somebody else's channel message by quoting it (the reader's own has no Reply): hover shows Reply beside the reaction button (and the menu, and R on a focused message), the composer shows the quoted message above the box with a cross, the sent message draws the card above its words - a bar on the left, author, time, three lines - clicking it scrolls to the original and flashes it, live on the other page, Escape and the cross put a reply away",
     needs: ['workspace'],
     /* Makes its own channel and second person, as group-chat-reactions-check does. No model. */
   },
   {
     name: 'group-chat-attach-check',
-    what: "pictures and files on a channel message: the composer's + button uploads, a pasted picture (Ctrl+V) and a dropped file attach, a row above the box previews each with a cross that takes it off, the sent picture is drawn in the message (loaded, a thumbnail inside its column) and opens in the viewer at full size, a file is a chip that downloads, another member sees it live and fetches it, and somebody not signed in is refused",
+    what: "pictures and files on a channel message: the composer's + button uploads and its menu closes on Escape and a click outside, a pasted picture (Ctrl+V) and a dropped file attach, a row above the box previews each with a cross that takes it off, the sent picture is drawn in the message (loaded, a thumbnail inside its column) and opens in the viewer at full size, the sender sees a caption above its picture at 1440 and 390 px, a file is a chip that downloads, another member sees it live and fetches it, and somebody not signed in is refused",
     needs: ['workspace'],
     /* Makes its own channel and second person, as group-chat-reply-check does. No model. Uploads to the real store and removes the channel, which removes the files. */
   },

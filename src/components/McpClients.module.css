@@ -172,9 +172,43 @@
   text-align: right;
 }
 
+/*
+ * A tool's name and an address are read whole or not at all: broken anywhere,
+ * as the rule on every cell allows, "orknux_update_agent" became four lines and
+ * "192.168.32.1" three at 1280 with the sidebar open. One line, cut with an
+ * ellipsis past a width that holds most built-in tools' names and an IPv4
+ * address, the whole of it in the title.
+ */
+.whole {
+  display: block;
+  max-width: 190px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.address {
+  max-width: 150px;
+}
+
+/* Why a call failed is a glance under its pill, the whole of it in the title; it is not what sets the column. */
+.reason {
+  max-width: 120px;
+}
+
+/*
+ * What a call was passed is the column that gives way: it is cut short anyway,
+ * so it takes whatever the others leave rather than a fixed 300px, which is what
+ * squeezed the columns beside it into breaking mid-word.
+ */
+.table td.arguments {
+  width: 40%;
+}
+
 .arguments code {
   display: block;
-  max-width: 300px;
+  width: 0;
+  min-width: 100%;
   overflow: hidden;
   font-family: var(--font-mono);
   font-size: var(--text-xs);

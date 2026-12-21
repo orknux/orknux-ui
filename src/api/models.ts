@@ -86,7 +86,10 @@ export interface ModelProvider {
   throttleRequestsPerSecond: number | null;
   /** Whether a 429's Retry-After is obeyed by default, ahead of a node's retry. Issue #426. */
   acceptRetryAfter: boolean;
-  /** Which API an Azure OpenAI provider's chats go through; null on every other type. */
+  /**
+   * Which API an Azure OpenAI or OpenAI provider's chats go through; null on every
+   * other type. Azure always holds one; on OpenAI null is "whichever the request needs".
+   */
   chatApi: ChatApi | null;
   /**
    * Whether the model's own earlier thinking is sent back in later requests.
@@ -397,7 +400,7 @@ export interface ProviderInput {
   throttleRequestsPerSecond?: number | null;
   /** Whether a 429's Retry-After is obeyed by default. Issue #426. */
   acceptRetryAfter?: boolean;
-  /** Azure OpenAI only - the server refuses it on any other type. Undefined leaves it as it is. */
+  /** Azure OpenAI and OpenAI only - the server refuses it on any other type. Undefined leaves it as it is. */
   chatApi?: ChatApi;
   /** Whether the model's earlier thinking is sent back. Undefined is off on create and unchanged on update. */
   sendsReasoning?: boolean;

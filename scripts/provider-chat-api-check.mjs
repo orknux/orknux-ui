@@ -1,5 +1,5 @@
 /**
- * Which API an Azure OpenAI provider's chats go through, chosen on its page.
+ * Which API an Azure OpenAI or OpenAI provider's chats go through, chosen on its page.
  *
  * Azure's chat completions refuse a reasoning model its tools, so an Azure
  * provider now speaks the Responses API by default - and keeps chat completions
@@ -9,9 +9,10 @@
  * refused, and where each choice sends a chat. What no server test can say is
  * whether anybody can reach the choice, so that is what is here.
  *
- * Three things are asserted. The select is drawn for an Azure provider and for
- * no other type, because every other type has no choice to make and the server
- * refuses one. It opens on what the provider holds. And choosing the old road
+ * Three things are asserted. The select is drawn for an Azure provider and an
+ * OpenAI one - which the server has taken a choice on since chat completions
+ * began refusing a reasoning model its tools there too - and an OpenAI provider
+ * that has chosen nothing is offered Automatic, which is what it holds. It opens on what the provider holds. And choosing the old road
  * and saving stores it - read back off the server and after a reload, never off
  * the control just after it was changed, since a select that paints itself and
  * sends nothing looks exactly like one that works until the page is reloaded.
@@ -61,7 +62,7 @@ const azure = await make(`${SCRATCH} azure`, 'AZURE_OPENAI', 'https://scratch.op
 const plain = await make(`${SCRATCH} plain`, 'OPENAI', 'https://scratch.example.invalid/v1');
 
 record(azure.chatApi === 'RESPONSES', `an Azure provider starts on Responses (${azure.chatApi})`);
-record(plain.chatApi === null, `any other type holds no chat API (${plain.chatApi})`);
+record(plain.chatApi === null, `an OpenAI provider starts with no choice made (${plain.chatApi})`);
 
 const select = page.locator('#chat-api');
 
@@ -81,7 +82,17 @@ async function saveIt() {
 /* ------------------------------------------------ drawn for Azure alone */
 
 await load(plain.id);
-record((await select.count()) === 0, 'an OpenAI provider is offered no choice of API');
+await select.waitFor({ state: 'visible', timeout: 20_000 });
+record((await select.count()) === 1, 'an OpenAI provider is offered a choice of API');
+record((await chosenOption(page, select)) === '', `opening on Automatic, which is what it holds (${await chosenOption(page, select)})`);
+const plainOffered = (await optionsOffered(page, select)).map((option) => option.value);
+record(
+  JSON.stringify(plainOffered) === JSON.stringify(['', 'RESPONSES', 'CHAT_COMPLETIONS']),
+  `offering Automatic, Responses and chat completions (${plainOffered.join(', ')})`,
+);
+/* #2: the subtitle of a provider that exists is not the one for adding a new one. */
+const subtitle = ((await page.locator('p', { hasText: 'LLM provider' }).first().textContent()) ?? '').trim();
+record(!/new LLM provider/i.test(subtitle), `an existing provider is not subtitled as a new one ("${subtitle}")`);
 
 await load(azure.id);
 await select.waitFor({ state: 'visible', timeout: 20_000 });
@@ -122,16 +133,31 @@ const forward = await stored(azure.id);
 record(forward !== null && forward.chatApi === 'RESPONSES', `it goes back to Responses the same way (${forward?.chatApi})`);
 
 /*
- * A save of the other type sends no choice. The server refuses one there, so a
- * form that always sent it would be a form that could not save an OpenAI
- * provider at all.
+ * An OpenAI provider left on Automatic sends no choice, so a save keeps it
+ * choosing per request; one that picks Responses stores it, and Automatic is
+ * then no longer offered, because the server has no way to be handed it back.
  */
 await load(plain.id);
 // Save is off while nothing has changed, so the name is what changes; the type's choice is what is being watched.
 await page.fill('#provider-name', `${(await page.inputValue('#provider-name'))} saved`);
 await saveIt();
 const plainAfter = await stored(plain.id);
-record(plainAfter !== null && plainAfter.chatApi === null, `an OpenAI provider still saves, and still holds none (${plainAfter?.chatApi})`);
+record(plainAfter !== null && plainAfter.chatApi === null, `an OpenAI provider left on Automatic still saves, and still holds none (${plainAfter?.chatApi})`);
+
+await load(plain.id);
+await select.waitFor({ state: 'visible', timeout: 20_000 });
+await chooseOption(page, select, 'RESPONSES');
+await saveIt();
+const plainChosen = await stored(plain.id);
+record(plainChosen !== null && plainChosen.chatApi === 'RESPONSES', `choosing Responses on an OpenAI provider stores it (${plainChosen?.chatApi})`);
+await load(plain.id);
+await select.waitFor({ state: 'visible', timeout: 20_000 });
+const chosenOffered = (await optionsOffered(page, select)).map((option) => option.value);
+record(
+  (await chosenOption(page, select)) === 'RESPONSES' && !chosenOffered.includes(''),
+  `and it comes back chosen, Automatic no longer offered (${chosenOffered.join(', ')})`,
+);
+await page.screenshot({ path: shot('provider-chat-api-openai.png') });
 
 await sweep();
 record((await listProviders()).every((one) => !one.name.startsWith(SCRATCH)), 'the scratch providers are cleared up');

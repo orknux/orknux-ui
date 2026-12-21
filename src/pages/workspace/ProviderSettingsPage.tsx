@@ -188,8 +188,13 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
   const [throttleTokens, setThrottleTokens] = useState('');
   const [throttleRequests, setThrottleRequests] = useState('');
   const [acceptRetryAfter, setAcceptRetryAfter] = useState(true);
-  /** Azure OpenAI only; a new provider starts on Responses, as the server would put it. */
-  const [chatApi, setChatApi] = useState<ChatApi>('RESPONSES');
+  /**
+   * Azure OpenAI and OpenAI choose. Empty is no choice made: Azure reads that as
+   * Responses, as the server would put it, and OpenAI as "whichever the request
+   * needs", which the server can only hold until a choice is saved - see
+   * `automaticChatApi`.
+   */
+  const [chatApi, setChatApi] = useState<ChatApi | ''>('');
   /** Empty is the type's own way of reading an edit mask. */
   const [editMask, setEditMask] = useState<EditMask | ''>('');
   /**
@@ -329,7 +334,7 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
     setThrottleTokens(found.throttleTokensPerSecond === null ? '' : String(found.throttleTokensPerSecond));
     setThrottleRequests(found.throttleRequestsPerSecond === null ? '' : String(found.throttleRequestsPerSecond));
     setAcceptRetryAfter(found.acceptRetryAfter);
-    setChatApi(found.chatApi ?? 'RESPONSES');
+    setChatApi(found.chatApi ?? '');
     setEditMask(found.editMask ?? '');
     key.reset({ stored: found.secretSet, variable: found.secretVariableId });
   }
@@ -345,6 +350,13 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
   }
 
   const azure = type === 'AZURE_OPENAI';
+  const choosesChatApi = azure || type === 'OPENAI';
+  /*
+   * The server keeps an OpenAI provider's choice once one is saved and has no
+   * way to be handed "none" again, so Automatic is offered only while it is
+   * still true - otherwise picking it would save nothing and read as saved.
+   */
+  const automaticChatApi = type === 'OPENAI' && (provider === null || provider.type !== 'OPENAI' || provider.chatApi === null);
   const entra = azure && authMethod === 'ENTRA_ID';
   /*
    * What the one secret field is called, which the authentication method
@@ -432,8 +444,9 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
       throttleRequestsPerSecond: toNumber(throttleRequests),
       acceptRetryAfter,
       editMask: editMask === '' ? null : editMask,
-      // Only Azure OpenAI chooses; the server refuses a choice on any other type.
-      ...(azure ? { chatApi } : {}),
+      // Only Azure OpenAI and OpenAI choose; the server refuses a choice on any other type.
+      ...(azure ? { chatApi: chatApi === '' ? 'RESPONSES' : chatApi } : {}),
+      ...(type === 'OPENAI' && chatApi !== '' ? { chatApi } : {}),
     };
   }
 
@@ -575,7 +588,9 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
         <div className={styles.titleRow}>
           <h1 className={styles.pageTitle}>{adding ? t('Add Provider') : (provider?.name ?? 'Provider')}</h1>
         </div>
-        <p className={styles.subtitle}>{t('Configure a new LLM provider for your workspace')}</p>
+        <p className={styles.subtitle}>
+          {adding ? t('Configure a new LLM provider for your workspace') : t('Change how your workspace reaches this LLM provider')}
+        </p>
       </header>
 
       {loadError !== null ? (
@@ -614,6 +629,9 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
                       const named = name.trim() === '' || PROVIDER_TYPES.some((other) => providerTypeLabel(other) === name.trim());
                       if (named) setName(providerTypeLabel(next));
                       setType(next);
+                      // A chat API belongs to the type it was chosen on, as on the server: switching starts
+                      // the new type on its own default, and switching back finds what was held.
+                      setChatApi(provider !== null && next === provider.type ? (provider.chatApi ?? '') : '');
                     }}
                     chevron={false}
                     prefix={<ProviderLogo type={type} />}
@@ -716,7 +734,7 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
               </div>
             )}
 
-            {azure && (
+            {choosesChatApi && (
               <div className={styles.fieldRow}>
                 <div className={styles.field}>
                   <span className={styles.labelWithHint}>
@@ -729,10 +747,19 @@ function ProviderSettingsView({ session, onSignOut, onDiscard }: ProviderSetting
                     <Select
                       id="chat-api"
                       className={`${styles.input} ${styles.select}`}
-                      value={chatApi}
-                      onChange={(picked) => setChatApi(picked as ChatApi)}
+                      value={azure && chatApi === '' ? 'RESPONSES' : chatApi}
+                      onChange={(picked) => setChatApi(picked as ChatApi | '')}
+                      data-testid="chat-api"
                       chevron={false}
                     >
+                      {automaticChatApi && (
+                        <option
+                          value=""
+                          data-hint={t('Chat completions, and Responses where a reasoning model is handed tools. Once another is saved, it stays chosen.')}
+                        >
+                          {t('Automatic')}
+                        </option>
+                      )}
                       <option value="RESPONSES">{t('Responses')}</option>
                       <option value="CHAT_COMPLETIONS" data-hint={t('The older API, kept for servers that predate Responses.')}>
                         {t('Chat completions')}

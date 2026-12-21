@@ -90,33 +90,42 @@
   border-bottom: 1px solid var(--color-border);
 }
 
+/*
+  The name is what a row is for, so it keeps a width of its own and the other
+  columns give way to it, each down to what its content still reads at. With
+  every other column rigid, a 1280 window with the sidebar open left the name
+  about ten pixels - "z." - and the sort arrow on top of the next header.
+*/
 .colName {
   display: flex;
-  flex: 1 0 0;
+  flex: 1 1 0;
   flex-direction: column;
   gap: var(--space-6);
-  min-width: 0;
+  min-width: 180px;
 }
 
 .colHolds {
-  flex-shrink: 0;
+  flex-shrink: 1;
   width: 220px;
+  min-width: 110px;
 }
 
 .colVersion {
-  flex-shrink: 0;
+  flex-shrink: 1;
   width: 140px;
+  min-width: 90px;
 }
 
 .colWho {
-  flex-shrink: 0;
+  flex-shrink: 1;
   width: 160px;
-  min-width: 0;
+  min-width: 90px;
 }
 
 .colDate {
-  flex-shrink: 0;
+  flex-shrink: 1;
   width: 120px;
+  min-width: 96px;
 }
 
 .date {

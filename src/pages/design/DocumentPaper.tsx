@@ -7,7 +7,7 @@ import type { DesignDocument } from '../../api/documents';
 import { contentOf } from '../../api/documents';
 import { documentExtensions } from './documentExtensions';
 import type { DocumentLinkOptions, GrammarMark } from './documentExtensions';
-import { mmToPx, relayPages } from './documentPages';
+import { drawnScale, mmToPx, relayPages } from './documentPages';
 import type { PageGeometry } from './documentPages';
 import styles from './DocumentPaper.module.css';
 
@@ -119,6 +119,28 @@ export interface DocumentPaperProps {
   writing?: ReactNode;
   /** What the model has changed so far, marked in place of the whole text. */
   changed?: ChangedRange | null;
+  /**
+   * The pill is drawn by the page, outside the paper, and only the outline is
+   * drawn here: where the paper is shrunk with a transform, a sticky pill
+   * inside it is placed in the paper's own pixels and drifts off the middle of
+   * the view as the desk scrolls. See `WritingPill`.
+   */
+  pillApart?: boolean;
+}
+
+/**
+ * The "Writing…" pill, held in the middle of whatever scrolls around it. Put
+ * first in that scroller, so that sticky has somewhere above the view to pull
+ * it down from.
+ */
+export function WritingPill({ children }: { children: ReactNode }) {
+  return (
+    <div className={styles.writingHold}>
+      <div className={styles.writing} data-testid="document-writing">
+        {children}
+      </div>
+    </div>
+  );
 }
 
 interface Band {
@@ -131,7 +153,7 @@ interface Band {
  * the paper it is set to, behind one flow of text that starts inside the
  * first sheet's margins. `documentPages` keeps the flow's blocks off the gaps.
  */
-export function DocumentPaper({ editor, geometry, pages, writing, changed }: DocumentPaperProps) {
+export function DocumentPaper({ editor, geometry, pages, writing, changed, pillApart = false }: DocumentPaperProps) {
   const stride = geometry.height + geometry.gap;
   const paper = useRef<HTMLDivElement>(null);
   const [band, setBand] = useState<Band | null>(null);
@@ -149,14 +171,16 @@ export function DocumentPaper({ editor, geometry, pages, writing, changed }: Doc
     }
     const origin = paper.current.getBoundingClientRect();
     const prose = editor.view.dom.getBoundingClientRect();
+    // Measured on the screen, drawn inside the paper: in the paper's own pixels, whatever it is shrunk to.
+    const scale = drawnScale(paper.current);
     if (changed === null || changed === undefined) {
-      setBand({ top: prose.top - origin.top, height: Math.max(prose.height, 24) });
+      setBand({ top: (prose.top - origin.top) / scale, height: Math.max(prose.height / scale, 24) });
       return;
     }
     const size = editor.state.doc.content.size;
     const from = editor.view.coordsAtPos(Math.min(Math.max(changed.from, 0), size));
     const to = editor.view.coordsAtPos(Math.min(Math.max(changed.to, 0), size));
-    setBand({ top: from.top - origin.top, height: Math.max(to.bottom - from.top, 24) });
+    setBand({ top: (from.top - origin.top) / scale, height: Math.max((to.bottom - from.top) / scale, 24) });
   }, [marking, editor, changed, pages, geometry.width, geometry.height, geometry.margin]);
 
   /**
@@ -188,13 +212,7 @@ export function DocumentPaper({ editor, geometry, pages, writing, changed }: Doc
       data-pages={pages}
     >
       {/* First, so that sticky has somewhere above the view to pull it down from. */}
-      {marking && (
-        <div className={styles.writingHold}>
-          <div className={styles.writing} data-testid="document-writing">
-            {writing}
-          </div>
-        </div>
-      )}
+      {marking && !pillApart && <WritingPill>{writing}</WritingPill>}
       {Array.from({ length: pages }, (_, at) => (
         <div
           key={at}

@@ -98,6 +98,18 @@
 
 /* ---- The list ---- */
 
+/*
+  Every column has a width it reads at - a fixed one, or a floor under the ones
+  that take the slack - and a row is never narrower than their sum: where the
+  card is narrower, the table scrolls sideways inside it. It used to do that
+  only under 900px, so at 1280 with the sidebar open the fixed columns took the
+  whole card, the call and the condition were left nothing ("T C INTERVAL"),
+  and the last heading ran off the right edge.
+
+  `min-width: max-content` adds up each column's `width`, which is why every
+  column below says its width as `width` and its flex as `none` or a grow from
+  zero: a flex-basis alone is not counted.
+*/
 .card {
   display: flex;
   flex-direction: column;
@@ -105,7 +117,7 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-8);
-  overflow: clip;
+  overflow-x: auto;
 }
 
 .tableHeader,
@@ -113,6 +125,7 @@
   display: flex;
   align-items: center;
   width: 100%;
+  min-width: max-content;
   padding: var(--space-14) var(--space-16);
 }
 
@@ -144,6 +157,7 @@
 .colCall,
 .colCondition,
 .colNumber,
+.colShort,
 .colWhen,
 .colOutcome,
 .colAction {
@@ -153,7 +167,8 @@
 
 .colSession {
   display: flex;
-  flex: 0 0 200px;
+  flex: none;
+  width: 170px;
   flex-direction: column;
   gap: var(--space-2);
 }
@@ -162,6 +177,7 @@
 .colCall,
 .colCondition {
   flex: 1 0 0;
+  width: 130px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -175,7 +191,8 @@
 
 /* The agent's label for it, in a column of its own: what a person scans the list by. */
 .colDescription {
-  flex: 0 0 180px;
+  flex: none;
+  width: 150px;
   overflow: hidden;
   font-size: var(--text-md);
   color: var(--color-text-primary);
@@ -190,6 +207,7 @@
  */
 .colNote {
   flex: 1 0 0;
+  width: 200px;
   padding: 0 var(--space-8);
   min-width: 0;
   overflow: hidden;
@@ -203,7 +221,8 @@
 }
 
 .colCadence {
-  flex: 0 0 220px;
+  flex: none;
+  width: 220px;
   padding: 0 var(--space-8);
   min-width: 0;
   overflow: hidden;
@@ -213,29 +232,40 @@
 
 /* A date and a time, which at the 100px of the other times was cut to the date. */
 .colNextRun {
-  flex: 0 0 184px;
+  flex: none;
+  width: 184px;
   padding: 0 var(--space-8);
   min-width: 0;
 }
 
 .colNumber {
   /* Wide enough for "Agent check" on one line, which at 80px broke in two. */
-  flex: 0 0 104px;
+  flex: none;
+  width: 104px;
+}
+
+/* An interval and a timeout are a number and a unit; their headings are the widest thing in them. */
+.colShort {
+  flex: none;
+  width: 88px;
 }
 
 .colWhen {
-  flex: 0 0 100px;
+  flex: none;
+  width: 100px;
 }
 
 .colOutcome {
-  flex: 0 0 160px;
+  flex: none;
+  width: 160px;
   font-size: var(--text-md);
   color: var(--color-text-secondary);
 }
 
 .colAction {
   display: flex;
-  flex: 0 0 90px;
+  flex: none;
+  width: 72px;
   justify-content: flex-end;
 }
 
@@ -335,18 +365,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-6);
-}
-
-/* A narrow window: the table keeps the width its columns need and scrolls sideways inside its own box, not the page. */
-@media (max-width: 900px) {
-  :has(> .tableHeader) {
-    overflow-x: auto;
-  }
-
-  :has(> .tableHeader) > .tableHeader,
-  :has(> .tableHeader) .row:not(.row .row) {
-    min-width: 1180px;
-  }
 }
 
 /* A narrow window: the filters wrap onto further lines rather than running off the window. */

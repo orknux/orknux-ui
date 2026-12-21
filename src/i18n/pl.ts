@@ -6153,4 +6153,7 @@ export const PL: Record<string, string> = {
   "The file could not be read.": "Nie udało się odczytać pliku.",
   "The skills could not be imported.": "Nie udało się zaimportować umiejętności.",
   "Imported into {catalog}: {created} added, {updated} updated, {unchanged} unchanged.": "Zaimportowano do {catalog}: dodano {created}, zaktualizowano {updated}, bez zmian {unchanged}.",
+  "Change how your workspace reaches this LLM provider": "Zmień sposób, w jaki Twoja przestrzeń robocza łączy się z tym dostawcą modeli",
+  "Automatic": "Automatycznie",
+  "Chat completions, and Responses where a reasoning model is handed tools. Once another is saved, it stays chosen.": "Chat completions, a Responses tam, gdzie model rozumujący dostaje narzędzia. Gdy zapiszesz inny wybór, zostaje on na stałe.",
 };

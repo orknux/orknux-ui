@@ -79,5 +79,28 @@ for (let press = 0; press < 2 && order[0] !== `${name} b newer`; press += 1) {
 }
 record(order[0] === `${name} b newer` && order[1] === `${name} a older`, `sorting by Updated puts the most recently changed first (${order.join(', ')})`);
 
+/*
+ * Two more columns were too many for a 1280 window with the sidebar open: every
+ * column but the name was rigid, so the name was left about ten pixels - "z." -
+ * and its sort arrow lay over HOLDS. The name keeps a readable width there now,
+ * and its heading ends before the next one begins.
+ */
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.waitForTimeout(400);
+const nameCell = await page.locator('[data-template-name]').first().evaluate((one) => one.parentElement.getBoundingClientRect().width);
+// The heading's own cell, with whatever spills out of it - the arrow is drawn after the word.
+const nameHead = await page
+  .getByRole('button', { name: /^Name/ })
+  .evaluate((one) => {
+    const cell = one.parentElement;
+    return { x: cell.getBoundingClientRect().left, width: Math.max(cell.scrollWidth, cell.getBoundingClientRect().width) };
+  });
+const holdsHead = await page.getByRole('button', { name: /^Holds/ }).boundingBox();
+record(nameCell >= 150, `at 1280 the name column keeps a readable width (${Math.round(nameCell)}px)`);
+record(
+  nameHead !== null && holdsHead !== null && nameHead.x + nameHead.width <= holdsHead.x,
+  `and the Name heading ends before Holds begins (${Math.round((nameHead?.x ?? 0) + (nameHead?.width ?? 0))} <= ${Math.round(holdsHead?.x ?? 0)})`,
+);
+
 await remove();
 await finish(browser);

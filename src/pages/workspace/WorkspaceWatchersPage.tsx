@@ -179,9 +179,9 @@ export function WorkspaceWatchersPage({ session, onSignOut }: WorkspaceWatchersP
           <ColumnHeader label={t('Description')} className={styles.colDescription} />
           <ColumnHeader label={t('Tool call')} className={styles.colCall} />
           <ColumnHeader label={t('Condition')} className={styles.colCondition} />
-          <ColumnHeader label={t('Interval')} className={styles.colNumber} />
+          <ColumnHeader label={t('Interval')} className={styles.colShort} />
           <span className={styles.colNumber} title={t('How often the agent looks at the result itself')}>{t('Agent check')}</span>
-          <ColumnHeader label={t('Timeout')} className={styles.colNumber} />
+          <ColumnHeader label={t('Timeout')} className={styles.colShort} />
           <ColumnHeader label={t('Set')} className={styles.colWhen} />
           <ColumnHeader label={t('Last check')} className={styles.colWhen} />
           {!finished && <ColumnHeader label={t('Next check')} className={styles.colWhen} />}
@@ -239,14 +239,14 @@ export function WorkspaceWatchersPage({ session, onSignOut }: WorkspaceWatchersP
               <span className={styles.code}>{one.condition}</span>
               <span className={styles.muted} data-testid="watcher-result-path">{tf('at {path}', { path: one.toolResultPath })}</span>
             </span>
-            <span className={`${styles.colNumber} ${styles.muted}`}>
+            <span className={`${styles.colShort} ${styles.muted}`}>
               {duration(one.intervalSeconds)}
             </span>
             {/* How often the agent looks at the result itself, in a column of its own; a dash where it never does. */}
             <span className={`${styles.colNumber} ${styles.muted}`} data-testid="watcher-agent-check">
               {one.agentCheckIntervalSeconds != null ? duration(one.agentCheckIntervalSeconds) : <span className={styles.nothing}>—</span>}
             </span>
-            <span className={`${styles.colNumber} ${styles.muted}`} title={tf('Ends {when}', { when: local(one.expiresAt) })} data-testid="watcher-timeout">
+            <span className={`${styles.colShort} ${styles.muted}`} title={tf('Ends {when}', { when: local(one.expiresAt) })} data-testid="watcher-timeout">
               {duration(one.timeoutSeconds)}
             </span>
             <span className={`${styles.colWhen} ${styles.muted}`} title={local(one.createdAt)} data-testid="watcher-set">

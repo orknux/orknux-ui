@@ -277,9 +277,24 @@
 }
 
 /* Paste, Import and New image, side by side at the header's end. */
+/*
+  Three buttons beside the title: on a phone they took the row and left the
+  description about ninety pixels, a word to a line. The buttons go under the
+  title instead whenever both cannot have the width they read at.
+*/
+.header {
+  flex-wrap: wrap;
+}
+
+.header > :first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
 .headerActions {
   display: flex;
   flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12);
 }

@@ -9,7 +9,8 @@
  */
 import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
 
-const { browser, page } = await open({ viewport: { width: 1600, height: 1000 } });
+const VIEWPORT = { width: 1600, height: 1000 };
+const { browser, page } = await open({ viewport: VIEWPORT });
 const soon = new Date(Date.now() + 15 * 60_000).toISOString();
 const row = (id, extra) => ({
   id, sessionId: '7', sessionTitle: 'Review PRs', agentName: 'OKO Bot', note: `zz note ${id}`, everySeconds: null, cron: null,
@@ -50,6 +51,38 @@ const cut = await page.getByTestId('schedule-note').first().evaluate((el) => el.
 const nextCut = await page.getByTestId('schedule-next').first().evaluate((el) => el.scrollWidth > el.clientWidth);
 record(!cut, `a long note is shown whole (${cut ? 'cut' : 'whole'})`);
 record(!nextCut, `and the next run's date and time fit (${nextCut ? 'cut' : 'whole'})`);
+
+/*
+ * At 1280 with the sidebar open the fixed columns used to take the whole card:
+ * the columns that take the slack were left nothing ("T C INTERVAL", "N RUNS")
+ * and the last heading ran off the card's right edge. Now every heading is
+ * drawn whole in a column at least as wide as it, the slack-takers keep a
+ * width of their own, and the card scrolls sideways to the last heading
+ * rather than cutting it off.
+ */
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.waitForTimeout(400);
+const fit = await page.evaluate(() => {
+  const head = document.querySelector('[class*="tableHeader"]');
+  const card = head.parentElement;
+  const cells = [...head.children];
+  const left = card.getBoundingClientRect().left;
+  return {
+    squeezed: cells.filter((one) => one.scrollWidth > one.clientWidth + 1).map((one) => one.textContent),
+    narrowest: Math.min(...cells.filter((one) => one.textContent !== '').map((one) => Math.round(one.getBoundingClientRect().width))),
+    reach: Math.round(cells.at(-1).getBoundingClientRect().right - left + card.scrollLeft),
+    room: card.clientWidth,
+    scrolls: ['auto', 'scroll'].includes(getComputedStyle(card).overflowX),
+  };
+});
+record(fit.squeezed.length === 0, `at 1280 every heading is drawn whole (${fit.squeezed.join(', ') || 'all whole'})`);
+record(fit.narrowest >= 80, `and no column is squeezed below 80px (${fit.narrowest}px)`);
+record(
+  fit.reach <= fit.room + 1 || fit.scrolls,
+  `and the last heading is in the card or can be scrolled to, not cut off (${fit.reach} in ${fit.room}, ${fit.scrolls ? 'scrolls' : 'clipped'})`,
+);
+await page.setViewportSize(VIEWPORT);
+await page.waitForTimeout(400);
 
 await page.locator('[data-schedule-stop="1"]').click();
 await page.waitForTimeout(500);

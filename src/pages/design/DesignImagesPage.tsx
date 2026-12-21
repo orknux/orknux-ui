@@ -252,7 +252,7 @@ export function DesignImagesPage({ session, onSignOut }: DesignImagesPageProps) 
         }}
         data-testid="design-images-drop"
       >
-      <header className={table.header}>
+      <header className={`${table.header} ${styles.header}`}>
         <div className={table.titleGroup}>
           <h1 className={table.title}>{t('Images')}</h1>
           <p className={table.subtitle}>{t('Every picture a model drew in this workspace.')}</p>

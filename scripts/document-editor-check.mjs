@@ -38,7 +38,8 @@ const editorAt = `${BASE}/workspace/${WORKSPACE}/design/documents/${id}`;
 async function sheets() {
   return page.getByTestId('document-page').evaluateAll((all) => all.map((one) => {
     const box = one.getBoundingClientRect();
-    return { top: box.top, bottom: box.bottom, width: box.width, height: box.height, left: box.left };
+    // `own` is the sheet in its own pixels: a sheet wider than the desk is drawn smaller to fit it.
+    return { top: box.top, bottom: box.bottom, width: box.width, height: box.height, left: box.left, own: one.offsetWidth };
   }));
 }
 
@@ -68,18 +69,76 @@ record(holding !== null && holding !== undefined && Math.abs(after.top - (holdin
   `the paragraph after a page break starts at the top of a later sheet (${JSON.stringify({ after: after?.top, sheet: holding?.top })})`);
 await page.screenshot({ path: shot('document-pages.png') });
 
+/*
+ * At 1280 the outline and the writing panel leave the desk about 700 pixels
+ * and an A4 sheet is 794: the right of every page ran under the panel's edge,
+ * paragraph ends and a table's last column cut off. The sheet is drawn smaller
+ * to fit now - and only drawn: the text wraps and the pages break exactly where
+ * they did at full size, because those are what an export prints, and a press
+ * on a word still puts the caret in that word.
+ */
+const fullPages = drawn.length;
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.waitForTimeout(800);
+const desk = await page.getByTestId('document-canvas').boundingBox();
+const panelBox = await page.getByTestId('document-panel').boundingBox();
+const shrunk = await sheets();
+record(
+  desk !== null && panelBox !== null && shrunk.length > 0 && shrunk[0].left >= desk.x && shrunk[0].left + shrunk[0].width <= Math.min(desk.x + desk.width, panelBox.x) + 1,
+  `at 1280 the whole sheet is on the desk, none of it under the panel (${JSON.stringify({ sheet: [shrunk[0]?.left, shrunk[0] && shrunk[0].left + shrunk[0].width], desk: desk && [desk.x, desk.x + desk.width], panel: panelBox?.x })})`,
+);
+record(shrunk.length === fullPages && Math.abs(ratio(shrunk[0]) - 297 / 210) < 0.01, `and it is the same A4 in as many sheets as at full size (${shrunk.length} of ${fullPages})`);
+// The room it takes on the desk is the room it is drawn in: no full-size page of blank desk left under it to scroll through.
+const room = await page.getByTestId('document-paper-fit').evaluate((box) => ({
+  room: Math.round(box.getBoundingClientRect().height),
+  paper: Math.round(box.querySelector('[data-testid="document-paper"]').getBoundingClientRect().height),
+}));
+record(Math.abs(room.room - room.paper) <= 2, `and the desk scrolls as far as the shrunk sheets go and no further (${JSON.stringify(room)})`);
+const lines = await page.locator('[data-testid="document-prose"] > p').evaluateAll((all) => all.map((one) => Math.round(one.offsetHeight)));
+await page.setViewportSize({ width: 1600, height: 1000 });
+await page.waitForTimeout(600);
+const fullLines = await page.locator('[data-testid="document-prose"] > p').evaluateAll((all) => all.map((one) => Math.round(one.offsetHeight)));
+record(JSON.stringify(lines) === JSON.stringify(fullLines), 'every paragraph wraps on as many lines as at full size');
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.waitForTimeout(800);
+// A press inside "Paragraph 3" lands in it: the click is read through the shrinking, not past it.
+const target = await page.locator('[data-testid="document-prose"] > p').nth(2).evaluate((paragraph) => {
+  const walk = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const at = walk.currentNode.textContent.indexOf('page check');
+    if (at < 0) continue;
+    const range = document.createRange();
+    range.setStart(walk.currentNode, at + 2);
+    range.setEnd(walk.currentNode, at + 3);
+    const box = range.getBoundingClientRect();
+    return { x: box.left + 0.5, y: box.top + box.height / 2 };
+  }
+  return null;
+});
+if (target !== null) {
+  await page.mouse.click(target.x, target.y);
+  await page.keyboard.type('Q');
+  await page.waitForTimeout(200);
+}
+const typed = await page.locator('[data-testid="document-prose"] > p').nth(2).innerText();
+record(typed.includes('paQge check'), `and a press on a word puts the caret there (${typed.slice(0, 50)})`);
+if (target !== null) await page.keyboard.press('Backspace');
+await page.screenshot({ path: shot('document-pages-1280.png') });
+await page.setViewportSize({ width: 1600, height: 1000 });
+await page.waitForTimeout(600);
+
 // The page's settings: landscape turns the sheets, A5 shrinks them, and both are kept.
 await page.getByTestId('document-page-settings').click();
 await page.getByTestId('document-orientation').selectOption('LANDSCAPE');
 await page.waitForTimeout(500);
 drawn = await sheets();
 record(drawn.length > 0 && Math.abs(ratio(drawn[0]) - 210 / 297) < 0.01, `landscape turns the sheet on its side (${drawn[0]?.width} x ${drawn[0]?.height})`);
-const wide = drawn[0]?.width ?? 0;
+const wide = drawn[0]?.own ?? 0;
 await page.getByTestId('document-page-size').selectOption('A5');
 await page.waitForTimeout(500);
 drawn = await sheets();
-record(drawn.length > 0 && Math.abs(drawn[0].width / wide - 210 / 297) < 0.01 && Math.abs(ratio(drawn[0]) - 148 / 210) < 0.01,
-  `A5 landscape is 210 by 148 (${drawn[0]?.width} x ${drawn[0]?.height})`);
+record(drawn.length > 0 && Math.abs(drawn[0].own / wide - 210 / 297) < 0.01 && Math.abs(ratio(drawn[0]) - 148 / 210) < 0.01,
+  `A5 landscape is 210 by 148 (${drawn[0]?.own} x ${drawn[0] && (drawn[0].height * drawn[0].own) / drawn[0].width})`);
 await saveEditor(page, 'document-save');
 await page.waitForTimeout(800);
 await page.reload({ waitUntil: 'domcontentloaded' });

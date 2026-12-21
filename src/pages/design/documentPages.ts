@@ -41,6 +41,26 @@ export interface PageGeometry {
 
 export const documentPagesKey = new PluginKey<DecorationSet>('documentPages');
 
+/**
+ * How much smaller than its own CSS pixels an element is drawn: below one where
+ * the editor shrinks the paper to fit beside its panel (CSS `zoom`), one
+ * otherwise. A box measured off the screen is in drawn pixels and a page's
+ * geometry is in the paper's own, so every measurement that is compared with
+ * the geometry, or written back into the paper as a position, is divided by it.
+ */
+export function drawnScale(element: HTMLElement): number {
+  const own = element.offsetWidth;
+  if (own === 0) return 1;
+  /*
+   * To two decimals, which is what the editor shrinks by: `offsetWidth` is a
+   * whole number and the box drawn is not, so at full size this read 0.9995,
+   * and a block five thousand pixels down was put two and a half pixels off -
+   * enough to move a table row across the gap between two sheets.
+   */
+  const drawn = Math.round((element.getBoundingClientRect().width / own) * 100) / 100;
+  return drawn > 0 ? drawn : 1;
+}
+
 /** Millimetres as CSS pixels: the 96 to the inch a browser draws at. */
 export const mmToPx = (mm: number) => (mm * 96) / 25.4;
 
@@ -102,9 +122,10 @@ function units(view: EditorView): Unit[] {
 /** The spacers the blocks need, worked out from where they stand without any. */
 function layout(view: EditorView, geometry: PageGeometry): { gaps: Gap[]; pages: number } {
   const origin = view.dom.getBoundingClientRect().top;
+  const scale = drawnScale(view.dom);
   const spacers = [...view.dom.querySelectorAll<HTMLElement>('[data-page-gap]')].map((one) => {
     const box = one.getBoundingClientRect();
-    return { top: box.top - origin, height: box.height };
+    return { top: (box.top - origin) / scale, height: box.height / scale };
   });
   const stride = geometry.height + geometry.gap;
   const usable = geometry.height - 2 * geometry.margin;
@@ -118,10 +139,10 @@ function layout(view: EditorView, geometry: PageGeometry): { gaps: Gap[]; pages:
   let breakPending = false;
   for (const unit of units(view)) {
     const box = unit.dom.getBoundingClientRect();
-    const drawn = box.top - origin;
+    const drawn = (box.top - origin) / scale;
     const natural = drawn - spacers.filter((one) => one.top < drawn - 0.5).reduce((sum, one) => sum + one.height, 0);
     let top = natural + shift;
-    const height = box.height;
+    const height = box.height / scale;
     if (unit.breaks) {
       breakPending = true;
       continue;

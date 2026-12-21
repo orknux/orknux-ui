@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, RefObject } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { usePageSubject } from '../../session/pageSubject';
 
@@ -77,7 +77,7 @@ import { DocumentImportMenu } from './DocumentImportMenu';
 import { DocumentFind } from './DocumentFind';
 import { DocumentHistory, DocumentVersionView } from './DocumentHistory';
 import type { OpenVersion } from './DocumentHistory';
-import { DocumentPaper, geometryOf, useDocumentEditor } from './DocumentPaper';
+import { DocumentPaper, geometryOf, useDocumentEditor, WritingPill } from './DocumentPaper';
 import { DocumentSelectionTools, chatSelectionOf } from './DocumentSelectionTools';
 import { DocumentLinkPickerDialog } from './DocumentLinkPickerDialog';
 import { DocumentSide } from './DocumentSide';
@@ -304,6 +304,7 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
 
   const page = useMemo(() => pageOf(settings), [settings]);
   const geometry = useMemo(() => geometryOf({ page }), [page]);
+  const fit = usePaperFit(scope, geometry.width);
 
   const { editor, pages } = useDocumentEditor({
     document: held,
@@ -317,6 +318,8 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
       open: (id, editing) => openDocument(id, !editing),
     },
   });
+  const fitted = useRef<HTMLDivElement | null>(null);
+  const fittedHeight = useDrawnHeight(fitted, fit, held !== null && editor !== null);
 
   /** Another document, its editor or its view, asked about first where something here is unsaved. */
   function openDocument(id: string, view = false) {
@@ -856,7 +859,7 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
     const paper = editor.view.dom.closest('[data-testid="document-paper"]')?.getBoundingClientRect();
     if (paper === undefined) return 1;
     const top = editor.view.coordsAtPos(editor.state.selection.head).top;
-    return Math.max(1, Math.floor((top - paper.top) / (geometry.height + geometry.gap)) + 1);
+    return Math.max(1, Math.floor((top - paper.top) / fit / (geometry.height + geometry.gap)) + 1);
   };
   const { rest } = useInlineCompletion({
     pause: completing ? completionPause : null,
@@ -1305,12 +1308,18 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
           {held === null || editor === null ? (
             <div className={styles.loading}>{error === null ? <Loader /> : <p role="alert">{error}</p>}</div>
           ) : (
+            <>
+            {fit < 1 && answering && <WritingPill><Loader label={t('Writing…')} delay={0} size={20} /></WritingPill>}
             <div className={styles.desk} data-document-page={darkPage ? 'dark' : undefined} data-testid="document-desk">
+              {/* The room the shrunk paper takes on the desk; a transform alone leaves the full-size room behind it. */}
+              <div style={fit === 1 ? undefined : { width: geometry.width * fit, height: fittedHeight }} data-testid="document-paper-fit" data-fit={fit}>
               <div
-                style={{ position: 'relative' }}
+                ref={fitted}
+                style={{ position: 'relative', ...(fit === 1 ? {} : { width: geometry.width, transform: `scale(${fit})`, transformOrigin: '0 0' }) }}
                 onMouseMove={(event) => {
+                  // In the paper's own pixels, so somebody else's pointer lands on the same word whatever either is shrunk to.
                   const box = event.currentTarget.getBoundingClientRect();
-                  live.point(event.clientX - box.left, event.clientY - box.top);
+                  live.point((event.clientX - box.left) / fit, (event.clientY - box.top) / fit);
                 }}
                 onMouseLeave={() => live.point(null, null)}
               >
@@ -1320,10 +1329,13 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
                   pages={pages}
                   writing={answering ? <Loader label={t('Writing…')} delay={0} size={20} /> : null}
                   changed={changed}
+                  pillApart={fit < 1}
                 />
                 <LivePointers pointers={live.pointers} place={(x, y) => ({ left: x, top: y })} />
               </div>
+              </div>
             </div>
+            </>
           )}
           {editor !== null && held !== null && (
             <DocumentSelectionTools
@@ -1485,4 +1497,68 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
       />
     </AppShell>
   );
+}
+
+/** The desk's padding each side, as `.desk` sets it: the paper fits inside it. */
+const DESK_PADDING = 24;
+
+/** Below this the paper is not shrunk further: the desk scrolls sideways instead, as it always did. */
+const SMALLEST_FIT = 0.6;
+
+/**
+ * How much the paper is shrunk to fit the desk beside the outline and the
+ * writing panel: one where it fits, less where it does not.
+ *
+ * A sheet is as wide as the paper it is set to - A4 is 794px - and at 1280
+ * with the outline and the panel open the desk had about 700, so the right of
+ * every page, paragraph ends and a table's last column, ran under the panel's
+ * edge and was reached only by scrolling sideways. The sheet is not narrowed
+ * instead, because its width is what the text wraps and the pages break at,
+ * and those have to be what an export prints. It is drawn smaller with a
+ * transform rather than CSS `zoom`: zoom lays the text out again at the
+ * smaller size, where the glyphs round differently, and a paragraph of six
+ * lines became five - the pages broke somewhere else at every window width.
+ * What measures the paper on the screen divides by `drawnScale`.
+ */
+function usePaperFit(desk: RefObject<HTMLDivElement | null>, paperWidth: number): number {
+  const [fit, setFit] = useState(1);
+  useEffect(() => {
+    const element = desk.current;
+    if (element === null) return;
+    const measure = () => {
+      const room = element.clientWidth - 2 * DESK_PADDING;
+      if (room <= 0) return;
+      // Two decimals, so a scrollbar coming and going does not redraw the paper by a hair each time.
+      const next = Math.max(SMALLEST_FIT, Math.min(1, Math.floor((room / paperWidth) * 100) / 100));
+      setFit(next);
+    };
+    measure();
+    const watching = new ResizeObserver(measure);
+    watching.observe(element);
+    return () => watching.disconnect();
+  }, [desk, paperWidth]);
+  return fit;
+}
+
+/**
+ * How tall the shrunk paper is drawn, followed as pages come and go; nothing to
+ * say at full size. `drawn` is whether the paper is on the desk yet: the fit is
+ * known before the document arrives, and an effect that ran then would find no
+ * paper and never look again.
+ */
+function useDrawnHeight(paper: RefObject<HTMLDivElement | null>, fit: number, drawn: boolean): number | undefined {
+  const [height, setHeight] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    const element = paper.current;
+    if (element === null || fit === 1 || !drawn) {
+      setHeight(undefined);
+      return;
+    }
+    const measure = () => setHeight(Math.ceil(element.offsetHeight * fit));
+    measure();
+    const watching = new ResizeObserver(measure);
+    watching.observe(element);
+    return () => watching.disconnect();
+  }, [paper, fit, drawn]);
+  return height;
 }
