@@ -1373,6 +1373,20 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                   if (event.key === 'Enter') event.preventDefault();
                 }}
               />
+              {panel !== undefined && (
+                <button
+                  type="button"
+                  className={styles.panelClose}
+                  onClick={panel.onClose}
+                  aria-label={t('Close details')}
+                  title={`${t('Close details')} (Esc)`}
+                  data-testid="board-issue-close"
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
+                    <path d="M4 4l8 8M12 4l-8 8" />
+                  </svg>
+                </button>
+              )}
             </div>
 
             <div className={styles.actions}>
@@ -1469,17 +1483,6 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
               >
                 {saving ? t('Saving…') : creating ? t('File Issue') : 'Save'}
               </button>
-              {panel !== undefined && (
-                <button
-                  type="button"
-                  className={`${styles.ghost} ${styles.panelClose}`}
-                  onClick={panel.onClose}
-                  title={`${t('Close details')} (Esc)`}
-                  data-testid="board-issue-close"
-                >
-                  {t('Close details')}
-                </button>
-              )}
             </div>
           </header>
 

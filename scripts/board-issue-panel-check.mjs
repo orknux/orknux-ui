@@ -281,14 +281,16 @@ try {
   await card(first.number).click();
   await wait(panel);
   const closeDetails = panel.getByTestId('board-issue-close');
-  const labelledClose = () => closeDetails.evaluate((button) => {
+  const closeIcon = () => closeDetails.evaluate((button) => {
     const bounds = button.getBoundingClientRect();
     const header = button.closest('header').getBoundingClientRect();
-    return button.innerText.trim() === 'Close details' && button.scrollWidth <= button.clientWidth + 1
-      && bounds.width > 0 && bounds.height > 0 && bounds.left >= header.left && bounds.right <= Math.min(header.right, window.innerWidth) + 1;
+    return button.getAttribute('aria-label') === 'Close details' && button.querySelector('svg') !== null
+      && bounds.width > 0 && bounds.height > 0
+      && bounds.top - header.top <= 24
+      && header.right - bounds.right <= 24;
   });
   const beforeClose = await statusOf(first.number);
-  record(await labelledClose(), 'close: the header visibly labels the button Close details');
+  record(await closeIcon(), 'close: an X icon sits in the top-right corner of the header labelled Close details');
   await closeDetails.click();
   record(await gone(panel) && issueParam() === null, 'close: the close control closes it too');
   record((await statusOf(first.number)) === beforeClose, 'close: dismissing details leaves the status alone');

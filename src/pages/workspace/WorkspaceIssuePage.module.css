@@ -1023,7 +1023,24 @@ a.ghost {
 }
 
 .panelClose {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-6);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.panelClose:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
 }
 
 /*
