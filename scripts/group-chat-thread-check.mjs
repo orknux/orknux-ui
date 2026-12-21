@@ -156,11 +156,13 @@ try {
   await theirRow.hover();
   record((await theirRow.locator('[data-testid="group-chat-thread-reply"]').count()) === 1 && (await theirRow.locator('[data-testid="group-chat-reply"]').count()) === 1,
     'somebody else\'s message has Reply in thread beside Reply, which quotes');
-  await mate.close();
 
   /* ------------------------------------------------ where the panel lies, at three widths */
   await say('a long reply that has to wrap inside the panel rather than run past it: ' + 'word '.repeat(40) + 'https://example.invalid/' + 'x'.repeat(120), root);
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="group-chat-thread-message"]').length === 5, null, { timeout: 10_000 });
+  const lastWord = await mateSays('last word', root);
+  await mate.close();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="group-chat-thread-message"]').length === 6, null, { timeout: 10_000 });
   for (const [width, height] of [[1280, 800], [1600, 900], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(400);
@@ -196,6 +198,24 @@ try {
     record(inside(m.close, m.panel) && inside(m.send, m.panel) && inside(m.input, m.panel), `${at} Close, the box and Send are inside the panel`);
     record(m.input !== null && m.send !== null && m.input.right <= m.send.left + 0.5, `${at} the box ends before Send begins`);
     record(m.spilled.length === 0, `${at} no message in the panel runs past its edge (${JSON.stringify(m.spilled)})`);
+
+    // The reactions to choose from, under the thread's last message: all of them inside the list, not cut off by its edges (alice #1138).
+    const last = page.locator(`[data-testid="group-chat-thread-message"][data-index="${lastWord.index}"]`);
+    const picked = () => page.evaluate(() => {
+      const list = document.querySelector('[data-testid="group-chat-thread-messages"]').getBoundingClientRect();
+      const all = [...document.querySelectorAll('[data-testid="group-chat-thread-messages"] [data-testid="group-chat-reaction-option"]')].map((one) => one.getBoundingClientRect());
+      return { all: all.length, cut: all.filter((one) => one.left < list.left || one.right > list.right || one.top < list.top || one.bottom > list.bottom + 0.5).length };
+    });
+    await last.scrollIntoViewIfNeeded();
+    await last.hover();
+    await last.locator('[data-testid="group-chat-thread-react"]').click();
+    const quick = await picked();
+    record(quick.all >= 8 && quick.cut === 0, `${at} the reactions offered in the thread are all inside it (${JSON.stringify(quick)})`);
+    await page.screenshot({ path: shot(`group-chat-thread-picker-${width}.png`) });
+    await page.locator('[data-testid="group-chat-thread-messages"] [data-testid="group-chat-reaction-more"]').click();
+    const more = await picked();
+    record(more.all > quick.all && more.cut === 0, `${at} and the longer list of them too (${JSON.stringify(more)})`);
+    await last.locator('[data-testid="group-chat-thread-react"]').click();
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 

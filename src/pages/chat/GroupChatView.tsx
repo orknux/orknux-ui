@@ -3308,12 +3308,22 @@ function ReactionPicker({ more, onMore, onPick }: { more: boolean; onMore: () =>
     const rect = element.getBoundingClientRect();
     const left = rect.left - shift;
     const right = rect.right - shift;
-    const area = element.closest('[data-testid="group-chat-messages"]')?.getBoundingClientRect();
+    // The list it is drawn in: the channel's, or the thread's beside it, whose edge cut it off (alice #1138).
+    const area = element.closest('[data-testid="group-chat-messages"], [data-testid="group-chat-thread-messages"]')?.getBoundingClientRect();
     const low = Math.max(margin, (area?.left ?? 0) + margin);
     const high = Math.min(window.innerWidth - margin, (area?.right ?? window.innerWidth) - margin);
     const next = left < low ? low - left : right > high ? Math.max(high - right, low - left) : 0;
     if (Math.round(next) !== Math.round(shift)) setShift(next);
   }, [more, shift]);
+  // Under the last message there may be no room for it: the list scrolls just enough to show all of it.
+  useLayoutEffect(() => {
+    const element = box.current;
+    const list = element?.closest('[data-testid="group-chat-messages"], [data-testid="group-chat-thread-messages"]');
+    if (element == null || list == null) return;
+    // Only downwards: sideways is the shift's, above.
+    const over = element.getBoundingClientRect().bottom + 8 - list.getBoundingClientRect().bottom;
+    if (over > 0) list.scrollTop += over;
+  }, [more]);
   return (
     <div
       ref={box}
