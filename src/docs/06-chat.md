@@ -590,6 +590,8 @@ Everybody in the channel sees them as they happen. Agents see them too, beside
 the message, and an agent may react itself with the built-in tool
 `chat_react` - at *Offer* on its Tools list - instead of writing "done".
 
+**An agent asked for work answers in a thread.** Name an agent for a job that takes a while and it says so first, in a reply under your message - what it took on, whether it does it itself or in a task (with the task's link) - and posts real progress and blockers the same way, then its answer. They are replies quoting your message, so everybody in the channel sees them while the work runs and finds them again after a reload. An agent that says nothing is acknowledged by the server after a few seconds (Admin, Settings, *How long an agent works in a group chat before it is said to be on it*). Asked about work a task already does, it says so and links the task rather than starting a second one. "Is working" goes when the turn ends - finished, failed or stopped.
+
 A name written with **@** - a person's username, an agent's name - is drawn
 set apart in the message, and your own more strongly. Written in backticks, it
 is code and is left alone.
