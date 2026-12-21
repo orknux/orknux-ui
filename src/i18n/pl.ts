@@ -222,6 +222,8 @@ export const PL: Record<string, string> = {
   "{name} could not answer: {reason}": "{name} nie mógł odpowiedzieć: {reason}",
   "{name} had nothing to add": "{name} nie miał nic do dodania",
   "{name} is working…": "{name} pracuje…",
+  "Stop {name}'s reply in this channel (its tasks go on)": "Zatrzymaj odpowiedź: {name} na tym kanale (zadania trwają dalej)",
+  "Stop {name}": "Zatrzymaj: {name}",
   "{name} is reading…": "{name} czyta…",
   "{name} is waiting to answer": "{name} czeka na swoją kolej",
   "Seen by": "Przeczytali",

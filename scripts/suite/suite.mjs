@@ -4477,6 +4477,15 @@ export const TESTS = [
      */
   },
   {
+    name: 'group-chat-stop-visible-check',
+    what: 'every agent working in a channel carries a labelled Stop beside it - no right-click - that says whose reply it stops, stays in the bar and the window at 1280, 1600 and 390, and is reached by Tab, Enter and a click (#61)',
+    needs: ['workspace'],
+    /*
+     * Replays the channel's stream in the page and catches the Stop request on
+     * its way out, so no model is called; its provider is at a .invalid address.
+     */
+  },
+  {
     name: 'chat-stop-keeps-check',
     what: 'Stop pressed while the agent thinks: what it said and looked up stays drawn, without a reload',
     needs: ['workspace'],

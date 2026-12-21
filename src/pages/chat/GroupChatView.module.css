@@ -323,6 +323,57 @@
   color: var(--color-text-primary);
 }
 
+/* The agent and its Stop are one pill: what it does, and the way to end it, side by side (#61). */
+.workingItem {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+}
+
+.workingItem .workingButton {
+  min-width: 0;
+  max-width: 100%;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* A long name gives way on one line rather than wrapping the pill onto two. */
+.workingName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workingStop {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex-shrink: 0;
+  padding: var(--space-4) var(--space-10);
+  border: 1px solid var(--color-border);
+  border-left: none;
+  border-radius: 0 var(--radius-full) var(--radius-full) 0;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.workingStop:hover,
+.workingStop:focus-visible {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.stopSquare {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
 /* Reading and waiting are said beside working, quieter: nothing to click yet, since no turn has begun. */
 .readingAgent,
 .waitingAgent {

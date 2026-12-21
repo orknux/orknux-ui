@@ -1847,8 +1847,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             </span>
           )}
           {working.map((one) => (
+            <span key={one.agentId} className={styles.workingItem}>
             <button
-              key={one.agentId}
               type="button"
               className={styles.workingButton}
               onClick={() => setWatching(watching === one.agentId ? null : one.agentId)}
@@ -1858,8 +1858,22 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               data-agent-id={one.agentId}
             >
               <span className={styles.dots} aria-hidden="true"><span /><span /><span /></span>
-              {tf('{name} is working…', { name: one.name })}
+              <span className={styles.workingName}>{tf('{name} is working…', { name: one.name })}</span>
             </button>
+            {/* Stop in plain sight: behind a right-click nobody found it (#61). It stops this channel's reply, not the agent's tasks. */}
+            <button
+              type="button"
+              className={styles.workingStop}
+              onClick={() => void stop(one.agentId)}
+              title={tf("Stop {name}'s reply in this channel (its tasks go on)", { name: one.name })}
+              aria-label={tf('Stop {name}', { name: one.name })}
+              data-testid="group-chat-working-stop"
+              data-agent-id={one.agentId}
+            >
+              <span className={styles.stopSquare} aria-hidden="true" />
+              {t('Stop')}
+            </button>
+            </span>
           ))}
           {/* Named or woken with others, behind whoever is working: they answer one at a time. */}
           {queued
