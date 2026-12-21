@@ -3147,6 +3147,7 @@ function SeenBy({ reads, mine, me }: { reads: GroupChatRead[]; mine: boolean; me
   const [focused, setFocused] = useState(false);
   const [pinned, setPinned] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
+  const popover = useRef<HTMLSpanElement>(null);
   /** How the last press came: a mouse click must not close what its own hover opened. */
   const pressedBy = useRef<string>('mouse');
 
@@ -3160,8 +3161,13 @@ function SeenBy({ reads, mine, me }: { reads: GroupChatRead[]; mine: boolean; me
     return () => document.removeEventListener('pointerdown', away);
   }, [pinned]);
 
-  if (reads.length === 0) return null;
   const open = hovered || focused || pinned;
+  // Under the last message there is no room for it: the log scrolls just enough to show the whole list.
+  useLayoutEffect(() => {
+    if (open) popover.current?.scrollIntoView({ block: 'nearest' });
+  }, [open]);
+
+  if (reads.length === 0) return null;
   const said = tf('Seen by {count}', { count: reads.length });
   return (
     <div ref={holder} className={mine ? styles.seenMine : styles.seen} data-testid="group-chat-seen">
@@ -3206,9 +3212,9 @@ function SeenBy({ reads, mine, me }: { reads: GroupChatRead[]; mine: boolean; me
           {reads.length > 1 && <span className={styles.seenCount}>{reads.length}</span>}
         </button>
         {open && (
-          <span className={mine ? styles.seenPopoverMine : styles.seenPopover} role="tooltip" data-testid="group-chat-seen-popover">
+          <span ref={popover} className={mine ? styles.seenPopoverMine : styles.seenPopover} role="tooltip" data-testid="group-chat-seen-popover">
             <span className={styles.seenHeading}>{t('Seen by')}</span>
-            {/* The list scrolls, not the popover: the popover's hover bridge below it would make it scroll by itself. */}
+            {/* The list scrolls, not the popover: the popover's hover bridge above it would make it scroll by itself. */}
             <span className={styles.seenList}>
             {reads.map((one) => (
               <span

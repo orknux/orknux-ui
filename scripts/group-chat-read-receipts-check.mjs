@@ -8,8 +8,8 @@
  *   "You", after the others. It used to be a row of faces, and the person asked
  *   for an eye instead; and it used to leave the reader out, so an agent's line,
  *   read by nobody but the person looking, had no eye at all.
- * - Hovering the eye, or focusing it from the keyboard, opens a popover above
- *   it listing every reader - a face, the name, and the time they read it - one
+ * - Hovering the eye, or focusing it from the keyboard, opens a popover below
+ *   it - never over the message it is about (alice #1097) - listing every reader - a face, the name, and the time they read it - one
  *   row each, counted in the DOM and measured on screen. The pointer leaving
  *   closes it, and so does Escape.
  * - It arrives live: somebody else opening the channel puts them under the
@@ -135,11 +135,13 @@ async function hoverList(on, text) {
     const eye = popover?.parentElement?.querySelector('[data-testid="group-chat-seen-eye"]');
     const box = popover?.getBoundingClientRect();
     const eyeBox = eye?.getBoundingClientRect();
+    const log = document.querySelector('[data-testid="group-chat-messages"]')?.getBoundingClientRect();
     return {
       open: popover !== null,
       expanded: eye?.getAttribute('aria-expanded') ?? null,
-      above: box && eyeBox ? Math.round(eyeBox.top - box.bottom) : null,
-      inView: box ? box.top >= 0 && box.left >= 0 && box.right <= window.innerWidth && box.bottom <= window.innerHeight : false,
+      below: box && eyeBox ? Math.round(box.top - eyeBox.bottom) : null,
+      // Inside the log it scrolls in, not only the window: under the last message it was cut off by the composer.
+      inView: box && log ? box.top >= log.top && box.left >= 0 && box.right <= window.innerWidth && box.bottom <= log.bottom + 1 : false,
       // Nothing in it scrolls while a handful read it: the popover's hover bridge once made it scroll by itself.
       scrolls: [popover, popover?.querySelector('[class*="seenList"]')].some(
         (one) => one instanceof HTMLElement && /(auto|scroll)/.test(getComputedStyle(one).overflowY) && one.scrollHeight > one.clientHeight + 1,
@@ -240,7 +242,7 @@ try {
   );
   record(/\d{1,2}[:.]\d{2}/.test(hovered.rows[0]?.text ?? ''), `and when they read it ("${hovered.rows[0]?.text}")`);
   record(hovered.rows.every((one) => one.height >= 20 && one.width >= 120), `each row drawn at a readable size (${JSON.stringify(hovered.rows.map((one) => [one.width, one.height]))})`);
-  record(hovered.above !== null && hovered.above >= 0 && hovered.above <= 12 && hovered.inView, `above the eye and inside the window (${hovered.above}px above, in view: ${hovered.inView})`);
+  record(hovered.below !== null && hovered.below >= 0 && hovered.below <= 12 && hovered.inView, `below the eye, not over the message, and whole (${hovered.below}px below, in view: ${hovered.inView})`);
   await page.screenshot({ path: shot('group-chat-read-receipts.png') });
   await page.mouse.move(5, 5);
   record(await until(async () => !(await popoverOpen(page)), 2_000), 'the pointer leaving closes it');
@@ -339,6 +341,19 @@ try {
     landed !== null && landed.left <= 2 && landed.eyeBottom <= landed.paneBottom,
     `opening the channel scrolls to the very end, the newest eye in view (${JSON.stringify(landed)})`,
   );
+
+  // The newest line's list has nothing below it but the composer: the log scrolls to show it, and it stays open.
+  await page.locator('[data-testid="group-chat-seen-eye"]').last().hover();
+  await page.waitForTimeout(600);
+  const last = await page.evaluate(() => {
+    const popover = document.querySelector('[data-testid="group-chat-seen-popover"]')?.getBoundingClientRect();
+    const eye = document.querySelector('[data-testid="group-chat-seen-eye"][aria-expanded="true"]')?.getBoundingClientRect();
+    const log = document.querySelector('[data-testid="group-chat-messages"]').getBoundingClientRect();
+    return popover && eye ? { below: Math.round(popover.top - eye.bottom), spare: Math.round(log.bottom - popover.bottom) } : null;
+  });
+  record(last !== null && last.below >= 0 && last.spare >= -1, `under the newest message too, its list opens below and is not cut off (${JSON.stringify(last)})`);
+  await page.screenshot({ path: shot('group-chat-read-receipts-last.png') });
+  await page.mouse.move(5, 5);
 
   if (STUB === null) {
     console.log('SKIP: agents reading, working and waiting - set ORKNUX_GROUP_STUB to scripts/suite/group-stub.py as the server reaches it');

@@ -57,6 +57,36 @@
   overflow-y: auto;
 }
 
+.notifFilter {
+  display: flex;
+  flex: none;
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+}
+
+.notifFilterBtn,
+.notifFilterOn {
+  padding: 2px var(--space-8);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.notifFilterBtn:hover {
+  color: var(--color-text-primary);
+}
+
+.notifFilterOn {
+  border-color: var(--color-accent-brand);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
 .notifItem,
 .notifItemUnread {
   display: flex;

@@ -4426,6 +4426,12 @@ export const TESTS = [
     // Makes its own channel and deletes it; no model.
   },
   {
+    name: 'chat-notifications-filter-check',
+    what: "the chat page's Notifications tab shows all of them or only the unread, and opens on the one chosen last",
+    needs: ['workspace'],
+    // Answers the page's own query for the news itself; writes nothing.
+  },
+  {
     name: 'group-chat-scroll-hold-check',
     what: 'a channel scrolled up to read older messages stays where it is when a message arrives; at the end it follows; what the reader sends is followed down',
     needs: ['workspace'],

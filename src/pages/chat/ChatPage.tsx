@@ -296,6 +296,26 @@ const UNREACHABLE_LOOK_MS = 4000;
 /** The first sentence of the server's answer when the person's Claude Code is not connected (ClaudeCodeChats.NOT_CONNECTED). */
 const CLAUDE_CODE_NOT_CONNECTED = "Your Claude Code isn't connected";
 
+/** Whether the Notifications tab was last showing only the unread; a private window forgets it. */
+const UNREAD_ONLY_KEY = 'orknux.chat.notifications.unreadOnly';
+
+function rememberedUnreadOnly(): boolean {
+  try {
+    return window.localStorage.getItem(UNREAD_ONLY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberUnreadOnly(on: boolean) {
+  try {
+    if (on) window.localStorage.setItem(UNREAD_ONLY_KEY, '1');
+    else window.localStorage.removeItem(UNREAD_ONLY_KEY);
+  } catch {
+    // Not kept, and the filter still works for this page.
+  }
+}
+
 export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [sessions, setSessions] = useState<ChatSession[] | null>(null);
@@ -348,6 +368,9 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [searchInMessages, setSearchInMessages] = useState(false);
   const [sidebarView, setSidebarView] = useState<'chats' | 'notifications'>('chats');
   const [chatNotifications, setChatNotifications] = useState<AppNotification[] | null>(null);
+  /** All of them or only the unread, as this browser last chose. */
+  const [unreadOnly, setUnreadOnly] = useState(rememberedUnreadOnly);
+  const shownNotifications = chatNotifications?.filter((note) => !unreadOnly || note.unread) ?? null;
 
   useEffect(() => {
     if (sidebarView !== 'notifications') return;
@@ -4592,11 +4615,28 @@ ${named}`;
 
       {sidebarView === 'notifications' ? (
         <div className={styles.notifList} data-testid="chat-sidebar-notifications">
-          {chatNotifications === null && <p className={styles.sidebarNotice}><Loader /></p>}
-          {chatNotifications !== null && chatNotifications.length === 0 && (
-            <p className={styles.sidebarNotice}>{t('No notifications from chats or channels.')}</p>
+          <div className={styles.notifFilter} role="group" aria-label={t('Show notifications')}>
+            {[false, true].map((unread) => (
+              <button
+                key={String(unread)}
+                type="button"
+                className={unread === unreadOnly ? styles.notifFilterOn : styles.notifFilterBtn}
+                aria-pressed={unread === unreadOnly}
+                data-testid={unread ? 'chat-notifications-unread' : 'chat-notifications-all'}
+                onClick={() => {
+                  setUnreadOnly(unread);
+                  rememberUnreadOnly(unread);
+                }}
+              >
+                {unread ? t('Unread') : t('All')}
+              </button>
+            ))}
+          </div>
+          {shownNotifications === null && <p className={styles.sidebarNotice}><Loader /></p>}
+          {shownNotifications !== null && shownNotifications.length === 0 && (
+            <p className={styles.sidebarNotice}>{unreadOnly ? t('No unread notifications.') : t('No notifications from chats or channels.')}</p>
           )}
-          {chatNotifications !== null && chatNotifications.map((note) => (
+          {shownNotifications !== null && shownNotifications.map((note) => (
             <button
               key={note.id}
               type="button"
