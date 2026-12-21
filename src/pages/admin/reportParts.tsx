@@ -105,6 +105,7 @@ export function ReportExport({
   rows,
   csv,
   xlsx,
+  json,
   testId,
   className,
   buttonClassName,
@@ -116,13 +117,15 @@ export function ReportExport({
   csv?: () => Promise<string>;
   /** The server's own workbook of the report, base64, where it writes one, used instead of one made from [rows] - for an export that is not the administrators' alone. */
   xlsx?: () => Promise<string>;
+  /** A restorable JSON definition (e.g. a board's title, query, columns and card order), offered as a third export option. */
+  json?: () => Promise<string>;
   /** Kept on the CSV button, for a report whose CSV a check already downloads by it. */
   testId?: string;
   /** For a page that is not a report: how the control sits there, and its button drawn as that page's own buttons are. */
   className?: string;
   buttonClassName?: string;
 }) {
-  const [busy, setBusy] = useState<'csv' | 'xlsx' | null>(null);
+  const [busy, setBusy] = useState<'csv' | 'xlsx' | 'json' | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -137,11 +140,14 @@ export function ReportExport({
   }, [open]);
   const file = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${dayOf(new Date())}`;
 
-  async function run(format: 'csv' | 'xlsx') {
+  async function run(format: 'csv' | 'xlsx' | 'json') {
     setBusy(format);
     setFailed(null);
     try {
-      if (format === 'csv') {
+      if (format === 'json' && json !== undefined) {
+        const text = await json();
+        save(new Blob([text], { type: 'application/json;charset=utf-8' }), `${file}.json`);
+      } else if (format === 'csv') {
         const text = csv === undefined ? csvOf(columns, await rows()) : await csv();
         save(new Blob([text], { type: 'text/csv;charset=utf-8' }), `${file}.csv`);
       } else {
@@ -181,7 +187,7 @@ export function ReportExport({
       </button>
       {open && (
         <div className={styles.exportItems} role="menu">
-          {(['csv', 'xlsx'] as const).map((format) => (
+          {(json !== undefined ? (['csv', 'xlsx', 'json'] as const) : (['csv', 'xlsx'] as const)).map((format) => (
             <button
               key={format}
               type="button"
@@ -193,7 +199,11 @@ export function ReportExport({
               data-report-export-format={format}
               data-testid={format === 'csv' ? testId : undefined}
             >
-              {format === 'csv' ? t('CSV, plain text') : t('Excel workbook (.xlsx)')}
+              {format === 'csv'
+                ? t('CSV, plain text')
+                : format === 'xlsx'
+                  ? t('Excel workbook (.xlsx)')
+                  : t('Board definition (.json)')}
             </button>
           ))}
         </div>

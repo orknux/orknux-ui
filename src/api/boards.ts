@@ -86,6 +86,22 @@ export async function fetchIssueBoardWorkbook(id: string, columns: string[]): Pr
   )).issueBoardExport.workbook;
 }
 
+/** The board's own definition as JSON text (name, query, project, columns, card order) for restoring or moving. */
+export async function fetchIssueBoardDefinition(id: string): Promise<string> {
+  return (await graphql<{ issueBoardDefinition: string }>(
+    'query ($id: ID!) { issueBoardDefinition(id: $id) }',
+    { id },
+  )).issueBoardDefinition;
+}
+
+/** Restores a board from a definition JSON written by fetchIssueBoardDefinition. */
+export async function importIssueBoard(workspaceId: string, json: string, projectId?: string): Promise<IssueBoard> {
+  return (await graphql<{ importIssueBoard: IssueBoard }>(
+    `mutation ($w: ID!, $p: ID, $j: String!) { importIssueBoard(workspaceId: $w, projectId: $p, json: $j) { ${BOARD} } }`,
+    { w: workspaceId, p: projectId ?? null, j: json },
+  )).importIssueBoard;
+}
+
 
 /** With a project the count is of that project's issues only, as the board's own is. */
 export async function checkIssueQuery(workspaceId: string, query: string, projectId?: string): Promise<IssueQueryCheck> {

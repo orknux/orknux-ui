@@ -12,9 +12,11 @@ import {
   createIssueBoard,
   deleteIssueBoard,
   fetchIssueBoard,
+  fetchIssueBoardDefinition,
   fetchIssueBoardRows,
   fetchIssueBoardWorkbook,
   fetchIssueBoards,
+  importIssueBoard,
   moveIssueOnBoard,
   moveIssueTo,
   updateIssueBoard,
@@ -181,6 +183,7 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
   const [editing, setEditing] = useState<{ id: string | null; name: string; query: string; projectId: string } | null>(null);
   const [check, setCheck] = useState<IssueQueryCheck | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState<IssueCard | null>(null);
   const [over, setOver] = useState<string | null>(null);
   /** Where the dragged card will go: the column, the place among its other cards, and the line's height in the card list. */
@@ -436,6 +439,24 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
     await deleteIssueBoard(board.id).catch(() => false);
     const held = await loadBoards();
     openBoard(held.length > 0 ? held[0].id : null);
+  }
+
+  async function importFromFile(file: File) {
+    setError(null);
+    try {
+      const json = await file.text();
+      const saved = await importIssueBoard(workspaceId, json, project.id);
+      setEditing(null);
+      if (saved.projectId !== null && saved.projectId !== project.id) {
+        navigate(`${projectPath(workspaceId, saved.projectId, 'board')}&board=${saved.id}`);
+        return;
+      }
+      await loadBoards();
+      openBoard(saved.id);
+      await loadBoard(saved.id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('The board could not be imported.'));
+    }
   }
 
   function openAddIssue(status: string, mode: 'new' | 'existing' = 'new') {
@@ -805,6 +826,19 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
                 onClick={() => { setEditing(null); openBoard(one.id); }}>{one.name}</button>
             ))}
             <button type="button" className={styles.boardNew} onClick={startNew} data-testid="board-new">{t('+ New board')}</button>
+            <button type="button" className={styles.boardNew} onClick={() => importInputRef.current?.click()} data-testid="board-import">{t('Import board')}</button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              data-testid="board-import-input"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file !== undefined) void importFromFile(file);
+              }}
+            />
           </div>
           {board !== null && drawn !== null && !(editing !== null && editing.id === null) && (
             <div className={styles.headerActions}>
@@ -842,6 +876,7 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
                   columns={exportColumns()}
                   rows={() => fetchIssueBoardRows(board.id, exportColumns())}
                   xlsx={() => fetchIssueBoardWorkbook(board.id, exportColumns())}
+                  json={() => fetchIssueBoardDefinition(board.id)}
                   className={styles.exportHolder}
                   buttonClassName={styles.secondary}
                 />
