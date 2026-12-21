@@ -90,7 +90,8 @@ try {
 
     // The page: its name, a way back, nothing oversized, and no query on show.
     record((await page.getByTestId('board-title').innerText()) === marker, 'page: the title is the board\'s name');
-    record((await page.getByTestId('project-title').count()) === 1, 'page: the project it is in is named above it');
+    // A board opened from the menu is the board alone: the project's page and tabs are the project's (alice #913).
+    record((await page.getByTestId('project-title').count()) === 0, 'page: the board alone, no project page around it');
     const titleSize = await page.getByTestId('board-title').evaluate((one) => parseFloat(getComputedStyle(one).fontSize));
     record(titleSize <= 18, `page: the title is no bigger than the page's headings (${titleSize}px)`);
     const shownQuery = await page.getByTestId('boards').evaluate((one, wanted) => one.innerText.includes(wanted), `labels = ${marker}`);

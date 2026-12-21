@@ -155,7 +155,8 @@ try {
   made.boards.push(createIssueBoard.id);
   await page.goto(`${base}/boards?board=${createIssueBoard.id}`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('board-columns').waitFor({ timeout: 20_000 });
-  record(page.url().includes(`/issues/projects/${one.id}`) && page.url().includes('tab=board'), `board: the old address went on to the board in its project (${page.url().replace(BASE, '')})`);
+  // The board's own address draws the board alone (alice #913), and it is still the board of its project.
+  record(page.url().includes('/issues/boards?board=') && (await page.getByTestId('project-header').count()) === 0, `board: its address draws the board alone (${page.url().replace(BASE, '')})`);
   const cards = await page.locator('[data-board-card]').evaluateAll((all) => all.map((c) => c.getAttribute('data-board-card')));
   record(cards.includes(String(onlyOne.number)) && !cards.includes(String(filed?.number)) && !cards.includes(String(inOne.number)), `board: it shows its project's issues only (${cards.join(',')})`);
   const listed = await page.locator('[data-board-tab]').evaluateAll((all) => all.map((t) => t.getAttribute('data-board-tab')));
