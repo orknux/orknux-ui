@@ -1608,6 +1608,12 @@ export const TESTS = [
     // Makes one issue and a board, and removes both.
   },
   {
+    name: 'board-json-roundtrip-check',
+    what: "a board's Export menu downloads its definition as JSON, and Import board makes the board again from it - query, project and issues kept - and opens it",
+    needs: ['workspace'],
+    // Makes a board and an issue, removes both and the imported copy.
+  },
+  {
     name: 'board-sticky-header-check',
     what: 'scrolling a tall board keeps the board header (title, tabs, search and buttons) pinned at the top of the viewport at 1280, 1600 and 390 px',
     needs: ['workspace'],
