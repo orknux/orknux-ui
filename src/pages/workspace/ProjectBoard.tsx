@@ -838,8 +838,10 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
                 data-board-tab={one.id} title={one.name}
                 onClick={() => { setEditing(null); openBoard(one.id); }}>{one.name}</button>
             ))}
-            <button type="button" className={styles.boardNew} onClick={startNew} data-testid="board-new">{t('+ New board')}</button>
-            <button type="button" className={styles.boardNew} onClick={() => importInputRef.current?.click()} data-testid="board-import">{t('Import board')}</button>
+            <span className={styles.boardListActions}>
+              <button type="button" className={styles.boardNew} onClick={startNew} data-testid="board-new">{t('+ New board')}</button>
+              <button type="button" className={styles.boardImport} onClick={() => importInputRef.current?.click()} data-testid="board-import">{t('Import board')}</button>
+            </span>
             <input
               ref={importInputRef}
               type="file"

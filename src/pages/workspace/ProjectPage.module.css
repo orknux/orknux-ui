@@ -48,6 +48,13 @@
   text-decoration: underline;
 }
 
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
 .title {
   display: flex;
   align-items: center;
@@ -56,6 +63,22 @@
   font-weight: 700;
   font-size: var(--text-xl);
   color: var(--color-text-primary);
+}
+
+.create {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-8) var(--space-16);
+  background: var(--accent-brand-fill, var(--color-accent-brand));
+  border: 0;
+  border-radius: var(--radius-6);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+  cursor: pointer;
 }
 
 .badge {

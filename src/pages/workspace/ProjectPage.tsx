@@ -7,6 +7,7 @@ import type { IssueProject, ProjectTab } from '../../api/projects';
 import type { SessionUser } from '../../api/session';
 import { BackLink } from '../../components/BackLink';
 import { Loader } from '../../components/Loader';
+import plusIcon from '../../assets/plus.svg';
 import { t } from '../../i18n';
 import { isModuleOff } from '../../navigation';
 import { useModulesOff } from '../../session/modules';
@@ -101,15 +102,28 @@ export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
                 <span>/</span>
                 <Link className={styles.crumb} to={`/workspace/${workspaceId}/issues/projects`}>{t('Projects')}</Link>
               </p>
-              <h1 className={styles.title} data-testid="project-title">
-                <span className={styles.badge} style={project.color === null ? undefined : { background: project.color }} aria-hidden="true">
-                  <img src={projectIcon(project.icon)} alt="" width={14} height={14} />
-                </span>
-                <span className={styles.key} data-testid="project-title-key">{project.key}</span>
-                <span>·</span>
-                <span>{project.name}</span>
-                {project.archived && <span className={styles.archivedTag}>{t('Archived')}</span>}
-              </h1>
+              <div className={styles.titleRow}>
+                <h1 className={styles.title} data-testid="project-title">
+                  <span className={styles.badge} style={project.color === null ? undefined : { background: project.color }} aria-hidden="true">
+                    <img src={projectIcon(project.icon)} alt="" width={14} height={14} />
+                  </span>
+                  <span className={styles.key} data-testid="project-title-key">{project.key}</span>
+                  <span>·</span>
+                  <span>{project.name}</span>
+                  {project.archived && <span className={styles.archivedTag}>{t('Archived')}</span>}
+                </h1>
+                {tab === 'issues' && (
+                  <button
+                    type="button"
+                    className={styles.create}
+                    onClick={() => navigate(`/workspace/${workspaceId}/issues/new?project=${project.id}`)}
+                    data-testid="issue-new"
+                  >
+                    <img src={plusIcon} alt="" width={14} height={14} />
+                    {t('New Issue')}
+                  </button>
+                )}
+              </div>
               <div className={styles.tabs} role="tablist" aria-label={project.name}>
                 {tabs.map((one) => (
                   <button key={one.tab} type="button" role="tab" aria-selected={tab === one.tab}

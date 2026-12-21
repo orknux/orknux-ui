@@ -436,25 +436,25 @@ export function IssuesList({ workspaceId, project }: IssuesListProps) {
 
   return (
       <section className={styles.card}>
-        <header className={styles.header}>
-          {project === undefined ? (
+        {project === undefined && (
+          <header className={styles.header}>
             <div className={styles.titleGroup}>
               <h1 className={styles.title}>{t('All issues')}</h1>
               <p className={styles.subtitle}>
                 {t('What is wrong with this workspace\'s work, and who is looking at it.')}
               </p>
             </div>
-          ) : <div />}
-          <button
-            type="button"
-            className={styles.create}
-            onClick={() => navigate(project === undefined ? `/workspace/${workspaceId}/issues/new` : `/workspace/${workspaceId}/issues/new?project=${project.id}`)}
-            data-testid="issue-new"
-          >
-            <img src={plusIcon} alt="" width={14} height={14} />
-            {t('New Issue')}
-          </button>
-        </header>
+            <button
+              type="button"
+              className={styles.create}
+              onClick={() => navigate(`/workspace/${workspaceId}/issues/new`)}
+              data-testid="issue-new"
+            >
+              <img src={plusIcon} alt="" width={14} height={14} />
+              {t('New Issue')}
+            </button>
+          </header>
+        )}
 
         <div className={styles.filters}>
           <div className={styles.tabs} role="group" aria-label={t('Filter by status')}>
