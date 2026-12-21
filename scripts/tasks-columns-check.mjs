@@ -75,6 +75,19 @@ const overrun = await page.evaluate(() => {
   return Math.max(0, ...[...bar.querySelectorAll('button, select, input')].map((one) => Math.round(one.getBoundingClientRect().right - edge)));
 });
 record(overrun === 0, `nothing in the filter bar runs past its edge (${overrun}px over)`);
+// And on a phone, where each filter row has to give way (Codex: 72 px over at 320).
+for (const narrow of [320, 360]) {
+  await page.setViewportSize({ width: narrow, height: 800 });
+  await page.waitForTimeout(400);
+  const over = await page.evaluate(() => {
+    const bar = document.querySelector('#task-status')?.closest('[class*="filterBar"]');
+    const edge = bar?.getBoundingClientRect().right ?? 0;
+    return bar ? Math.max(0, ...[...bar.querySelectorAll('button, select, input')].map((one) => Math.round(one.getBoundingClientRect().right - edge))) : null;
+  });
+  record(over === 0, `at ${narrow} px nothing in the filter bar runs past its edge (${over}px over)`);
+}
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.waitForTimeout(400);
 // On a phone the starter row keeps Start inside its card (Codex: 28 px past the window at 360).
 await page.setViewportSize({ width: 360, height: 800 });
 await page.waitForTimeout(500);

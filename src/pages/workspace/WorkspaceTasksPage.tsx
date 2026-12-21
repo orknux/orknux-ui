@@ -306,7 +306,7 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
           <span className={styles.selectWrapper}>
             <Select
               id="task-agent"
-              className={styles.sortSelect}
+              className={`${styles.sortSelect} ${styles.agentFilter}`}
               value={doer}
               onChange={(picked) => setDoer(String(picked))}
               chevron={false}

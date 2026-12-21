@@ -168,8 +168,11 @@
   width: 100%;
 }
 
-/* The agent filter is as wide as a name needs up to a point, not as wide as the longest agent there is. */
-#task-agent {
+/*
+ * The agent filter is as wide as a name needs up to a point, not as wide as the longest agent there is. A class:
+ * a CSS module scopes a bare #id as well, so `#task-agent` here matched nothing (server Codex).
+ */
+.agentFilter {
   max-width: 200px;
   text-overflow: ellipsis;
 }
@@ -181,7 +184,9 @@
 
 .sortRow {
   display: flex;
-  flex: none;
+  /* Gives way on a phone, so a filter never runs past the card (72 px over at 320 when it would not). */
+  flex: 0 1 auto;
+  min-width: 0;
   align-items: center;
   gap: var(--space-6);
 }
@@ -525,4 +530,19 @@
 
 .rowDelete:hover {
   text-decoration: underline;
+}
+
+/* Inside a filter row the select gives way too, down to what still reads. */
+.sortRow .selectWrapper {
+  min-width: 0;
+}
+
+.sortRow .sortSelect {
+  max-width: 100%;
+  min-width: 72px;
+}
+
+/* The agent filter keeps its 200 px cap inside the row as well: the rule above would otherwise lift it to the row's width. */
+.sortRow .agentFilter {
+  max-width: min(200px, 100%);
 }
