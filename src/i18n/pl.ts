@@ -5148,6 +5148,7 @@ export const PL: Record<string, string> = {
   "In ~/.codex/config.toml, with the token in the ORKNUX_TOKEN environment variable": "W ~/.codex/config.toml, z tokenem w zmiennej środowiskowej ORKNUX_TOKEN",
   "In ~/.cursor/mcp.json, with your token in place of orkx_…": "W ~/.cursor/mcp.json, z twoim tokenem w miejscu orkx_…",
   "In .vscode/mcp.json, with your token in place of orkx_…": "W .vscode/mcp.json, z twoim tokenem w miejscu orkx_…",
+  "In ~/.gemini/config/mcp_config.json, with your token in place of orkx_…": "W ~/.gemini/config/mcp_config.json, z twoim tokenem w miejscu orkx_…",
   "Any client that speaks MCP over HTTP: this address, and this header on every request": "Każdy klient MCP przez HTTP: ten adres i ten nagłówek w każdym żądaniu",
   "Copy it": "Skopiuj",
   'Clear the search (Escape)': 'Wyczyść wyszukiwanie (Escape)',

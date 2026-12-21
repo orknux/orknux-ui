@@ -94,6 +94,7 @@ if (shown) {
     codex: '[mcp_servers.orknux]',
     cursor: '"mcpServers"',
     vscode: '"servers"',
+    antigravity: '"serverUrl"',
     other: 'Authorization: Bearer',
   };
   for (const [key, said] of Object.entries(wants)) {
