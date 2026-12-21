@@ -30,7 +30,7 @@
  *
  * Three issues and a board are made for the check and removed at the end.
  */
-import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
+import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';
 
 const { browser, context, page, graphql } = await open({ viewport: { width: 1600, height: 1000 } });
 const marker = `zz-panel-${Date.now()}`;
@@ -205,9 +205,14 @@ try {
   const secondStatus = await statusOf(second.number);
   // The column beside it: with a panel open the board shows two columns, and a drag needs both ends on screen.
   const dragTo = statuses[statuses.findIndex((one) => one.key === secondStatus) + 1] ?? statuses[statuses.findIndex((one) => one.key === secondStatus) - 1];
+  const dropAt = await page.locator(`[data-board-column="${dragTo.key}"]`).boundingBox().catch(() => null);
+  await page.screenshot({ path: shot('board-issue-panel-before-drag.png') });
+  console.log('drag target', JSON.stringify(dropAt), 'window', JSON.stringify(page.viewportSize()));
   await card(second.number).dragTo(page.locator(`[data-board-column="${dragTo.key}"]`));
   await page.waitForFunction((label) => document.querySelector('[data-testid="board-issue-panel"] [data-testid="issue-status"]')?.textContent === label, dragTo.label, { timeout: 8000 }).catch(() => undefined);
-  record((await panel.getByTestId('issue-status').innerText()) === dragTo.label, `drag: a card moved to ${dragTo.key} while its panel is open, the panel says ${dragTo.label}`);
+  const saysAfterDrag = await panel.getByTestId('issue-status').innerText().catch(() => null);
+  const heldAfterDrag = await statusOf(second.number).catch(() => null);
+  record(saysAfterDrag === dragTo.label, `drag: a card moved to ${dragTo.key} while its panel is open, the panel says ${dragTo.label} (it says ${JSON.stringify(saysAfterDrag)}; the server holds ${heldAfterDrag})`);
   record((await panel.count()) === 1 && issueParam() === String(second.number), 'drag: and the panel stays open');
 
   // ---- the board beside the panel --------------------------------------------
