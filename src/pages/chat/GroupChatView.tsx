@@ -362,6 +362,12 @@ export function agentCount(count: number): string {
   return count === 1 ? tf('{count} agent', { count }, form) : tf('{count} agents', { count }, form);
 }
 
+/** "3 replies", in the plural form the language in force wants for the number. */
+export function replyCountText(count: number): string {
+  const form = new Intl.PluralRules(currentLanguage()).select(count);
+  return count === 1 ? tf('{count} reply', { count }, form) : tf('{count} replies', { count }, form);
+}
+
 /**
  * A notice as a sentence in the reader's language, built from its parts rather than read off the server's
  * English, which is the agents'. Several names are joined as the language joins a list.
@@ -485,6 +491,18 @@ function sameReaction(one: GroupChatReaction, other: GroupChatReaction): boolean
   return one.emoji === other.emoji && one.kind === other.kind && (one.kind === 'PERSON' ? one.username === other.username : one.agentId === other.agentId);
 }
 
+/**
+ * A message as it arrives - from the stream or from the answer to a send, whichever is first - put in its place.
+ * One already held is left alone, so the two cannot count a reply twice; a reply is counted on the message that
+ * opened its thread.
+ */
+function withMessage(held: GroupChatMessage[] | null, message: GroupChatMessage): GroupChatMessage[] {
+  if (held === null) return [message];
+  if (held.some((one) => one.index === message.index)) return held;
+  const counted = message.parentIndex === null ? held : held.map((one) => (one.index === message.parentIndex ? { ...one, replyCount: one.replyCount + 1 } : one));
+  return [...counted, message].sort((a, b) => a.index - b.index);
+}
+
 /** The messages with one reaction put on or taken back, as a `reaction` frame says; nothing moves for one already applied. */
 function withReaction(messages: GroupChatMessage[] | null, change: GroupChatReactionChange): GroupChatMessage[] | null {
   if (messages === null) return messages;
@@ -598,6 +616,11 @@ function useFollowingLog(id: string | null) {
 export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewProps) {
   const [group, setGroup] = useState<GroupChat | null>(null);
   const [messages, setMessages] = useState<GroupChatMessage[] | null>(null);
+  /** The thread open beside the channel, by the place of the message that opened it; a channel's only. */
+  const [thread, setThread] = useState<number | null>(null);
+  const [threadDraft, setThreadDraft] = useState('');
+  const [threadSending, setThreadSending] = useState(false);
+  const threadInput = useRef<HTMLTextAreaElement | null>(null);
   /** What happened in it - who was added, who left, a rename - drawn between the messages where it happened. */
   const [happened, setHappened] = useState<GroupChatNotice[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -753,6 +776,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setReplyingTo(null);
     setFlashing(null);
     setAnswers([]);
+    setThread(null);
+    setThreadDraft('');
     let live = true;
     Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
       .then(([held, said, notices]) => {
@@ -807,11 +832,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             {
               onState: (now) => setWorking(now),
               onMessage: (message) => {
-                setMessages((held) => {
-                  if (held === null) return [message];
-                  if (held.some((one) => one.index === message.index)) return held;
-                  return [...held, message].sort((a, b) => a.index - b.index);
-                });
+                setMessages((held) => withMessage(held, message));
                 if (document.visibilityState === 'visible') void markGroupChatRead(groupId).catch(() => undefined);
                 // A person writing fills the agents' allowance again: what was held back is not any more.
                 if (message.username !== null) setHeld([]);
@@ -1003,8 +1024,20 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     };
   }, [addOpen]);
 
-  /** Scrolls to the message at [index] and flashes it; nothing where it is not on the page. */
+  /** Scrolls to the message at [index] and flashes it; nothing where it is not on the page. A reply in a thread opens its thread at it. */
   const jumpTo = useCallback((index: number) => {
+    const parent = messagesRef.current?.find((one) => one.index === index)?.parentIndex ?? null;
+    if (parent !== null) {
+      setThread(parent);
+      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+      setFlashing(index);
+      flashTimer.current = window.setTimeout(() => setFlashing(null), FLASH_MS);
+      // Once the panel is drawn.
+      window.setTimeout(() => {
+        document.querySelector<HTMLElement>(`[data-testid="group-chat-thread-message"][data-index="${index}"]`)?.scrollIntoView({ block: 'nearest' });
+      }, 50);
+      return;
+    }
     const row = log.current?.querySelector<HTMLElement>(`[data-testid="group-chat-message"][data-index="${index}"]`);
     if (row === null || row === undefined) return;
     // Left alone, the conversation would put itself back at its end the moment what is drawn changes.
@@ -1032,6 +1065,14 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     const timer = window.setTimeout(() => jumpTo(Number(wanted)), 50);
     return () => window.clearTimeout(timer);
   }, [ready, groupId, jumpTo]);
+
+  /** Opens the thread of the message at [index] beside the channel, with the caret in its box. */
+  function openThread(index: number) {
+    setThread(index);
+    setMoreOn(null);
+    setPicking(null);
+    window.setTimeout(() => threadInput.current?.focus(), 0);
+  }
 
   /** Makes the next message an answer to [message]: it is quoted above the box, and the caret goes there. */
   function startReply(message: GroupChatMessage) {
@@ -1369,6 +1410,25 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     }
   }
 
+  /** Says what is typed in the thread panel as a reply under the message the thread is of. */
+  async function sendThread() {
+    const text = threadDraft.trim();
+    if (thread === null || text === '' || threadSending) return;
+    setThreadSending(true);
+    setError(null);
+    try {
+      const said = await sendGroupChatMessage(groupId, text, null, [], thread);
+      setThreadDraft((now) => (now.trim() === text ? '' : now));
+      if (threadInput.current !== null) threadInput.current.style.height = '';
+      setMessages((held) => withMessage(held, said));
+      onChangedRef.current();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not send that.'));
+    } finally {
+      setThreadSending(false);
+    }
+  }
+
   function onKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
     /*
      * One menu is open at a time - the slash commands, the skills, or @ - and while one is, the arrows,
@@ -1496,7 +1556,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
 
   const people = members.filter((one) => one.kind === 'PERSON');
   const agentsIn = members.filter((one) => one.kind === 'AGENT');
-  const seen = seenAt(reads, messages, me);
+  // The channel's own messages: a reply in a thread is drawn in its panel, and receipts and notices are placed among these.
+  const channelMessages = messages.filter((one) => one.parentIndex === null);
+  const seen = seenAt(reads, channelMessages, me);
   /*
    * What the viewer steps through: the pictures of what is being written when one of those is open, and
    * otherwise the pictures of the whole channel - arrowing out of one row into the other would be a surprise.
@@ -1508,7 +1570,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   return (
     <MemberFaces.Provider value={faces}>
     {/* The same two boxes a direct message is drawn in, so the bar, the column and the composer land where they do there. */}
-    <div className={chat.chatRow}>
+    <div className={`${chat.chatRow} ${styles.threadRow}`}>
     <div
       className={`${chat.chat} ${styles.page}`}
       data-testid="group-chat"
@@ -1600,12 +1662,31 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         {messages.length === 0 && group.direct && (
           <p className={styles.empty}>{tf('Nothing has been said yet. Whatever you write here only {name} reads.', { name: group.title })}</p>
         )}
-        {messages.map((message) => {
-          const before = happened.filter((one) => one.index === message.index);
+        {/* A reply is drawn in its thread's panel, not among the channel's own messages. */}
+        {channelMessages.map((message, at) => {
+          // A notice placed at a reply's place is drawn before the next message of the channel, not lost with the reply.
+          const previous = at === 0 ? -1 : channelMessages[at - 1].index;
+          const before = happened.filter((one) => one.index > previous && one.index <= message.index);
           const mine = message.username === me;
           const forMe = !mine && (names(message.content, me) || reachedMe(message, me));
           const reachedLine = reachedSentence(message);
           const when = message.at === null ? null : formatAt(new Date(message.at), { hour: '2-digit', minute: '2-digit' });
+          // Threads are a channel's: a direct conversation is one line of talk and draws no way into one. One's own message has it too.
+          const threadButton = group.direct ? null : (
+            <button
+              type="button"
+              className={thread === message.index ? styles.reactButtonOpen : styles.reactButton}
+              aria-label={t('Reply in thread')}
+              title={t('Reply in thread')}
+              data-testid="group-chat-thread-reply"
+              onClick={() => openThread(message.index)}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                <path d="M5 6h6M5 8.2h4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+              </svg>
+            </button>
+          );
           // The reaction menu, under the text at its right edge - on other people's messages only: nobody reacts to their own (alice, #60).
           const reactAnchor = (
           <div className={mine ? styles.reactAnchorMine : styles.reactAnchor} data-reaction-picker="" data-more-menu="">
@@ -1622,6 +1703,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 <path d="M2.5 7.2h6.2c2.6 0 4.8 1.9 4.8 4.6v1" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
               </svg>
             </button>
+            {threadButton}
             <button
               type="button"
               className={picking?.index === message.index ? styles.reactButtonOpen : styles.reactButton}
@@ -1676,6 +1758,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 <button type="button" role="menuitem" className={styles.menuItem} data-testid="group-chat-more-reply" onClick={() => startReply(message)}>
                   {t('Reply')}
                 </button>
+                {!group.direct && (
+                  <button type="button" role="menuitem" className={styles.menuItem} data-testid="group-chat-more-thread" onClick={() => openThread(message.index)}>
+                    {t('Reply in thread')}
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"
@@ -1717,7 +1804,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   <div className={chat.userLine}>
                     <span className={chat.userAvatar} aria-hidden="true">{initialsOf(message.authorName)}</span>
                     {/* What was said above what came with it, as everybody else is shown it: side by side, a caption was squeezed to a few words a line on a phone. */}
-                    <div className={styles.ownStack} data-testid="group-chat-own-stack">
+                    <div className={`${styles.ownStack} ${styles.ownThreadHolder}`} data-testid="group-chat-own-stack">
+                    {/* Nobody reacts to their own message or quotes it, but anybody may start a thread under it: out of the flow, so it takes no width from the bubble. */}
+                    {threadButton !== null && <div className={styles.ownThreadAnchor}>{threadButton}</div>}
                     {/* No bubble for a picture sent alone: an empty one was drawn beside it (#65). */}
                     {(message.content !== '' || message.quote != null) && (
                       <div className={chat.userBubble} data-testid="group-chat-text">
@@ -1767,19 +1856,28 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               </p>
             )}
             <ReactionChips reactions={message.reactions} mine={mine} me={me} onToggle={(emoji, on) => void react(message.index, emoji, on)} />
+            {!group.direct && message.replyCount > 0 && (
+              <button
+                type="button"
+                className={mine ? styles.threadLinkMine : styles.threadLink}
+                data-testid="group-chat-thread-link"
+                data-index={message.index}
+                onClick={() => openThread(message.index)}
+              >{replyCountText(message.replyCount)}</button>
+            )}
             <SeenBy reads={seen.get(message.index) ?? []} mine={mine} me={me} />
             </FragmentWithFailures>
           );
         })}
         {/* What happened after the last thing said - or everything that happened, in a channel nothing has been said in. */}
         {happened
-          .filter((one) => !messages.some((message) => message.index === one.index))
+          .filter((one) => one.index > (channelMessages[channelMessages.length - 1]?.index ?? -1))
           .map((one) => (
             <NoticeLine key={`notice:${one.id}`} notice={one} />
           ))}
         {messages.length === 0 && !group.direct && happened.length > 0 && <p className={styles.hint}>{t('Name an agent with @ to have it answer.')}</p>}
         {failures
-          .filter((one) => one.after === null || !messages.some((message) => message.index === one.after))
+          .filter((one) => one.after === null || !channelMessages.some((message) => message.index === one.after))
           .map((one) => (
             <FailureRow key={one.id} failure={one} />
           ))}
@@ -2237,6 +2335,82 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         }}
       />
     </div>
+    {thread !== null && !group.direct && (
+      <aside className={styles.threadPanel} data-testid="group-chat-thread" aria-label={t('Thread')}>
+        <header className={styles.threadHeader}>
+          <h3 className={styles.threadTitle}>{t('Thread')}</h3>
+          <span className={styles.threadWhere}>{group.title}</span>
+          <button type="button" className={styles.threadClose} aria-label={t('Close thread')} title={t('Close thread')} data-testid="group-chat-thread-close" onClick={() => setThread(null)}>&times;</button>
+        </header>
+        <div className={styles.threadLog} data-testid="group-chat-thread-messages">
+          {messages.filter((one) => one.index === thread || one.parentIndex === thread).map((one) => {
+            const forMe = one.username !== me && (names(one.content, me) || reachedMe(one, me));
+            return (
+              <div
+                key={one.index}
+                className={`${styles.threadMessage} ${one.index === thread ? styles.threadRoot : ''} ${forMe ? styles.forMe : ''} ${flashing === one.index ? styles.flash : ''}`}
+                data-testid="group-chat-thread-message"
+                data-index={one.index}
+                data-root={one.index === thread ? 'true' : undefined}
+              >
+                <div className={styles.threadByline}>
+                  {one.agentId !== null ? (
+                    <AgentAvatar className={styles.threadAvatar} {...(faces.get(one.agentId) ?? {})} />
+                  ) : (
+                    <span className={styles.threadAvatar} aria-hidden="true">{initialsOf(one.authorName)}</span>
+                  )}
+                  <span className={styles.threadAuthor}>{one.authorName}</span>
+                  {one.at !== null && <span className={styles.threadTime}>{formatAt(new Date(one.at), { hour: '2-digit', minute: '2-digit' })}</span>}
+                </div>
+                {one.quote != null && <QuoteCard quote={one.quote} me={me} onOpen={jumpTo} />}
+                {one.content !== '' && (
+                  <div className={`${styles.markdownText} ${styles.threadText}`}><Markdown mentions={marks}>{one.content}</Markdown></div>
+                )}
+                <MessageFiles files={one.attachments ?? []} side="assistant" onOpen={setPreviewId} />
+                <ReactionChips reactions={one.reactions} mine={one.username === me} me={me} onToggle={(emoji, on) => void react(one.index, emoji, on)} />
+              </div>
+            );
+          })}
+        </div>
+        {/* The channel's own composer box, so the two boxes sit level and read as the same control. */}
+        <form
+          className={`${chat.composer} ${styles.threadComposer}`}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void sendThread();
+          }}
+        >
+          <div className={chat.composerBox}>
+            <textarea
+              ref={threadInput}
+              className={`${chat.composerInput} ${styles.threadInput}`}
+              value={threadDraft}
+              rows={1}
+              placeholder={t('Reply in thread')}
+              aria-label={t('Reply in thread')}
+              data-testid="group-chat-thread-input"
+              onChange={(event) => {
+                setThreadDraft(event.target.value);
+                // A line at a time, up to a few, then it scrolls: the panel's messages keep the room.
+                const box = event.target;
+                box.style.height = 'auto';
+                box.style.height = `${Math.min(box.scrollHeight, 160)}px`;
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setThread(null);
+                } else if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault();
+                  void sendThread();
+                }
+              }}
+            />
+            <button type="submit" className={chat.sendButton} disabled={threadSending || threadDraft.trim() === ''} data-testid="group-chat-thread-send">{t('Send')}</button>
+          </div>
+        </form>
+      </aside>
+    )}
     </div>
     </MemberFaces.Provider>
   );

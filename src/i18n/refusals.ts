@@ -37,6 +37,7 @@ const PL: Record<string, string> = {
   GroupChatLastPerson: 'Ostatnia osoba nie może opuścić czatu grupowego; zamiast tego usuń go',
   GroupChatNotDeletable: 'Czat grupowy może usunąć tylko osoba, która go założyła, albo administrator przestrzeni roboczej',
   GroupChatsShownInvalid: 'Liczba wyświetlanych czatów grupowych musi być między {least} a {most}',
+  DirectChatNoThreads: 'Rozmowa bezpośrednia nie ma wątków; pisz w samej rozmowie',
   DirectChatWithYourself: 'Rozmowę bezpośrednią prowadzi się z kimś innym',
   DirectChatPeopleFixed: 'Rozmowa bezpośrednia jest między jej dwiema osobami; aby dołączyć kogoś jeszcze, załóż kanał',
   DirectChatNotRenamable: 'Rozmowa bezpośrednia nosi imię osoby, z którą jest prowadzona, i nie można zmienić jej nazwy',

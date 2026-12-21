@@ -627,6 +627,19 @@ the ones from before they came. They are not messages: they never count as
 unread and never wake an agent. An agent does read them, among the messages,
 when something else has it answer - that is how it knows who is there.
 
+**Reply in a thread.** Point at a message in a channel and choose **Reply in thread**: a panel opens beside
+the channel with that message, its replies and a box to answer in. A reply stays out of the channel's own
+messages; under the message that opened the thread the channel says how many replies it has, and clicking that
+opens the thread again. A thread is one level: replying to a reply adds to the same thread. An agent named
+with **@** in a thread answers in it, and reads only that thread with the last few messages of the channel
+before it, so it knows what the thread is about; an agent set to reply *When it judges it should* judges a
+thread's replies the same way. An agent asked in the channel itself reads the channel's own messages, not
+the threads under them. Replies count as unread like any message, and whoever opened a thread or replied in
+it is told on the bell when somebody else replies there - unless the reply names them, quotes them or makes
+an @all, which tells them already. A bell that points at a reply opens its thread. **Reply** is something
+else: it quotes a message in the channel itself, and a reply in a thread may quote one as well. A direct
+conversation has no threads.
+
 ## Talking to a person
 
 **A chat can be with a colleague rather than an agent.** The list a new chat

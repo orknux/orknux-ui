@@ -4352,6 +4352,12 @@ export const TESTS = [
      */
   },
   {
+    name: 'group-chat-thread-check',
+    what: "threads in channels: Reply in thread on a channel's message opens a panel with it; a reply is drawn there and not among the channel's messages, counted under the message and live on a second page, a reply to a reply stays in the thread, the panel measured at 1280, 1600 and a 390 phone (inside the window, beside the messages or over the whole channel on a phone, nothing running past its edge), and a direct conversation has no such action and refuses a reply",
+    needs: ['workspace'],
+    /* Makes its own channel and, for the direct half, a second person; no model. */
+  },
+  {
     name: 'person-chat-check',
     what: "person-to-person chats: the new chat's picker offers people beside agents, each row tagged, and choosing one opens a direct conversation under Chats that the other person sees live and that choosing them again reopens",
     needs: ['workspace'],

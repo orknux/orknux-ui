@@ -1039,6 +1039,8 @@
 
 .reactAnchor,
 .reactAnchorMine {
+  display: flex;
+  gap: var(--space-4);
   position: absolute;
   top: -10px;
   z-index: 15;
@@ -1484,4 +1486,213 @@ button.quoteBody:focus-visible {
   align-items: flex-end;
   min-width: 0;
   max-width: 100%;
+}
+
+/* ---- Threads in channels (#7): the panel beside the channel, and the count under a message that opened one ---- */
+
+/* What the Reply in thread button on one's own message hangs from. */
+.ownThreadHolder {
+  position: relative;
+}
+
+/*
+ * Under one's own bubble at its left edge, out of the flow: in the row beside the face it took its width from the
+ * bubble on a phone, and the right edge under the bubble is the reaction chips', the reply count's and the receipts'.
+ */
+.ownThreadAnchor {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 1;
+  margin-top: var(--space-2);
+}
+
+/* The row the channel and its thread panel share; positioned, so on a phone the panel can cover the channel. */
+.threadRow {
+  position: relative;
+}
+
+.threadPanel {
+  display: flex;
+  flex: 0 0 380px;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.threadHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  padding: var(--space-12) var(--space-16);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.threadTitle {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+/* Which channel it is in, after the title, cut short rather than pushing Close off the edge. */
+.threadWhere {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.threadClose {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-4);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.threadClose:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.threadLog {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-height: 0;
+  padding: var(--space-16);
+  overflow-y: auto;
+  /* The reaction chips under a message here sit under it, not tucked up into the log's gap. */
+  --log-gap: var(--space-8);
+}
+
+.threadMessage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-4);
+}
+
+/* The message the thread hangs under is set apart from its replies. */
+.threadRoot {
+  padding-bottom: var(--space-16);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.threadByline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.threadAvatar {
+  display: inline-flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.threadAuthor {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.threadTime {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+/* The words line up under the author's name, past the face. */
+.threadText {
+  padding-left: calc(24px + var(--space-8));
+}
+
+/* The channel's composer, with the panel's narrower sides. */
+.threadComposer {
+  padding-right: var(--space-16);
+  padding-left: var(--space-16);
+}
+
+.threadInput {
+  resize: none;
+  overflow-y: auto;
+}
+
+.threadLink,
+.threadLinkMine {
+  align-self: flex-start;
+  /* Under the message, as the reaction chips are: all but 4px of the log's gap taken back. */
+  margin-top: calc(var(--space-4) - var(--log-gap, var(--space-24)));
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-accent-brand);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.threadLink {
+  margin-left: calc(32px + var(--space-16));
+}
+
+.threadLinkMine {
+  align-self: flex-end;
+}
+
+.threadLink:hover,
+.threadLinkMine:hover {
+  text-decoration: underline;
+}
+
+/* Too narrow for two columns: the thread covers the channel until it is closed. */
+@media (max-width: 900px) {
+  .threadPanel {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    border-left: 0;
+  }
+
+  /*
+   * The channel's box puts its field on a line of its own on a phone, to leave its row of buttons room; the
+   * thread's has Send alone, which fits beside the field.
+   */
+  .threadComposer > * {
+    flex-wrap: nowrap;
+  }
+
+  .threadComposer .threadInput {
+    flex: 1 0 0;
+    order: 0;
+  }
 }

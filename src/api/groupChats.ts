@@ -83,6 +83,10 @@ export interface GroupChatMessage {
   groupMention?: GroupMention | null;
   /** Who that mention reached when it was said; empty where it made none. */
   reached?: GroupChatReached[];
+  /** Where it is a reply in a thread: the place of the message that opened it. Null on a message of the channel itself. */
+  parentIndex: number | null;
+  /** How many replies the thread this message opened holds; nought on a reply. */
+  replyCount: number;
 }
 
 /**
@@ -152,12 +156,15 @@ const GROUP_FIELDS =
 const REACTION_FIELDS = 'emoji kind username agentId name at';
 const QUOTE_FIELDS = 'index username agentId authorName text at deleted';
 const ATTACHMENT_FIELDS = 'id filename contentType sizeBytes';
-const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} } quote { ${QUOTE_FIELDS} } attachments { ${ATTACHMENT_FIELDS} } groupMention reached { kind username agentId name }`;
+const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} } quote { ${QUOTE_FIELDS} } attachments { ${ATTACHMENT_FIELDS} } groupMention reached { kind username agentId name } parentIndex replyCount`;
 
 /** A message as this page holds it: one from a frame or an older answer may come without its reactions. */
 function withReactions(message: GroupChatMessage): GroupChatMessage {
   return {
     ...message,
+    // Absent from a frame of a server before threads: a message of the channel, with no replies yet.
+    parentIndex: message.parentIndex ?? null,
+    replyCount: message.replyCount ?? 0,
     reactions: (message.reactions ?? []).map((one) => ({ ...one, agentId: one.agentId === null ? null : String(one.agentId) })),
     // A frame carries ids as numbers and an answer as strings; the page holds them as strings, as a chat's files are.
     attachments: (message.attachments ?? []).map((one) => ({ ...one, id: String(one.id) })),
@@ -349,10 +356,14 @@ export async function sendGroupChatMessage(
   replyTo: number | null = null,
   /** Files uploaded to this channel with [uploadGroupChatAttachments]; they go with the message, which may then have no words. */
   attachmentIds: string[] = [],
+  /** A message of the channel whose thread this is a reply in - a channel's only. Not [replyTo], which quotes. */
+  parentIndex: number | null = null,
 ): Promise<GroupChatMessage> {
+  // parentIndex is sent only when there is one, so a plain message is the same request it always was.
+  const threaded = parentIndex !== null;
   const data = await graphql<{ sendGroupChatMessage: GroupChatMessage }>(
-    `mutation SendGroupChatMessage($id: ID!, $text: String!, $replyTo: Int, $attachmentIds: [ID!]) { sendGroupChatMessage(id: $id, text: $text, replyTo: $replyTo, attachmentIds: $attachmentIds) { ${MESSAGE_FIELDS} } }`,
-    { id, text, replyTo, attachmentIds },
+    `mutation SendGroupChatMessage($id: ID!, $text: String!, $replyTo: Int, $attachmentIds: [ID!]${threaded ? ', $parentIndex: Int' : ''}) { sendGroupChatMessage(id: $id, text: $text, replyTo: $replyTo, attachmentIds: $attachmentIds${threaded ? ', parentIndex: $parentIndex' : ''}) { ${MESSAGE_FIELDS} } }`,
+    threaded ? { id, text, replyTo, attachmentIds, parentIndex } : { id, text, replyTo, attachmentIds },
   );
   return withReactions(data.sendGroupChatMessage);
 }
