@@ -6276,4 +6276,12 @@ export const PL: Record<string, string> = {
   "Comment by {by}": "Komentarz: {by}",
   "ok": "ok",
   "skipped": "pominięta",
+
+  "{name} has it since {when}.": "{name} ma to od {when}.",
+  "Could not claim the issue.": "Nie udało się przejąć zgłoszenia.",
+  "Claiming…": "Przejmowanie…",
+  "Claim": "Przejmij",
+  "These look similar": "Te wyglądają podobnie",
+  "Open one of them instead, or file this anyway if it is a different thing.": "Otwórz jedno z nich zamiast tego albo zgłoś to mimo wszystko, jeśli to coś innego.",
+  "Post the tracker here: a claim, a filing and a status change": "Wysyłaj tu wpisy z trackera: przejęcie, zgłoszenie i zmianę statusu",
 };

@@ -1049,9 +1049,27 @@ a.ghost {
 .cardPanel .side > [data-testid='issue-ai'],
 .cardPanel .side > [data-testid='issue-tasks'] {
   grid-column: 1 / -1;
-=======
+}
+
 /* The project's key before the number: ORK #28. */
 .projectKey {
   margin-right: var(--space-4);
   font-family: var(--font-mono);
+}
+
+/* The open issues that look like the one being filed: a notice, not a block. */
+.similar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-12);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font-size: var(--text-sm);
+}
+
+.similar ul {
+  margin: 0;
+  padding-left: var(--space-16);
 }
