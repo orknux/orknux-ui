@@ -159,7 +159,7 @@ try {
     const words = reply?.querySelector('p')?.getBoundingClientRect();
     return chip && words ? { offset: Math.round(chip.left - words.left), below: Math.round(chip.top - words.bottom) } : null;
   }, fromMate.index);
-  record(lined !== null && Math.abs(lined.offset) <= 1 && lined.below >= 0, `a reaction given to somebody's reply starts under its first word (${JSON.stringify(lined)})`);
+  record(lined !== null && Math.abs(lined.offset) <= 1 && lined.below >= 6, `a reaction given to somebody's reply starts under its first word, with room above it (${JSON.stringify(lined)})`);
   await page.screenshot({ path: shot('group-chat-thread-reaction.png') });
   const theirs = await mateSays('a message of mine in the channel');
   await page.waitForSelector(`[data-testid="group-chat-message"][data-index="${theirs.index}"]`, { timeout: 10_000 });
