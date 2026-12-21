@@ -13,6 +13,7 @@ const note = (id, unread) => ({
 });
 
 let read = false;
+let opened = null;
 
 try {
   await page.route('**/graphql', async (route) => {
@@ -22,8 +23,12 @@ try {
       read = true;
       return answer({ readMyNotifications: 1 });
     }
-    if (asked.includes('myNotificationCount')) return answer({ myNotificationCount: read ? 0 : 1 });
-    if (asked.includes('myNotifications(')) return answer({ myNotifications: [note('901', !read), note('902', false)] });
+    if (asked.includes('readMyNotification(')) {
+      opened = JSON.parse(asked).variables.id;
+      return answer({ readMyNotification: true });
+    }
+    if (asked.includes('myNotificationCount')) return answer({ myNotificationCount: read || opened !== null ? 0 : 1 });
+    if (asked.includes('myNotifications(')) return answer({ myNotifications: [note('901', !read && opened === null), note('902', false)] });
     return route.continue();
   });
   const items = page.getByTestId('chat-sidebar-notification-item');
@@ -62,6 +67,16 @@ try {
   record((await mark.count()) === 0, 'and the button with nothing left to mark');
   await page.getByTestId('chat-notifications-unread').click();
   record((await items.count()) === 0, 'and Unread is empty');
+
+  // One opened on its own is read too, and says so to the server (alice #1176).
+  read = false;
+  await page.goto(`${BASE}/chat`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('chat-sidebar-tab-notifications').click({ timeout: 25_000 });
+  await items.first().waitFor({ timeout: 10_000 });
+  await items.first().click();
+  await page.waitForTimeout(800);
+  record(opened === '901' && (await items.count()) === 0, `pressing one marks it read, and it leaves Unread (${opened})`);
+  record((await page.getByRole('button', { name: /Notifications, \d+ waiting/ }).count()) === 0, 'and the bell counts one less');
 } catch (cause) {
   record(false, `the check stopped: ${cause?.message ?? cause}`);
 } finally {

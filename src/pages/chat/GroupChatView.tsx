@@ -1,7 +1,7 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatAt, moment } from '../../session/timeZone';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import {
   addGroupChatAgent,
@@ -725,6 +725,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
    * page is left, as the failed turn of a one-to-one chat is, rather than fading like a note.
    */
   const [failures, setFailures] = useState<{ id: number; agentId: string; name: string; reason: string; after: number | null }[]>([]);
+  const place = useLocation();
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   /** What is going with the message being written: uploaded to this channel already, and not yet sent. */
@@ -1203,13 +1204,14 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   // Opened at a message - from the bell, or a link - it is scrolled to once, as soon as it is drawn.
   useEffect(() => {
     if (!ready) return;
-    const wanted = new URLSearchParams(window.location.search).get('message');
-    const key = `${groupId}:${wanted ?? ''}`;
+    const wanted = new URLSearchParams(place.search).get('message');
+    // Each time it is asked for, not each message once: the channel may be open already, and the reader scrolled away since.
+    const key = `${groupId}:${wanted ?? ''}:${place.key}`;
     if (wanted === null || openedAt.current === key || !/^\d+$/.test(wanted)) return;
     openedAt.current = key;
     const timer = window.setTimeout(() => jumpTo(Number(wanted)), 50);
     return () => window.clearTimeout(timer);
-  }, [ready, groupId, jumpTo]);
+  }, [ready, groupId, jumpTo, place.search, place.key]);
 
   /** Opens the thread of the message at [index] beside the channel, with the caret in its box. */
   function openThread(index: number) {

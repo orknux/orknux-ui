@@ -63,8 +63,14 @@ export async function fetchNotificationCount(): Promise<number> {
   return data.myNotificationCount;
 }
 
-/** Said on the window once they are read, wherever that was done: the bell and the chat page's list each hold a copy. */
+/** Said on the window once they are read, wherever that was done: the bell and the chat page's list each hold a copy. Its detail is the one that was, or none for all of them. */
 export const NOTIFICATIONS_READ = 'orknux:notifications-read';
+
+/** Says one has been opened, which leaves the rest waiting. A server older than this has no such thing, and it stays unread there. */
+export async function readNotification(id: string): Promise<void> {
+  await graphql<{ readMyNotification: boolean }>(`mutation ($id: ID!) { readMyNotification(id: $id) }`, { id });
+  window.dispatchEvent(new CustomEvent(NOTIFICATIONS_READ, { detail: id }));
+}
 
 /** Says they have been seen. Separate from reading them, or the count would never show. */
 export async function readNotifications(): Promise<number> {

@@ -157,7 +157,7 @@ import { NewGroupChatDialog } from './NewGroupChatDialog';
 import { ImportClaudeChatDialog } from './ImportClaudeChatDialog';
 import { fetchDirectChats, fetchGroupChat, fetchGroupChatCandidates, fetchGroupChats, startDirectChat } from '../../api/groupChats';
 import type { GroupChat } from '../../api/groupChats';
-import { fetchNotifications, NOTIFICATIONS_READ, readNotifications, type Notification as AppNotification } from '../../api/notifications';
+import { fetchNotifications, NOTIFICATIONS_READ, readNotification, readNotifications, type Notification as AppNotification } from '../../api/notifications';
 import { formatAt } from '../../session/timeZone';
 import { matches, useSendNowShortcut } from '../../session/shortcut';
 
@@ -274,6 +274,9 @@ const MODEL_ENTRY = 'model:';
 /** Past this many rows, the picker's agents and people each get a heading. */
 const PICKER_HEADINGS_FROM = 8;
 
+/** How wide the picker is drawn where there is room; `.picker` in the stylesheet. */
+const PICKER_WIDTH = 560;
+
 /** The picker's entry for "My Claude Code"; never an agent's id, which are numbers. */
 const CLAUDE_CODE_ENTRY = 'claude-code';
 
@@ -373,7 +376,10 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [markFailed, setMarkFailed] = useState(false);
   // Read here or from the bell: either way none of these is unread any more.
   useEffect(() => {
-    const read = () => setChatNotifications((held) => held?.map((note) => ({ ...note, unread: false })) ?? null);
+    const read = (event: Event) => {
+      const one = (event as CustomEvent<string | null>).detail ?? null;
+      setChatNotifications((held) => held?.map((note) => (one === null || note.id === one ? { ...note, unread: false } : note)) ?? null);
+    };
     window.addEventListener(NOTIFICATIONS_READ, read);
     return () => window.removeEventListener(NOTIFICATIONS_READ, read);
   }, []);
@@ -474,6 +480,27 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const [pickerFit, setPickerFit] = useState<{ maxWidth: number; transform: string } | undefined>(undefined);
+  /*
+   * Kept inside the conversation. The panel hangs from the right edge of the name it belongs to, and in a window that
+   * is not wide, or under a short title, that is less than its width from the side list: it ran under the list and the
+   * names were cut off (alice #1174).
+   */
+  useLayoutEffect(() => {
+    if (!pickerOpen) return undefined;
+    const fit = () => {
+      const area = pickerRef.current?.closest('[data-chat-column]')?.getBoundingClientRect();
+      const bar = pickerRef.current?.getBoundingClientRect();
+      if (area === undefined || bar === undefined) return;
+      const room = area.width - 16;
+      const left = bar.right - Math.min(PICKER_WIDTH, room);
+      const shift = Math.max(0, Math.round(area.left + 8 - left));
+      setPickerFit({ maxWidth: Math.round(room), transform: `translateX(${shift}px)` });
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [pickerOpen]);
   const [pickerSearch, setPickerSearch] = useState('');
   /** The agents and models this browser pinned to the top of the picker. */
   const pins = usePinnedAnswerers();
@@ -4675,6 +4702,7 @@ ${named}`;
               data-testid="chat-sidebar-notification-item"
               onClick={() => {
                 if (note.link) navigate(note.link);
+                if (note.unread) readNotification(note.id).catch(() => undefined);
               }}
             >
               <span className={styles.notifHead}>
@@ -5074,6 +5102,7 @@ ${named}`;
         */}
         <div
           className={styles.chat}
+          data-chat-column=""
           onDragOver={(event) => {
             if (!event.dataTransfer.types.includes('Files')) return;
             event.preventDefault();
@@ -5206,7 +5235,7 @@ ${named}`;
                 which put a row nobody made on the Agents list for each.
               */}
               {pickerOpen && (
-                <div className={styles.picker}>
+                <div className={styles.picker} style={pickerFit} data-testid="chat-picker-panel">
                   <div className={styles.pickerSearch}>
                     <img src={searchIcon} alt="" width={14} height={14} />
                     <input

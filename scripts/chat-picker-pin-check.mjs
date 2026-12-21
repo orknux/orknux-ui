@@ -49,6 +49,24 @@ try {
     await page.locator('#chat-composer').waitFor({ state: 'visible', timeout: 20_000 });
     await openPicker();
 
+    // Inside the conversation at every width: it ran under the side list, the names cut off (alice #1174).
+    for (const [width, height] of [[1440, 900], [1100, 900], [860, 900], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(300);
+      const fit = await page.evaluate(() => {
+        const panel = document.querySelector('[data-testid="chat-picker-panel"]')?.getBoundingClientRect();
+        const column = document.querySelector('[data-chat-column]').getBoundingClientRect();
+        if (!panel) return null;
+        const row = document.querySelector('[data-picker-entry]').getBoundingClientRect();
+        const top = document.elementFromPoint(row.left + 4, row.top + row.height / 2);
+        return { left: Math.round(panel.left - column.left), right: Math.round(column.right - panel.right), width: Math.round(panel.width), seen: top?.closest('[data-testid="chat-picker-panel"]') != null };
+      });
+      record(fit !== null && fit.left >= 0 && fit.right >= 0 && fit.seen, `at ${width} px the picker lies inside the conversation, its names in sight (${JSON.stringify(fit)})`);
+      if (width === 860) await page.screenshot({ path: 'scripts/suite/shots/chat-picker-860.png' });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(300);
+
     const before = await rowIds();
     // The last agent in the list: pinning it has to move it, so something is seen to happen.
     const target = before.filter((id) => /^\d+$/.test(id ?? '')).at(-1);

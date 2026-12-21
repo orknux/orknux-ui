@@ -80,6 +80,33 @@ try {
   await page.waitForTimeout(800);
   const sent = await where();
   record(sent !== null && sent.count >= 43 && sent.gap <= 2, `one's own message is followed to the end (${JSON.stringify(sent)})`);
+
+  // A notification of a message in the channel already open goes to it, and again when it is pressed again (alice #1176).
+  await page.route('**/graphql', async (route) => {
+    const asked = route.request().postData() ?? '';
+    if (asked.includes('readMyNotification(')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { readMyNotification: true } }) });
+    if (!asked.includes('myNotifications(')) return route.continue();
+    const note = { id: '9001', workspaceId: WORKSPACE, issueNumber: null, issueTitle: null, taskId: null, taskTitle: null, kind: 'NOTE', actor: 'Somebody', says: 'mentioned you', at: new Date().toISOString(), unread: true, link: `/chat/group/${id}?message=3` };
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { myNotifications: [note] } }) });
+  });
+  await page.getByTestId('chat-sidebar-tab-notifications').click();
+  const note = page.getByTestId('chat-sidebar-notification-item').first();
+  const inSight = () => page.evaluate((selector) => {
+    const log = document.querySelector(selector).getBoundingClientRect();
+    const row = document.querySelector('[data-testid="group-chat-message"][data-index="3"]').getBoundingClientRect();
+    return row.top >= log.top && row.bottom <= log.bottom;
+  }, LOG);
+  const before = await inSight();
+  await note.click();
+  await page.waitForTimeout(1500);
+  record(!before && (await inSight()), 'a notification pressed in the channel it is about scrolls to its message');
+  await page.mouse.move((box?.x ?? 400) + (box?.width ?? 400) / 2, (box?.y ?? 300) + (box?.height ?? 300) / 2);
+  for (let n = 0; n < 8; n += 1) await page.mouse.wheel(0, 900);
+  await page.waitForTimeout(500);
+  const gone = await inSight();
+  await note.click();
+  await page.waitForTimeout(1500);
+  record(!gone && (await inSight()), 'and so does pressing it a second time');
 } catch (cause) {
   record(false, `the check stopped: ${cause?.message ?? cause}`);
 } finally {
