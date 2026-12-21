@@ -70,7 +70,7 @@ export interface ConnectionSettingsPageProps {
   onSignOut?: () => void;
 }
 
-const AUTH_TYPES: AuthType[] = ['NONE', 'API_KEY', 'BEARER_TOKEN', 'BASIC'];
+const AUTH_TYPES: AuthType[] = ['NONE', 'API_KEY', 'BEARER_TOKEN', 'BASIC', 'GITHUB_APP'];
 
 /** How the session with a mail server is secured, and the port that goes with it. */
 const SECURITY: { value: MailSecurity; label: string; port: number }[] = [
@@ -245,6 +245,8 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const [clientId, setClientId] = useState('');
   /** A Teams bot's directory. */
   const [tenantId, setTenantId] = useState('');
+  /** A GitHub App connection's installation; its App id is `clientId`, its private key `secret`. */
+  const [installationId, setInstallationId] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -297,6 +299,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
         setMailFolder(found.mailFolder ?? '');
         setClientId(found.clientId ?? '');
         setTenantId(found.tenantId ?? '');
+        setInstallationId(found.installationId ?? '');
         secret.reset({ stored: found.secretSet, variable: found.secretVariableId });
         appToken.reset({ stored: found.appTokenSet, variable: found.appTokenVariableId });
         userToken.reset({ stored: found.userTokenSet, variable: found.userTokenVariableId });
@@ -391,6 +394,8 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
   const teams = kind === 'TEAMS';
   /** A kind that is an app asking for its own token: no address, auth type or headers of the form's. */
   const app = reddit || teams;
+  /** An HTTP endpoint signing in as a GitHub App: an App id and an installation beside the private key. */
+  const githubApp = !slack && !mailServer && !app && authType === 'GITHUB_APP';
   /** Slack, Reddit and Teams have one address and an inherited connection follows the default's; every other one is the workspace's. */
   const addressEditable = connection !== null && !connection.inherited && !slack && !app;
 
@@ -694,8 +699,9 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
       smtpSecurity: mailServer ? smtpSecurity : undefined,
       // Empty is an answer: back to the inbox.
       ...(imap ? { mailFolder: mailFolder.trim() } : {}),
-      ...(app ? { clientId: clientId.trim() } : {}),
+      ...(app || githubApp ? { clientId: clientId.trim() } : {}),
       ...(teams ? { tenantId: tenantId.trim() } : {}),
+      ...(githubApp ? { installationId: installationId.trim() } : {}),
     };
   }
 
@@ -813,7 +819,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
    * what the page last agreed with the server. Save and Discard are off while
    * there is not.
    */
-  const changed = useDirty({ name, address, description, type, pluginChoice, presetLeft, authType, urlOverride, grantNewAgents, agentHttpPaths, agentHttpMethods, headers, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, mailFolder, clientId, tenantId, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
+  const changed = useDirty({ name, address, description, type, pluginChoice, presetLeft, authType, urlOverride, grantNewAgents, agentHttpPaths, agentHttpMethods, headers, fieldValues, smtpPort, smtpUsername, smtpFrom, smtpSecurity, mailFolder, clientId, tenantId, installationId, secret: secret.sending, appToken: appToken.sending, userToken: userToken.sending, clientCertificate: clientCertificate.sending, clientKey: clientKey.sending, clientKeyPassword: clientKeyPassword.sending }, [connection === null, stores]);
   /** What Test found about the unsaved form, while the form still holds exactly that. */
   const shownEdited = changed && editedCheck !== null && connection !== null && editedCheck.asked === JSON.stringify(editedInput()) ? editedCheck : null;
 
@@ -1130,6 +1136,59 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
             </div>
             )}
 
+            {githubApp && (
+              <>
+                <div className={styles.field}>
+                  <span className={styles.labelWithHint}>
+                    <label className={styles.label} htmlFor="connection-github-app-id">
+                      {t('App ID')}
+                    </label>
+                    <FieldHint label={t('App ID')}>
+                      {t("The number under About on the GitHub App's settings page (Settings, Developer settings, GitHub Apps, the App).")}
+                    </FieldHint>
+                  </span>
+                  <div className={styles.inputWrapper}>
+                    <input
+                      id="connection-github-app-id"
+                      name="clientId"
+                      className={`${styles.input} ${styles.inputMono}`}
+                      type="text"
+                      inputMode="numeric"
+                      value={clientId}
+                      onChange={(event) => setClientId(event.target.value)}
+                      placeholder="123456"
+                      spellCheck={false}
+                      data-testid="connection-github-app-id"
+                    />
+                  </div>
+                </div>
+                <div className={styles.field}>
+                  <span className={styles.labelWithHint}>
+                    <label className={styles.label} htmlFor="connection-github-installation">
+                      {t('Installation ID')}
+                    </label>
+                    <FieldHint label={t('Installation ID')}>
+                      {t("Where the App is installed: the number at the end of the installation's Configure address, github.com/settings/installations/NUMBER, or under an organisation's Settings, GitHub Apps.")}
+                    </FieldHint>
+                  </span>
+                  <div className={styles.inputWrapper}>
+                    <input
+                      id="connection-github-installation"
+                      name="installationId"
+                      className={`${styles.input} ${styles.inputMono}`}
+                      type="text"
+                      inputMode="numeric"
+                      value={installationId}
+                      onChange={(event) => setInstallationId(event.target.value)}
+                      placeholder="12345678"
+                      spellCheck={false}
+                      data-testid="connection-github-installation"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
             {mailServer && (
               <>
                 {(mail || smpp) && (
@@ -1254,7 +1313,7 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
             {(slack || mailServer || app || authType !== 'NONE' || secret.stored || secret.variableId !== '') && (
             <SecretField
               id="connection-secret"
-              label={secretLabel(kind)}
+              label={githubApp ? t('Private key') : secretLabel(kind)}
               field={secret}
               options={offered(
                 connection?.secretVariableId ?? null,
@@ -1263,7 +1322,11 @@ function ConnectionSettingsView({ session, onSignOut, onDiscard }: ConnectionSet
               )}
               variablesPath={`/workspace/${workspaceId}/variables`}
               placeholder={mailServer ? t('Enter password...') : app ? t('Enter secret...') : secretPlaceholder(authType)}
-              hint={secretHint(kind)}
+              hint={
+                githubApp
+                  ? t("The .pem file the App's settings page generates under Private keys, pasted whole - one line is fine. Stored encrypted; the server signs with it and it never leaves.")
+                  : secretHint(kind)
+              }
               onSource={(next) => chooseSource(secret, next)}
               onValue={touched}
               onVariable={touched}

@@ -61,7 +61,7 @@ export interface ConnectionPrefill {
 }
 
 const TYPES: ConnectionType[] = ['SLACK', 'TEAMS', 'SMTP', 'IMAP', 'SMPP', 'REDDIT', 'HTTP'];
-const AUTH_TYPES: AuthType[] = ['NONE', 'API_KEY', 'BEARER_TOKEN', 'BASIC'];
+const AUTH_TYPES: AuthType[] = ['NONE', 'API_KEY', 'BEARER_TOKEN', 'BASIC', 'GITHUB_APP'];
 
 const TYPE_LABELS: Record<ConnectionType, string> = {
   SLACK: 'Slack',
@@ -172,6 +172,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   const [clientId, setClientId] = useState('');
   /** A Teams bot's directory; its app id is `clientId`, its client secret `secret`. */
   const [tenantId, setTenantId] = useState('');
+  /** A GitHub App connection's installation; its App id is `clientId`, its private key `secret`. */
+  const [installationId, setInstallationId] = useState('');
   const [headers, setHeaders] = useState<HttpHeader[]>([{ name: '', value: '' }]);
   const [agentHttpPaths, setAgentHttpPaths] = useState(false);
   const [agentHttpMethods, setAgentHttpMethods] = useState<string[]>(READING_METHODS);
@@ -207,6 +209,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
       setSmtpPort('587');
       setMailFolder('');
       setClientId('');
+      setInstallationId('');
       setHeaders([{ name: '', value: '' }]);
       setFieldValues({});
       setError(null);
@@ -279,6 +282,8 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   const teams = type === 'TEAMS';
   /** A kind that is an app asking for its own token: no address, no auth type, no headers. */
   const app = reddit || teams;
+  /** An HTTP endpoint signing in as a GitHub App: an App id, an installation and a private key instead of a token. */
+  const githubApp = !slack && !mailServer && !app && authType === 'GITHUB_APP';
   const securities = imap ? IMAP_SECURITY : smpp ? SMPP_SECURITY : SECURITY;
   const complete =
     name.trim() !== '' &&
@@ -313,7 +318,9 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
           : // A gateway has a system id, its password and the sender a phone shows.
             smpp
             ? url.trim() !== '' && smtpUsername.trim() !== '' && secret.answered && smtpFrom.trim() !== ''
-            : url.trim() !== '' || defaulted);
+            : githubApp
+              ? (url.trim() !== '' || defaulted) && clientId.trim() !== '' && installationId.trim() !== '' && secret.answered
+              : url.trim() !== '' || defaulted);
 
   /**
    * The secrets this workspace keeps, and only those: a VALUE is read with the
@@ -385,7 +392,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
   // A result stays only while it describes what is on the form.
   useEffect(() => {
     setTested(null);
-  }, [choice, url, authType, headers, smtpPort, smtpSecurity, smtpUsername, clientId, tenantId, JSON.stringify(clientCertificate.sending), JSON.stringify(clientKey.sending), JSON.stringify(clientKeyPassword.sending)]);
+  }, [choice, url, authType, headers, smtpPort, smtpSecurity, smtpUsername, clientId, tenantId, installationId, JSON.stringify(clientCertificate.sending), JSON.stringify(clientKey.sending), JSON.stringify(clientKeyPassword.sending)]);
 
   /** Whether there is enough to ask about: a kind, and where it is. The name is not needed to test. */
   const testable =
@@ -397,7 +404,9 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         ? clientId.trim() !== '' && secret.answered
         : teams
           ? clientId.trim() !== '' && tenantId.trim() !== '' && secret.answered
-          : url.trim() !== '' || defaulted);
+          : githubApp
+            ? (url.trim() !== '' || defaulted) && clientId.trim() !== '' && installationId.trim() !== '' && secret.answered
+            : url.trim() !== '' || defaulted);
 
   /**
    * The header rows as a save sends them, or a refusal thrown in words - caught
@@ -436,8 +445,9 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
         // Nor for a Teams bot, whose answers go where each message came from.
         url: slack || app ? undefined : url.trim(),
         authType: slack || app ? undefined : mailServer ? 'NONE' : authType,
-        ...(app ? { clientId: clientId.trim() } : {}),
+        ...(app || githubApp ? { clientId: clientId.trim() } : {}),
         ...(teams ? { tenantId: tenantId.trim() } : {}),
+        ...(githubApp ? { installationId: installationId.trim() } : {}),
         /*
          * Each field's answer, in the names this mutation gives it: one of the
          * two, never both. Sending the pair is refused rather than resolved by
@@ -1012,15 +1022,74 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
           </div>
           )}
 
+          {githubApp && (
+            <>
+              <div className={styles.field}>
+                <span className={styles.labelWithHint}>
+                  <label className={styles.label} htmlFor="workspace-connection-github-app-id">
+                    {t('App ID')}
+                  </label>
+                  <FieldHint label={t('App ID')}>
+                    {t("The number under About on the GitHub App's settings page (Settings, Developer settings, GitHub Apps, the App).")}
+                  </FieldHint>
+                </span>
+                <div className={styles.inputWrapper}>
+                  <input
+                    id="workspace-connection-github-app-id"
+                    name="clientId"
+                    className={`${styles.input} ${styles.inputMono}`}
+                    type="text"
+                    inputMode="numeric"
+                    value={clientId}
+                    onChange={(event) => setClientId(event.target.value)}
+                    placeholder="123456"
+                    spellCheck={false}
+                    required
+                    data-testid="workspace-connection-github-app-id"
+                  />
+                </div>
+              </div>
+              <div className={styles.field}>
+                <span className={styles.labelWithHint}>
+                  <label className={styles.label} htmlFor="workspace-connection-github-installation">
+                    {t('Installation ID')}
+                  </label>
+                  <FieldHint label={t('Installation ID')}>
+                    {t("Where the App is installed: the number at the end of the installation's Configure address, github.com/settings/installations/NUMBER, or under an organisation's Settings, GitHub Apps.")}
+                  </FieldHint>
+                </span>
+                <div className={styles.inputWrapper}>
+                  <input
+                    id="workspace-connection-github-installation"
+                    name="installationId"
+                    className={`${styles.input} ${styles.inputMono}`}
+                    type="text"
+                    inputMode="numeric"
+                    value={installationId}
+                    onChange={(event) => setInstallationId(event.target.value)}
+                    placeholder="12345678"
+                    spellCheck={false}
+                    required
+                    data-testid="workspace-connection-github-installation"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
           {!slack && !mailServer && !app && authType !== 'NONE' && (
             <SecretField
               id="workspace-connection-secret"
-              label={t('Token / Key')}
+              label={githubApp ? t('Private key') : t('Token / Key')}
               field={secret}
               options={secrets}
               variablesPath={`/workspace/${workspaceId}/variables`}
               placeholder={secretPlaceholder(authType)}
-              hint={t("Whatever the endpoint expects, sent the way the authentication method above says.")}
+              hint={
+                githubApp
+                  ? t("The .pem file the App's settings page generates under Private keys, pasted whole - one line is fine. Stored encrypted; the server signs with it and it never leaves.")
+                  : t("Whatever the endpoint expects, sent the way the authentication method above says.")
+              }
               onSource={(next) => chooseSource(secret, next)}
               onValue={() => setError(null)}
               onVariable={() => setError(null)}
