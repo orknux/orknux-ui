@@ -13,6 +13,7 @@ import {
   fetchGroupChatMessages,
   fetchGroupChatNotices,
   fetchGroupChatReads,
+  searchGroupChatMessages,
   FollowRefused,
   followGroupChat,
   leaveGroupChat,
@@ -78,6 +79,7 @@ import chat from './ChatPage.module.css';
 import cpuIcon from '../../assets/cpu.svg';
 import userIcon from '../../assets/user.svg';
 import usersIcon from '../../assets/users.svg';
+import searchIcon from '../../assets/search.svg';
 
 export interface GroupChatViewProps {
   groupId: string;
@@ -670,6 +672,39 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   /** The right-click menu on a working agent, and where it was opened. */
   const [menu, setMenu] = useState<{ agentId: string; x: number; y: number } | null>(null);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<GroupChatMessage[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setSearchOpen(false);
+    setSearchQuery('');
+    setSearchResults(null);
+  }, [groupId]);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const q = searchQuery.trim();
+    if (q === '') {
+      setSearchResults(null);
+      setSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      searchGroupChatMessages(groupId, q, 50)
+        .then((hits) => { if (!cancelled) setSearchResults(hits); })
+        .catch(() => { if (!cancelled) setSearchResults([]); })
+        .finally(() => { if (!cancelled) setSearching(false); });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [groupId, searchOpen, searchQuery]);
   const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
   const [confirming, setConfirming] = useState<'delete' | 'leave' | 'hide' | null>(null);
   /** Somebody chosen from @ who is not in the channel yet, waiting for a yes before they are added. */
@@ -1704,8 +1739,30 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           </span>
           <button
             type="button"
+            className={searchOpen ? styles.membersButtonOpen : styles.membersButton}
+            onClick={() => {
+              const next = !searchOpen;
+              setSearchOpen(next);
+              if (next) {
+                setMembersOpen(false);
+                window.setTimeout(() => searchInputRef.current?.focus(), 0);
+              }
+            }}
+            aria-expanded={searchOpen}
+            title={t('Search in channel')}
+            data-testid="group-chat-search-toggle"
+          >
+            <img src={searchIcon} alt="" width={14} height={14} />
+            {t('Search')}
+          </button>
+          <button
+            type="button"
             className={membersOpen ? styles.membersButtonOpen : styles.membersButton}
-            onClick={() => setMembersOpen(!membersOpen)}
+            onClick={() => {
+              const next = !membersOpen;
+              setMembersOpen(next);
+              if (next) setSearchOpen(false);
+            }}
             aria-expanded={membersOpen}
             data-testid="group-chat-members-toggle"
           >
@@ -1714,6 +1771,60 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           </button>
         </div>
       </header>
+
+      {searchOpen && (
+        <div className={styles.searchPanel} data-testid="group-chat-search-panel">
+          <div className={styles.searchRow}>
+            <input
+              ref={searchInputRef}
+              type="search"
+              className={styles.searchInput}
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setSearchOpen(false);
+              }}
+              placeholder={t('Search messages or author...')}
+              data-testid="group-chat-search-input"
+            />
+            <button
+              type="button"
+              className={styles.membersButton}
+              onClick={() => { setSearchOpen(false); setSearchQuery(''); setSearchResults(null); }}
+              data-testid="group-chat-search-close"
+            >
+              {t('Close')}
+            </button>
+          </div>
+          {searching && <p className={styles.searchMeta}>{t('Searching...')}</p>}
+          {!searching && searchResults !== null && searchResults.length === 0 && (
+            <p className={styles.searchMeta} data-testid="group-chat-search-empty">{t('No matching messages.')}</p>
+          )}
+          {!searching && searchResults !== null && searchResults.length > 0 && (
+            <ul className={styles.searchResults} data-testid="group-chat-search-results">
+              {searchResults.map((hit) => (
+                <li key={hit.index}>
+                  <button
+                    type="button"
+                    className={styles.searchHit}
+                    data-testid="group-chat-search-hit"
+                    onClick={() => jumpTo(hit.index)}
+                  >
+                    <span className={styles.searchHitHead}>
+                      <strong>{hit.authorName}</strong>
+                      <span className={styles.searchHitMeta}>
+                        {hit.parentIndex !== null ? t('Thread reply') : `#${hit.index}`}
+                        {hit.at ? ` · ${moment(hit.at)}` : ''}
+                      </span>
+                    </span>
+                    <span className={styles.searchHitText}>{hit.content}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {membersOpen && (
         <MembersPanel

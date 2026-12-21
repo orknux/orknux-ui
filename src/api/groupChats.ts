@@ -214,6 +214,17 @@ export async function fetchGroupChatMessages(id: string): Promise<GroupChatMessa
   return data.groupChatMessages.map(withReactions);
 }
 
+/** Searches a channel's messages (text or author name, case-insensitive), newest first. */
+export async function searchGroupChatMessages(id: string, query: string, limit = 50): Promise<GroupChatMessage[]> {
+  const data = await graphql<{ searchGroupChatMessages: GroupChatMessage[] }>(
+    `query SearchGroupChatMessages($id: ID!, $query: String!, $limit: Int) {
+       searchGroupChatMessages(id: $id, query: $query, limit: $limit) { ${MESSAGE_FIELDS} }
+     }`,
+    { id, query, limit },
+  );
+  return data.searchGroupChatMessages.map(withReactions);
+}
+
 /**
  * Puts [emoji] on the message at [index], or with [on] false takes the caller's own back; the message's
  * reactions as they now are. Every page following the group chat hears it as a `reaction` frame.
