@@ -1751,7 +1751,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           const reachedLine = reachedSentence(message);
           const when = message.at === null ? null : formatAt(new Date(message.at), { hour: '2-digit', minute: '2-digit' });
           // Threads are a channel's: a direct conversation is one line of talk and draws no way into one. One's own message has it too.
-          const threadButton = group.direct ? null : (
+          // Only where there is no thread yet: one that has replies is opened from its "N replies" link (alice #873).
+          const threadButton = group.direct || message.replyCount > 0 ? null : (
             <button
               type="button"
               className={thread === message.index ? styles.reactButtonOpen : styles.reactButton}
@@ -1879,10 +1880,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             >
               {mine ? (
                 <div className={chat.userBody}>
-                  {(when !== null || threadButton !== null) && (
+                  {when !== null && (
                     <div className={styles.ownMetaRow}>
-                      {threadButton !== null && <span className={styles.ownThreadAnchor}>{threadButton}</span>}
-                      {when !== null && <span className={chat.sentAt}>{when}</span>}
+                      <span className={chat.sentAt}>{when}</span>
                     </div>
                   )}
                   <div className={chat.userLine}>
@@ -1938,6 +1938,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               </p>
             )}
             <ReactionChips reactions={message.reactions} mine={mine} me={me} onToggle={(emoji, on) => void react(message.index, emoji, on)} />
+            {/* One's own message: Reply in thread below it, at its right edge, where its replies' link would be (alice #873). */}
+            {mine && threadButton !== null && <div className={styles.ownThreadBelow}>{threadButton}</div>}
             {!group.direct && message.replyCount > 0 && (
               <button
                 type="button"

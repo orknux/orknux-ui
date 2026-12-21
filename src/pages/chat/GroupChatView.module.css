@@ -1680,6 +1680,14 @@ button.quoteBody:focus-visible {
   align-self: flex-end;
 }
 
+/* Reply in thread under one's own message, at its right edge: where the "N replies" link goes once there are some. */
+.ownThreadBelow {
+  display: flex;
+  align-self: flex-end;
+  justify-content: flex-end;
+  margin-top: calc(var(--space-4) - var(--log-gap, var(--space-24)));
+}
+
 .threadLink:hover,
 .threadLinkMine:hover {
   text-decoration: underline;

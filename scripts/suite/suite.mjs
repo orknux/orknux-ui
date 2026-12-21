@@ -4390,6 +4390,12 @@ export const TESTS = [
     // Makes a channel and a second person of its own, and takes both away again.
   },
   {
+    name: 'group-chat-thread-button-check',
+    what: "Reply in thread on one's own channel message sits below it at its right edge, and a message that has a thread draws none - only its replies link - at 1280 and on a phone",
+    needs: ['workspace'],
+    // Makes its own channel and deletes it; no model.
+  },
+  {
     name: 'group-chat-scroll-hold-check',
     what: 'a channel scrolled up to read older messages stays where it is when a message arrives; at the end it follows; what the reader sends is followed down',
     needs: ['workspace'],
