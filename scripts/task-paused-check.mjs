@@ -242,6 +242,9 @@ const fits = await heldRow.evaluate((row) => {
   };
 }).catch(() => ({ inside: false, whole: false }));
 record(fits.inside && fits.whole, `the reason is whole and inside the state column (inside ${fits.inside}, whole ${fits.whole})`);
+// Where a longer reason is cut, the whole of it is still on hover (rc.8 cross-test).
+const heldTitle = (await heldRow.locator('[data-testid="task-row-paused"]').getAttribute('title').catch(() => null)) ?? '';
+record(heldTitle === heldWhy && heldTitle !== '', `and the whole reason is its tooltip (title "${heldTitle}")`);
 
 const workingRow = page.locator(`a[href="/workspace/${WORKSPACE}/tasks/${WORKING}"]`);
 const workingState = await text(workingRow.locator('[data-testid="task-row-state"]'));

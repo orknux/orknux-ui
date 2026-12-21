@@ -119,6 +119,7 @@
 
 .cardHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
@@ -128,8 +129,35 @@
 
 .headRight {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-8);
+}
+
+/*
+ * On a phone the log's header has more in it than a line holds. It wraps as
+ * whole items - the state, Auto, the count, Auto scroll - rather than breaking
+ * each of them mid-phrase: at 390 px "What it is doing" stood on three lines,
+ * "27 lines" on two and "Auto scroll" on two, and the row read as rubble.
+ */
+.cardHead > .label,
+.headRight > * {
+  white-space: nowrap;
+}
+
+/*
+ * Auto keeps room for its value. The shared select gives way to nothing, which
+ * suits a picker with a name to cut, but squeezed into this header it gave up
+ * its value entirely and read "Auto" with no interval.
+ */
+.autoRefresh {
+  display: flex;
+  flex: none;
+}
+
+.autoRefresh > button {
+  min-width: max-content;
 }
 
 .label {
@@ -429,6 +457,28 @@
 
 .watching[data-watching='returning']::before {
   background: var(--color-amber);
+}
+
+/*
+ * How a task that is over ended, in the colours its state wears on the list:
+ * green only for Done, red for Failed, and the list's plain grey for Stopped.
+ * Every ending used to fall to the green below, so a stopped task read as one
+ * that had done its work.
+ */
+.watching[data-watching='ended'][data-state='FAILED'] {
+  color: var(--color-danger);
+}
+
+.watching[data-watching='ended'][data-state='FAILED']::before {
+  background: var(--color-danger);
+}
+
+.watching[data-watching='ended'][data-state='STOPPED'] {
+  color: var(--color-text-secondary);
+}
+
+.watching[data-watching='ended'][data-state='STOPPED']::before {
+  background: var(--color-text-secondary);
 }
 
 /*

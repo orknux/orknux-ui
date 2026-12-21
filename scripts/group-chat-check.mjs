@@ -8,6 +8,8 @@
  * - Typing @ and a few letters offers the members; Enter puts the whole name in.
  * - What one person sends is drawn on the other's page without a reload, marked
  *   where it names them, and the answer comes back the same way.
+ * - While the reader is in another channel, a message in this one raises its
+ *   unread badge in the sidebar within seconds, without a reload.
  * - The group chat sits where a direct message does: the same title bar
  *   position, message column and composer box, measured against one at two
  *   window sizes.
@@ -355,6 +357,23 @@ const added = await guestRow.waitFor({ state: 'visible', timeout: 10_000 }).then
 record(added, 'clicking the row adds them');
 await page.screenshot({ path: shot('group-chat-members.png') });
 await page.click('[data-testid="group-chat-members-toggle"]');
+
+/* ------------------------------------- unread, while reading elsewhere */
+
+// Only the open channel is followed live; another's count used to reach the sidebar on the minute's poll, ~57 s late.
+await page.goto(`${BASE}/chat/group/${listedIds[0]}`, { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('[data-testid="group-chat-input"]', { state: 'visible', timeout: 25_000 });
+await page.waitForTimeout(1500);
+const unreadRow = page.locator(`[data-testid="group-chat-row"][data-group-id="${groupId}"]`);
+record((await unreadRow.locator('[data-testid="group-chat-unread"]').count()) === 0, 'the channel just read has no unread badge');
+const postedAt = Date.now();
+await matePage.fill('[data-testid="group-chat-input"]', `While you were away ${stamp}`);
+await matePage.keyboard.press('Enter');
+const badged = await unreadRow.locator('[data-testid="group-chat-unread"]').waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false);
+const after = Date.now() - postedAt;
+const badge = badged ? (await unreadRow.locator('[data-testid="group-chat-unread"]').innerText()).trim() : null;
+record(badged && after <= 8_000 && badge === '1', `another member's message raises the sidebar's unread badge within seconds, with no reload (${badge ?? 'none'} after ${after} ms)`);
+await page.screenshot({ path: shot('group-chat-unread-live.png') });
 
 } finally {
   /* ------------------------------------------------------------ tidy up */

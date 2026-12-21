@@ -949,6 +949,20 @@
   white-space: normal;
 }
 
+/*
+ * The reader's own words in their bubble: the same Markdown, so the bubble's pre-wrap goes for the reason
+ * above, and the text keeps the bubble's colour and line rather than the answer's quieter body text.
+ */
+.ownMarkdown {
+  white-space: normal;
+  min-width: 0;
+}
+
+.ownMarkdown > * {
+  color: inherit;
+  line-height: inherit;
+}
+
 /* ---- @Name in a message, set apart as Slack sets a mention apart; the reader's own name more strongly ---- */
 
 .mention {
@@ -1065,6 +1079,12 @@
 
 .reactionPickerMore {
   width: 340px;
+}
+
+/* Never wider than the screen, so the shift that keeps it inside has somewhere to put it. */
+.reactionPicker,
+.reactionPickerMore {
+  max-width: calc(100vw - var(--space-16));
 }
 
 .reactionQuick {
@@ -1404,4 +1424,13 @@ button.quoteBody:focus-visible {
   color: var(--color-text-primary);
   font-size: var(--text-sm);
   cursor: pointer;
+}
+
+/* The reader's own bubble and its files, one above the other at the right, beside their face. */
+.ownStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  max-width: 100%;
 }

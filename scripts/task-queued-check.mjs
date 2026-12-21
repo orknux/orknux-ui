@@ -196,6 +196,9 @@ try {
     `the list row says why and where it stands: "${why}"`,
     `the list row said "${why}"`,
   );
+  // The row cuts a long reason to one line; the whole of it is on hover (rc.8 cross-test).
+  const whyTitle = (await row.locator('[data-testid="task-queued-why"]').getAttribute('title')) ?? '';
+  check(whyTitle === why, 'and the whole reason is its tooltip', `its tooltip was "${whyTitle}", not "${why}"`);
   await page.screenshot({ path: shot('task-queued-list.png'), fullPage: true });
 
   // --- and the State filter finds it by Queued -------------------------------------

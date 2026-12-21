@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { setAgentEnabled } from '../../api/agents';
 import { costAmount, startChat, tokensSpent } from '../../api/chat';
@@ -136,6 +136,14 @@ function spentLine(spent: Task['spent']): string | null {
 export function TaskPage({ session, onSignOut }: TaskPageProps) {
   const { workspaceId = '', taskId = '' } = useParams();
   const navigate = useNavigate();
+  /*
+   * The list's filters, as the list handed them over when a row was opened.
+   * The back link used to name the bare list and so reset State and Doing it to
+   * All, while the browser's own Back kept them - two ways back that disagreed
+   * about where back was. Absent where the task was reached some other way.
+   */
+  const listSearch = (useLocation().state as { listSearch?: unknown } | null)?.listSearch;
+  const backTo = `/workspace/${workspaceId}/tasks${typeof listSearch === 'string' && listSearch !== '' ? `?${listSearch}` : ''}`;
   /** Whether this workspace shows what a session has cost - the session page's own switch. */
   const [costShown, setCostShown] = useState(true);
   useEffect(() => {
@@ -433,7 +441,7 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
       sidebar={<WorkspaceSidebar workspaceId={workspaceId} />}
     >
       <header className={styles.titleHeader}>
-        <Link className={styles.back} to={`/workspace/${workspaceId}/tasks`}>{t('← Tasks')}</Link>
+        <Link className={styles.back} to={backTo} data-testid="task-back">{t('← Tasks')}</Link>
         <h1 className={styles.title}>{task?.title ?? 'Task'}</h1>
         {task !== null && (
           <p className={styles.subtitle}>
@@ -884,12 +892,18 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
             <div className={styles.cardHead}>
               <span className={styles.label}>{t('What it is doing')}</span>
               <span className={styles.headRight}>
+                {/*
+                  An ended task says how it ended, in the list's colours: every
+                  ending read "Finished" in green, so a task somebody stopped
+                  looked like one that had done its work.
+                */}
                 <span
                   className={styles.watching}
                   data-testid="task-watching"
                   data-watching={over ? 'ended' : watching}
+                  data-state={task?.status}
                 >
-                  {over ? WATCHING_LABEL.ended : WATCHING_LABEL[watching]}
+                  {over ? (task.status === 'DONE' ? t(WATCHING_LABEL.ended) : t(taskStateLabel(task))) : t(WATCHING_LABEL[watching])}
                 </span>
                 {/*
                   Beside the word that says whether the stream is up, because
@@ -897,12 +911,16 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
                   going to change again, so the control goes rather than sitting
                   there offering to ask about it every five seconds.
                 */}
-                {!over && <AutoRefresh onRefresh={refresh} busy={loading} />}
+                {!over && (
+                  <span className={styles.autoRefresh}>
+                    <AutoRefresh onRefresh={refresh} busy={loading} />
+                  </span>
+                )}
                 <FieldHint label={t('How this page keeps up')}>
                   {t('Each step is sent as it is recorded, so nothing here waits on a refresh. If the connection drops the page comes back and asks for whatever it missed. Set an interval beside this for a stream that has gone quiet without saying so, and to keep a long task in view. A finished task reads the same, from the same record.')}
                 </FieldHint>
                 <span className={styles.muted} data-testid="task-log-count">
-                  {log.length} lines
+                  {log.length === 1 ? t('1 line') : tf('{count} lines', { count: log.length })}
                 </span>
                 <button
                   type="button"

@@ -4,7 +4,7 @@
  * was a different width on each row and pushed every column after it out of line with the header and with
  * the rows that could not be deleted (alice, on a narrower window).
  */
-import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
+import { BASE, WORKSPACE, open, record, finish, chooseOption } from './suite/harness.mjs';
 
 const COLUMNS = ['colWorker', 'colState', 'colProgress', 'colTurns', 'colWhen'];
 
@@ -47,6 +47,26 @@ const measured = await page.evaluate((columns) => {
 record(measured.rows > 0 && measured.deletable > 0 && measured.deletable < measured.rows, `the list has both kinds of row to line up (${measured.rows}, ${measured.deletable} of them deletable)`);
 record(measured.count === 0, `every row's columns start where the header's do (${measured.count} off: ${JSON.stringify(measured.off)})`);
 record(measured.clipped !== null && measured.clipped <= 1, `the list is as tall as its rows, nothing scrolls inside it (${measured.clipped}px hidden)`);
+// Auto says its interval: at 1280 with the sidebar open its value was squeezed to 0 px and it read "Auto" alone (rc.8).
+// What squeezed it was a long agent name chosen in Doing it, so one is answered in the browser and chosen.
+await page.route('**/graphql', async (route) => {
+  if (!(route.request().postData() ?? '').includes('workspaceAgents(')) return route.continue();
+  const content = [{ id: '99999951', name: 'Quarterly report writer for finance', enabled: true, description: '' }];
+  return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { workspaceAgents: { content, totalElements: 1, totalPages: 1, page: 0, size: 200 } } }) });
+});
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.locator('#task-agent').waitFor({ timeout: 20_000 });
+await page.waitForTimeout(800);
+await chooseOption(page, '#task-agent', { label: 'Quarterly report writer for finance' });
+await page.waitForTimeout(800);
+const auto = await page.evaluate(() => {
+  const button = document.querySelector('button[aria-label="Refresh automatically"], button[aria-label="Odświeżaj automatycznie"]');
+  const value = button?.querySelector('[class*="value"]');
+  // The chosen option's own words, which the box cuts with an ellipsis rather than overflowing: shown against needed.
+  const chosen = [...(value?.children ?? [])].find((span) => getComputedStyle(span).visibility !== 'hidden');
+  return button ? { text: chosen?.textContent?.trim() ?? '', value: Math.round(chosen?.clientWidth ?? 0), needs: Math.round(chosen?.scrollWidth ?? 0) } : null;
+});
+record(auto !== null && auto.value > 0 && auto.value >= auto.needs && /^(\d+[sm]|Off|Wył.*)$/.test(auto.text), `at 1280 Auto shows its whole value (${JSON.stringify(auto)})`);
 // On a phone the starter row keeps Start inside its card (Codex: 28 px past the window at 360).
 await page.setViewportSize({ width: 360, height: 800 });
 await page.waitForTimeout(500);

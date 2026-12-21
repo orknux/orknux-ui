@@ -12,6 +12,10 @@
  * - `@Name` of a member is drawn as a mention chip in a sent message, the
  *   reader's own name more strongly (data-mine), on both pages - and `@Name`
  *   inside inline code stays code, with no chip in it.
+ * - The sender's own bubble is Markdown as everybody else's line is: a fenced
+ *   block is a code box with Copy on both pages, with no backticks left.
+ * - At 390 px the picker stays on the screen: hung from a narrow message's
+ *   right edge it ran off the left (x=-47), taking 👍 and ❤️ with it.
  *
  * Makes its own channel and its own second person, and posts into nothing
  * else. No model: nothing here asks an agent. The second person is left with
@@ -211,6 +215,40 @@ try {
   });
   record(underAmber !== null && underAmber.below >= 0 && underAmber.below <= 12, `on a line naming the reader the actions sit below its amber row, not on it (${JSON.stringify(underAmber)})`);
 
+  /* --------------------------------------------- the sender's own Markdown */
+
+  const fenced = `Look at this ${stamp}:\n\n\`\`\`kotlin\nval x = 1\n\`\`\``;
+  await page.fill('[data-testid="group-chat-input"]', fenced);
+  await page.keyboard.press('Escape');
+  await page.click('[data-testid="group-chat-send"]');
+  /** The code boxes in the message saying [text], and whether its words still show the fences. */
+  const fences = (on, text) =>
+    on.evaluate((wanted) => {
+      const message = [...document.querySelectorAll('[data-testid="group-chat-message"]')].find((one) => one.innerText.includes(wanted));
+      if (!message) return null;
+      const box = message.querySelector('[data-testid="code-block"]');
+      const words = message.querySelector('[data-testid="group-chat-text"]');
+      const bubble = words?.getBoundingClientRect();
+      const drawn = box?.getBoundingClientRect();
+      return {
+        boxes: message.querySelectorAll('[data-testid="code-block"]').length,
+        copy: box ? box.querySelectorAll('button').length : 0,
+        backticks: (words?.innerText ?? '').includes('```'),
+        code: box?.querySelector('code')?.textContent?.trim() ?? null,
+        inside: bubble && drawn ? drawn.left >= bubble.left - 1 && drawn.right <= bubble.right + 1 : false,
+      };
+    }, text);
+  await until(async () => (await fences(page, `Look at this ${stamp}`))?.boxes === 1, 10_000);
+  const ownFence = await fences(page, `Look at this ${stamp}`);
+  record(
+    ownFence?.boxes === 1 && ownFence.copy >= 1 && !ownFence.backticks && ownFence.code === 'val x = 1' && ownFence.inside,
+    `in the sender's own bubble a fenced block is a code box with Copy, inside the bubble, no backticks shown (${JSON.stringify(ownFence)})`,
+  );
+  await until(async () => (await fences(matePage, `Look at this ${stamp}`))?.boxes === 1, 10_000);
+  const theirFence = await fences(matePage, `Look at this ${stamp}`);
+  record(theirFence?.boxes === 1 && !theirFence.backticks, `and the same on the other person's page (${JSON.stringify(theirFence)})`);
+  await page.screenshot({ path: shot('group-chat-own-markdown.png') });
+
   /* ----------------------------------------------------------- reactions */
 
   record(await openPicker(page, back), 'hovering a message shows the reaction button, and it opens the picker');
@@ -296,6 +334,28 @@ try {
     phoneOwn !== undefined && phoneTheirs !== undefined && phoneOwn.bubbleGap >= 2 && phoneOwn.bubbleGap <= 8 && phoneTheirs.bubbleGap >= 2 && phoneTheirs.bubbleGap <= 8,
     `at phone width the chips are still a few pixels under their messages, never on them (${phoneOwn?.bubbleGap}px, ${phoneTheirs?.bubbleGap}px)`,
   );
+  // The picker on somebody else's short line, hung from its right edge, stays on the screen.
+  await page.locator('[data-testid="group-chat-message"]', { hasText: back }).first().scrollIntoViewIfNeeded();
+  await openPicker(page, back);
+  const phonePicker = await page.evaluate(() => {
+    const picker = document.querySelector('[data-testid="group-chat-reaction-picker"]');
+    if (!picker) return null;
+    const box = picker.getBoundingClientRect();
+    const options = [...picker.querySelectorAll('[data-testid="group-chat-reaction-option"]')].map((one) => one.getBoundingClientRect());
+    return {
+      left: Math.round(box.left),
+      right: Math.round(box.right),
+      width: window.innerWidth,
+      optionsOn: options.filter((one) => one.left >= 0 && one.right <= window.innerWidth).length,
+      options: options.length,
+    };
+  });
+  record(
+    phonePicker !== null && phonePicker.left >= 0 && phonePicker.right <= phonePicker.width && phonePicker.optionsOn === phonePicker.options,
+    `at 390 px the reaction picker is on the screen, every emoji with it (${JSON.stringify(phonePicker)})`,
+  );
+  await page.screenshot({ path: shot('group-chat-reactions-picker-390.png') });
+  await page.keyboard.press('Escape');
   // And the channel's header still says which channel it is: its faces squeezed the title to one letter there.
   const phoneTitle = Math.round((await page.getByTestId('group-chat-title').boundingBox())?.width ?? 0);
   record(phoneTitle >= Math.min(100, Math.round((await page.getByTestId('group-chat-title').evaluate((h) => h.scrollWidth)))), `at phone width the channel's name has room (${phoneTitle}px)`);
@@ -308,6 +368,9 @@ try {
   await page.waitForSelector('[data-testid="group-chat-input"]', { state: 'visible', timeout: 25_000 });
   const kept = await until(async () => (await chips(page, back))?.[0]?.count === 1 && (await chips(page, `in code ${stamp}`))?.[0]?.emoji === '🚀', 10_000);
   record(kept, `read again, the thread carries its reactions (${JSON.stringify(await chips(page, back))}, ${JSON.stringify(await chips(page, `in code ${stamp}`))})`);
+} catch (cause) {
+  // finish() ends the process from the finally below, so a throw would otherwise go unsaid and count as a pass.
+  record(false, `the check stopped: ${cause?.message ?? cause}`);
 } finally {
   /* ------------------------------------------------------------ tidy up */
   await sweep().catch(() => undefined);

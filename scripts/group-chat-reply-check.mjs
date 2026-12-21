@@ -1,7 +1,8 @@
 /**
  * Replying to a message by quoting it, as Teams does (issue #48).
  *
- * - Hovering a message offers Reply beside the reaction button; so does its menu; and R on a focused message.
+ * - Hovering somebody else's message offers Reply beside the reaction button; so does its menu; and R on a
+ *   focused message. The reader's own message offers neither.
  * - The composer then shows the quoted message above the box - author, time, first lines - with a cross.
  * - The sent message draws the quote as a card above its words, measured: a coloured bar on the left, the
  *   author and the time, the text cut to three lines, the card above the text and inside the bubble.
@@ -9,10 +10,13 @@
  * - The cross, and Escape, put the reply away: the next message goes as itself.
  * - The other person sees the card live, and a reply to a message that was deleted says so.
  *
+ * The messages replied to are the second person's: the reader's own message carries no Reply or reaction
+ * button, since nobody answers or reacts to themselves (#60).
+ *
  * Makes its own channel and its own second person, as group-chat-reactions-check does, and posts into nothing
  * else. No model. The second person is left with no role and an unknown password.
  */
-import { BASE, USER, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';
+import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';
 
 const PREFIX = 'zzReply';
 const MATE = 'zzreplymate';
@@ -96,10 +100,27 @@ try {
       input: { workspaceId: WORKSPACE, title: `${PREFIX} ${stamp}`, people: [MATE] },
     })
   ).createGroupChat;
+  other = await browser.newContext({
+    viewport: { width: 1280, height: 860 },
+    storageState: { cookies: [], origins: [{ origin: new URL(BASE).origin, localStorage: [{ name: 'orknux.lastWorkspace', value: WORKSPACE }] }] },
+  });
+  const signedIn = await other.request.post(`${BASE}/api/session`, { data: { username: MATE, password: MATE_PASSWORD } });
+  record(signedIn.ok(), `the second person signs in (${signedIn.status()})`);
+  /** Says [text] in the channel as the second person. */
+  const mateSays = async (text) => {
+    const answer = await other.request.post(`${BASE}/graphql`, {
+      data: { query: 'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }', variables: { id: group.id, t: text } },
+    });
+    const body = await answer.json();
+    if (body.errors) throw new Error(`the second person could not post: ${JSON.stringify(body.errors)}`);
+  };
+
   const long = `Line one of the original ${stamp}. ` + 'It goes on and on about the migration and what has to happen before Friday. '.repeat(8);
   const original = `Can somebody review the migration? ${stamp}`;
-  await graphql('mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }', { id: group.id, t: original });
-  await graphql('mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }', { id: group.id, t: long });
+  const ownLine = `My own line ${stamp}`;
+  await mateSays(original);
+  await mateSays(long);
+  await graphql('mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }', { id: group.id, t: ownLine });
   for (let at = 0; at < 14; at += 1) {
     await graphql('mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }', { id: group.id, t: `filler ${at} ${stamp}` });
   }
@@ -108,17 +129,17 @@ try {
   await page.waitForSelector('[data-testid="group-chat-input"]', { state: 'visible', timeout: 25_000 });
   await page.waitForTimeout(800);
 
-  other = await browser.newContext({
-    viewport: { width: 1280, height: 860 },
-    storageState: { cookies: [], origins: [{ origin: new URL(BASE).origin, localStorage: [{ name: 'orknux.lastWorkspace', value: WORKSPACE }] }] },
-  });
-  const signedIn = await other.request.post(`${BASE}/api/session`, { data: { username: MATE, password: MATE_PASSWORD } });
-  record(signedIn.ok(), `the second person signs in (${signedIn.status()})`);
   const matePage = await other.newPage();
   await matePage.goto(`${BASE}/chat/group/${group.id}`, { waitUntil: 'domcontentloaded' });
   await matePage.waitForSelector('[data-testid="group-chat-input"]', { state: 'visible', timeout: 25_000 });
 
   /* ---------------------------------------------------- hover -> Reply */
+
+  /* The reader's own line: nothing to reply to or react to on it. */
+  const own = row(page, ownLine);
+  await own.scrollIntoViewIfNeeded();
+  await own.hover();
+  record((await own.locator('[data-testid="group-chat-reply"]').count()) === 0, "the reader's own message offers no Reply button");
 
   const target = row(page, original);
   await target.scrollIntoViewIfNeeded();
@@ -160,7 +181,7 @@ try {
   record(above.quoteBottom <= above.inputTop, `the quote is above the text box (${above.quoteBottom}px against ${above.inputTop}px)`);
   record(above.focused === 'group-chat-input', 'and the caret is in the box, ready to type');
   const shown = await preview.innerText();
-  record(shown.includes(USER) || shown.includes('You') || /Alice/i.test(shown), `it names the author (${JSON.stringify(shown.split('\n')[0])})`);
+  record(shown.includes(MATE_NAME), `it names the author (${JSON.stringify(shown.split('\n')[0])})`);
   record(shown.includes('Can somebody review the migration?') && /\d{1,2}:\d{2}/.test(shown), 'and shows the time and the first words');
 
   /* ----------------------------------------------- send, and measure */
@@ -245,6 +266,9 @@ try {
   await page.waitForSelector('[data-testid="group-chat-input"]', { state: 'visible', timeout: 25_000 });
   const kept = await until(async () => (await card(page, answer))?.said?.includes('Can somebody review') === true, 10_000);
   record(kept, 'after a reload the card is still drawn');
+} catch (cause) {
+  // finish() ends the process from the finally below, so a throw would otherwise go unsaid and count as a pass.
+  record(false, `the check stopped: ${cause?.message ?? cause}`);
 } finally {
   await sweep().catch(() => undefined);
   if (mateId !== undefined) {

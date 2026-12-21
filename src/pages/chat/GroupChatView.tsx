@@ -64,7 +64,7 @@ import { useInlineCompletion } from '../../components/inlineCompletion';
 import { Loader } from '../../components/Loader';
 import { Markdown } from '../../components/Markdown';
 import { keepComposerFocus } from '../../components/keepComposerFocus';
-import { isMine, splitMentions } from '../../components/mentionMarks';
+import { splitMentions } from '../../components/mentionMarks';
 import type { MentionMarks } from '../../components/mentionMarks';
 import { pasteAsCode } from '../../components/pastedCode';
 import { commandAnswer } from './commandAnswer';
@@ -464,36 +464,6 @@ function NoticeLine({ notice }: { notice: GroupChatNotice }) {
 function names(text: string, mention: string): boolean {
   const escaped = mention.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(^|[^\\w@])@${escaped}(?![\\w-])`, 'i').test(text);
-}
-
-/**
- * A person's words with the `@Name`s in them set apart, the reader's own more strongly: what their own bubble
- * draws, as written. Not inside backticks - `@Helper` written as code is code, as the Markdown others see
- * it in keeps it.
- */
-function MentionedText({ text, names: named, me }: { text: string; names: readonly string[]; me: string }) {
-  return (
-    <>
-      {text.split(/(`[^`\n]*`)/).map((part, at) =>
-        part.startsWith('`') && part.endsWith('`') && part.length > 1
-          ? part
-          : splitMentions(part, named).map((piece, within) => {
-              if (piece.mention === null) return piece.text;
-              const mine = isMine(piece.mention, [me]);
-              return (
-                <span
-                  key={`${at}:${within}`}
-                  className={mine ? `${styles.mention} ${styles.mentionMine}` : styles.mention}
-                  data-mention={piece.mention}
-                  data-mine={mine ? 'true' : undefined}
-                >
-                  {piece.text}
-                </span>
-              );
-            }),
-      )}
-    </>
-  );
 }
 
 /** The reactions a picker offers first: what most acknowledgements are. */
@@ -1012,6 +982,26 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       window.removeEventListener('keydown', close);
     };
   }, [moreOn]);
+
+  // The "+" menu as well: left open it covered the files waiting to go and the line saying who is working.
+  useEffect(() => {
+    if (!addOpen) return undefined;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent) {
+        // Escape from anywhere, the + itself included: it keeps the focus once it has been pressed.
+        if (event.key === 'Escape') setAddOpen(false);
+        return;
+      }
+      if (event.target instanceof Element && event.target.closest('[data-add-menu]') !== null) return;
+      setAddOpen(false);
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('keydown', close);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', close);
+    };
+  }, [addOpen]);
 
   /** Scrolls to the message at [index] and flashes it; nothing where it is not on the page. */
   const jumpTo = useCallback((index: number) => {
@@ -1726,18 +1716,22 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   {when !== null && <span className={chat.sentAt}>{when}</span>}
                   <div className={chat.userLine}>
                     <span className={chat.userAvatar} aria-hidden="true">{initialsOf(message.authorName)}</span>
+                    {/* What was said above what came with it, as everybody else is shown it: side by side, a caption was squeezed to a few words a line on a phone. */}
+                    <div className={styles.ownStack} data-testid="group-chat-own-stack">
                     {/* No bubble for a picture sent alone: an empty one was drawn beside it (#65). */}
                     {(message.content !== '' || message.quote != null) && (
                       <div className={chat.userBubble} data-testid="group-chat-text">
                         {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} inBubble />}
-                        {message.content !== '' && (message.quote != null ? (
-                          <div data-testid="group-chat-words"><MentionedText text={message.content} names={marks.names} me={me} /></div>
-                        ) : (
-                          <MentionedText text={message.content} names={marks.names} me={me} />
-                        ))}
+                        {/* The same Markdown everybody else reads it in: drawn as typed, a fenced block showed its backticks to its author alone. */}
+                        {message.content !== '' && (
+                          <div className={styles.ownMarkdown} data-testid={message.quote != null ? 'group-chat-words' : undefined}>
+                            <Markdown mentions={marks}>{message.content}</Markdown>
+                          </div>
+                        )}
                       </div>
                     )}
                     <MessageFiles files={message.attachments ?? []} side="user" onOpen={setPreviewId} />
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -1989,7 +1983,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         >
         {/* One button and one menu, as the one-to-one composer has: a file is picked here, pasted or dropped. */}
         {attachmentsAllowed && (
-          <div className={chat.addWrapper}>
+          <div className={chat.addWrapper} data-add-menu="">
             <button
               type="button"
               className={chat.addButton}
@@ -2004,7 +1998,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               +
             </button>
             {addOpen && (
-              <div className={chat.addMenu} role="menu">
+              <div className={chat.addMenu} role="menu" data-testid="group-chat-add-menu">
                 <button
                   type="button"
                   className={chat.addMenuItem}
@@ -2611,8 +2605,32 @@ function ReactionChips({
 
 /** The short row of reactions, and "more" opening a page of the common ones; choosing one closes it. */
 function ReactionPicker({ more, onMore, onPick }: { more: boolean; onMore: () => void; onPick: (emoji: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [shift, setShift] = useState(0);
+  // Hung from the message's right edge, a narrow message on a phone pushed the first reactions off the left of
+  // the screen (x=-47 at 390 px): moved back inside the conversation, and the screen, whatever it hangs from.
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (element === null) return;
+    const margin = 8;
+    const rect = element.getBoundingClientRect();
+    const left = rect.left - shift;
+    const right = rect.right - shift;
+    const area = element.closest('[data-testid="group-chat-messages"]')?.getBoundingClientRect();
+    const low = Math.max(margin, (area?.left ?? 0) + margin);
+    const high = Math.min(window.innerWidth - margin, (area?.right ?? window.innerWidth) - margin);
+    const next = left < low ? low - left : right > high ? Math.max(high - right, low - left) : 0;
+    if (Math.round(next) !== Math.round(shift)) setShift(next);
+  }, [more, shift]);
   return (
-    <div className={more ? styles.reactionPickerMore : styles.reactionPicker} role="dialog" aria-label={t('Add a reaction')} data-testid="group-chat-reaction-picker">
+    <div
+      ref={box}
+      className={more ? styles.reactionPickerMore : styles.reactionPicker}
+      style={shift === 0 ? undefined : { transform: `translateX(${shift}px)` }}
+      role="dialog"
+      aria-label={t('Add a reaction')}
+      data-testid="group-chat-reaction-picker"
+    >
       <div className={styles.reactionQuick}>
         {QUICK_REACTIONS.map((emoji) => (
           <button key={emoji} type="button" className={styles.reactionOption} onClick={() => onPick(emoji)} data-testid="group-chat-reaction-option" data-emoji={emoji} title={emoji}>

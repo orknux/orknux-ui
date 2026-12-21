@@ -1,0 +1,101 @@
+/* The Memory page's Import from Claude: a file or pasted text, then each memory found, to tick before importing. */
+
+.wide {
+  width: min(600px, 94vw);
+}
+
+.fileRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+}
+
+/* What was chosen, beside the button: one line, the full list on hover. */
+.fileNames {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* `.input` draws no box of its own, since a wrapper usually does; this one stands alone, so it is given one. */
+.paste {
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: var(--color-bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+}
+
+.paste:focus {
+  border-color: var(--color-accent-brand);
+}
+
+.readButton {
+  align-self: flex-start;
+}
+
+/* The memories found; it scrolls, the dialog's buttons stay put. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-height: 44vh;
+  margin: 0;
+  padding: var(--space-8);
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  background: var(--color-surface-raised);
+}
+
+.entry {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.entry input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--color-accent-brand);
+}
+
+/* Title, kind and source, and the text, one under another beside the box. */
+.entryBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.entryTitle {
+  color: var(--color-text-primary);
+  font-size: var(--text-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.entrySource {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.entryContent {
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

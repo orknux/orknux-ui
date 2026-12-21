@@ -168,7 +168,7 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
     try {
       const made = await startTask({ workspaceId, prompt: said, agentId: worker });
       setPrompt('');
-      navigate(`/workspace/${workspaceId}/tasks/${made.id}`);
+      navigate(`/workspace/${workspaceId}/tasks/${made.id}`, { state: { listSearch: searchParams.toString() } });
     } catch (cause: unknown) {
       setStartError(cause instanceof Error ? cause.message : t('Could not start the task.'));
       setStarting(false);
@@ -416,6 +416,8 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
               key={one.id}
               className={styles.row}
               to={`/workspace/${workspaceId}/tasks/${one.id}`}
+              // The filters go along, so the task page's "← Tasks" comes back to this list and not to All.
+              state={{ listSearch: searchParams.toString() }}
               data-task-status={one.status}
             >
               <span className={styles.colTitle}>
@@ -426,7 +428,7 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
                   </span>
                   {/* Why a Queued task has no turn yet, and where it stands. Issue #41. */}
                   {queuedLine(one) !== null && (
-                    <span className={styles.queuedWhy} data-testid="task-queued-why">
+                    <span className={styles.queuedWhy} data-testid="task-queued-why" title={queuedLine(one) ?? undefined}>
                       {queuedLine(one)}
                     </span>
                   )}

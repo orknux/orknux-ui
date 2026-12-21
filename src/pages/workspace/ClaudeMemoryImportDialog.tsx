@@ -7,6 +7,8 @@ import { fetchMemoryCatalogs } from '../../api/memory';
 import type { MemoryCatalog } from '../../api/memory';
 import styles from '../../components/Dialog.module.css';
 import { Loader } from '../../components/Loader';
+import { Select } from '../../components/Select';
+import own from './ClaudeMemoryImportDialog.module.css';
 import { t, tf } from '../../i18n';
 
 /** Reads a chosen file as text, keeping its name. */
@@ -33,6 +35,8 @@ export function ClaudeMemoryImportDialog({
   onImported: (result: ClaudeMemoryImportResult) => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [chosenFiles, setChosenFiles] = useState<string[]>([]);
   const [pasted, setPasted] = useState('');
   const [entries, setEntries] = useState<ClaudeMemoryEntry[] | null>(null);
   const [ticked, setTicked] = useState<Set<number>>(new Set());
@@ -46,6 +50,7 @@ export function ClaudeMemoryImportDialog({
     if (dialog === null) return;
     if (open && !dialog.open) {
       setPasted('');
+      setChosenFiles([]);
       setEntries(null);
       setTicked(new Set());
       setBusy(false);
@@ -79,6 +84,7 @@ export function ClaudeMemoryImportDialog({
 
   async function handleFiles(list: FileList | null) {
     if (list === null || list.length === 0) return;
+    setChosenFiles(Array.from(list).map((file) => file.name));
     await preview(await readFiles(list));
   }
 
@@ -109,7 +115,7 @@ export function ClaudeMemoryImportDialog({
   const chosenCount = entries === null ? 0 : entries.filter((_, index) => ticked.has(index)).length;
 
   return (
-    <dialog ref={dialogRef} className={styles.dialog} onCancel={onClose} onClose={onClose} data-claude-memory-import-dialog="">
+    <dialog ref={dialogRef} className={`${styles.dialog} ${own.wide}`} onCancel={onClose} onClose={onClose} data-claude-memory-import-dialog="">
       <form className={styles.body} onSubmit={handleSubmit}>
         <header className={styles.header}>
           <h2 className={styles.title}>{t('Import from Claude')}</h2>
@@ -119,18 +125,41 @@ export function ClaudeMemoryImportDialog({
           {t('A claude.ai memory export (JSON or Markdown), or Claude Code\'s CLAUDE.md and MEMORY.md with the memory files beside them. Nothing is written until you import.')}
         </p>
 
+        {/*
+          * The app's own button over a hidden input, as Import chats from Claude has: the browser's file input
+          * drew its grey "Choose Files" in the operating system's colours in the middle of a dark dialog.
+          */}
         <div className={styles.field}>
-          <label className={styles.label} htmlFor="claude-memory-files">
-            {t('File')}
-          </label>
+          <span className={styles.label}>{t('File')}</span>
+          <div className={own.fileRow}>
+            <button
+              type="button"
+              className={styles.ghost}
+              disabled={busy}
+              onClick={() => fileRef.current?.click()}
+              data-claude-memory-choose=""
+            >
+              {t('Choose files…')}
+            </button>
+            {chosenFiles.length > 0 && (
+              <span className={own.fileNames} title={chosenFiles.join(', ')} data-claude-memory-chosen="">
+                {chosenFiles.join(', ')}
+              </span>
+            )}
+          </div>
           <input
+            ref={fileRef}
             id="claude-memory-files"
-            className={styles.input}
             type="file"
             multiple
+            hidden
             accept=".json,.md,.txt,application/json,text/markdown,text/plain"
             disabled={busy}
-            onChange={(event) => void handleFiles(event.target.files)}
+            onChange={(event) => {
+              void handleFiles(event.target.files);
+              // The same file chosen again, after an edit to it, is read again.
+              event.target.value = '';
+            }}
             data-claude-memory-file=""
           />
         </div>
@@ -141,7 +170,8 @@ export function ClaudeMemoryImportDialog({
           </label>
           <textarea
             id="claude-memory-paste"
-            className={styles.textarea}
+            className={`${styles.input} ${styles.textarea} ${styles.textareaAlone} ${own.paste}`}
+            rows={4}
             value={pasted}
             disabled={busy}
             onChange={(event) => setPasted(event.target.value)}
@@ -149,7 +179,7 @@ export function ClaudeMemoryImportDialog({
           />
           <button
             type="button"
-            className={styles.ghost}
+            className={`${styles.ghost} ${own.readButton}`}
             disabled={busy || pasted.trim() === ''}
             onClick={() => void preview([{ name: null, text: pasted }])}
             data-claude-memory-read=""
@@ -170,22 +200,26 @@ export function ClaudeMemoryImportDialog({
           </p>
         )}
 
+        {/* A card per memory, its kind and source on a line of their own: in a column beside the title they wrapped a word a line. */}
         {entries !== null && (
-          <ul data-claude-memory-preview="">
+          <ul className={own.preview} data-claude-memory-preview="">
             {entries.map((entry, index) => (
               <li key={index}>
-                <label className={styles.checkboxField}>
+                <label className={own.entry} data-claude-memory-entry="">
                   <input
                     type="checkbox"
                     checked={ticked.has(index)}
                     onChange={() => toggle(index)}
                     data-claude-memory-tick=""
                   />
-                  <strong>{entry.title}</strong>
-                  {' '}
-                  <span>{tf('{type} from {file}', { type: entry.sourceType, file: entry.file ?? t('pasted text') })}</span>
+                  <span className={own.entryBody}>
+                    <span className={own.entryTitle}>{entry.title}</span>
+                    <span className={own.entrySource} data-claude-memory-source="">
+                      {tf('{type} from {file}', { type: entry.sourceType, file: entry.file ?? t('pasted text') })}
+                    </span>
+                    <span className={own.entryContent}>{entry.content}</span>
+                  </span>
                 </label>
-                <p className={styles.dialogMessage}>{entry.content}</p>
               </li>
             ))}
           </ul>
@@ -196,11 +230,11 @@ export function ClaudeMemoryImportDialog({
             <label className={styles.label} htmlFor="claude-memory-catalog">
               {t('Catalog')}
             </label>
-            <select
+            <Select
               id="claude-memory-catalog"
-              className={styles.select}
+              className={`${styles.input} ${styles.select}`}
               value={catalogId}
-              onChange={(event) => setCatalogId(event.target.value)}
+              onChange={(picked) => setCatalogId(picked)}
               data-claude-memory-catalog=""
             >
               {catalogs.map((catalog) => (
@@ -208,7 +242,7 @@ export function ClaudeMemoryImportDialog({
                   {catalog.personal ? `${catalog.name} (${t('private')})` : catalog.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
 

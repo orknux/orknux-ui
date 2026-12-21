@@ -123,8 +123,13 @@ try {
   record(await add.isVisible(), 'the composer has a + button');
   await add.click();
   record(await page.locator('[data-testid="group-chat-upload-files"]').isVisible(), 'its menu offers Upload files');
+  // Left open it covered the files waiting to go and the "is working" line: Escape and a click elsewhere close it.
   await page.keyboard.press('Escape');
-  await add.click().catch(() => undefined);
+  record((await page.locator('[data-testid="group-chat-add-menu"]').count()) === 0, 'Escape closes the + menu');
+  await add.click();
+  record(await page.locator('[data-testid="group-chat-add-menu"]').isVisible(), 'the + opens it again');
+  await page.locator('[data-testid="group-chat-messages"]').click({ position: { x: 20, y: 20 } });
+  record((await page.locator('[data-testid="group-chat-add-menu"]').count()) === 0, 'a click outside closes the + menu');
   // Picking a file through the hidden input, as the menu's item does.
   await page.setInputFiles('[data-testid="group-chat-file-input"]', {
     name: `notes-${stamp}.txt`,
@@ -175,6 +180,37 @@ try {
   record(mine !== null && mine.width > 40 && mine.width <= 320 && mine.height > 20 && mine.inside, `drawn as a thumbnail, not a broken icon or the full width of the page (${mine?.width}x${mine?.height})`);
   record((await page.locator('[data-testid="group-chat-attachments"]').count()) === 0, 'the preview row is gone once it is sent');
   record((await page.locator('[data-testid="group-chat-input"]').inputValue()) === '', 'and the box is empty');
+
+  /*
+   * The words above the picture, both against the right edge, as the other member is shown them: side by side
+   * the caption was squeezed to a few words a line on a phone.
+   */
+  const stacked = () =>
+    page.evaluate((wanted) => {
+      const message = [...document.querySelectorAll('[data-testid="group-chat-message"]')].find((one) => one.innerText.includes(wanted));
+      const bubble = message?.querySelector('[data-testid="group-chat-text"]')?.getBoundingClientRect();
+      const image = message?.querySelector('[data-testid="group-chat-picture"]')?.getBoundingClientRect();
+      if (!bubble || !image) return null;
+      return {
+        bubbleBottom: Math.round(bubble.bottom),
+        imageTop: Math.round(image.top),
+        bubbleRight: Math.round(bubble.right),
+        imageRight: Math.round(image.right),
+        bubbleWidth: Math.round(bubble.width),
+      };
+    }, `look at this ${stamp}`);
+  const isStacked = (one) => one !== null && one.bubbleBottom <= one.imageTop + 1 && Math.abs(one.bubbleRight - one.imageRight) <= 2;
+  const wideStack = await stacked();
+  record(isStacked(wideStack), `the sender sees the caption above the picture, both at the right (${JSON.stringify(wideStack)})`);
+  const desk = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(600);
+  await page.locator('[data-testid="group-chat-message"]', { hasText: `look at this ${stamp}` }).first().scrollIntoViewIfNeeded();
+  const phoneStack = await stacked();
+  record(isStacked(phoneStack) && phoneStack.bubbleWidth >= 150, `and at 390 px too, the caption given the row's width rather than what the picture left (${JSON.stringify(phoneStack)})`);
+  await page.screenshot({ path: shot('group-chat-attach-caption-390.png') });
+  if (desk) await page.setViewportSize(desk);
+  await page.waitForTimeout(400);
 
   /* ------------------------------------------------- opens in the viewer */
 

@@ -1140,15 +1140,16 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const loadGroupChats = useCallback(() => {
     const asked = wanted.current;
     if (asked === null || channelsOff.current) return;
+    // Read every few seconds, and mostly unchanged: the same answer keeps the list it already has, so nothing redraws.
     fetchGroupChats(asked)
       .then((loaded) => {
-        if (wanted.current === asked) setGroupChats(loaded);
+        if (wanted.current === asked) setGroupChats((held) => (sameJson(held, loaded) ? held : loaded));
       })
       .catch(() => undefined);
     // The same machinery under the same switch, so read on the same beat; listed in Chats.
     fetchDirectChats(asked)
       .then((loaded) => {
-        if (wanted.current === asked) setDirectChats(loaded);
+        if (wanted.current === asked) setDirectChats((held) => (sameJson(held, loaded) ? held : loaded));
       })
       .catch(() => undefined);
   }, []);
@@ -1176,7 +1177,10 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     const refresh = () => {
       if (document.visibilityState === 'visible') loadGroupChats();
     };
-    const timer = window.setInterval(refresh, ASK_EVERY_MS);
+    // Nothing tells this page that a channel it is not showing was written in - only the open one is followed -
+    // so on the chats' minute an unread count arrived up to a minute after the server had it. Asked on the
+    // working mark's beat instead, and only while the page is seen.
+    const timer = window.setInterval(refresh, CHANNELS_EVERY_MS);
     window.addEventListener('focus', refresh);
     return () => {
       window.clearInterval(timer);
@@ -4498,7 +4502,7 @@ ${named}`;
                   {one.title}
                 </span>
                 {one.unreadCount > 0 && one.id !== groupId && (
-                  <span className={styles.unreadPill} aria-label={tf('{count} unread', { count: one.unreadCount })}>{one.unreadCount}</span>
+                  <span className={styles.unreadPill} aria-label={tf('{count} unread', { count: one.unreadCount })} data-testid="group-chat-unread">{one.unreadCount}</span>
                 )}
               </button>
             </div>
@@ -6786,10 +6790,17 @@ ${named}`;
   );
 }
 
+/** Whether two answers read the same, so a list asked for again and unchanged is not replaced. */
+function sameJson(held: unknown, loaded: unknown): boolean {
+  return JSON.stringify(held) === JSON.stringify(loaded);
+}
+
 /** How long the unread count's pop lasts when it goes up. */
 const UNREAD_POP_MS = 220;
 /** How often the list asks which chats are being answered; see `answeringIds`. */
 const ANSWERING_EVERY_MS = 4000;
+/** How often the channels and direct chats are read again for their unread counts; see `loadGroupChats`. */
+const CHANNELS_EVERY_MS = 4000;
 
 function SessionRow({
   entry,

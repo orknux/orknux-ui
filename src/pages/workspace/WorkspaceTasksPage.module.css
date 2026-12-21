@@ -446,6 +446,16 @@
   gap: var(--space-8);
 }
 
+/*
+ * Auto keeps room for its value. The shared select gives way to nothing, and at
+ * 1280 px with the sidebar open the toolbar squeezed its value to 0 px wide, so
+ * it read "Auto" and never said how often.
+ */
+.refreshing > button:first-child {
+  flex: none;
+  min-width: max-content;
+}
+
 .refresh {
   display: flex;
   flex-shrink: 0;
