@@ -158,6 +158,71 @@ function MessageFiles({ files, side, onOpen }: { files: Attachment[]; side: 'use
   );
 }
 
+/** A file on its way to the store, for the row above a box. */
+interface UploadingFile {
+  key: string;
+  name: string;
+  size: number;
+  sent: number;
+}
+
+interface PendingFilesProps {
+  /** What the row's test ids start with: the channel's box and the thread's draw the same row. */
+  name: string;
+  attached: Attachment[];
+  uploading: UploadingFile[];
+  onOpen: (id: string) => void;
+  onRemove: (file: Attachment) => void;
+}
+
+/** What is going with a message being written, above the box it is going from: each removable before it is sent. */
+function PendingFiles({ name, attached, uploading, onOpen, onRemove }: PendingFilesProps) {
+  if (attached.length === 0 && uploading.length === 0) return null;
+  return (
+    <div className={chat.attachments} data-testid={`${name}-attachments`}>
+      {uploading.map((file) => {
+        const percent = file.size === 0 ? 100 : Math.floor((file.sent / file.size) * 100);
+        return (
+          <span
+            key={file.key}
+            className={`${chat.attachment} ${chat.attachmentUploading}`}
+            data-testid={`${name}-upload`}
+            aria-busy="true"
+            title={tf('Uploading {name}', { name: file.name })}
+          >
+            <span className={chat.uploadSpinner} aria-hidden="true" />
+            <span className={chat.attachmentName}>{file.name}</span>
+            <span className={chat.attachmentSize}>
+              {percent >= 100 ? t('Saving…') : `${percent}%`} · {formatSize(file.size)}
+            </span>
+          </span>
+        );
+      })}
+      {attached.map((file) => (
+        <span key={file.id} className={chat.attachment} data-testid={`${name}-attached`} data-attached={file.id}>
+          {isShowable(file.contentType) && (
+            <button type="button" className={chat.thumbButton} onClick={() => onOpen(file.id)} title={`Open ${file.filename}`}>
+              <img className={chat.thumbSmall} src={attachmentUrl(file.id)} alt="" data-testid={`${name}-attached-thumb`} />
+            </button>
+          )}
+          <span className={chat.attachmentName}>{file.filename}</span>
+          <span className={chat.attachmentSize}>{formatSize(file.sizeBytes)}</span>
+          <button
+            type="button"
+            className={chat.attachmentRemove}
+            onClick={() => onRemove(file)}
+            aria-label={`Remove ${file.filename}`}
+            title={t('Remove')}
+            data-testid={`${name}-attached-remove`}
+          >
+            ×
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /**
  * The message a reply answers, drawn as a card: a coloured bar on its left, the author's name and the time,
  * and what was said cut to a few lines - Teams' way. In a sent message a click goes to the original ([onOpen])
@@ -628,6 +693,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [threadDraft, setThreadDraft] = useState('');
   const [threadSending, setThreadSending] = useState(false);
   const threadInput = useRef<HTMLTextAreaElement | null>(null);
+  /** What is going with the reply being written in the thread: its own, beside the channel's (alice #905). */
+  const [threadAttached, setThreadAttached] = useState<Attachment[]>([]);
+  const [threadUploading, setThreadUploading] = useState<UploadingFile[]>([]);
+  const threadFilesRef = useRef<HTMLInputElement>(null);
   /** The @ being typed in the thread's box, as the channel's box has its own: the two are written in apart. */
   const [threadSuggest, setThreadSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
   const threadCaretAfter = useRef<number | null>(null);
@@ -659,7 +728,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [sending, setSending] = useState(false);
   /** What is going with the message being written: uploaded to this channel already, and not yet sent. */
   const [attached, setAttached] = useState<Attachment[]>([]);
-  const [uploading, setUploading] = useState<{ key: string; name: string; size: number; sent: number }[]>([]);
+  const [uploading, setUploading] = useState<UploadingFile[]>([]);
   /** Whether this installation allows files at all; the + button is absent when not, as a chat's is. */
   const [attachmentsAllowed, setAttachmentsAllowed] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -804,6 +873,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   useEffect(() => {
     setAttached([]);
     setUploading([]);
+    setThreadAttached([]);
+    setThreadUploading([]);
     setPreviewId(null);
   }, [groupId]);
 
@@ -1471,31 +1542,34 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
    * Uploads what was picked, pasted or dropped and keeps it beside the message being written - as a chat's
    * composer does: now, so a large file is on its way while the sentence is still being typed.
    */
-  async function handleFiles(files: FileList | File[] | null) {
+  async function handleFiles(files: FileList | File[] | null, inThread = false) {
+    const going = inThread ? setThreadUploading : setUploading;
     if (files === null || files.length === 0) return;
     const picked = Array.from(files);
     const keys = new Map(picked.map((file, at) => [file, `${Date.now()}-${at}-${file.name}`]));
-    setUploading(picked.map((file) => ({ key: keys.get(file) ?? file.name, name: file.name, size: file.size, sent: 0 })));
+    going(picked.map((file) => ({ key: keys.get(file) ?? file.name, name: file.name, size: file.size, sent: 0 })));
     setError(null);
     try {
       const held = await uploadGroupChatAttachments(groupId, picked, (file, sent) => {
         const key = keys.get(file);
-        setUploading((going) => going.map((one) => (one.key === key ? { ...one, sent } : one)));
+        going((held) => held.map((one) => (one.key === key ? { ...one, sent } : one)));
       });
-      setAttached((now) => [...now, ...held]);
-      composer.current?.focus();
+      (inThread ? setThreadAttached : setAttached)((now) => [...now, ...held]);
+      (inThread ? threadInput : composer).current?.focus();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Those files could not be uploaded.'));
     } finally {
-      setUploading([]);
+      going([]);
       // Cleared so the same file can be picked twice in a row.
-      if (filesRef.current !== null) filesRef.current.value = '';
+      const picker = (inThread ? threadFilesRef : filesRef).current;
+      if (picker !== null) picker.value = '';
     }
   }
 
   /** Takes a file off the message being written, and back from the channel's store: it was never said. */
   function unattach(file: Attachment) {
     setAttached((now) => now.filter((one) => one.id !== file.id));
+    setThreadAttached((now) => now.filter((one) => one.id !== file.id));
     void discardGroupChatAttachment(groupId, file.id).catch(() => undefined);
   }
 
@@ -1543,11 +1617,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   /** Says what is typed in the thread panel as a reply under the message the thread is of. */
   async function sendThread() {
     const text = threadDraft.trim();
-    if (thread === null || text === '' || threadSending) return;
+    if (thread === null || (text === '' && threadAttached.length === 0) || threadSending || threadUploading.length > 0) return;
+    const going = threadAttached;
     setThreadSending(true);
     setError(null);
     try {
-      const said = await sendGroupChatMessage(groupId, text, null, [], thread);
+      const said = await sendGroupChatMessage(groupId, text, null, going.map((one) => one.id), thread);
+      setThreadAttached((now) => now.filter((one) => !going.some((sent) => sent.id === one.id)));
       setThreadDraft((now) => (now.trim() === text ? '' : now));
       if (threadInput.current !== null) threadInput.current.style.height = '';
       setMessages((held) => withMessage(held, said));
@@ -1695,7 +1771,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
    */
   const composerPictures = attached.filter((file) => isShowable(file.contentType));
   const channelPictures = messages.flatMap((message) => message.attachments ?? []).filter((file) => isShowable(file.contentType));
-  const viewable = composerPictures.some((file) => file.id === previewId) ? composerPictures : channelPictures;
+  const threadPictures = threadAttached.filter((file) => isShowable(file.contentType));
+  const viewable = [composerPictures, threadPictures].find((row) => row.some((file) => file.id === previewId)) ?? channelPictures;
 
   return (
     <MemberFaces.Provider value={faces}>
@@ -2263,49 +2340,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           </div>
         )}
         {/* What is going with the message, above the box it is going from: each removable before it is sent. */}
-        {(attached.length > 0 || uploading.length > 0) && (
-          <div className={chat.attachments} data-testid="group-chat-attachments">
-            {uploading.map((file) => {
-              const percent = file.size === 0 ? 100 : Math.floor((file.sent / file.size) * 100);
-              return (
-                <span
-                  key={file.key}
-                  className={`${chat.attachment} ${chat.attachmentUploading}`}
-                  data-testid="group-chat-upload"
-                  aria-busy="true"
-                  title={tf('Uploading {name}', { name: file.name })}
-                >
-                  <span className={chat.uploadSpinner} aria-hidden="true" />
-                  <span className={chat.attachmentName}>{file.name}</span>
-                  <span className={chat.attachmentSize}>
-                    {percent >= 100 ? t('Saving…') : `${percent}%`} · {formatSize(file.size)}
-                  </span>
-                </span>
-              );
-            })}
-            {attached.map((file) => (
-              <span key={file.id} className={chat.attachment} data-testid="group-chat-attached" data-attached={file.id}>
-                {isShowable(file.contentType) && (
-                  <button type="button" className={chat.thumbButton} onClick={() => setPreviewId(file.id)} title={`Open ${file.filename}`}>
-                    <img className={chat.thumbSmall} src={attachmentUrl(file.id)} alt="" data-testid="group-chat-attached-thumb" />
-                  </button>
-                )}
-                <span className={chat.attachmentName}>{file.filename}</span>
-                <span className={chat.attachmentSize}>{formatSize(file.sizeBytes)}</span>
-                <button
-                  type="button"
-                  className={chat.attachmentRemove}
-                  onClick={() => unattach(file)}
-                  aria-label={`Remove ${file.filename}`}
-                  title={t('Remove')}
-                  data-testid="group-chat-attached-remove"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
+        <PendingFiles name="group-chat" attached={attached} uploading={uploading} onOpen={setPreviewId} onRemove={unattach} />
         <div
           className={`${chat.composerBox} ${styles.composerHeight}`}
           onMouseDown={(event) => {
@@ -2557,7 +2592,22 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       />
     </div>
     {thread !== null && !group.direct && (
-      <aside className={styles.threadPanel} data-testid="group-chat-thread" aria-label={t('Thread')}>
+      <aside
+        className={styles.threadPanel}
+        data-testid="group-chat-thread"
+        aria-label={t('Thread')}
+        // Dropped on the thread, a file goes with the reply, not with the channel's message.
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = attachmentsAllowed ? 'copy' : 'none';
+        }}
+        onDrop={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          if (attachmentsAllowed) void handleFiles(Array.from(event.dataTransfer.files), true);
+        }}
+      >
         <header className={styles.threadHeader}>
           <h3 className={styles.threadTitle}>{t('Thread')}</h3>
           <span className={styles.threadWhere}>{group.title}</span>
@@ -2637,7 +2687,33 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             void sendThread();
           }}
         >
+          <PendingFiles name="group-chat-thread" attached={threadAttached} uploading={threadUploading} onOpen={setPreviewId} onRemove={unattach} />
           <div className={chat.composerBox}>
+            {attachmentsAllowed && (
+              <div className={chat.addWrapper}>
+                <button
+                  type="button"
+                  className={chat.addButton}
+                  onClick={() => threadFilesRef.current?.click()}
+                  disabled={threadUploading.length > 0}
+                  aria-label={t('Upload files')}
+                  title={threadUploading.length > 0 ? t('Uploading…') : t('Upload files')}
+                  data-testid="group-chat-thread-add"
+                >
+                  +
+                </button>
+                <input
+                  ref={threadFilesRef}
+                  className={chat.hiddenAnchor}
+                  type="file"
+                  multiple
+                  data-testid="group-chat-thread-file-input"
+                  onChange={(event) => void handleFiles(event.target.files, true)}
+                  aria-hidden="true"
+                  tabIndex={-1}
+                />
+              </div>
+            )}
             {threadNames && (
               <div ref={threadMarksRef} className={chat.composerGhost} aria-hidden="true" data-testid="group-chat-thread-marks">
                 <span className={chat.composerGhostTyped}>
@@ -2709,6 +2785,14 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               onScroll={(event) => {
                 if (threadMarksRef.current !== null) threadMarksRef.current.scrollTop = event.currentTarget.scrollTop;
               }}
+              // A pasted picture is attached, and a paste that carries words is left to the box, as in the channel's.
+              onPaste={(event) => {
+                if (!attachmentsAllowed) return;
+                const pasted = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'));
+                if (pasted.length === 0 || event.clipboardData.getData('text/plain') !== '') return;
+                event.preventDefault();
+                void handleFiles(pasted, true);
+              }}
               onBlur={() => setThreadSuggest(null)}
               onKeyDown={(event) => {
                 // While the @ menu is open the arrows, Enter, Tab and Escape are its, as in the channel's box.
@@ -2739,7 +2823,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 }
               }}
             />
-            <button type="submit" className={chat.sendButton} disabled={threadSending || threadDraft.trim() === ''} data-testid="group-chat-thread-send">{t('Send')}</button>
+            <button type="submit" className={chat.sendButton} disabled={threadSending || threadUploading.length > 0 || (threadDraft.trim() === '' && threadAttached.length === 0)} data-testid="group-chat-thread-send">{t('Send')}</button>
           </div>
         </form>
       </aside>

@@ -181,6 +181,28 @@ try {
   record((await page.locator('[data-testid="group-chat-attachments"]').count()) === 0, 'the preview row is gone once it is sent');
   record((await page.locator('[data-testid="group-chat-input"]').inputValue()) === '', 'and the box is empty');
 
+  /* --------------------------------- the same in a thread (alice #905) */
+
+  const rootMessage = page.locator('[data-testid="group-chat-message"]', { hasText: `look at this ${stamp}` }).first();
+  await rootMessage.hover();
+  await page.locator('[data-testid="group-chat-thread-reply"]').last().click();
+  await page.waitForSelector('[data-testid="group-chat-thread-input"]', { timeout: 10_000 });
+  record((await page.locator('[data-testid="group-chat-thread-add"]').count()) === 1, "the thread's box has a + of its own");
+  const threadPasted = await makePicture(page, 'threaded.png');
+  await page.locator('[data-testid="group-chat-thread-input"]').focus();
+  await page.evaluate((transfer) => {
+    document.querySelector('[data-testid="group-chat-thread-input"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+  }, threadPasted);
+  record(await until(async () => (await page.locator('[data-testid="group-chat-thread-attached"]').count()) === 1, 10_000), 'a picture pasted in the thread is attached to the reply');
+  record((await page.locator('[data-testid="group-chat-attached"]').count()) === 0, "and not to the channel's own message");
+  await page.screenshot({ path: 'scripts/suite/shots/thread-attach.png' });
+  await page.locator('[data-testid="group-chat-thread-send"]').click();
+  const threadPicture = page.locator('[data-testid="group-chat-thread-messages"] [data-testid="group-chat-picture"]');
+  record(await until(async () => (await threadPicture.count()) >= 2, 10_000), 'sent with no words, the reply shows the picture in the thread');
+  record((await page.locator('[data-testid="group-chat-thread-attached"]').count()) === 0, 'and the row above the box is gone');
+  await page.screenshot({ path: 'scripts/suite/shots/thread-attached-sent.png' });
+  await page.locator('[data-testid="group-chat-thread-close"]').click();
+
   /*
    * The words above the picture, both against the right edge, as the other member is shown them: side by side
    * the caption was squeezed to a few words a line on a phone.
