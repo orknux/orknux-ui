@@ -82,7 +82,12 @@ try {
   if (!opened) throw new Error('no panel, so nothing below can be looked at');
   record(issueParam() === String(first.number), `open: the address says which issue (${page.url().split('?')[1]})`);
   record(new URL(page.url()).searchParams.get('board') === board.id, 'open: and still which board');
-  record(new URL(page.url()).pathname.endsWith('/issues/boards'), 'open: the page is still the board, not the issue');
+  // A board lives in its project since #36: /issues/boards forwards to the project's Board tab.
+  const onBoard = new URL(page.url());
+  record(
+    onBoard.pathname.endsWith('/issues/boards') || (/\/issues\/projects\/[^/]+$/.test(onBoard.pathname) && onBoard.searchParams.get('tab') === 'board'),
+    `open: the page is still the board, not the issue (${onBoard.pathname}${onBoard.search})`,
+  );
   const titleField = panel.getByRole('textbox', { name: 'Title' });
   await titleField.waitFor({ timeout: 10_000 });
   record((await titleField.inputValue()) === `Panel first ${marker}`, 'open: the panel shows the issue\'s title');

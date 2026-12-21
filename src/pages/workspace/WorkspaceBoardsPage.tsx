@@ -38,7 +38,15 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
       return first === undefined ? `/workspace/${workspaceId}/issues/projects` : projectPath(workspaceId, first.id, 'board');
     }
     find().then(
-      (found) => { if (current) setTo(found + (params.get('new') === '1' ? '&new=1' : '')); },
+      (found) => {
+        if (!current) return;
+        // What else the old address said goes with it - the issue open beside the board (`issue`), a new
+        // board (`new`) - so a link shared before boards moved into projects still opens what it showed.
+        const carried = new URLSearchParams(params);
+        carried.delete('board');
+        const rest = carried.toString();
+        setTo(rest === '' ? found : `${found}${found.includes('?') ? '&' : '?'}${rest}`);
+      },
       (cause: unknown) => { if (current) setFailed(cause instanceof Error ? cause.message : t('The board could not be read.')); },
     );
     return () => { current = false; };

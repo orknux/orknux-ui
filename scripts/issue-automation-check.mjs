@@ -43,8 +43,11 @@ const stub = http.createServer((request, response) => {
     response.end('{"ok":true}');
   });
 });
-await new Promise((resolve) => stub.listen(0, '127.0.0.1', resolve));
-const stubUrl = `http://127.0.0.1:${stub.address().port}`;
+// The server calls the stub. Where the server runs in a container of its own, 127.0.0.1 is the
+// container and not this machine: ORKNUX_STUB_HOST names an address the server can reach this one at.
+const STUB_HOST = process.env.ORKNUX_STUB_HOST ?? '127.0.0.1';
+await new Promise((resolve) => stub.listen(0, STUB_HOST === '127.0.0.1' ? '127.0.0.1' : '0.0.0.0', resolve));
+const stubUrl = `http://${STUB_HOST}:${stub.address().port}`;
 
 async function issue(title) {
   const { createIssue } = await graphql(

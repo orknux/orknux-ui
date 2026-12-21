@@ -1076,7 +1076,6 @@ a.ghost {
 
 /* The project's key before the number: ORK #28. */
 .projectKey {
-  margin-right: var(--space-4);
   font-family: var(--font-mono);
 }
 

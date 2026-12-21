@@ -5,12 +5,12 @@
  *
  * Measured off what is drawn.
  */
-import { WORKSPACE, BASE, graphql, open, record, finish } from './suite/harness.mjs';
+import { WORKSPACE, BASE, open, record, finish } from './suite/harness.mjs';
 
 const tag = `StickyCheck ${Date.now()}`;
 const made = [];
 let board = null;
-const { browser, page } = await open({ viewport: { width: 1280, height: 800 } });
+const { browser, page, graphql } = await open({ viewport: { width: 1280, height: 800 } });
 
 try {
   const { createIssueBoard } = await graphql(

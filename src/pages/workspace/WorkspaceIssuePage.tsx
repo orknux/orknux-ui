@@ -1356,8 +1356,9 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
               {panel === undefined && <BackLink to={issueList} label={t('Issues')} />}
               {!creating && (
                 <span className={styles.number} data-testid="issue-number">
+                  {/* A real space, not a margin: copied, read aloud or searched, it is "ORK #12", not "ORK#12". */}
                   {issue?.project && <span className={styles.projectKey}>{issue.project.key}</span>}
-                  #{issue?.number}
+                  {issue?.project && ' '}#{issue?.number}
                 </span>
               )}
               {/* One line of text that wraps, so Enter and a pasted line break are not let in. */}
