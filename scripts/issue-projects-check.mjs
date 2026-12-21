@@ -51,6 +51,12 @@ try {
   const other = await project({ name: `${marker} two`, key: KEY_TWO });
 
   // ---- menu -------------------------------------------------------------
+  // A board of the second project, so the menu has one to list under Projects.
+  const menuBoard = (await graphql(
+    'mutation($w: ID!, $n: String!, $q: String!, $p: ID) { createIssueBoard(workspaceId: $w, name: $n, query: $q, projectId: $p) { id } }',
+    { w: WORKSPACE, n: `${marker} listed board`, q: '', p: other.id },
+  )).createIssueBoard;
+  made.boards.push(menuBoard.id);
   await page.goto(base, { waitUntil: 'domcontentloaded' });
   const nav = page.getByTestId('issues-nav');
   await nav.waitFor({ timeout: 20_000 });
@@ -61,7 +67,9 @@ try {
   // Boards are listed too, below the projects (alice #666: "I wanted boards to be listed below projects").
   const projectsAt = navText.search(/PROJECTS/i);
   const boardsAt = navText.search(/BOARDS/i);
-  record(projectsAt >= 0 && (boardsAt === -1 || boardsAt > projectsAt), `menu: a PROJECTS heading, and any BOARDS section below it (${projectsAt}, ${boardsAt})`);
+  // Required wherever the workspace has a board, which a check of its own does not otherwise prove.
+  const hasBoards = ((await graphql('query($w: ID!) { issueBoards(workspaceId: $w) { id } }', { w: WORKSPACE }).catch(() => ({ issueBoards: [] }))).issueBoards ?? []).length > 0;
+  record(projectsAt >= 0 && (hasBoards ? boardsAt > projectsAt : boardsAt === -1 || boardsAt > projectsAt), `menu: a PROJECTS heading, and the BOARDS section below it where there are boards (${projectsAt}, ${boardsAt}, boards: ${hasBoards})`);
   const row = nav.locator(`[data-issues-nav-project="${other.id}"]`);
   const rowText = (await row.innerText()).replace(/\s+/g, ' ').trim();
   record(rowText.includes(KEY_TWO) && rowText.includes(`${marker} two`), `menu: a project is listed by key and name (${rowText})`);
