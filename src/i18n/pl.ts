@@ -32,6 +32,7 @@ export const PL: Record<string, string> = {
   "Review exported JSON": "Sprawdź eksportowany plik JSON",
   "I reviewed this file for private content and want to publish it publicly.": "Sprawdzono plik pod kątem prywatnych treści. Chcę go udostępnić publicznie.",
   "Workflow layout": "Układ przepływu pracy",
+  "orknux.ai offers no templates yet.": "orknux.ai nie oferuje jeszcze żadnych szablonów.",
   "No matching templates.": "Brak pasujących szablonów.",
   "This release is no longer available.": "Ta wersja nie jest już dostępna.",
   "Could not install the template.": "Nie udało się zainstalować szablonu.",
