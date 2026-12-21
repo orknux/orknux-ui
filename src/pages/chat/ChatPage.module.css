@@ -80,6 +80,23 @@
   color: var(--color-text-primary);
 }
 
+.notifMarkRead {
+  padding: 2px 0;
+  border: 0;
+  margin-left: auto;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.notifMarkRead:hover {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+}
+
 .notifFilterOn {
   border-color: var(--color-accent-brand);
   background: var(--color-surface-raised);

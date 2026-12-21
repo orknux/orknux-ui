@@ -157,7 +157,7 @@ import { NewGroupChatDialog } from './NewGroupChatDialog';
 import { ImportClaudeChatDialog } from './ImportClaudeChatDialog';
 import { fetchDirectChats, fetchGroupChat, fetchGroupChatCandidates, fetchGroupChats, startDirectChat } from '../../api/groupChats';
 import type { GroupChat } from '../../api/groupChats';
-import { fetchNotifications, type Notification as AppNotification } from '../../api/notifications';
+import { fetchNotifications, NOTIFICATIONS_READ, readNotifications, type Notification as AppNotification } from '../../api/notifications';
 import { formatAt } from '../../session/timeZone';
 import { matches, useSendNowShortcut } from '../../session/shortcut';
 
@@ -370,6 +370,13 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [chatNotifications, setChatNotifications] = useState<AppNotification[] | null>(null);
   /** All of them or only the unread, as this browser last chose. */
   const [unreadOnly, setUnreadOnly] = useState(rememberedUnreadOnly);
+  const [markFailed, setMarkFailed] = useState(false);
+  // Read here or from the bell: either way none of these is unread any more.
+  useEffect(() => {
+    const read = () => setChatNotifications((held) => held?.map((note) => ({ ...note, unread: false })) ?? null);
+    window.addEventListener(NOTIFICATIONS_READ, read);
+    return () => window.removeEventListener(NOTIFICATIONS_READ, read);
+  }, []);
   const shownNotifications = chatNotifications?.filter((note) => !unreadOnly || note.unread) ?? null;
 
   useEffect(() => {
@@ -4631,7 +4638,21 @@ ${named}`;
                 {unread ? t('Unread') : t('All')}
               </button>
             ))}
+            {chatNotifications?.some((note) => note.unread) === true && (
+              <button
+                type="button"
+                className={styles.notifMarkRead}
+                data-testid="chat-notifications-mark-read"
+                onClick={() => {
+                  setMarkFailed(false);
+                  readNotifications().catch(() => setMarkFailed(true));
+                }}
+              >
+                {t('Mark all as read')}
+              </button>
+            )}
           </div>
+          {markFailed && <p className={styles.sidebarNotice} role="alert">{t('Could not mark them as read.')}</p>}
           {shownNotifications === null && <p className={styles.sidebarNotice}><Loader /></p>}
           {shownNotifications !== null && shownNotifications.length === 0 && (
             <p className={styles.sidebarNotice}>{unreadOnly ? t('No unread notifications.') : t('No notifications from chats or channels.')}</p>

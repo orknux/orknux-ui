@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { readRelation } from '../api/issues';
-import { fetchNotificationCount, fetchNotifications, readNotifications } from '../api/notifications';
+import { fetchNotificationCount, fetchNotifications, NOTIFICATIONS_READ, readNotifications } from '../api/notifications';
 import type { Notification } from '../api/notifications';
 import { timeAgo } from '../api/tools';
 import bellIcon from '../assets/bell.svg';
@@ -70,10 +70,12 @@ export function NotificationBell() {
     ask();
     const timer = window.setInterval(ask, ASK_EVERY_MS);
     window.addEventListener('focus', ask);
+    window.addEventListener(NOTIFICATIONS_READ, ask);
     return () => {
       current = false;
       window.clearInterval(timer);
       window.removeEventListener('focus', ask);
+      window.removeEventListener(NOTIFICATIONS_READ, ask);
     };
   }, []);
 

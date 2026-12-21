@@ -63,8 +63,12 @@ export async function fetchNotificationCount(): Promise<number> {
   return data.myNotificationCount;
 }
 
+/** Said on the window once they are read, wherever that was done: the bell and the chat page's list each hold a copy. */
+export const NOTIFICATIONS_READ = 'orknux:notifications-read';
+
 /** Says they have been seen. Separate from reading them, or the count would never show. */
 export async function readNotifications(): Promise<number> {
   const data = await graphql<{ readMyNotifications: number }>(`mutation { readMyNotifications }`);
+  window.dispatchEvent(new Event(NOTIFICATIONS_READ));
   return data.readMyNotifications;
 }

@@ -245,6 +245,7 @@ export const PL: Record<string, string> = {
   "@all and @online are for notifying people; with this on, the agents they reach answer as well": "@all i @online służą do powiadamiania ludzi; po włączeniu odpowiadają także agenci, do których docierają",
   "Show notifications": "Pokaż powiadomienia",
   "Unread": "Nieprzeczytane",
+  "Could not mark them as read.": "Nie udało się oznaczyć jako przeczytane.",
   "No unread notifications.": "Brak nieprzeczytanych powiadomień.",
   "Replying to an agent's message asks it to answer": "Odpowiedź na wiadomość agenta prosi go o odpowiedź",
   "With this off, an agent answers a reply only where the reply names it with @": "Gdy wyłączone, agent odpowiada tylko na odpowiedź, która wymienia go przez @",

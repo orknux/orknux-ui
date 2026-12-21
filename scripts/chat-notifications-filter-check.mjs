@@ -1,5 +1,6 @@
 /**
- * The chat page's Notifications tab shows all of them or only the unread, and remembers which (alice #1103).
+ * The chat page's Notifications tab shows all of them or only the unread, and remembers which (alice #1103), and
+ * marks them all as read (alice #1114), which clears the bell's number too.
  *
  * The news is put in the way of the page's own query, one read and one unread, so what is drawn is known.
  */
@@ -11,10 +12,19 @@ const note = (id, unread) => ({
   says: unread ? 'an unread one' : 'a read one', at: new Date().toISOString(), unread, link: '/chat',
 });
 
+let read = false;
+
 try {
   await page.route('**/graphql', async (route) => {
-    if (!(route.request().postData() ?? '').includes('myNotifications(')) return route.continue();
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { myNotifications: [note('901', true), note('902', false)] } }) });
+    const asked = route.request().postData() ?? '';
+    const answer = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data }) });
+    if (asked.includes('readMyNotifications')) {
+      read = true;
+      return answer({ readMyNotifications: 1 });
+    }
+    if (asked.includes('myNotificationCount')) return answer({ myNotificationCount: read ? 0 : 1 });
+    if (asked.includes('myNotifications(')) return answer({ myNotifications: [note('901', !read), note('902', false)] });
+    return route.continue();
   });
   const items = page.getByTestId('chat-sidebar-notification-item');
   const visit = async () => {
@@ -34,6 +44,24 @@ try {
   record((await items.count()) === 1 && (await page.getByTestId('chat-notifications-unread').getAttribute('aria-pressed')) === 'true', 'and the page opened again still shows only the unread');
   await page.getByTestId('chat-notifications-all').click();
   record((await items.count()) === 2, 'All brings the other back');
+
+  const mark = page.getByTestId('chat-notifications-mark-read');
+  const row = await page.evaluate(() => {
+    const button = document.querySelector('[data-testid="chat-notifications-mark-read"]')?.getBoundingClientRect();
+    const list = document.querySelector('[data-testid="chat-sidebar-notifications"]').getBoundingClientRect();
+    const all = document.querySelector('[data-testid="chat-notifications-all"]').getBoundingClientRect();
+    return button ? { inside: button.right <= list.right + 1 && button.left >= list.left, sameLine: Math.abs(button.top + button.height / 2 - all.top - all.height / 2) < 3 } : null;
+  });
+  record(row?.inside === true && row.sameLine, `Mark all as read is beside the filter, inside the list (${JSON.stringify(row)})`);
+  await page.screenshot({ path: shot('chat-notifications-mark.png'), clip: { x: 0, y: 0, width: 640, height: 500 } });
+  record((await page.getByRole('button', { name: 'Notifications, 1 waiting' }).count()) === 1, 'the bell counts one');
+  await mark.click();
+  await mark.waitFor({ state: 'detached', timeout: 5_000 }).catch(() => undefined);
+  await page.waitForTimeout(500);
+  record((await page.getByRole('button', { name: /Notifications, \d+ waiting/ }).count()) === 0, "pressed, the bell's number is gone at once");
+  record((await mark.count()) === 0, 'and the button with nothing left to mark');
+  await page.getByTestId('chat-notifications-unread').click();
+  record((await items.count()) === 0, 'and Unread is empty');
 } catch (cause) {
   record(false, `the check stopped: ${cause?.message ?? cause}`);
 } finally {
