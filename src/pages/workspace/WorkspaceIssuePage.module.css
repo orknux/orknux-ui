@@ -1095,3 +1095,28 @@ a.ghost {
   margin: 0;
   padding-left: var(--space-16);
 }
+
+/* A change among the comments on the Issue tab (#893): one quiet line, the history tab's sentence, where it happened. */
+.timelineEvent {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin: var(--space-4) 0;
+  padding-left: var(--space-12);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.timelineDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-border);
+  transform: translateY(-1px);
+}
+
+.timelineText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -34,6 +34,7 @@ import type {
   Assignee,
   Issue,
   IssueAttachment,
+  IssueComment,
   IssueEvent,
   IssueHistory,
   IssueInput,
@@ -575,7 +576,8 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
   }
 
   useEffect(() => {
-    if (creating || tab !== 'history' || issue === null) return;
+    // Read with the issue, not only on the History tab: the Issue tab draws what changed among the comments (alice #893).
+    if (creating || issue === null) return;
     let current = true;
     setHistoryError(null);
     fetchIssueHistory(workspaceId, issue.number)
@@ -1793,7 +1795,22 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                   <h2 className={styles.commentsTitle}>Comments</h2>
                   {issue?.comments.length === 0 && <p className={styles.nothing}>Nothing said yet.</p>}
 
-                  {issue?.comments.map((said) => (
+                  {/*
+                    What changed, in time with what was said: a status moved, a label added, the issue handed on -
+                    each a line between the comments it happened between, who did it and when (alice #893). The
+                    History tab keeps the full record; comments are drawn here as they always were.
+                  */}
+                  {timelineOf(issue?.comments ?? [], history).map((entry) => entry.event !== undefined ? (
+                    <p key={`event-${entry.event.id}`} className={styles.timelineEvent} data-testid="issue-timeline-event" data-kind={entry.event.kind}>
+                      <span className={styles.timelineDot} aria-hidden="true" />
+                      <span className={styles.timelineText}>
+                        {said(entry.event, definitions)}{' '}
+                        <time className={styles.historyWhen} dateTime={entry.event.at} title={new Date(entry.event.at).toLocaleString(undefined, zoned())}>
+                          {timeAgo(entry.event.at)}
+                        </time>
+                      </span>
+                    </p>
+                  ) : ((said: IssueComment) => (
                     <article key={said.id} id={`comment-${said.id}`} className={styles.comment}>
                       <IssueFace name={said.author} faces={faces} testId="issue-comment-face" />
                       <div className={styles.commentBody}>
@@ -1899,7 +1916,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                         )}
                       </div>
                     </article>
-                  ))}
+                  ))(entry.comment))}
 
                   <div className={styles.composer}>
                     {/* What is going with the comment, above the box it is going from. */}
@@ -2824,4 +2841,24 @@ function IssueFace({ name, faces, testId }: { name: string; faces: IssueFaces; t
       {initialsOf(name)}
     </span>
   );
+}
+
+/** What the Issue tab draws among its comments: the changes the history holds, by time. */
+const TIMELINE_KINDS: ReadonlySet<string> = new Set(['STATUS', 'TYPE', 'PROJECT', 'LABEL', 'ASSIGNEE', 'OBSERVER', 'LINK', 'COMMENT_REMOVED']);
+
+type TimelineEntry = { at: string; event?: IssueEvent; comment: IssueComment };
+
+/**
+ * The comments and the changes as one list, oldest first. A comment and a change at the same moment keep the
+ * comment first: what was said is what the change answered.
+ */
+function timelineOf(comments: IssueComment[], history: IssueHistory | null): TimelineEntry[] {
+  const said: TimelineEntry[] = comments.map((comment) => ({ at: comment.createdAt, comment }));
+  const changed: TimelineEntry[] = (history?.entries ?? [])
+    .filter((event) => TIMELINE_KINDS.has(event.kind))
+    .map((event) => ({ at: event.at, event, comment: undefined as unknown as IssueComment }));
+  return [...said, ...changed].sort((a, b) => {
+    const by = Date.parse(a.at) - Date.parse(b.at);
+    return by !== 0 ? by : (a.event === undefined ? -1 : 1) - (b.event === undefined ? -1 : 1);
+  });
 }

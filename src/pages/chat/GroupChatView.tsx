@@ -1767,9 +1767,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               </svg>
             </button>
           );
-          // The reaction menu, under the text at its right edge - on other people's messages only: nobody reacts to their own (alice, #60).
-          const reactAnchor = (
-          <div className={mine ? styles.reactAnchorMine : styles.reactAnchor} data-reaction-picker="" data-more-menu="">
+          // Quote it in a reply: on anybody's message, one's own included (alice, rc.18: "replying to own message is no longer possible").
+          const replyButton = (
             <button
               type="button"
               className={styles.reactButton}
@@ -1783,6 +1782,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 <path d="M2.5 7.2h6.2c2.6 0 4.8 1.9 4.8 4.6v1" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
               </svg>
             </button>
+          );
+          // The reaction menu, under the text at its right edge - on other people's messages only: nobody reacts to their own (alice, #60).
+          const reactAnchor = (
+          <div className={mine ? styles.reactAnchorMine : styles.reactAnchor} data-reaction-picker="" data-more-menu="">
+            {replyButton}
             {threadButton}
             <button
               type="button"
@@ -1879,7 +1883,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               data-for-me={forMe ? 'true' : undefined}
             >
               {mine ? (
-                <div className={chat.userBody}>
+                <div className={`${chat.userBody} ${styles.ownBody}`}>
                   {when !== null && (
                     <div className={styles.ownMetaRow}>
                       <span className={chat.sentAt}>{when}</span>
@@ -1903,6 +1907,14 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                     )}
                     <MessageFiles files={message.attachments ?? []} side="user" onOpen={setPreviewId} />
                     </div>
+                  </div>
+                  {/*
+                    Reply in thread below one's own message, at its right edge (alice #873): inside the message and
+                    drawn over the gap under it, so it adds no row of its own to the log (alice, rc.18: padding).
+                  */}
+                  <div className={styles.ownThreadBelow} data-thread-for={message.index}>
+                    {replyButton}
+                    {threadButton}
                   </div>
                 </div>
               ) : (
@@ -1938,8 +1950,6 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               </p>
             )}
             <ReactionChips reactions={message.reactions} mine={mine} me={me} onToggle={(emoji, on) => void react(message.index, emoji, on)} />
-            {/* One's own message: Reply in thread below it, at its right edge, where its replies' link would be (alice #873). */}
-            {mine && threadButton !== null && <div className={styles.ownThreadBelow} data-thread-for={message.index}>{threadButton}</div>}
             {!group.direct && message.replyCount > 0 && (
               <button
                 type="button"

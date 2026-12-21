@@ -1614,6 +1614,12 @@ export const TESTS = [
     // Makes a board and an issue, removes both and the imported copy.
   },
   {
+    name: 'issue-timeline-check',
+    what: "the Issue tab draws a status change and a label added among the comments, in time order, on the issue's page and in the board's panel; the History tab keeps the full record",
+    needs: ['workspace'],
+    // Makes one issue and a board, and removes both.
+  },
+  {
     name: 'board-sticky-header-check',
     what: 'scrolling a tall board keeps the board header (title, tabs, search and buttons) pinned at the top of the viewport at 1280, 1600 and 390 px',
     needs: ['workspace'],

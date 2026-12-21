@@ -1580,6 +1580,8 @@ button.quoteBody:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  /* Room under the words and the reaction chips, inside a highlighted reply's box too (alice, rc.18). */
+  padding-bottom: var(--space-8);
   min-width: 0;
   overflow-wrap: anywhere;
   border-radius: var(--radius-4);
@@ -1680,12 +1682,23 @@ button.quoteBody:focus-visible {
   align-self: flex-end;
 }
 
-/* Reply in thread under one's own message, at its right edge: where the "N replies" link goes once there are some. */
+/*
+ * Reply in thread under one's own message, at its right edge: where the "N replies" link goes once there are some.
+ * It takes no height of its own - it sits in the gap under the message, left of the read receipts' eye - so the
+ * eye stays tucked under the message as it was (alice, rc.18: "additional padding below my message").
+ */
+/* What the thread button under one's own message is placed against. */
+.ownBody {
+  position: relative;
+}
+
 .ownThreadBelow {
   display: flex;
-  align-self: flex-end;
-  justify-content: flex-end;
-  margin-top: calc(var(--space-4) - var(--log-gap, var(--space-24)));
+  gap: var(--space-4);
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 44px;
+  z-index: 2;
 }
 
 .threadLink:hover,

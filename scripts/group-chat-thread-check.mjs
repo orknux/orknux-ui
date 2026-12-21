@@ -121,6 +121,17 @@ try {
     .catch(() => record(false, 'a reply to a reply is heard live as a second reply in the same thread'));
   record((await other.locator('[data-testid="group-chat-message"]').count()) === 2, 'and the other page still draws only the channel\'s two own messages');
 
+  /* ------------------------------------------------ room under a reply's reactions */
+  // A reaction on the reply: its chips keep a little room under them, inside the reply's own box (alice, rc.18).
+  await graphql('mutation ($g: ID!, $i: Int!) { reactToGroupChatMessage(groupChatId: $g, messageIndex: $i, emoji: "👍", on: true) { emoji } }', { g: id, i: deeper.index });
+  await page.waitForFunction((at) => document.querySelector(`[data-testid="group-chat-thread-message"][data-index="${at}"] [data-testid="group-chat-reaction"]`) !== null, deeper.index, { timeout: 10_000 }).catch(() => undefined);
+  const room = await page.evaluate((at) => {
+    const reply = document.querySelector(`[data-testid="group-chat-thread-message"][data-index="${at}"]`);
+    const chip = reply?.querySelector('[data-testid="group-chat-reaction"]');
+    return reply && chip ? Math.round(reply.getBoundingClientRect().bottom - chip.getBoundingClientRect().bottom) : null;
+  }, deeper.index);
+  record(room !== null && room >= 6, `a reply's reaction chips keep room under them (${room}px)`);
+
   /* ------------------------------------------------ close, and open again from the count */
   await page.screenshot({ path: shot('group-chat-thread.png') });
   await page.click('[data-testid="group-chat-thread-close"]');
