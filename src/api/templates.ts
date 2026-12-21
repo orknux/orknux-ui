@@ -113,8 +113,8 @@ export async function submitMarketTemplate(id: string, input: MarketTemplateInpu
 }
 
 export async function submissionStatus(id: string) {
-  const data = await graphql<{ templateSubmissionStatus: { status: string; error: string | null } }>(
-    'query TemplateSubmissionStatus($id: String!) { templateSubmissionStatus(id: $id) { status error } }',
+  const data = await graphql<{ templateSubmissionStatus: { status: string; error: string | null; slug: string | null; url: string | null } }>(
+    'query TemplateSubmissionStatus($id: String!) { templateSubmissionStatus(id: $id) { status error slug url } }',
     { id },
   );
   return data.templateSubmissionStatus;
@@ -130,10 +130,11 @@ export interface MarketTemplate {
   tags: string[];
   version: string;
   published: string;
+  url: string;
   versions: { version: string; published: string; notes: string }[];
 }
 
-const MARKET_FIELDS = 'slug name summary description formatVersion author tags version published versions { version published notes }';
+const MARKET_FIELDS = 'slug name summary description formatVersion author tags version published url versions { version published notes }';
 
 export async function fetchMarketTemplates(): Promise<MarketTemplate[]> {
   const data = await graphql<{ marketTemplates: MarketTemplate[] }>(

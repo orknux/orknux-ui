@@ -82,9 +82,11 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
 
   const [publishing, setPublishing] = useState(false);
   const [published, setPublished] = useState(false);
-  const closePublishing = useCallback((done: boolean) => {
+  const [publishedUrl, setPublishedUrl] = useState<string | null>(null);
+  const closePublishing = useCallback((url: string | null) => {
     setPublishing(false);
-    setPublished(done);
+    setPublished(url !== null);
+    setPublishedUrl(url !== null && url !== '' ? url : null);
   }, []);
 
   useEffect(() => {
@@ -428,7 +430,7 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
                 )}
                 {canPublish && !owned && template?.usable && !template.ofModels && !template.ofIntegrations && (
                   <button type="button" className={styles.secondaryButton} disabled={changed || saving}
-                    onClick={() => { setPublished(false); setPublishing(true); }}>
+                    onClick={() => { setPublished(false); setPublishedUrl(null); setPublishing(true); }}>
                     {t('Publish to marketplace')}
                   </button>
                 )}
@@ -455,7 +457,19 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
         </form>
       )}
 
-      {published && <p role="status">{t('Published to the marketplace.')}</p>}
+      {published && (
+        <p role="status">
+          {t('Published to the marketplace.')}
+          {publishedUrl !== null && (
+            <>
+              {' '}
+              <a href={publishedUrl} target="_blank" rel="noopener noreferrer" data-testid="market-template-manage">
+                {t('Manage / unpublish on marketplace')}
+              </a>
+            </>
+          )}
+        </p>
+      )}
       {publishing && template && <PublishMarketTemplate template={template} onClose={closePublishing} />}
 
       {!adding && loadError === null && template !== null && !owned && (

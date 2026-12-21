@@ -20,6 +20,7 @@ export const PL: Record<string, string> = {
   "Search templates": "Szukaj szablonów",
   "Publish to marketplace": "Opublikuj w sklepie",
   "Published to the marketplace.": "Opublikowano w sklepie.",
+  "Manage / unpublish on marketplace": "Zarządzaj / wycofaj ze sklepu",
   "Could not publish the template.": "Nie udało się opublikować szablonu.",
   "Separate tags with commas": "Oddziel tagi przecinkami",
   "Allow public template publishing": "Zezwalaj na publiczne udostępnianie szablonów",

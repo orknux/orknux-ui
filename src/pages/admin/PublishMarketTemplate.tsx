@@ -9,7 +9,7 @@ import { WorkflowPreview } from './WorkflowPreview';
 
 export function PublishMarketTemplate({ template, onClose }: {
   template: ComponentTemplate;
-  onClose: (published: boolean) => void;
+  onClose: (publishedUrl: string | null) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [file, setFile] = useState('');
@@ -31,9 +31,9 @@ export function PublishMarketTemplate({ template, onClose }: {
     const started = Date.now();
     async function check(submission: TemplateSubmission) {
       try {
-        const { status, error: refusal } = await submissionStatus(submission.id);
+        const { status, error: refusal, url } = await submissionStatus(submission.id);
         if (stopped) return;
-        if (status === 'PUBLISHED') return onClose(true);
+        if (status === 'PUBLISHED') return onClose(url ?? '');
         if (status !== 'PENDING') {
           setPending(null);
           setError(refusal || (status === 'CANCELLED' ? t('Publication cancelled.')
@@ -89,7 +89,7 @@ export function PublishMarketTemplate({ template, onClose }: {
 
   return (
     <dialog ref={ref} className={dialog.dialog + ' ' + styles.market} aria-label={t('Publish to marketplace')}
-      onCancel={event => { event.preventDefault(); if (!busy) onClose(false); }}>
+      onCancel={event => { event.preventDefault(); if (!busy) onClose(null); }}>
       <form className={dialog.body} onSubmit={publish}>
         <h2 className={dialog.title}>{t('Publish to marketplace')}</h2>
         {pending && <div className={styles.detail}>
@@ -123,7 +123,7 @@ export function PublishMarketTemplate({ template, onClose }: {
         </div>
         {error && <p className={dialog.error} role="alert">{error}</p>}
         <div className={dialog.actions}>
-          <button type="button" className={dialog.ghost} disabled={busy} onClick={() => onClose(false)}>{pending ? t('Close') : t('Cancel')}</button>
+          <button type="button" className={dialog.ghost} disabled={busy} onClick={() => onClose(null)}>{pending ? t('Close') : t('Cancel')}</button>
           {!pending && <button type="submit" className={dialog.filled} disabled={!file || busy}>{t('Publish')}</button>}
         </div>
       </form>

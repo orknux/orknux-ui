@@ -69,6 +69,15 @@ function Release({ listing, onInstalled, busy, setBusy }: {
           <input value={name} disabled={busy} maxLength={120} onChange={event => setName(event.target.value)} />
         </label>
         <button className={dialog.filled} disabled={busy || !name.trim()} onClick={install}>{t('Install')}</button>
+        <a
+          href={details.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={dialog.ghost}
+          data-testid="market-template-manage"
+        >
+          {t('Manage / unpublish on marketplace')}
+        </a>
       </>}
     </section>
   );
