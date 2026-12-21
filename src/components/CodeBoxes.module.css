@@ -1,12 +1,20 @@
-/* The blocks of a message being written, above the box the rest of it is written in. */
+/*
+ * The blocks of a message being written, inside its box, on lines of their own above the one the rest is written on
+ * (alice #1195: drawn above the box, they floated beside the message instead of being in it).
+ */
+:global([data-composer-box]):has(> .boxes) {
+  flex-wrap: wrap;
+}
+
 .boxes {
+  flex: 1 0 100%;
+  order: -2;
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
   width: 100%;
   min-width: 0;
   max-height: 45vh;
-  margin-bottom: var(--space-8);
   overflow-y: auto;
 }
 
@@ -22,7 +30,7 @@
   display: block;
   box-sizing: border-box;
   width: 100%;
-  padding: var(--space-4) var(--space-12);
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--color-text-primary);
@@ -41,10 +49,6 @@
   border-radius: var(--radius-8);
   background: var(--color-surface);
   overflow: hidden;
-}
-
-.code:focus-within {
-  border-color: var(--color-accent-brand);
 }
 
 .head {

@@ -4448,6 +4448,12 @@ export const TESTS = [
     needs: ['workspace'],
   },
   {
+    name: 'chat-back-check',
+    what: 'Back goes to the channel or chat that was open before, not past it, and out of Chat in the end',
+    needs: ['workspace'],
+    // Makes two channels and a chat, and deletes them.
+  },
+  {
     name: 'chat-code-box-check',
     what: 'code in a message being written is a box with no backticks to be seen, in a chat, a channel and a thread, and is sent as Markdown',
     needs: ['workspace'],

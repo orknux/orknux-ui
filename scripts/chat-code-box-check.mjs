@@ -16,9 +16,10 @@ let channel = null;
 const drawn = (box) => page.evaluate((input) => {
   const code = document.querySelector('[data-testid="code-box"]')?.getBoundingClientRect();
   const field = document.querySelector(input).getBoundingClientRect();
-  const form = document.querySelector(input).closest('form').getBoundingClientRect();
+  const form = document.querySelector(input).closest('[data-composer-box]').getBoundingClientRect();
+  const words = document.querySelector('[data-testid="code-box-words"]')?.getBoundingClientRect();
   const face = getComputedStyle(document.querySelector('[data-testid="code-box-text"]')).fontFamily;
-  return code ? { above: code.bottom <= field.top, oneLine: field.height <= 30, inside: code.left >= form.left && code.right <= form.right + 1, wide: Math.round(code.width), mono: /mono/i.test(face) } : null;
+  return code ? { above: code.bottom <= field.top, oneLine: field.height <= 30, inside: [code, words ?? code, field].every((one) => one.left >= form.left && one.right <= form.right + 1 && one.top >= form.top && one.bottom <= form.bottom), wide: Math.round(code.width), mono: /mono/i.test(face) } : null;
 }, box);
 
 /** Types a message with code in it the way a person does, and says what the page showed. */
@@ -39,7 +40,7 @@ async function write(where, input) {
   await page.keyboard.press('Enter');
   await page.keyboard.type('}');
   const place = await drawn(input);
-  record(place !== null && place.above && place.oneLine && place.inside && place.mono && place.wide > 200, `${where}: it is drawn above the message box, inside the composer, in the code face (${JSON.stringify(place)})`);
+  record(place !== null && place.above && place.oneLine && place.inside && place.mono && place.wide > 200, `${where}: it is drawn in the message's own box, words, code and what follows, in the code face (${JSON.stringify(place)})`);
   await page.screenshot({ path: shot(`code-box-${where}.png`) });
   await page.keyboard.press('ArrowDown');
   record(await page.locator(input).evaluate((one) => document.activeElement === one), `${where}: down from its last line is back in the message`);

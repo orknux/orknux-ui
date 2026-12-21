@@ -2363,15 +2363,16 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         )}
         {/* What is going with the message, above the box it is going from: each removable before it is sent. */}
         <PendingFiles name="group-chat" attached={attached} uploading={uploading} onOpen={setPreviewId} onRemove={unattach} />
-        <CodeBoxes boxes={codeBoxes} />
         <div
           className={`${chat.composerBox} ${styles.composerHeight}`}
+          data-composer-box=""
           onMouseDown={(event) => {
             if (event.target !== event.currentTarget) return;
             event.preventDefault();
             composer.current?.focus();
           }}
         >
+        <CodeBoxes boxes={codeBoxes} />
         {/* One button and one menu, as the one-to-one composer has: a file is picked here, pasted or dropped. */}
         {attachmentsAllowed && (
           <div className={chat.addWrapper} data-add-menu="">
@@ -2712,8 +2713,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           }}
         >
           <PendingFiles name="group-chat-thread" attached={threadAttached} uploading={threadUploading} onOpen={setPreviewId} onRemove={unattach} />
-          <CodeBoxes boxes={threadBoxes} />
-          <div className={chat.composerBox}>
+          <div className={chat.composerBox} data-composer-box="">
+            <CodeBoxes boxes={threadBoxes} />
             {attachmentsAllowed && (
               <div className={chat.addWrapper}>
                 <button

@@ -352,17 +352,26 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const openingBatch = useRef(openBatch);
   openingBatch.current = openBatch;
 
-  /** Opens one, and says so in the address bar. */
+  /**
+   * Opens one, and says so in the address bar. In place of the entry that is there, which is right for what the page
+   * decides by itself; what a person opens is an entry of its own - [pressChat], or [push] - so Back goes to where they were.
+   */
   const setCurrentId = useCallback(
-    (next: string | null | ((present: string | null) => string | null)) => {
+    (next: string | null | ((present: string | null) => string | null), push = false) => {
       const chosen = typeof next === 'function' ? next(chatId) : next;
       if (chosen === chatId) return;
-      // Replaced rather than pushed: moving between chats is not a trail
-      // anybody wants to walk back through one Back press at a time.
-      navigate(chosen === null ? '/chat' : `/chat/${chosen}`, { replace: true });
+      navigate(chosen === null ? '/chat' : `/chat/${chosen}`, { replace: !push });
     },
     [chatId, navigate],
   );
+  /** Opens a chat somebody pressed. */
+  const pressChat = (id: string) => {
+    if (id !== chatId) navigate(`/chat/${id}`);
+  };
+  /** The same for a channel or a direct conversation. */
+  const openGroupChat = (id: string) => {
+    if (id !== groupId) navigate(`/chat/group/${id}`);
+  };
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   /** Why the chat's last question went unanswered, read from the server, so it is said on any page that opens the chat. */
   const [failure, setFailure] = useState<ChatFailure | null>(null);
@@ -1288,7 +1297,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
         // A group chat is open: it stays open, rather than the newest chat being opened over it.
         if (openGroup.current !== null) return present;
         return loaded[0]?.id ?? null;
-      });
+        // A chat just made was asked for; one made of files the desktop app sent takes the place of the address that asked.
+      }, select !== undefined && openingBatch.current === null);
     },
     [workspaceId, setCurrentId],
   );
@@ -4424,7 +4434,8 @@ ${named}`;
       setPickerOpen(false);
       setPickerSearch('');
       setDirectChats((held) => [direct, ...held.filter((one) => one.id !== direct.id)]);
-      navigate(`/chat/group/${direct.id}`, { replace: true });
+      // The empty chat it was chosen in is deleted next, so there is nothing to go back to.
+      navigate(`/chat/group/${direct.id}`, { replace: emptyChat !== null });
       if (emptyChat !== null) {
         await deleteChat(emptyChat).catch(() => undefined);
         await loadSessions();
@@ -4579,7 +4590,7 @@ ${named}`;
               <button
                 type="button"
                 className={styles.sessionButton}
-                onClick={() => navigate(`/chat/group/${one.id}`, { replace: true })}
+                onClick={() => openGroupChat(one.id)}
                 data-testid="group-chat-row"
                 data-group-id={one.id}
               >
@@ -4762,7 +4773,7 @@ ${named}`;
                   looking={looking}
                   pinnedRow
                   menuOpen={menuFor === entry.id}
-                  onSelect={() => setCurrentId(entry.id)}
+                  onSelect={() => pressChat(entry.id)}
                   onMenu={() => setMenuFor(menuFor === entry.id ? null : entry.id)}
                   onPin={() => void handlePin(entry)}
                   onRename={() => void handleRename(entry)}
@@ -4827,7 +4838,7 @@ ${named}`;
                       <button
                         type="button"
                         className={styles.sessionButton}
-                        onClick={() => navigate(`/chat/group/${one.id}`, { replace: true })}
+                        onClick={() => openGroupChat(one.id)}
                         data-testid="direct-chat-row"
                         data-group-id={one.id}
                       >
@@ -4858,7 +4869,7 @@ ${named}`;
                   naming={naming === entry.id}
                   looking={looking}
                   menuOpen={menuFor === entry.id}
-                  onSelect={() => setCurrentId(entry.id)}
+                  onSelect={() => pressChat(entry.id)}
                   onMenu={() => setMenuFor(menuFor === entry.id ? null : entry.id)}
                   onPin={() => void handlePin(entry)}
                   onRename={() => void handleRename(entry)}
@@ -6402,7 +6413,6 @@ ${named}`;
               </div>
             )}
 
-            <CodeBoxes boxes={codeBoxes} />
             {/*
               The whole box is the text field, as far as a pointer is
               concerned.
@@ -6419,12 +6429,14 @@ ${named}`;
             */}
             <div
               className={styles.composerBox}
+              data-composer-box=""
               onMouseDown={(event) => {
                 if (event.target !== event.currentTarget) return;
                 event.preventDefault();
                 document.getElementById('chat-composer')?.focus();
               }}
             >
+              <CodeBoxes boxes={codeBoxes} />
               {/*
                 One button, one menu, and for now one thing in it. A dropdown
                 rather than a paperclip because what can be added to a message
@@ -6936,7 +6948,7 @@ ${named}`;
           onCreated={(made) => {
             setNewGroupOpen(false);
             loadGroupChats();
-            navigate(`/chat/group/${made.id}`, { replace: true });
+            openGroupChat(made.id);
           }}
         />
       )}

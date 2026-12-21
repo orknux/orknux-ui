@@ -151,7 +151,7 @@ function Words({ value, onChange }: { value: string; onChange: (text: string) =>
 export function CodeBoxes({ boxes }: { boxes: CodeBoxesState }) {
   if (boxes.parts.length === 0) return null;
   return (
-    <div className={styles.boxes} data-testid="code-boxes">
+    <div className={styles.boxes} data-testid="code-boxes" data-code-boxes="">
       {boxes.parts.map((part) => (
         <div key={part.id} className={styles.part}>
           {part.before.trim() !== '' && <Words value={part.before.replace(/\n$/, '')} onChange={(before) => boxes.change(part.id, { before })} />}
