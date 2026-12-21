@@ -74,6 +74,16 @@ export function inFront(url: string | null): boolean {
 
 /** One bell item as a notification: what it is about, and who did what. */
 export function noticeOfNews(item: Notification): DesktopNotice {
+  const isNote = item.kind === 'NOTE' || (item.taskId === null && item.issueNumber === null);
+  if (isNote) {
+    const text = (item.says ?? '').trim();
+    return {
+      id: `news:${item.id}`,
+      title: text !== '' ? text.slice(0, 140) : SAYS[item.kind],
+      body: `${item.actor} · ${SAYS[item.kind]}`,
+      url: item.link ?? '/chat',
+    };
+  }
   const onTask = item.taskId !== null;
   const words =
     item.kind === 'LINKED'

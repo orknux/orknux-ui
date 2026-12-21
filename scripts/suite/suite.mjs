@@ -1607,10 +1607,34 @@ export const TESTS = [
     /* Two issues and a board are made for the check and removed at the end. */
   },
   {
+    name: 'board-sticky-header-check',
+    what: 'scrolling a tall board keeps the board header (title, tabs, search and buttons) pinned at the top of the viewport at 1280, 1600 and 390 px',
+    needs: ['workspace'],
+    /* Filler issues and a board are made for the check and removed at the end. */
+  },
+  {
     name: 'issue-board-menu-check',
     what: 'right-clicking a card on a board opens a menu at the pointer: Move to lists each other column and not its own, choosing one moves the issue at once and it survives a reload, the context-menu key and arrow keys work, and the browser menu is not shown over a card',
     needs: ['workspace'],
     /* A card and a board are made for the check and removed at the end. */
+  },
+  {
+    name: 'issue-projects-check',
+    what: 'the tracker menu is All issues and the projects (no boards), a project has Issues / Board / Automation / Settings tabs, an issue is filed in a project and shows ORK #n, the list filters by project, a move keeps the number, a board shows only its project and its old address goes on to it, and Quick actions finds a project',
+    needs: ['workspace'],
+    /* Projects, issues and a board are made for the check; a project that holds an issue is archived at the end, as it cannot be deleted. */
+  },
+  {
+    name: 'issue-projects-check',
+    what: 'the tracker menu is All issues, the projects and + New project; a project is made, filled, filtered, renamed and archived on its page with its Issues / Board / Automation / Settings tabs; an issue is filed in a project, shows its key beside the number and moves with the number kept; a board belongs to its project and shows only its issues',
+    needs: ['workspace'],
+    /* Projects, issues and a board are made for the check; what holds an issue is archived at the end, as it cannot be deleted. */
+  },
+  {
+    name: 'issue-automation-check',
+    what: "a project's Automation tab: a rule (a comment by a person -> an HTTP request through a workspace connection) is made with the condition builder, its All/Any groups nest and read back from the board's query text, a comment sends the templated request with the connection's credential and lands in the rule's history (a 502 shows as failed), the dry run sends nothing, a query the builder cannot show opens as text with a note, and a rule is disabled and deleted",
+    needs: ['workspace'],
+    /* A project, a connection, issues and a rule are made for the check and removed at the end; a stub server stands in for the webhook. */
   },
   {
     name: 'chat-error-clears-check',
@@ -4482,6 +4506,19 @@ export const TESTS = [
      */
   },
   {
+    name: 'group-chat-ack-check',
+    what: "an agent asked for work in a channel answers in a thread on the asking message while it works: an agent that calls chat_say has its acknowledgement drawn under the message, quoting it, within seconds and while its working row is still up, for a second member too and after a reload; one that says nothing gets the server's own one-line acknowledgement, once; the answer lands in the same thread and the row clears",
+    needs: ['workspace'],
+    ci: false,
+    /*
+     * Needs a model the server calls, which holds its turn open for sixteen seconds:
+     *
+     *   python3 scripts/suite/ack-stub.py 8234
+     *
+     * with ORKNUX_ACK_STUB set to it as the server reaches it. Makes its own channel, agents, provider and second person.
+     */
+  },
+  {
     name: 'group-chat-working-check',
     what: 'a group chat says "<Agent> is working…"; clicked it shows the lookup and the thinking, right-clicked it offers Open session and Stop, and Stop ends the turn',
     needs: ['workspace'],
@@ -6030,6 +6067,12 @@ export const TESTS = [
      * Files and deletes an issue of its own, and sweeps what an earlier killed
      * run left behind.
      */
+  },
+  {
+    name: 'issue-claim-check',
+    what: 'an unassigned issue has a Claim button that takes it, a claim that lost says who holds the issue and since when, and the new-issue form lists open issues that look like the title typed',
+    needs: ['workspace'],
+    /* Two issues of the check's own, made and removed over GraphQL; the claim assigns one to whoever the check signs in as. */
   },
   {
     name: 'new-issue-blank-check',

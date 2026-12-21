@@ -1,10 +1,15 @@
 import { graphql } from './client';
+import type { IssueProjectRef } from './projects';
 
 export interface IssueBoard {
   id: string;
   workspaceId: string;
   name: string;
+  /** Scoped to its project without saying so: `project = ORK` is implied, never typed. */
   query: string;
+  projectId: string | null;
+  /** The project it lives in: it shows that project's issues. */
+  project: IssueProjectRef | null;
   createdBy: string;
 }
 
@@ -43,10 +48,14 @@ export interface IssueQueryCheck {
   count: number | null;
 }
 
-const BOARD = 'id workspaceId name query createdBy';
+const BOARD = 'id workspaceId name query projectId project { id key name color icon archived } createdBy';
 
-export async function fetchIssueBoards(workspaceId: string): Promise<IssueBoard[]> {
-  return (await graphql<{ issueBoards: IssueBoard[] }>(`query ($w: ID!) { issueBoards(workspaceId: $w) { ${BOARD} } }`, { w: workspaceId })).issueBoards;
+/** The workspace's boards; with a project, only the ones in it. */
+export async function fetchIssueBoards(workspaceId: string, projectId?: string): Promise<IssueBoard[]> {
+  return (await graphql<{ issueBoards: IssueBoard[] }>(
+    `query ($w: ID!, $p: ID) { issueBoards(workspaceId: $w, projectId: $p) { ${BOARD} } }`,
+    { w: workspaceId, p: projectId ?? null },
+  )).issueBoards;
 }
 
 const DRAWN = `board { ${BOARD} } total cut
@@ -77,24 +86,28 @@ export async function fetchIssueBoardWorkbook(id: string, columns: string[]): Pr
   )).issueBoardExport.workbook;
 }
 
-export async function checkIssueQuery(workspaceId: string, query: string): Promise<IssueQueryCheck> {
+
+/** With a project the count is of that project's issues only, as the board's own is. */
+export async function checkIssueQuery(workspaceId: string, query: string, projectId?: string): Promise<IssueQueryCheck> {
   return (await graphql<{ checkIssueQuery: IssueQueryCheck }>(
-    `query ($w: ID!, $q: String!) { checkIssueQuery(workspaceId: $w, query: $q) { valid message position count } }`,
-    { w: workspaceId, q: query },
+    `query ($w: ID!, $q: String!, $p: ID) { checkIssueQuery(workspaceId: $w, query: $q, projectId: $p) { valid message position count } }`,
+    { w: workspaceId, q: query, p: projectId ?? null },
   )).checkIssueQuery;
 }
 
-export async function createIssueBoard(workspaceId: string, name: string, query: string): Promise<IssueBoard> {
+/** Made in the project, or in the workspace's default one when none is given. */
+export async function createIssueBoard(workspaceId: string, name: string, query: string, projectId?: string): Promise<IssueBoard> {
   return (await graphql<{ createIssueBoard: IssueBoard }>(
-    `mutation ($w: ID!, $n: String!, $q: String!) { createIssueBoard(workspaceId: $w, name: $n, query: $q) { ${BOARD} } }`,
-    { w: workspaceId, n: name, q: query },
+    `mutation ($w: ID!, $n: String!, $q: String!, $p: ID) { createIssueBoard(workspaceId: $w, name: $n, query: $q, projectId: $p) { ${BOARD} } }`,
+    { w: workspaceId, n: name, q: query, p: projectId ?? null },
   )).createIssueBoard;
 }
 
-export async function updateIssueBoard(id: string, name: string, query: string): Promise<IssueBoard> {
+/** With a project the board is moved to it; absent leaves it where it is. */
+export async function updateIssueBoard(id: string, name: string, query: string, projectId?: string): Promise<IssueBoard> {
   return (await graphql<{ updateIssueBoard: IssueBoard }>(
-    `mutation ($id: ID!, $n: String!, $q: String!) { updateIssueBoard(id: $id, name: $n, query: $q) { ${BOARD} } }`,
-    { id, n: name, q: query },
+    `mutation ($id: ID!, $n: String!, $q: String!, $p: ID) { updateIssueBoard(id: $id, name: $n, query: $q, projectId: $p) { ${BOARD} } }`,
+    { id, n: name, q: query, p: projectId ?? null },
   )).updateIssueBoard;
 }
 

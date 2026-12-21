@@ -66,8 +66,9 @@ function highlighted(text: string, language: Client['language']): string | null 
 /*
  * Each in the client's own spelling, which is the part people get wrong and
  * the part that differs: Claude Code takes a command, Codex a TOML table that
- * reads the token from the environment, Cursor and VS Code JSON under two
- * different keys. "Other" is the two facts every client needs in some shape.
+ * reads the token from the environment, Cursor, VS Code and Antigravity JSON
+ * under different keys (Antigravity requires serverUrl rather than url).
+ * "Other" is the two facts every client needs in some shape.
  */
 const CLIENTS: Client[] = [
   {
@@ -98,6 +99,14 @@ const CLIENTS: Client[] = [
     language: 'json',
     text: (address) =>
       JSON.stringify({ servers: { orknux: { type: 'http', url: address, headers: { Authorization: `Bearer ${TOKEN}` } } } }, null, 2),
+  },
+  {
+    key: 'antigravity',
+    name: 'Antigravity',
+    where: () => t('In ~/.gemini/config/mcp_config.json, with your token in place of orkx_…'),
+    language: 'json',
+    text: (address) =>
+      JSON.stringify({ mcpServers: { orknux: { serverUrl: address, headers: { Authorization: `Bearer ${TOKEN}` } } } }, null, 2),
   },
   {
     key: 'other',

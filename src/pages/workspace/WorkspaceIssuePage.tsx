@@ -7,6 +7,7 @@ import { formatSize, isShowable } from '../../api/attachments';
 import {
   addIssueLink,
   attachToIssue,
+  claimIssue,
   commentOnIssue,
   createIssue,
   editIssueComment,
@@ -16,6 +17,7 @@ import {
   fetchIssueLabels,
   fetchIssueStatuses,
   fetchIssueTypes,
+  fetchSimilarIssues,
   initialStatus,
   isClosedStatus,
   issueAttachmentUrl,
@@ -38,7 +40,10 @@ import type {
   IssueStatus,
   IssueStatusDefinition,
   IssueType,
+  SimilarIssue,
 } from '../../api/issues';
+import { fetchIssueProjects, lastProjectOf, rememberProject } from '../../api/projects';
+import type { IssueProject } from '../../api/projects';
 import type { SessionUser } from '../../api/session';
 import { TASK_STATUS_LABEL, fetchIssueTasks, pausedLine, startIssueTask, stillGoing } from '../../api/tasks';
 import type { Task } from '../../api/tasks';
@@ -69,7 +74,7 @@ import { useLeaveGuard } from '../../components/leaveGuard';
 import { useInstallation } from '../../session/installation';
 import { shellUser } from '../../session/user';
 import styles from './WorkspaceIssuePage.module.css';
-import { t } from '../../i18n';
+import { t, tf } from '../../i18n';
 import { zoned } from '../../session/timeZone';
 import { Select } from '../../components/Select';
 
@@ -217,7 +222,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
    * why the loaded issue is what they are given.
    */
   const navigate = useNavigate();
-  const { pathname, state: arrivedWith } = useLocation();
+  const { pathname, search, state: arrivedWith } = useLocation();
   const creating = number === '';
   /** Drawn in a board's panel rather than as the page: no shell, and side fields that save as they are changed. */
   const embedded = panel !== undefined;
@@ -274,6 +279,17 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
   const [labelDraft, setLabelDraft] = useState('');
   const [assignee, setAssignee] = useState<Assignee | null>(null);
   /*
+   * Claiming, and what filing looks like.
+   *
+   * Two sessions filed the same issue in the same minute, and two can take the same one just as easily: the Claim
+   * button asks the server to assign the issue to the person pressing it only if nobody holds it, and says who does
+   * where somebody got there first. Beside the form for a new one, what is typed is looked up among the open issues
+   * of the last days, and what looks like it is listed - read, not enforced: the person decides.
+   */
+  const [claiming, setClaiming] = useState(false);
+  const [claimNote, setClaimNote] = useState<string | null>(null);
+  const [similar, setSimilar] = useState<SimilarIssue[]>([]);
+  /*
    * What kind of thing this is, as the id the form posts back - `''` for
    * untyped, which is a state somebody chooses and not a field they left out.
    * Untyped is what a new issue starts as: guessing would file everything
@@ -281,6 +297,14 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
    */
   const [typeId, setTypeId] = useState<string>('');
   const [types, setTypes] = useState<IssueType[]>([]);
+  /*
+   * The project, as the id the form posts back. A new issue opens on the one
+   * the address names (`?project=`, from a project's own page), else the one
+   * last filed into, else the first open one - the only one, where there is one.
+   * An issue already filed is moved by choosing another: the number stays.
+   */
+  const [projects, setProjects] = useState<IssueProject[]>([]);
+  const [projectId, setProjectId] = useState<string>('');
   /**
    * The workspace's statuses, in order: what the button walks, what each is
    * called and coloured, and which of them count as done. Empty until they
@@ -459,7 +483,9 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
    * this always went to. Issue #317.
    */
   const cameFrom = (arrivedWith as { from?: string } | null)?.from ?? '';
-  const issueList = `/workspace/${workspaceId}/issues${cameFrom}`;
+  /* The list it was opened from: All issues, or a project's own Issues tab. */
+  const cameFromList = (arrivedWith as { list?: string } | null)?.list ?? `/workspace/${workspaceId}/issues`;
+  const issueList = `${cameFromList}${cameFrom}`;
 
   const trouble = (arrivedWith as { linkTrouble?: string } | null)?.linkTrouble ?? null;
   useEffect(() => {
@@ -467,7 +493,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
     setError(trouble);
     // The way back survives; only the refusal is taken off, which is the one
     // thing on this entry that describes a moment rather than a place.
-    navigate(pathname, { replace: true, state: cameFrom === '' ? null : { from: cameFrom } });
+    navigate(pathname, { replace: true, state: cameFrom === '' ? null : { from: cameFrom, list: cameFromList } });
   }, [trouble, pathname, cameFrom, navigate]);
 
   useEffect(() => {
@@ -488,6 +514,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
         setDescription(found.description ?? '');
         setLabels(found.labels);
         setTypeId(found.type?.id ?? '');
+        setProjectId(found.project?.id ?? '');
         setAssignee(found.assignee);
         setStatus(found.status);
       })
@@ -507,6 +534,46 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
    * issue this page holds, and the line that just happened should be in the
    * list a moment later without anybody reloading the page.
    */
+  useEffect(() => {
+    if (!creating || title.trim().length < 6) {
+      setSimilar([]);
+      return undefined;
+    }
+    let current = true;
+    const timer = window.setTimeout(() => {
+      fetchSimilarIssues(workspaceId, title.trim(), description)
+        .then((found) => {
+          if (current) setSimilar(found);
+        })
+        .catch(() => {
+          if (current) setSimilar([]);
+        });
+    }, 400);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [creating, workspaceId, title, description]);
+
+  /** Takes the issue for the person pressing, if nobody holds it; otherwise says who does. */
+  async function claim() {
+    if (issue === null || claiming) return;
+    setClaiming(true);
+    setClaimNote(null);
+    try {
+      const taken = await claimIssue(issue.id);
+      setIssue(taken.issue);
+      setAssignee(taken.issue.assignee);
+      if (!taken.claimed) {
+        setClaimNote(tf('{name} has it since {when}.', { name: taken.heldBy ?? '', when: taken.since === null ? '' : new Date(taken.since).toLocaleString() }));
+      }
+    } catch (cause) {
+      setClaimNote(cause instanceof Error ? cause.message : t('Could not claim the issue.'));
+    } finally {
+      setClaiming(false);
+    }
+  }
+
   useEffect(() => {
     if (creating || tab !== 'history' || issue === null) return;
     let current = true;
@@ -592,6 +659,20 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
       .catch(() => setTypes([]));
   }, [workspaceId]);
 
+  const askedProject = new URLSearchParams(search).get('project');
+  useEffect(() => {
+    if (workspaceId === '') return;
+    fetchIssueProjects(workspaceId)
+      .then((held) => {
+        setProjects(held);
+        if (!creating) return;
+        const open = held.filter((one) => !one.archived);
+        const wanted = [askedProject, lastProjectOf(workspaceId)].find((id) => id !== null && open.some((one) => one.id === id));
+        setProjectId((was) => (was !== '' && open.some((one) => one.id === was) ? was : wanted ?? open[0]?.id ?? ''));
+      })
+      .catch(() => setProjects([]));
+  }, [workspaceId, creating, askedProject]);
+
   useEffect(() => {
     if (workspaceId === '') return;
     fetchIssueStatuses(workspaceId)
@@ -662,6 +743,8 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
         // Empty is untyped, for the reason an empty assigneeId is nobody: the
         // page posts what its boxes show, and an absent field means untouched.
         typeId,
+        // Where it is filed; an issue already filed is moved by its own picker, at once.
+        ...(creating && projectId !== '' ? { projectId } : {}),
         assigneeKind: assignee?.kind ?? null,
         /*
          * "No one" is an empty id, not an absent one.
@@ -675,6 +758,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
       };
       if (creating) {
         const made = await createIssue({ workspaceId, ...details });
+        if (made.project !== null) rememberProject(workspaceId, made.project.id);
         // The files went up before there was an issue to put them on; this is
         // the moment there is one.
         if (pending.length > 0) {
@@ -777,6 +861,27 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
       (assignee?.id ?? null) !== (issue.assignee?.id ?? null)
     );
   }, [creating, title, description, labels, pendingLinks, pending, issue, assignee]);
+
+  /** Moves the issue to another project, at once: the number stays, and the history says so. */
+  async function moveToProject(wanted: string) {
+    if (creating) {
+      setProjectId(wanted);
+      return;
+    }
+    if (issue === null || saving || wanted === (issue.project?.id ?? '')) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const held = await updateIssue(issue.id, { projectId: wanted });
+      setIssue(held);
+      setProjectId(held.project?.id ?? '');
+      if (held.project !== null) rememberProject(workspaceId, held.project.id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not move the issue to that project.'));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   /*
    * The ways out, and the one question before any of them.
@@ -1226,7 +1331,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
     <IssueFrame
       embedded={embedded}
       shell={{
-        title: creating ? t('New issue') : issue === null ? undefined : `#${issue.number} ${issue.title}`,
+        title: creating ? t('New issue') : issue === null ? undefined : `${issue.project?.key ?? ''} #${issue.number} ${issue.title}`.trim(),
         user: shellUser(session),
         workspacePath: `/workspace/${workspaceId}`,
         showAdmin: session.admin,
@@ -1249,7 +1354,12 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
           <header className={embedded ? `${styles.header} ${styles.headerPanel}` : styles.header}>
             <div className={styles.titleRow}>
               {panel === undefined && <BackLink to={issueList} label={t('Issues')} />}
-              {!creating && <span className={styles.number}>#{issue?.number}</span>}
+              {!creating && (
+                <span className={styles.number} data-testid="issue-number">
+                  {issue?.project && <span className={styles.projectKey}>{issue.project.key}</span>}
+                  #{issue?.number}
+                </span>
+              )}
               {/* One line of text that wraps, so Enter and a pasted line break are not let in. */}
               <textarea
                 ref={titleBox}
@@ -1263,6 +1373,20 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                   if (event.key === 'Enter') event.preventDefault();
                 }}
               />
+              {panel !== undefined && (
+                <button
+                  type="button"
+                  className={styles.panelClose}
+                  onClick={panel.onClose}
+                  aria-label={t('Close details')}
+                  title={`${t('Close details')} (Esc)`}
+                  data-testid="board-issue-close"
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
+                    <path d="M4 4l8 8M12 4l-8 8" />
+                  </svg>
+                </button>
+              )}
             </div>
 
             <div className={styles.actions}>
@@ -1359,17 +1483,6 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
               >
                 {saving ? t('Saving…') : creating ? t('File Issue') : 'Save'}
               </button>
-              {panel !== undefined && (
-                <button
-                  type="button"
-                  className={`${styles.ghost} ${styles.panelClose}`}
-                  onClick={panel.onClose}
-                  title={`${t('Close details')} (Esc)`}
-                  data-testid="board-issue-close"
-                >
-                  {t('Close details')}
-                </button>
-              )}
             </div>
           </header>
 
@@ -1377,6 +1490,22 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
             <p className={styles.error} role="alert">
               {error}
             </p>
+          )}
+
+          {creating && similar.length > 0 && (
+            <div className={styles.similar} role="status" data-testid="issue-similar">
+              <strong>{t('These look similar')}</strong>
+              <ul>
+                {similar.map((one) => (
+                  <li key={one.id}>
+                    <Link to={`/workspace/${workspaceId}/issues/${one.number}`} target="_blank" rel="noreferrer">
+                      #{one.number} {one.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <span>{t('Open one of them instead, or file this anyway if it is a different thing.')}</span>
+            </div>
           )}
 
           {/*
@@ -1905,7 +2034,54 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                 })()}
               </div>
 
+              {/*
+                Which project it is filed in. One of a short, closed list, so a
+                select. Shown when there is a choice, or when the issue holds a
+                project that is not on the list: an archived one still reads.
+              */}
+              {(projects.length > 1 || creating === false) && (
+                <div className={styles.sideField}>
+                  <span className={styles.label}>{t('Project')}</span>
+                  <Select
+                    className={styles.typeSelect}
+                    aria-label={t('Issue project')}
+                    value={projectId}
+                    onChange={(picked) => void moveToProject(picked)}
+                    disabled={saving}
+                    data-testid="issue-project"
+                  >
+                    {projects
+                      .filter((one) => !one.archived || one.id === projectId)
+                      .map((one) => (
+                        <option key={one.id} value={one.id}>
+                          {one.key} · {one.name}
+                        </option>
+                      ))}
+                  </Select>
+                </div>
+              )}
+
               <AssigneePicker workspaceId={workspaceId} chosen={assignee} onChoose={changeAssignee} />
+
+              {/*
+                Claim: take it for yourself so nobody else starts it. Drawn on an issue nobody holds, and
+                answered by the server, which decides - two people pressing at once get one winner and the
+                other is told who holds it, here, in words.
+              */}
+              {!creating && issue !== null && (issue.assignee === null || claimNote !== null) && (
+                <div className={styles.sideField} data-testid="issue-claim">
+                  {issue.assignee === null && (
+                    <button type="button" className={styles.ghost} onClick={() => void claim()} disabled={claiming} data-testid="issue-claim-button">
+                      {claiming ? t('Claiming…') : t('Claim')}
+                    </button>
+                  )}
+                  {claimNote !== null && (
+                    <p className={styles.error} role="status" data-testid="issue-claim-note">
+                      {claimNote}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/*
                 Under the assignee, because it is about the assignee.
@@ -2527,6 +2703,13 @@ function said(event: IssueEvent, statuses: IssueStatusDefinition[]) {
       return (
         <>
           {who} changed the type from <span className={styles.historyChip}>{event.was}</span> to{' '}
+          <span className={styles.historyChip}>{event.became}</span>
+        </>
+      );
+    case 'PROJECT':
+      return (
+        <>
+          {who} moved this from project <span className={styles.historyChip}>{event.was}</span> to{' '}
           <span className={styles.historyChip}>{event.became}</span>
         </>
       );

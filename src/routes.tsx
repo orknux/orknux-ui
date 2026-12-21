@@ -53,6 +53,8 @@ const AdminRolesPage = lazyPage(() => import('./pages/admin/AdminRolesPage'), 'A
 const AdminUserPage = lazyPage(() => import('./pages/admin/AdminUserPage'), 'AdminUserPage');
 const WorkspaceIssuePage = lazyPage(() => import('./pages/workspace/WorkspaceIssuePage'), 'WorkspaceIssuePage');
 const WorkspaceIssuesPage = lazyPage(() => import('./pages/workspace/WorkspaceIssuesPage'), 'WorkspaceIssuesPage');
+const ProjectPage = lazyPage(() => import('./pages/workspace/ProjectPage'), 'ProjectPage');
+const ProjectsPage = lazyPage(() => import('./pages/workspace/ProjectsPage'), 'ProjectsPage');
 const WorkspaceBoardsPage = lazyPage(() => import('./pages/workspace/WorkspaceBoardsPage'), 'WorkspaceBoardsPage');
 const AdminUsersPage = lazyPage(() => import('./pages/admin/AdminUsersPage'), 'AdminUsersPage');
 const AdminSettingsPage = lazyPage(() => import('./pages/admin/AdminSettingsPage'), 'AdminSettingsPage');
@@ -164,6 +166,10 @@ export const PAGE_ELEMENTS: Record<PagePath, PageElement> = {
   '/workspace/:workspaceId/conditions': page(WorkspaceConditionsPage),
   '/workspace/:workspaceId/issues': page(WorkspaceIssuesPage),
   '/workspace/:workspaceId/issues/boards': page(WorkspaceBoardsPage),
+  '/workspace/:workspaceId/issues/projects': page(ProjectsPage),
+  /* Before the one with an id in it: `new` is a page, not a project called new. */
+  '/workspace/:workspaceId/issues/projects/new': page(ProjectsPage),
+  '/workspace/:workspaceId/issues/projects/:projectId': page(ProjectPage),
   /* Before the one with an id in it: `new` is a page, not an issue called new. */
   '/workspace/:workspaceId/issues/new': page(WorkspaceIssuePage),
   '/workspace/:workspaceId/issues/:number': page(WorkspaceIssuePage),

@@ -949,7 +949,8 @@
 }
 
 .candidate:hover,
-.candidate:focus-visible {
+.candidate:focus-visible,
+.candidateActive {
   background: var(--color-surface-hover);
 }
 
@@ -1695,4 +1696,13 @@ button.quoteBody:focus-visible {
     flex: 1 0 0;
     order: 0;
   }
+}
+
+/* The one switch that links a channel to the tracker, between the name and the people. */
+.trackerLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
 }

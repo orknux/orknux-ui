@@ -46,6 +46,8 @@ export interface GroupChat {
   groupMentionsAskAgents?: boolean;
   /** What @all and @online reach in it now, the caller not counted; empty for a direct conversation, absent from a server before group mentions. */
   groupMentions?: GroupChatGroupMention[];
+  /** Whether the tracker posts a line here for a claim, a filing and a status change; absent from a server before it. */
+  trackerLinked?: boolean;
 }
 
 /** The two group mentions of a channel: everybody in it, and those of them online now. */
@@ -152,7 +154,7 @@ export interface GroupChatCandidates {
 }
 
 const GROUP_FIELDS =
-  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct members { id kind username agentId name replies mention providerType icon } groupMentionsAskAgents groupMentions { mention people agents }';
+  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct trackerLinked members { id kind username agentId name replies mention providerType icon } groupMentionsAskAgents groupMentions { mention people agents }';
 const REACTION_FIELDS = 'emoji kind username agentId name at';
 const QUOTE_FIELDS = 'index username agentId authorName text at deleted';
 const ATTACHMENT_FIELDS = 'id filename contentType sizeBytes';
@@ -312,6 +314,15 @@ export async function setGroupChatGroupMentionsAskAgents(id: string, on: boolean
     { id, on },
   );
   return data.setGroupChatGroupMentionsAskAgents;
+}
+
+/** Links the channel to the tracker, or takes the link away; every member may. */
+export async function linkGroupChatToTracker(id: string, linked: boolean): Promise<GroupChat> {
+  const data = await graphql<{ linkGroupChatToTracker: GroupChat }>(
+    `mutation LinkGroupChatToTracker($id: ID!, $linked: Boolean!) { linkGroupChatToTracker(id: $id, linked: $linked) { ${GROUP_FIELDS} } }`,
+    { id, linked },
+  );
+  return data.linkGroupChatToTracker;
 }
 
 export async function deleteGroupChat(id: string): Promise<void> {

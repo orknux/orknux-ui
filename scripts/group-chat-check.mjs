@@ -355,6 +355,43 @@ record(/Person/.test(guestText) && offeredRows === 1, `typing filters the worksp
 await guestOffered.click().catch(() => undefined);
 const added = await guestRow.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
 record(added, 'clicking the row adds them');
+
+// Arrow keys, filter reset, Enter and empty-filter Enter (#425).
+await guestRow.getByRole('button', { name: 'Remove' }).click().catch(() => undefined);
+await page.waitForFunction(() => ![...document.querySelectorAll('[data-testid="group-chat-member"]')].some((one) => one.textContent?.includes('Group Guest')), null, { timeout: 10_000 }).catch(() => undefined);
+await search.fill('').catch(() => undefined);
+await search.click().catch(() => undefined);
+await page.waitForSelector('[data-testid="group-chat-candidate"]', { timeout: 5_000 }).catch(() => undefined);
+const totalCandidates = await page.locator('[data-testid="group-chat-candidate"]').count();
+record((await search.getAttribute('aria-controls')) === 'group-chat-candidates', 'aria-controls references the candidate listbox');
+await search.press('ArrowDown');
+if (totalCandidates >= 2) {
+  const secondActive = await page.locator('[data-testid="group-chat-candidate"]').nth(1).getAttribute('data-active');
+  const secondDesc = await search.getAttribute('aria-activedescendant');
+  record(secondActive === 'true' && secondDesc === 'group-chat-candidate-1', `ArrowDown moves highlight and aria-activedescendant to option 1 (${secondDesc})`);
+  await search.press('ArrowUp');
+  const firstActive = await page.locator('[data-testid="group-chat-candidate"]').nth(0).getAttribute('data-active');
+  const firstDesc = await search.getAttribute('aria-activedescendant');
+  record(firstActive === 'true' && firstDesc === 'group-chat-candidate-0', `ArrowUp moves highlight and aria-activedescendant back to option 0 (${firstDesc})`);
+  await search.press('ArrowDown');
+}
+await search.fill('no-such-member-xyz-425');
+await page.waitForTimeout(150);
+const emptyDesc = await search.getAttribute('aria-activedescendant');
+record(emptyDesc === null, `filtering to zero matches clears aria-activedescendant (${emptyDesc})`);
+const memberCountBeforeEmptyEnter = await page.locator('[data-testid="group-chat-member"]').count();
+await search.press('Enter');
+await page.waitForTimeout(300);
+const memberCountAfterEmptyEnter = await page.locator('[data-testid="group-chat-member"]').count();
+record(memberCountAfterEmptyEnter === memberCountBeforeEmptyEnter, 'Enter with no matching candidate adds nobody');
+await search.fill('zzgroupgu');
+await page.waitForTimeout(150);
+const filteredActive = await page.locator('[data-testid="group-chat-candidate"]').first().getAttribute('data-active');
+const filteredDesc = await search.getAttribute('aria-activedescendant');
+record(filteredActive === 'true' && filteredDesc === 'group-chat-candidate-0', `filtering resets highlight and aria-activedescendant to option 0 (${filteredDesc})`);
+await search.press('Enter');
+const addedByEnter = await guestRow.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
+record(addedByEnter, 'Enter adds the currently highlighted match');
 await page.screenshot({ path: shot('group-chat-members.png') });
 await page.click('[data-testid="group-chat-members-toggle"]');
 
