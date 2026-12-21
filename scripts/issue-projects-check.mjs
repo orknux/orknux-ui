@@ -172,7 +172,7 @@ try {
   if (second !== undefined) made.boards.push(second.id);
   record(second !== undefined && second.projectId === one.id, "board: + New board beside a project's board makes the board in that project");
   const shownThere = await page.locator('[data-board-card]').evaluateAll((all) => all.map((c) => c.getAttribute('data-board-card')));
-  record(shownThere.includes(String(filed?.number)) && shownThere.includes(String(inOne.number)) && !shownThere.includes(String(onlyOne.number)), `board: and shows that project's issues (${shownThere.join(',')})`);
+  record(shownThere.includes(String(onlyOne.number)) && !shownThere.includes(String(filed?.number)) && !shownThere.includes(String(inOne.number)), `board: and shows that project's issues (${shownThere.join(',')})`);
 
   // ---- settings ---------------------------------------------------------
   await page.goto(`${base}/projects/${one.id}?tab=settings`, { waitUntil: 'domcontentloaded' });
