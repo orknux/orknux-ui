@@ -157,6 +157,7 @@ import { NewGroupChatDialog } from './NewGroupChatDialog';
 import { ImportClaudeChatDialog } from './ImportClaudeChatDialog';
 import { fetchDirectChats, fetchGroupChat, fetchGroupChatCandidates, fetchGroupChats, startDirectChat } from '../../api/groupChats';
 import type { GroupChat } from '../../api/groupChats';
+import { fetchNotifications, type Notification as AppNotification } from '../../api/notifications';
 import { formatAt } from '../../session/timeZone';
 import { matches, useSendNowShortcut } from '../../session/shortcut';
 
@@ -345,6 +346,23 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [search, setSearch] = useState('');
   /** Off by default: most searches are for a chat by name, not through everything said. */
   const [searchInMessages, setSearchInMessages] = useState(false);
+  const [sidebarView, setSidebarView] = useState<'chats' | 'notifications'>('chats');
+  const [chatNotifications, setChatNotifications] = useState<AppNotification[] | null>(null);
+
+  useEffect(() => {
+    if (sidebarView !== 'notifications') return;
+    let cancelled = false;
+    fetchNotifications(50)
+      .then((all) => {
+        if (!cancelled) {
+          setChatNotifications(all.filter((n) => (n.link?.startsWith('/chat') ?? false) || n.kind === 'NOTE'));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setChatNotifications([]);
+      });
+    return () => { cancelled = true; };
+  }, [sidebarView]);
   /** The recorder while something is being said, and null the rest of the time. */
   const recorder = useRef<MediaRecorder | null>(null);
   const [recording, setRecording] = useState(false);
@@ -4548,9 +4566,56 @@ ${named}`;
   ) : (
     <div className={styles.sidebar}>
       <div className={styles.sidebarHeader}>
-        <span className={styles.sidebarTitle}>{t('User Chats')}</span>
+        <div className={styles.sidebarSwitch} role="tablist" aria-label={t('Sidebar view')} data-testid="chat-sidebar-switch">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sidebarView === 'chats'}
+            className={sidebarView === 'chats' ? styles.sidebarSwitchOn : styles.sidebarSwitchBtn}
+            data-testid="chat-sidebar-tab-chats"
+            onClick={() => setSidebarView('chats')}
+          >
+            {t('Chats')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sidebarView === 'notifications'}
+            className={sidebarView === 'notifications' ? styles.sidebarSwitchOn : styles.sidebarSwitchBtn}
+            data-testid="chat-sidebar-tab-notifications"
+            onClick={() => setSidebarView('notifications')}
+          >
+            {t('Notifications')}
+          </button>
+        </div>
       </div>
 
+      {sidebarView === 'notifications' ? (
+        <div className={styles.notifList} data-testid="chat-sidebar-notifications">
+          {chatNotifications === null && <p className={styles.sidebarNotice}><Loader /></p>}
+          {chatNotifications !== null && chatNotifications.length === 0 && (
+            <p className={styles.sidebarNotice}>{t('No notifications from chats or channels.')}</p>
+          )}
+          {chatNotifications !== null && chatNotifications.map((note) => (
+            <button
+              key={note.id}
+              type="button"
+              className={note.unread ? styles.notifItemUnread : styles.notifItem}
+              data-testid="chat-sidebar-notification-item"
+              onClick={() => {
+                if (note.link) navigate(note.link);
+              }}
+            >
+              <span className={styles.notifHead}>
+                <strong>{note.actor}</strong>
+                <span className={styles.notifTime}>{new Date(note.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+              </span>
+              {note.says && <span className={styles.notifText}>{note.says}</span>}
+            </button>
+          ))}
+        </div>
+      ) : (
+      <>
       <div className={styles.searchBox}>
         <img src={searchIcon} alt="" width={11} height={11} />
         <input
@@ -4707,6 +4772,8 @@ ${named}`;
             </div>
           )}
       </>
+      </>
+      )}
     </div>
   );
 
