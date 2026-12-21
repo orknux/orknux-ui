@@ -85,8 +85,8 @@ try {
     await nav.locator(`[data-issues-nav-board="${createIssueBoard.id}"]`).waitFor({ timeout: 10_000 }).catch(() => undefined);
     const items = await nav.locator('a, button').evaluateAll((all) => all.map((one) => one.textContent?.trim() ?? ''));
     record(items[0] === 'All issues' && (await nav.getByTestId('issues-nav-boards').count()) === 1 && (await nav.locator(`[data-issues-nav-board="${createIssueBoard.id}"]`).count()) === 1, `menu: All issues first, Projects, then Boards listing the board (${items.join(' | ')})`);
-    record((await page.getByTestId('board-list').locator(`[data-board-tab="${createIssueBoard.id}"][aria-selected="true"]`).count()) === 1, 'menu: the open board is marked on the project\'s Board tab');
-    record((await page.getByTestId('board-list').getByTestId('board-new').count()) === 1, 'menu: + New board is on the Board tab');
+    record((await page.getByTestId('board-list').locator(`[data-board-tab="${createIssueBoard.id}"][aria-selected="true"]`).count()) === 1, 'menu: the open board is marked in the board row');
+    record((await page.getByTestId('board-list').getByTestId('board-new').count()) === 1, 'menu: + New board is in the board row');
 
     // The page: its name, a way back, nothing oversized, and no query on show.
     record((await page.getByTestId('board-title').innerText()) === marker, 'page: the title is the board\'s name');

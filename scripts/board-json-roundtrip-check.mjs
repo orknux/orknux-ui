@@ -25,7 +25,7 @@ try {
   )).createIssueBoard;
   made.boards.push(board.id);
 
-  await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/projects/${project.id}?tab=board&board=${board.id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/boards?board=${board.id}`, { waitUntil: 'domcontentloaded' });
   await page.locator(`[data-board-card="${issue.number}"]`).waitFor({ timeout: 25_000 });
 
   // ---- export -------------------------------------------------------------

@@ -88,7 +88,8 @@ try {
   record(one !== undefined && page.url().includes(`/issues/projects/${one.id}`), 'create: the form made the project and opened its page');
   record((await page.getByTestId('project-title').innerText()).includes(KEY_ONE), 'create: the page says the key and name');
   const tabs = await page.locator('[data-project-tab]').evaluateAll((all) => all.map((one) => one.getAttribute('data-project-tab')));
-  record(tabs.join(',') === 'issues,board,automation,settings', `create: the tabs are Issues, Board, Automation, Settings (${tabs.join(',')})`);
+  // Boards are opened from the menu, as boards (alice #974): a project's tabs are its own.
+  record(tabs.join(',') === 'issues,automation,settings', `create: the tabs are Issues, Automation, Settings (${tabs.join(',')})`);
   await nav.locator(`[data-issues-nav-project="${one.id}"]`).waitFor({ timeout: 10_000 }).catch(() => undefined);
   record((await nav.locator(`[data-issues-nav-project="${one.id}"][aria-current="page"]`).count()) === 1, 'create: the new project is listed in the menu and marked');
 
@@ -160,19 +161,16 @@ try {
   const cards = await page.locator('[data-board-card]').evaluateAll((all) => all.map((c) => c.getAttribute('data-board-card')));
   record(cards.includes(String(onlyOne.number)) && !cards.includes(String(filed?.number)) && !cards.includes(String(inOne.number)), `board: it shows its project's issues only (${cards.join(',')})`);
   const listed = await page.locator('[data-board-tab]').evaluateAll((all) => all.map((t) => t.getAttribute('data-board-tab')));
-  record(listed.includes(createIssueBoard.id), 'board: the Board tab lists the project\'s boards');
-  await page.goto(`${base}/projects/${other.id}?tab=board`, { waitUntil: 'domcontentloaded' });
-  await page.getByTestId('board-new').waitFor({ timeout: 15_000 });
-  record((await page.locator(`[data-board-tab="${createIssueBoard.id}"]`).count()) === 0, "board: another project's Board tab does not list it");
+  record(listed.includes(createIssueBoard.id), "board: the board's row lists its project's boards");
   await page.getByTestId('board-new').click();
   await page.getByTestId('board-editor').waitFor({ timeout: 10_000 });
   record((await page.getByTestId('board-editor').innerText()).includes('Project') === false, 'board: made from inside a project it asks for nothing extra');
   await page.locator('#board-name').fill(`${marker} second board`);
   await page.getByTestId('board-save').click();
   await page.getByTestId('board-columns').waitFor({ timeout: 15_000 });
-  const second = (await graphql('query($w: ID!, $p: ID) { issueBoards(workspaceId: $w, projectId: $p) { id name projectId } }', { w: WORKSPACE, p: other.id })).issueBoards.find((b) => b.name === `${marker} second board`);
+  const second = (await graphql('query($w: ID!, $p: ID) { issueBoards(workspaceId: $w, projectId: $p) { id name projectId } }', { w: WORKSPACE, p: one.id })).issueBoards.find((b) => b.name === `${marker} second board`);
   if (second !== undefined) made.boards.push(second.id);
-  record(second !== undefined && second.projectId === other.id, 'board: + New board in a project makes the board in that project');
+  record(second !== undefined && second.projectId === one.id, "board: + New board beside a project's board makes the board in that project");
   const shownThere = await page.locator('[data-board-card]').evaluateAll((all) => all.map((c) => c.getAttribute('data-board-card')));
   record(shownThere.includes(String(filed?.number)) && shownThere.includes(String(inOne.number)) && !shownThere.includes(String(onlyOne.number)), `board: and shows that project's issues (${shownThere.join(',')})`);
 
