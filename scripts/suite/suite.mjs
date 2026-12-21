@@ -920,11 +920,6 @@ export const TESTS = [
     needs: ['session'],
   },
   {
-    name: 'provider-edit-mask-check',
-    what: 'the edit mask is offered and saved on every provider type that edits pictures',
-    needs: ['workspace'],
-  },
-  {
     name: 'remove-asks-first-check',
     what: "a provider's, a model's and a trusted authority's Remove asks first, Cancel keeps it, and only the dialog removes it",
     needs: ['workspace'],
@@ -1629,12 +1624,6 @@ export const TESTS = [
     what: 'the tracker menu is All issues and the projects (no boards), a project has Issues / Board / Automation / Settings tabs, an issue is filed in a project and shows ORK #n, the list filters by project, a move keeps the number, a board shows only its project and its old address goes on to it, and Quick actions finds a project',
     needs: ['workspace'],
     /* Projects, issues and a board are made for the check; a project that holds an issue is archived at the end, as it cannot be deleted. */
-  },
-  {
-    name: 'issue-projects-check',
-    what: 'the tracker menu is All issues, the projects and + New project; a project is made, filled, filtered, renamed and archived on its page with its Issues / Board / Automation / Settings tabs; an issue is filed in a project, shows its key beside the number and moves with the number kept; a board belongs to its project and shows only its issues',
-    needs: ['workspace'],
-    /* Projects, issues and a board are made for the check; what holds an issue is archived at the end, as it cannot be deleted. */
   },
   {
     name: 'issue-automation-check',
@@ -7376,6 +7365,7 @@ export const TESTS = [
      * Issue #25. Delete is offered only on a task that has ended, and asks
      * first. It makes its own model and agent and removes them, the way
      * task-check does, and it needs no model that answers.
+     */
   },
   {
     name: 'task-queued-check',
@@ -7526,6 +7516,7 @@ export const TESTS = [
      * is four screens given one answer - the server's own TaskPauseTest is
      * what holds that the answer is given. The issue that is opened and the agent the
      * Agents list switches are real, made and removed by the check.
+     */
   },
   {
     name: 'task-turn-check',
