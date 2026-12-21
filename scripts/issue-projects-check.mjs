@@ -67,9 +67,8 @@ try {
   // Boards are listed too, below the projects (alice #666: "I wanted boards to be listed below projects").
   const projectsAt = navText.search(/PROJECTS/i);
   const boardsAt = navText.search(/BOARDS/i);
-  // Required wherever the workspace has a board, which a check of its own does not otherwise prove.
-  const hasBoards = ((await graphql('query($w: ID!) { issueBoards(workspaceId: $w) { id } }', { w: WORKSPACE }).catch(() => ({ issueBoards: [] }))).issueBoards ?? []).length > 0;
-  record(projectsAt >= 0 && (hasBoards ? boardsAt > projectsAt : boardsAt === -1 || boardsAt > projectsAt), `menu: a PROJECTS heading, and the BOARDS section below it where there are boards (${projectsAt}, ${boardsAt}, boards: ${hasBoards})`);
+  // The board made above is there, so the section is required, not merely allowed.
+  record(projectsAt >= 0 && boardsAt > projectsAt, `menu: a PROJECTS heading, and the BOARDS section below it (${projectsAt}, ${boardsAt})`);
   const row = nav.locator(`[data-issues-nav-project="${other.id}"]`);
   const rowText = (await row.innerText()).replace(/\s+/g, ' ').trim();
   record(rowText.includes(KEY_TWO) && rowText.includes(`${marker} two`), `menu: a project is listed by key and name (${rowText})`);
