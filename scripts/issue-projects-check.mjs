@@ -73,6 +73,14 @@ try {
   const rowText = (await row.innerText()).replace(/\s+/g, ' ').trim();
   record(rowText.includes(KEY_TWO) && rowText.includes(`${marker} two`), `menu: a project is listed by key and name (${rowText})`);
   record((await nav.getByTestId('project-new').innerText()).includes('New project'), 'menu: + New project ends the list');
+  // #512 / #71: they are links in the menu, not filled buttons - drawn on nothing, as alice asked.
+  for (const which of ['project-new', 'issues-nav-board-new']) {
+    const paint = await nav.getByTestId(which).evaluate((one) => {
+      const drawn = getComputedStyle(one);
+      return { colour: drawn.backgroundColor, image: drawn.backgroundImage };
+    });
+    record(/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(paint.colour) && paint.image === 'none', `menu: ${which} stays unpainted (${JSON.stringify(paint)})`);
+  }
   record((await nav.locator('[data-testid="board-new"]').count()) === 0, 'menu: no + New board in the menu');
 
   // ---- create -----------------------------------------------------------
