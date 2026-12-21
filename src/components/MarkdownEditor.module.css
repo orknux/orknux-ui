@@ -13,6 +13,8 @@
 
 .toolbar {
   display: flex;
+  /* Narrow - a board's panel, a phone - the hint goes onto a line of its own rather than squeezing the buttons. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-6) var(--space-8);
@@ -20,6 +22,9 @@
 }
 
 .mark {
+  /* A button's mark is one glyph group: `{ }` broken over two lines reads as two buttons. */
+  flex: none;
+  white-space: nowrap;
   min-width: 28px;
   padding: var(--space-4) var(--space-6);
   background: none;
@@ -38,6 +43,8 @@
 
 .hint {
   margin-left: auto;
+  /* Wraps as a whole, never word by word. */
+  white-space: nowrap;
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }

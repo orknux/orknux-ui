@@ -19,8 +19,16 @@
  *   width   - the panel's edge can be dragged, and it keeps the board beside it
  *   dark    - the panel is drawn on the dark theme's own colours
  *   phone   - at a phone's width the panel takes the whole width over the board
+ *   header  - beside the panel the board's controls are two rows at most, the
+ *             search under the title's left edge
+ *   long    - a long title wraps in the panel's header rather than being cut, a long
+ *             label is one line, and no button of the description's toolbar breaks
+ *   type    - the type is said once, by its select, not again by a badge under it
+ *   sticky  - scrolled to the end of a tall board, the panel and its Close details
+ *             are where they were, and it reaches down to the strip at the bottom
+ *   tall    - at a phone's width the board's surface holds a tall column (#67)
  *
- * Two issues and a board are made for the check and removed at the end.
+ * Three issues and a board are made for the check and removed at the end.
  */
 import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
 
@@ -42,6 +50,8 @@ const file = async (title, labels) => {
 try {
   const first = await file(`Panel first ${marker}`, [marker]);
   const second = await file(`Panel second ${marker}`, [marker]);
+  const longLabel = `zz-a-label-long-enough-to-wrap-${marker}`;
+  const long = await file(`Panel long ${marker} - a title that runs on well past the width of the panel it is drawn in, as reports do`, [marker, longLabel]);
   const said = `A comment on the first one ${marker}`;
   await graphql('mutation($id: ID!, $c: String!) { commentOnIssue(id: $id, content: $c) { id } }', { id: first.id, c: said });
   ({ createIssueBoard: board } = await graphql(
@@ -86,11 +96,26 @@ try {
   record(columnsBox !== null && panelBox !== null && columnsBox.width > 300 && columnsBox.x + columnsBox.width <= panelBox.x + 1, `open: the board is still on screen beside the panel, narrower (board ${Math.round(columnsBox?.width ?? 0)}px ends at ${Math.round((columnsBox?.x ?? 0) + (columnsBox?.width ?? 0))}, panel begins at ${Math.round(panelBox?.x ?? 0)})`);
   record(panelBox !== null && panelBox.x + panelBox.width <= 1601 && panelBox.width >= 360, `open: and the panel is on the right (${Math.round(panelBox?.width ?? 0)}px wide)`);
 
+  // ---- header ---------------------------------------------------------------
+  // Three rows of controls at 1280, the first indented by what a right-aligned row left over.
+  const header = await page.evaluate(() => {
+    const box = (one) => one.getBoundingClientRect();
+    const title = box(document.querySelector('[data-testid="board-title"]'));
+    const actions = document.querySelector('[data-testid="board-search"]').closest('header > div:last-child');
+    const controls = [...actions.querySelectorAll('input, button, [data-testid="board-count"]')].filter((one) => box(one).height > 0);
+    const rows = [...new Set(controls.map((one) => Math.round(box(one).top + box(one).height / 2)))]
+      .sort((a, b) => a - b)
+      .reduce((all, middle) => (all.length > 0 && middle - all[all.length - 1] < 12 ? all : [...all, middle]), []);
+    return { rows: rows.length, titleLeft: Math.round(title.left), searchLeft: Math.round(box(document.querySelector('[data-testid="board-search"]')).left) };
+  });
+  record(header.rows <= 2, `header: beside the panel the board's controls are two rows at most (${header.rows})`);
+  record(Math.abs(header.searchLeft - header.titleLeft) <= 1, `header: and the search starts under the title (${header.searchLeft} against ${header.titleLeft})`);
+
   // ---- dark -----------------------------------------------------------------
   const paint = await panel.evaluate((one) => {
     const parse = (value) => (value.match(/[\d.]+/g) ?? []).map(Number);
     const bg = parse(getComputedStyle(one).backgroundColor);
-    const fg = parse(getComputedStyle(one.querySelector('input[aria-label="Title"]')).color);
+    const fg = parse(getComputedStyle(one.querySelector('[aria-label="Title"]')).color);
     return { bg, fg };
   });
   record(paint.bg.length >= 3 && paint.bg[0] + paint.bg[1] + paint.bg[2] < 200 && paint.fg[0] + paint.fg[1] + paint.fg[2] > 500, `dark: the panel is drawn on the dark theme (background rgb(${paint.bg.slice(0, 3)}), text rgb(${paint.fg.slice(0, 3)}))`);
@@ -121,11 +146,51 @@ try {
     await page.getByRole('option', { name: type.name, exact: true }).click();
     record(await wait(card(first.number).locator('span', { hasText: new RegExp(`^${type.name}$`) }).first(), 8000), `edit: a type chosen in the panel (${type.name}) is on the card`);
     record((await issueOf(first.number)).type?.name === type.name, 'edit: and the server holds it');
+    // Said once: the select wears the type's colours, where a badge under it used to say the word again.
+    const typed = await panel.locator('[data-issue-type]').evaluateAll((all) => all.map((one) => ({ tag: one.tagName, said: one.getAttribute('data-issue-type'), background: getComputedStyle(one).backgroundColor })));
+    record(typed.length === 1 && typed[0].tag === 'BUTTON' && typed[0].said === type.name, `type: the panel says the type once, by its select (${JSON.stringify(typed)})`);
   }
+
+  // ---- long -----------------------------------------------------------------
+  await card(long.number).click();
+  await page.waitForFunction((number) => new URL(location.href).searchParams.get('issue') === String(number), long.number, { timeout: 8000 }).catch(() => undefined);
+  await page.waitForFunction((title) => document.querySelector('[data-testid="board-issue-panel"] [aria-label="Title"]')?.value === title, `Panel long ${marker} - a title that runs on well past the width of the panel it is drawn in, as reports do`, { timeout: 8000 }).catch(() => undefined);
+  await panel.getByRole('toolbar', { name: 'Formatting' }).first().waitFor({ timeout: 8000 }).catch(() => undefined);
+  const drawnLong = await panel.evaluate((one, label) => {
+    const lines = (node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size;
+    };
+    const titleBox = one.querySelector('[aria-label="Title"]');
+    const lineHeight = parseFloat(getComputedStyle(titleBox).lineHeight);
+    const chip = [...one.querySelectorAll('button')].find((button) => button.textContent?.includes(label));
+    const holder = chip?.parentElement?.getBoundingClientRect();
+    const toolbar = one.querySelector('[role="toolbar"]');
+    const marks = [...(toolbar?.querySelectorAll('button') ?? [])];
+    const hint = [...(toolbar?.children ?? [])].find((child) => child.tagName === 'SPAN');
+    return {
+      // Wrapped, and whole: more than one line, and nothing scrolled out of sight.
+      titleLines: Math.round((titleBox.clientHeight - parseFloat(getComputedStyle(titleBox).paddingTop) - parseFloat(getComputedStyle(titleBox).paddingBottom)) / lineHeight),
+      titleHidden: titleBox.scrollHeight - titleBox.clientHeight,
+      chipLines: chip ? lines(chip) : null,
+      chipInside: chip && holder ? chip.getBoundingClientRect().right <= holder.right + 1 : false,
+      chipTitle: chip?.getAttribute('title') ?? '',
+      markLines: marks.map((mark) => lines(mark)),
+      hintLines: hint ? lines(hint) : null,
+    };
+  }, longLabel);
+  record(drawnLong.titleLines >= 2 && drawnLong.titleHidden <= 1, `long: a long title wraps in the panel's header, nothing cut (${JSON.stringify(drawnLong)})`);
+  record(drawnLong.chipLines === 1 && drawnLong.chipInside && drawnLong.chipTitle.includes(longLabel), 'long: a long label is one line inside the panel, and its title says it whole');
+  record(drawnLong.markLines.length > 0 && drawnLong.markLines.every((count) => count === 1) && drawnLong.hintLines === 1, `long: no toolbar button breaks, nor the hint (${drawnLong.markLines.join(',')} / ${drawnLong.hintLines})`);
+  // Back to the first, and the long one goes: what follows counts two cards on the board.
+  await card(first.number).click();
+  await page.waitForFunction((number) => new URL(location.href).searchParams.get('issue') === String(number), first.number, { timeout: 8000 }).catch(() => undefined);
+  await graphql('mutation($id: ID!) { deleteIssue(id: $id) }', { id: long.id }).catch(() => undefined);
 
   // ---- switch ---------------------------------------------------------------
   await card(second.number).click();
-  await page.waitForFunction((title) => document.querySelector('[data-testid="board-issue-panel"] input[aria-label="Title"]')?.value === title, `Panel second ${marker}`, { timeout: 8000 }).catch(() => undefined);
+  await page.waitForFunction((title) => document.querySelector('[data-testid="board-issue-panel"] [aria-label="Title"]')?.value === title, `Panel second ${marker}`, { timeout: 8000 }).catch(() => undefined);
   record((await titleField.inputValue().catch(() => '')) === `Panel second ${marker}`, 'switch: another card switches the panel to that issue');
   record(issueParam() === String(second.number), `switch: and the address (${page.url().split('?')[1]})`);
   record((await card(second.number).getAttribute('data-board-card-open')) !== null && (await card(first.number).getAttribute('data-board-card-open')) === null, 'switch: and the mark');
@@ -169,6 +234,36 @@ try {
   // Measured, not vacuous: there are columns, one of them runs past the window, and the surface reaches its end.
   record(beside.columns > 0 && beside.tallest > beside.window, `a column runs taller than the window (${JSON.stringify(beside)})`);
   record(beside.lowestColumn !== null && beside.surfaceBottom >= beside.lowestColumn, `and the board's surface holds its tallest column (${JSON.stringify(beside)})`);
+
+  // ---- sticky ---------------------------------------------------------------
+  // The page scrolled to the end of the tall board: the panel stayed, header and Close details included.
+  const where = () => page.evaluate(() => {
+    const panelBox = document.querySelector('[data-testid="board-issue-panel"]').getBoundingClientRect();
+    const close = document.querySelector('[data-testid="board-issue-close"]').getBoundingClientRect();
+    const main = document.querySelector('main').getBoundingClientRect();
+    return { top: Math.round(panelBox.top), bottom: Math.round(panelBox.bottom), closeTop: Math.round(close.top), mainTop: Math.round(main.top), mainBottom: Math.round(main.bottom) };
+  });
+  const atTop = await where();
+  await page.evaluate(() => { const main = document.querySelector('main'); main.scrollTop = main.scrollHeight; });
+  await page.waitForTimeout(300);
+  const atEnd = await where();
+  record(atEnd.top === atTop.top && atEnd.closeTop === atTop.closeTop && atEnd.closeTop >= atEnd.mainTop, `sticky: scrolled to the end, the panel and Close details are where they were (${JSON.stringify(atTop)} -> ${JSON.stringify(atEnd)})`);
+  record(atEnd.bottom <= atEnd.mainBottom && atEnd.mainBottom - atEnd.bottom <= 24, `sticky: and the panel reaches down to the strip at the bottom (${atEnd.mainBottom - atEnd.bottom}px short)`);
+
+  // ---- tall -----------------------------------------------------------------
+  // A phone's width with the panel shut: the board is stacked under its menu, and stopped at the window (#67).
+  const withPanel = page.url();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(boardUrl, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction((want) => document.querySelectorAll('[data-board-card]').length >= want, 16, { timeout: 20_000 }).catch(() => undefined);
+  const phone = await page.evaluate(() => {
+    const surface = document.querySelector('[data-testid="boards"]').getBoundingClientRect();
+    const columns = [...document.querySelectorAll('[data-board-column]')].map((one) => one.getBoundingClientRect());
+    return { surfaceBottom: Math.round(surface.bottom), lowestColumn: Math.round(Math.max(...columns.map((one) => one.bottom))), tallest: Math.round(Math.max(...columns.map((one) => one.height))), window: innerHeight };
+  });
+  record(phone.tallest > phone.window && phone.surfaceBottom >= phone.lowestColumn, `tall: at a phone's width the board's surface holds its tallest column (${JSON.stringify(phone)})`);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(withPanel, { waitUntil: 'domcontentloaded' });
   // The board as it was for what follows: the fillers go, and the page is read again with the panel open.
   for (const id of fillers) await graphql('mutation($id: ID!) { deleteIssue(id: $id) }', { id }).catch(() => undefined);
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -259,6 +354,25 @@ try {
     record(await labelledClose(), 'phone: the Close details label fits inside the panel');
     await page.keyboard.press('Escape');
     record(await gone(page.getByTestId('board-issue-panel')), 'phone: and closes, leaving the board');
+  }
+
+  // A phone's own width, where the description's toolbar broke `{ }` over two lines and the hint word by word.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${boardUrl}&issue=${first.number}`, { waitUntil: 'domcontentloaded' });
+  const toolbar = page.getByTestId('board-issue-panel').getByRole('toolbar', { name: 'Formatting' }).first();
+  if (await wait(toolbar, 20_000)) {
+    const drawnBar = await toolbar.evaluate((bar) => {
+      const lines = (node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size;
+      };
+      const hint = [...bar.children].find((child) => child.tagName === 'SPAN');
+      return { marks: [...bar.querySelectorAll('button')].map((mark) => lines(mark)), hint: hint ? lines(hint) : null };
+    });
+    record(drawnBar.marks.length > 0 && drawnBar.marks.every((count) => count === 1) && drawnBar.hint === 1, `phone: no toolbar button breaks at 390px, nor the hint (${drawnBar.marks.join(',')} / ${drawnBar.hint})`);
+  } else {
+    record(false, 'phone: the description\'s toolbar is drawn in the panel at 390px');
   }
 } catch (cause) {
   record(false, `the check could not go on: ${cause instanceof Error ? cause.message : cause}`);

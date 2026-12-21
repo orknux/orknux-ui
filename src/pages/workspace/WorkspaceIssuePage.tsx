@@ -1,6 +1,6 @@
 import { copyText } from '../../components/clipboard';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ClipboardEvent as ReactClipboardEvent, ComponentProps, ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, ClipboardEvent as ReactClipboardEvent, ComponentProps, ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { formatSize, isShowable } from '../../api/attachments';
@@ -43,6 +43,8 @@ import type { SessionUser } from '../../api/session';
 import { TASK_STATUS_LABEL, fetchIssueTasks, pausedLine, startIssueTask, stillGoing } from '../../api/tasks';
 import type { Task } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
+import { initialsOf } from '../../api/users';
+import { colourOf } from '../../api/workflowLive';
 import { AppShell } from '../../components/AppShell';
 import { IssueAuthorFace, issueMentionMarks, useIssueFaces } from '../../components/IssueFaces';
 import type { IssueFaces } from '../../components/IssueFaces';
@@ -50,7 +52,7 @@ import { IssueTasks } from '../../components/IssueTasks';
 import type { MentionMarks } from '../../components/mentionMarks';
 import { AssigneePicker } from '../../components/AssigneePicker';
 import { AttachmentViewer } from '../../components/AttachmentViewer';
-import { IssueTypeBadge } from '../../components/IssueTypeBadge';
+import { issueTypeTone } from '../../components/IssueTypeBadge';
 import { BackLink } from '../../components/BackLink';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DeleteIssueDialog } from '../../components/DeleteIssueDialog';
@@ -318,6 +320,30 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
   /* The issue being deleted, opened and closed the same way as the move. */
   const [deleting, setDeleting] = useState<Issue | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const titleBox = useRef<HTMLTextAreaElement>(null);
+  /*
+   * The title wraps rather than running off the box: as one line it was cut mid-word with nothing to say
+   * there was more ("…on Safari wl"), and in a board's panel most titles are longer than the panel is
+   * wide. A textarea as tall as its lines, measured again when the text or the box's width changes -
+   * a panel is dragged wider and narrower.
+   */
+  useLayoutEffect(() => {
+    const box = titleBox.current;
+    if (box === null) return undefined;
+    const fit = () => {
+      box.style.height = 'auto';
+      box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
+    };
+    fit();
+    let width = box.clientWidth;
+    const watcher = new ResizeObserver(() => {
+      if (box.clientWidth === width) return;
+      width = box.clientWidth;
+      fit();
+    });
+    watcher.observe(box);
+    return () => watcher.disconnect();
+  }, [title, issue, loadError]);
   const [error, setError] = useState<string | null>(null);
 
   /*
@@ -1224,13 +1250,18 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
             <div className={styles.titleRow}>
               {panel === undefined && <BackLink to={issueList} label={t('Issues')} />}
               {!creating && <span className={styles.number}>#{issue?.number}</span>}
-              <input
+              {/* One line of text that wraps, so Enter and a pasted line break are not let in. */}
+              <textarea
+                ref={titleBox}
                 className={styles.titleInput}
-                type="text"
+                rows={1}
                 value={title}
                 placeholder={t('What is wrong?')}
                 aria-label={t('Title')}
-                onChange={(event) => setTitle(event.target.value)}
+                onChange={(event) => setTitle(event.target.value.replace(/\s*[\r\n]+\s*/g, ' '))}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.preventDefault();
+                }}
               />
             </div>
 
@@ -1621,12 +1652,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
 
                   {issue?.comments.map((said) => (
                     <article key={said.id} id={`comment-${said.id}`} className={styles.comment}>
-                      <IssueAuthorFace
-                        name={said.author}
-                        faces={faces}
-                        className={styles.avatar}
-                        testId="issue-comment-face"
-                      />
+                      <IssueFace name={said.author} faces={faces} testId="issue-comment-face" />
                       <div className={styles.commentBody}>
                         <p className={styles.commentHead}>
                           <strong>{said.author}</strong> commented {timeAgo(said.createdAt)}
@@ -1843,23 +1869,40 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
               */}
               <div className={styles.sideField}>
                 <span className={styles.label}>Type</span>
-                <Select
-                  className={styles.typeSelect}
-                  aria-label={t('Issue type')}
-                  value={typeId}
-                  onChange={changeType}
-                  disabled={saving}
-                >
-                  <option value="">Untyped</option>
-                  {types.map((type) => (
-                    <option key={type.id} value={type.id}>
-                      {type.name}
-                    </option>
-                  ))}
-                </Select>
-                {typeId !== '' && types.some((type) => type.id === typeId) && (
-                  <IssueTypeBadge name={types.find((type) => type.id === typeId)?.name ?? ''} />
-                )}
+                {/*
+                  The select wears the type's badge colours itself. A badge under it said the same
+                  word a second time, one line down.
+                */}
+                {(() => {
+                  const typeName = types.find((type) => type.id === typeId)?.name;
+                  const tone = typeName === undefined ? undefined : issueTypeTone(typeName);
+                  return (
+                    <span
+                      className={styles.typeHolder}
+                      style={tone === undefined ? undefined : ({
+                        '--type-bg': `var(--issue-type-${tone}-bg)`,
+                        '--type-fg': `var(--issue-type-${tone}-fg)`,
+                      } as CSSProperties)}
+                    >
+                      <Select
+                        className={tone === undefined ? styles.typeSelect : `${styles.typeSelect} ${styles.typeSelectTinted}`}
+                        aria-label={t('Issue type')}
+                        value={typeId}
+                        onChange={changeType}
+                        disabled={saving}
+                        data-issue-type={typeName}
+                        data-issue-type-tone={tone}
+                      >
+                        <option value="">Untyped</option>
+                        {types.map((type) => (
+                          <option key={type.id} value={type.id}>
+                            {type.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </span>
+                  );
+                })()}
               </div>
 
               <AssigneePicker workspaceId={workspaceId} chosen={assignee} onChoose={changeAssignee} />
@@ -1968,10 +2011,11 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                       key={label}
                       type="button"
                       className={styles.label_}
-                      title={t('Remove this label')}
+                      title={`${label} - ${t('Remove this label')}`}
                       onClick={() => changeLabels(labels.filter((held) => held !== label))}
                     >
-                      {label} ×
+                      {/* One line whatever the width: a long label ends in an ellipsis, and the × stays beside it. */}
+                      <span className={styles.labelText}>{label}</span> ×
                     </button>
                   ))}
                 </div>
@@ -2050,7 +2094,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                 <div className={styles.sideField}>
                   <span className={styles.label}>Reporter</span>
                   <span className={styles.reporter}>
-                    <IssueAuthorFace name={issue?.reporter ?? '?'} faces={faces} className={styles.avatar} />
+                    <IssueFace name={issue?.reporter ?? '?'} faces={faces} testId="issue-reporter-face" />
                     {issue?.reporter}
                   </span>
                   <span className={styles.when}>opened {timeAgo(issue?.createdAt ?? '')}</span>
@@ -2408,7 +2452,7 @@ function History({ history, error, statuses, faces, onShowComment }: HistoryProp
           </p>
         ) : (
           <article key={event.id} className={styles.historyRow}>
-            <IssueAuthorFace name={event.actor} faces={faces} className={styles.avatar} />
+            <IssueFace name={event.actor} faces={faces} />
             <div className={styles.historyBody}>
               <p className={styles.historyText}>
                 {said(event, statuses)}{' '}
@@ -2559,4 +2603,28 @@ function said(event: IssueEvent, statuses: IssueStatusDefinition[]) {
 function statusName(status: string | null, statuses: IssueStatusDefinition[]) {
   if (status === null) return 'nothing';
   return <em>{statusLabel(status, statuses)}</em>;
+}
+
+/**
+ * A name on the issue drawn as who it is: an agent as the face every chat gives
+ * it, a person as initials on their own colour - the one a board's card gives
+ * them, keyed by username - so the same person is the same colour on the card,
+ * in the list and here. They were grey initials here while coloured on the card.
+ */
+function IssueFace({ name, faces, testId }: { name: string; faces: IssueFaces; testId?: string }) {
+  if (faces.agentNamed(name) !== undefined) {
+    return <IssueAuthorFace name={name} faces={faces} className={styles.avatar} testId={testId} />;
+  }
+  const person = faces.personNamed(name);
+  return (
+    <span
+      className={`${styles.avatar} ${styles.personAvatar}`}
+      style={{ background: colourOf(person?.hint ?? name) }}
+      aria-hidden="true"
+      data-testid={testId}
+      data-face="person"
+    >
+      {initialsOf(name)}
+    </span>
+  );
 }

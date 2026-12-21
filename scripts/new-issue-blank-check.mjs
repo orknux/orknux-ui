@@ -71,7 +71,7 @@ const second = await file(`${MARK} the one read next`, 'Another description enti
 
 /* -------------------------------------------------------------- the rulers */
 
-const titleBox = page.locator('input[aria-label="Title"]');
+const titleBox = page.locator('[aria-label="Title"]');
 const descriptionBox = page.locator('[aria-label="Description"]').first();
 
 async function openIssue(number, called) {
@@ -80,7 +80,7 @@ async function openIssue(number, called) {
   // The load has to have landed in the fields, not merely drawn the shell:
   // reading an empty box a beat too early would pass every assertion below.
   await page
-    .waitForFunction((wanted) => document.querySelector('input[aria-label="Title"]')?.value === wanted, called, {
+    .waitForFunction((wanted) => document.querySelector('[aria-label="Title"]')?.value === wanted, called, {
       timeout: 20_000,
     })
     .catch(() => undefined);
@@ -108,7 +108,7 @@ const form = async () => ({
 
 if (await openIssue(first.number, `${MARK} the one being read`)) {
   record((await form()).title !== '', 'the issue being read has its title in the box, as it always did');
-  record((await page.locator('button[title="Remove this label"]').count()) === 1, 'and its label beside it, likewise');
+  record((await page.locator('button[title$="Remove this label"]').count()) === 1, 'and its label beside it, likewise');
 
   await palette('Create issue', /\/issues\/new$/);
 
@@ -119,7 +119,7 @@ if (await openIssue(first.number, `${MARK} the one being read`)) {
     `Quick actions: and so is its description (${JSON.stringify(carried.description.slice(0, 60))})`,
   );
   record(
-    (await page.locator('button[title="Remove this label"]').count()) === 0,
+    (await page.locator('button[title$="Remove this label"]').count()) === 0,
     'Quick actions: and the label of the issue being read did not come across either',
   );
 }
@@ -160,7 +160,7 @@ if (await openIssue(first.number, `${MARK} the one being read`)) {
  * is exactly why a key on the address is safe where a reset is not.
  */
 await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/new`, { waitUntil: 'domcontentloaded' });
-await page.waitForSelector('input[aria-label="Title"]', { timeout: 20_000 });
+await page.waitForSelector('[aria-label="Title"]', { timeout: 20_000 });
 await page.waitForTimeout(700);
 
 await page.locator('label', { hasText: 'File another' }).locator('input[type="checkbox"]').check();
@@ -173,7 +173,7 @@ await page.waitForTimeout(3000);
 record(page.url().endsWith('/issues/new'), `File another: still on the form (${page.url()})`);
 record((await form()).title === '', 'File another: with the title cleared for the next one');
 record(
-  (await page.locator('button[title="Remove this label"]').count()) === 1,
+  (await page.locator('button[title$="Remove this label"]').count()) === 1,
   'File another: and the label kept, which is the whole point of the checkbox',
 );
 record(

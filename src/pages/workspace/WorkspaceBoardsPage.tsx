@@ -55,6 +55,7 @@ import navStyles from './IssuesNav.module.css';
 import styles from './WorkspaceBoardsPage.module.css';
 import { AutoRefresh } from '../../components/AutoRefresh';
 import refreshIcon from '../../assets/refresh-cw.svg';
+import settingsIcon from '../../assets/settings-14.svg';
 import { WorkspaceIssuePanel } from './WorkspaceIssuePage';
 
 export interface WorkspaceBoardsPageProps {
@@ -778,26 +779,32 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
           </div>
           {board !== null && drawn !== null && !(editing !== null && editing.id === null) && (
             <div className={styles.headerActions}>
-              <input
-                type="search"
-                className={styles.boardSearch}
-                value={searching}
-                onChange={(event) => setSearching(event.target.value)}
-                onKeyDown={(event) => { if (event.key === 'Escape') setSearching(''); }}
-                placeholder={t('Search the board...')}
-                aria-label={t('Search the board')}
-                data-testid="board-search"
-              />
-              <span className={styles.count}>
-                {drawn.cut ? tf('Showing the first 500 of {total} - narrow the query.', { total: String(drawn.total) }) : tf('{total} issue(s)', { total: String(drawn.total) })}
+              <span className={styles.searchGroup}>
+                <input
+                  type="search"
+                  className={styles.boardSearch}
+                  value={searching}
+                  onChange={(event) => setSearching(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === 'Escape') setSearching(''); }}
+                  placeholder={t('Search the board...')}
+                  aria-label={t('Search the board')}
+                  data-testid="board-search"
+                />
+                {/* Searching, it says how many are left as each column does: the board's total alone read as if the search had found nothing to hide. */}
+                <span className={styles.count} data-testid="board-count">
+                  {words.length > 0
+                    ? tf('{shown} of {total} issue(s)', { shown: String(drawn.columns.reduce((sum, column) => sum + column.issues.filter(matches).length, 0)), total: String(drawn.total) })
+                    : drawn.cut ? tf('Showing the first 500 of {total} - narrow the query.', { total: String(drawn.total) }) : tf('{total} issue(s)', { total: String(drawn.total) })}
+                </span>
               </span>
               {/* The board changes while it is open - agents move issues, people comment - so it reads
                   itself again every 5 seconds unless chosen otherwise, and by hand. Not while a card is in
                   the air: a reload under a drag would draw the card back where it came from. */}
               <AutoRefresh onRefresh={() => { if (dragging === null) void loadBoard(board.id); }} defaultSeconds={5} />
-              <button type="button" className={styles.secondary} onClick={() => void loadBoard(board.id)} disabled={dragging !== null} data-testid="board-refresh">
+              <button type="button" className={styles.secondary} onClick={() => void loadBoard(board.id)} disabled={dragging !== null} data-testid="board-refresh"
+                aria-label={t('Refresh')} title={t('Refresh')}>
                 <img src={refreshIcon} alt="" width={14} height={14} />
-                {t('Refresh')}
+                <span className={styles.wordy}>{t('Refresh')}</span>
               </button>
               {/* Export: the issues this board's query finds, as a file - the reports' control, on the board's own rows. */}
               <span data-testid="board-export">
@@ -815,7 +822,10 @@ export function WorkspaceBoardsPage({ session, onSignOut }: WorkspaceBoardsPageP
                   if (settingsOpen) { setEditing(null); return; }
                   setCheck(null);
                   setEditing({ id: board.id, name: board.name, query: board.query });
-                }} data-testid="board-settings">{t('Board settings')}</button>
+                }} data-testid="board-settings" aria-label={t('Board settings')} title={t('Board settings')}>
+                <img src={settingsIcon} alt="" width={14} height={14} />
+                <span className={styles.wordy}>{t('Board settings')}</span>
+              </button>
             </div>
           )}
         </header>

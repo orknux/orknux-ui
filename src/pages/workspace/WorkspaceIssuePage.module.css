@@ -20,15 +20,20 @@
 
 .titleRow {
   display: flex;
-  align-items: center;
+  /* The number and the back link stay with the title's first line when it wraps onto more. */
+  align-items: flex-start;
   gap: var(--space-10);
   min-width: 0;
   flex: 1 1 0;
 }
 
 .number {
+  flex: none;
+  /* The title box's padding and border, so the number sits on its first line. */
+  padding-top: calc(var(--space-6) + 1px);
   font-family: var(--font-mono);
   font-size: var(--text-lg);
+  line-height: 1.3;
   color: var(--color-text-muted);
 }
 
@@ -36,6 +41,10 @@
 .titleInput {
   flex: 1 1 0;
   min-width: 0;
+  /* A textarea as tall as its lines - the page sets the height - so no handle and no scrollbar. */
+  overflow: hidden;
+  resize: none;
+  overflow-wrap: anywhere;
   padding: var(--space-6) var(--space-8);
   background: none;
   border: 1px solid transparent;
@@ -43,6 +52,8 @@
   font: inherit;
   font-weight: 700;
   font-size: var(--text-xl);
+  /* After `font`, which would put it back. The number beside it has the same, so the two share a first line. */
+  line-height: 1.3;
   color: var(--color-text-primary);
 }
 
@@ -151,6 +162,20 @@
   flex-direction: column;
   gap: var(--space-8);
   min-width: 0;
+}
+
+/*
+ * A phone's width: the side's 280px left the description a column a letter wide, with the side drawn over
+ * it. One column, the side first, as the board's panel has it.
+ */
+@media (max-width: 720px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .split > aside {
+    order: -1;
+  }
 }
 
 .label {
@@ -285,6 +310,17 @@
   gap: var(--space-6);
 }
 
+/* The select and nothing stretched beside it: as wide as the field, as the badge under it never was. */
+.typeHolder {
+  display: flex;
+  min-width: 0;
+}
+
+.typeHolder > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* One of a short, closed list - which is what a select is for. */
 .typeSelect {
   padding: var(--space-6) var(--space-8);
@@ -330,8 +366,17 @@
   gap: var(--space-4);
 }
 
-/* A label is removed by clicking it, which is what the × says. */
+/*
+ * A label is removed by clicking it, which is what the × says. One line, in the
+ * narrowest panel too: a long label ends in an ellipsis and its title says it whole.
+ */
 .label_ {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
   padding: var(--space-2) var(--space-8);
   background: var(--color-surface-raised);
   border: 1px solid var(--color-border);
@@ -340,6 +385,12 @@
   font-size: var(--text-xs);
   color: var(--color-text-secondary);
   cursor: pointer;
+}
+
+.labelText {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .label_:hover {
@@ -355,6 +406,20 @@
   font: inherit;
   font-size: var(--text-sm);
   color: var(--color-text-primary);
+}
+
+/* A typed issue's select in the type's own badge colours, set by the page from the type's name. */
+.typeSelectTinted {
+  background: var(--type-bg);
+  border-color: transparent;
+  font-family: var(--font-mono);
+  color: var(--type-fg);
+}
+
+/* A person's initials on their own colour; the colour is set inline from their username, as a board's card does. */
+.personAvatar {
+  border-color: transparent;
+  color: #fff;
 }
 
 .reporter {

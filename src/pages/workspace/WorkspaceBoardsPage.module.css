@@ -8,6 +8,20 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-8);
+  /* The header lays itself out by the board's own width, which a panel beside it takes most of - not the window's. */
+  container: board / inline-size;
+}
+
+/*
+ * On a phone the menu and the board are stacked, and the shared layout gives the board `flex: 1 1 0`: sized by
+ * the column it is in rather than by what it holds, it stopped at the window while a tall column drew on below
+ * its background and border (#67). Doubled to outweigh that rule, which is `.layout > section` and in a file of
+ * its own.
+ */
+@media (max-width: 720px) {
+  .card.card {
+    flex: 1 0 auto;
+  }
 }
 
 .header {
@@ -341,6 +355,9 @@
 }
 
 .secondaryOn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
   padding: var(--space-6) var(--space-12);
   background: var(--color-surface-raised);
   border: 1px solid var(--color-text-muted);
@@ -737,6 +754,8 @@
 
 /* Search on the board, in the header beside the count. */
 .boardSearch {
+  flex: 0 1 220px;
+  min-width: 0;
   width: 220px;
   height: 32px;
   padding: 0 var(--space-12);
@@ -774,6 +793,45 @@
   z-index: 1;
 }
 
+/*
+ * A narrow board - a panel open beside it, or a small window. The actions start under the title's left edge
+ * rather than hanging off the right one, the search takes what the row has, and Refresh and Board settings keep
+ * their icons and drop their words, so search and count are one row and the four buttons the other (#67's
+ * board at 1280 drew three rows, the first indented by whatever the right-aligned row left over).
+ */
+.wordy {
+  white-space: nowrap;
+}
+
+/* Wide, the search and the count are two more of the actions; narrow, one row of their own. */
+.searchGroup {
+  display: contents;
+}
+
+@container board (max-width: 640px) {
+  .headerActions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  /* Search and count are the first row whole, so the buttons are the second and none is left alone on a third. */
+  .searchGroup {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: center;
+    gap: var(--space-8);
+    min-width: 0;
+  }
+
+  .boardSearch {
+    flex: 1 1 140px;
+  }
+
+  .wordy {
+    display: none;
+  }
+}
+
 /* Said to a screen reader and not drawn. */
 .srOnly {
   position: absolute;
@@ -793,6 +851,12 @@
 .layoutWithPanel {
   align-items: stretch;
   gap: 0;
+  /*
+   * As tall as the board or the panel, whichever is taller. Left to shrink to the window, as the shared layout
+   * does, the row ended above a long board, and the panel - sticky only within the row - scrolled away with
+   * the page, header and Close details included.
+   */
+  flex-shrink: 0;
 }
 
 .layoutWithPanel > :first-child {
@@ -817,14 +881,18 @@
   background: var(--color-accent-brand-soft);
 }
 
-/* The panel scrolls in the window beside the board, and stays where it is while the board scrolls. */
+/*
+ * The panel scrolls in itself beside the board, and stays where it is while the board scrolls: held under the
+ * content's own top padding, so it never moves, and as tall as the window leaves between the top bar and the
+ * strip at the bottom. `top: 0` is that place - a sticky box is held inside its scroller's padding.
+ */
 .panel {
   position: sticky;
   top: 0;
   flex: none;
   align-self: flex-start;
   box-sizing: border-box;
-  max-height: calc(100dvh - 200px);
+  height: calc(100dvh - var(--top-nav-height) - var(--attribution-bar-height) - var(--space-40) - var(--space-16));
   min-height: 320px;
   overflow-y: auto;
   background: var(--color-surface);
@@ -834,6 +902,25 @@
 
 .panelHandle {
   align-self: stretch;
+}
+
+/*
+ * Room for the panel to stay put to the very end of a long board. A sticky box goes no lower than the row it
+ * is in, and the row ended where the board did, the launcher's clearance above the window's bottom - so in
+ * the last stretch of a scroll the panel was carried up with the board, its header and Close details off the
+ * top. The board reaches down by the clearance, less a gap, and the row gives the same back, so the page
+ * scrolls exactly as far as it did.
+ */
+@media (min-width: 901px) {
+  .layoutWithPanel {
+    margin-bottom: calc(var(--space-16) - var(--quick-chat-clearance));
+  }
+
+  /* Its own height and no more: `min-height: 100%` of a row that now counts this margin grew it by the margin. */
+  .layoutWithPanel > section {
+    min-height: 0;
+    margin-bottom: calc(var(--quick-chat-clearance) - var(--space-16));
+  }
 }
 
 /*
@@ -848,7 +935,7 @@
     inset: 0;
     z-index: 70;
     width: 100% !important;
-    max-height: none;
+    height: auto;
     border: 0;
     border-radius: 0;
   }

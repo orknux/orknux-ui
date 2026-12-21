@@ -14,7 +14,7 @@ const { browser, page } = await open({ viewport: { width: 1440, height: 900 } })
 
 // Our own issue to delete, so the check never touches anybody else's.
 await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/new`, { waitUntil: 'domcontentloaded' });
-await page.fill('input[aria-label="Title"]', TITLE);
+await page.fill('[aria-label="Title"]', TITLE);
 await page.locator('button', { hasText: /^File Issue$/ }).click();
 await page.waitForURL(/\/issues\/\d+$/, { timeout: 20_000 });
 const url = page.url();
@@ -60,7 +60,7 @@ await dialog.locator('button', { hasText: /^Cancel$/ }).click();
 await page.waitForTimeout(400);
 const closed = (await dialog.count()) === 0;
 const stillHere = page.url() === url;
-const stillLoads = (await page.locator('input[aria-label="Title"]').inputValue()) === TITLE;
+const stillLoads = (await page.locator('[aria-label="Title"]').inputValue()) === TITLE;
 
 await trash.click();
 await page.waitForTimeout(400);

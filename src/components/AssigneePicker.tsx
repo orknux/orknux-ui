@@ -6,6 +6,7 @@ import { initialsOf } from '../api/users';
 import { AgentAvatar } from './AgentAvatar';
 import styles from './AssigneePicker.module.css';
 import { t } from '../i18n';
+import { colourOf } from '../api/workflowLive';
 
 export interface AssigneePickerProps {
   workspaceId: string;
@@ -257,8 +258,9 @@ export function AssigneeFace({ who, className, size = 28 }: { who: Assignee; cla
       />
     );
   }
+  // A person in the colour a board card gives them, so one face reads the same on every screen (cross-test, 1.7.1).
   return (
-    <span className={className} aria-hidden="true">
+    <span className={className} aria-hidden="true" style={{ background: colourOf(who.hint || who.id), color: '#fff' }}>
       {initialsOf(who.name)}
     </span>
   );

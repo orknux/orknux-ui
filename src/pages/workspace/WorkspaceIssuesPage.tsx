@@ -22,6 +22,7 @@ import type {
 import type { SessionUser } from '../../api/session';
 import { timeAgo } from '../../api/tools';
 import { initialsOf } from '../../api/users';
+import { colourOf } from '../../api/workflowLive';
 import plusIcon from '../../assets/plus.svg';
 import searchIcon from '../../assets/search.svg';
 import { AppShell } from '../../components/AppShell';
@@ -600,7 +601,13 @@ export function WorkspaceIssuesPage({ session, onSignOut }: WorkspaceIssuesPageP
                     <span className={styles.nobody}>—</span>
                   ) : (
                     issue.assignee.kind === 'USER' ? (
-                      <span className={styles.avatar} title={`${issue.assignee.name} · ${issue.assignee.hint}`}>
+                      /* On the colour a board's card gives the same person, keyed by username, so they are recognised across the two. */
+                      <span
+                        className={`${styles.avatar} ${styles.personAvatar}`}
+                        style={{ background: colourOf(issue.assignee.hint) }}
+                        title={`${issue.assignee.name} · ${issue.assignee.hint}`}
+                        data-face="person"
+                      >
                         {initialsOf(issue.assignee.name)}
                       </span>
                     ) : (

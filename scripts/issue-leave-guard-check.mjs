@@ -82,7 +82,7 @@ console.log(`made ${seeded.createIssue.title} (#${seeded.createIssue.number})`);
 
 const picker = page.locator(WORKSPACE_MENU);
 const dialog = page.locator('dialog[data-check="unsaved-work"][open]');
-const titleBox = page.locator('input[aria-label="Title"]');
+const titleBox = page.locator('[aria-label="Title"]');
 
 const asking = async () => (await dialog.count()) > 0;
 

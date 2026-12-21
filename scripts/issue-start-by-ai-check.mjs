@@ -121,7 +121,7 @@ console.log(`filed #${assigned.number} to the agent and #${unassigned.number} to
 await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/${unassigned.number}`, {
   waitUntil: 'domcontentloaded',
 });
-await page.waitForSelector('input[aria-label="Title"]', { timeout: 20_000 });
+await page.waitForSelector('[aria-label="Title"]', { timeout: 20_000 });
 check(
   (await page.locator('[data-testid="issue-ai"]').count()) === 0,
   'an issue nobody has is not offered Start by AI',
