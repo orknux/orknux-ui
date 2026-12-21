@@ -26,7 +26,8 @@
 
 .stickyHeader {
   position: sticky;
-  top: 0;
+  /* Offset <main>'s padding-top (--space-40 desktop, --space-16 phone) so scrolled cards don't peek above it. */
+  top: calc(var(--space-40) * -1);
   z-index: 4;
   display: flex;
   flex-direction: column;
@@ -36,6 +37,12 @@
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
   border-radius: var(--radius-8) var(--radius-8) 0 0;
+}
+
+@media (max-width: 900px) {
+  .stickyHeader {
+    top: calc(var(--space-16) * -1);
+  }
 }
 
 .header {
@@ -861,8 +868,8 @@
 
 /* ---- The issue beside the board ---- */
 
-/* The row, once an issue is open: the menu, the board, the handle, the panel. */
-.layoutWithPanel {
+/* The row, once an issue is open: the board, the 24px handle, the panel. Doubled to beat .boardRow's gap below. */
+.boardRow.layoutWithPanel {
   align-items: stretch;
   gap: 0;
   /*
@@ -871,10 +878,6 @@
    * the page, header and Close details included.
    */
   flex-shrink: 0;
-}
-
-.layoutWithPanel > :first-child {
-  margin-right: var(--space-16);
 }
 
 /*
@@ -918,22 +921,10 @@
   align-self: stretch;
 }
 
-/*
- * Room for the panel to stay put to the very end of a long board. A sticky box goes no lower than the row it
- * is in, and the row ended where the board did, the launcher's clearance above the window's bottom - so in
- * the last stretch of a scroll the panel was carried up with the board, its header and Close details off the
- * top. The board reaches down by the clearance, less a gap, and the row gives the same back, so the page
- * scrolls exactly as far as it did.
- */
+/* Keep the panel and resize handle enclosed inside ProjectPage's card; panelHeight caps tall-board bottom inside the card. */
 @media (min-width: 901px) {
-  .layoutWithPanel {
-    margin-bottom: calc(var(--space-16) - var(--quick-chat-clearance));
-  }
-
-  /* Its own height and no more: `min-height: 100%` of a row that now counts this margin grew it by the margin. */
   .layoutWithPanel > section {
     min-height: 0;
-    margin-bottom: calc(var(--quick-chat-clearance) - var(--space-16));
   }
 }
 
@@ -956,10 +947,6 @@
 
   .layoutWithPanel .panelHandle.panelHandle {
     display: none;
-  }
-
-  .layoutWithPanel > :first-child {
-    margin-right: 0;
   }
 }
 

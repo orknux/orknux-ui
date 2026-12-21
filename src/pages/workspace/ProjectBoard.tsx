@@ -78,8 +78,10 @@ const exportColumns = () => [t('Number'), t('Title'), t('Type'), t('Status'), t(
 const PANEL_OPENS_AT = 520;
 const PANEL_NARROWEST = 360;
 const BOARD_NARROWEST = 340;
-/** The handle and the gap between the board and the panel (the Issues menu sits outside this row in ProjectPage). */
-const ROW_FURNITURE = 16 + 24;
+/** Width for two full 280px columns, the 12px gap, and the board card's padding/border so dragging works on open. */
+const BOARD_TWO_COLUMNS = 280 * 2 + 12 + 48 + 4;
+/** The vertical ResizeHandle (24px); .boardRow.layoutWithPanel sets gap: 0 and removes the extra margin. */
+const ROW_FURNITURE = 24;
 
 /**
  * The board after one of its issues was changed in the panel.
@@ -756,11 +758,13 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
    * and not the window, because the shell's sidebar takes a width of its own.
    */
   const [rowRef, rowWidth] = useRoom('width');
+  const panelInitial = rowWidth > 0 ? Math.max(PANEL_NARROWEST, Math.min(PANEL_OPENS_AT, rowWidth - ROW_FURNITURE - BOARD_TWO_COLUMNS)) : PANEL_OPENS_AT;
   const panelWidest = rowWidth > 0 ? Math.max(PANEL_NARROWEST, rowWidth - ROW_FURNITURE - BOARD_NARROWEST) : null;
-  const panelWidth = useDragSize({ storageKey: 'orknux.board.issue-panel-width', initial: PANEL_OPENS_AT, min: PANEL_NARROWEST, max: panelWidest, edge: 'left' });
+  const panelWidth = useDragSize({ storageKey: 'orknux.board.issue-panel-width', initial: panelInitial, min: PANEL_NARROWEST, max: panelWidest, edge: 'left' });
 
-  // Fit the sticky panel cleanly inside the scroll viewport even while ProjectPage's header sits above it.
+  // Fit the sticky panel cleanly inside the scroll viewport and inside ProjectPage's card border.
   const panelRef = useRef<HTMLElement>(null);
+  const boardCardRef = useRef<HTMLElement>(null);
   const [panelHeight, setPanelHeight] = useState<number | null>(null);
   useEffect(() => {
     if (openNumber === null) { setPanelHeight(null); return; }
@@ -771,7 +775,10 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
       if (window.innerWidth <= 900) { setPanelHeight(null); return; }
       const mainBox = scroller.getBoundingClientRect();
       const panelTop = Math.max(mainBox.top, panelEl.getBoundingClientRect().top);
-      setPanelHeight(Math.max(320, Math.floor(mainBox.bottom - panelTop - 16)));
+      const boardBox = boardCardRef.current?.getBoundingClientRect() ?? null;
+      const tallBoard = boardBox !== null && boardBox.height > mainBox.height - 80;
+      const maxBottom = tallBoard ? Math.min(mainBox.bottom - 16, Math.floor(boardBox.bottom)) : mainBox.bottom - 16;
+      setPanelHeight(Math.max(320, Math.floor(maxBottom - panelTop)));
     };
     measure();
     scroller.addEventListener('scroll', measure, { passive: true });
@@ -787,7 +794,7 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
 
   return (
     <div className={openNumber === null ? styles.boardRow : `${styles.boardRow} ${styles.layoutWithPanel}`} ref={rowRef}>
-      <section className={styles.card} data-testid="boards">
+      <section ref={boardCardRef} className={styles.card} data-testid="boards">
         <div className={styles.stickyHeader} data-testid="board-header">
         <header className={styles.header}>
           <div className={styles.boardList} role="tablist" aria-label={t('Boards')} data-testid="board-list">

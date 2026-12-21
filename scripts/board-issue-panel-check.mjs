@@ -212,7 +212,7 @@ try {
   await page.waitForFunction((label) => document.querySelector('[data-testid="board-issue-panel"] [data-testid="issue-status"]')?.textContent === label, dragTo.label, { timeout: 8000 }).catch(() => undefined);
   const saysAfterDrag = await panel.getByTestId('issue-status').innerText().catch(() => null);
   const heldAfterDrag = await statusOf(second.number).catch(() => null);
-  record(saysAfterDrag === dragTo.label, `drag: a card moved to ${dragTo.key} while its panel is open, the panel says ${dragTo.label} (it says ${JSON.stringify(saysAfterDrag)}; the server holds ${heldAfterDrag})`);
+  record(saysAfterDrag === dragTo.label && heldAfterDrag === dragTo.key, `drag: a card moved to ${dragTo.key} while its panel is open, the panel says ${dragTo.label} (it says ${JSON.stringify(saysAfterDrag)}; the server holds ${heldAfterDrag})`);
   record((await panel.count()) === 1 && issueParam() === String(second.number), 'drag: and the panel stays open');
 
   // ---- the board beside the panel --------------------------------------------
@@ -252,7 +252,16 @@ try {
     const close = document.querySelector('[data-testid="board-issue-close"]').getBoundingClientRect();
     const main = document.querySelector('main');
     const mainBox = main.getBoundingClientRect();
-    return { scrollTop: Math.round(main.scrollTop), top: Math.round(panelBox.top), bottom: Math.round(panelBox.bottom), closeTop: Math.round(close.top), mainTop: Math.round(mainBox.top), mainBottom: Math.round(mainBox.bottom) };
+    const projectCard = document.querySelector('[data-testid="project-page"]')?.getBoundingClientRect() ?? null;
+    return {
+      scrollTop: Math.round(main.scrollTop),
+      top: Math.round(panelBox.top),
+      bottom: Math.round(panelBox.bottom),
+      closeTop: Math.round(close.top),
+      mainTop: Math.round(mainBox.top),
+      mainBottom: Math.round(mainBox.bottom),
+      cardBottom: projectCard === null ? null : Math.round(projectCard.bottom),
+    };
   });
   const atTop = await where();
   record(atTop.bottom <= atTop.mainBottom && atTop.mainBottom - atTop.bottom <= 24, `sticky: at top of the page the panel fits inside the viewport (${JSON.stringify(atTop)})`);
@@ -263,7 +272,7 @@ try {
   await page.waitForTimeout(300);
   const atEnd = await where();
   record(atEnd.scrollTop > mid.scrollTop + 50 && Math.abs(atEnd.top - mid.top) <= 1 && Math.abs(atEnd.closeTop - mid.closeTop) <= 1 && atEnd.closeTop >= atEnd.mainTop, `sticky: scrolled to the end, the panel and Close details stay locked at top (${JSON.stringify(mid)} -> ${JSON.stringify(atEnd)})`);
-  record(atEnd.bottom <= atEnd.mainBottom && atEnd.mainBottom - atEnd.bottom <= 24, `sticky: and the panel reaches down to the strip at the bottom (${atEnd.mainBottom - atEnd.bottom}px short)`);
+  record(atEnd.bottom <= atEnd.mainBottom && (atEnd.cardBottom === null || atEnd.bottom <= atEnd.cardBottom + 1), `sticky: and the panel stays inside the project card and viewport (${JSON.stringify(atEnd)})`);
 
   // ---- tall -----------------------------------------------------------------
   // A phone's width with the panel shut: the board is stacked under its menu, and stopped at the window (#67).
