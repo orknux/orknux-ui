@@ -178,6 +178,13 @@ try {
   await box.click();
   const on = await until(async () => (await graphql('query ($id: ID!) { groupChat(id: $id) { groupMentionsAskAgents } }', { id: group.id })).groupChat.groupMentionsAskAgents === true, 5_000);
   record(on, 'ticking it turns it on for the channel');
+  // Whether a reply wakes an agent, beside it: on until somebody turns it off (alice #1062).
+  const wake = page.locator('[data-testid="group-chat-replies-wake-agents"]');
+  record(await wake.isChecked(), "replying to an agent's message asks it to answer: the setting is there, on");
+  await page.screenshot({ path: shot('group-chat-settings.png') });
+  await wake.click();
+  const off = await until(async () => (await graphql('query ($id: ID!) { groupChat(id: $id) { repliesWakeAgents } }', { id: group.id })).groupChat.repliesWakeAgents === false, 5_000);
+  record(off && !(await wake.isChecked()), 'and unticking it turns it off for the channel');
   await page.click('[data-testid="group-chat-members-toggle"]');
   await page.click('[data-testid="group-chat-input"]');
   await page.keyboard.type(' @on');

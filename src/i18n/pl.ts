@@ -243,6 +243,8 @@ export const PL: Record<string, string> = {
   "{mention} reached {names} and {count} more": "{mention}: powiadomiono {names} i {count} innych",
   "{mention} reached {names}": "{mention}: powiadomiono {names}",
   "@all and @online are for notifying people; with this on, the agents they reach answer as well": "@all i @online służą do powiadamiania ludzi; po włączeniu odpowiadają także agenci, do których docierają",
+  "Replying to an agent's message asks it to answer": "Odpowiedź na wiadomość agenta prosi go o odpowiedź",
+  "With this off, an agent answers a reply only where the reply names it with @": "Gdy wyłączone, agent odpowiada tylko na odpowiedź, która wymienia go przez @",
   "@all and @online also ask the agents here to answer": "@all i @online proszą też tutejszych agentów o odpowiedź",
   "More reactions": "Więcej reakcji",
   "Reply in thread": "Odpowiedz w wątku",

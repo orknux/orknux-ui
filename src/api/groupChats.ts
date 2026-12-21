@@ -44,6 +44,8 @@ export interface GroupChat {
   direct: boolean;
   /** Whether @all and @online also ask the channel's agents to answer; off unless the channel says so. Absent from a server before group mentions. */
   groupMentionsAskAgents?: boolean;
+  /** Whether a reply to an agent's message asks it to answer, as an @mention does; on unless the channel says otherwise. */
+  repliesWakeAgents?: boolean;
   /** What @all and @online reach in it now, the caller not counted; empty for a direct conversation, absent from a server before group mentions. */
   groupMentions?: GroupChatGroupMention[];
   /** Whether the tracker posts a line here for a claim, a filing and a status change; absent from a server before it. */
@@ -154,7 +156,7 @@ export interface GroupChatCandidates {
 }
 
 const GROUP_FIELDS =
-  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct trackerLinked members { id kind username agentId name replies mention providerType icon } groupMentionsAskAgents groupMentions { mention people agents }';
+  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct trackerLinked members { id kind username agentId name replies mention providerType icon } groupMentionsAskAgents repliesWakeAgents groupMentions { mention people agents }';
 const REACTION_FIELDS = 'emoji kind username agentId name at';
 const QUOTE_FIELDS = 'index username agentId authorName text at deleted';
 const ATTACHMENT_FIELDS = 'id filename contentType sizeBytes';
@@ -325,6 +327,15 @@ export async function setGroupChatGroupMentionsAskAgents(id: string, on: boolean
     { id, on },
   );
   return data.setGroupChatGroupMentionsAskAgents;
+}
+
+/** Sets whether a reply to an agent's message asks it to answer; off, only an @mention does. Any member may change it. */
+export async function setGroupChatRepliesWakeAgents(id: string, on: boolean): Promise<GroupChat> {
+  const data = await graphql<{ setGroupChatRepliesWakeAgents: GroupChat }>(
+    `mutation SetGroupChatRepliesWakeAgents($id: ID!, $on: Boolean!) { setGroupChatRepliesWakeAgents(id: $id, on: $on) { ${GROUP_FIELDS} } }`,
+    { id, on },
+  );
+  return data.setGroupChatRepliesWakeAgents;
 }
 
 /** Links the channel to the tracker, or takes the link away; every member may. */

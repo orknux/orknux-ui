@@ -25,6 +25,7 @@ import {
   discardGroupChatAttachment,
   sendGroupChatMessage,
   setGroupChatGroupMentionsAskAgents,
+  setGroupChatRepliesWakeAgents,
   stopGroupChatAgent,
   uploadGroupChatAttachments,
 } from '../../api/groupChats';
@@ -2974,6 +2975,17 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
             onChange={(event) => void act(() => setGroupChatGroupMentionsAskAgents(group.id, event.target.checked))}
           />
           <span>{t('@all and @online also ask the agents here to answer')}</span>
+        </label>
+      )}
+      {!group.direct && (
+        <label className={styles.settingRow} title={t('With this off, an agent answers a reply only where the reply names it with @')}>
+          <input
+            type="checkbox"
+            checked={group.repliesWakeAgents !== false}
+            data-testid="group-chat-replies-wake-agents"
+            onChange={(event) => void act(() => setGroupChatRepliesWakeAgents(group.id, event.target.checked))}
+          />
+          <span>{t("Replying to an agent's message asks it to answer")}</span>
         </label>
       )}
       {/* One field for both: what is typed narrows the workspace's people and agents who are not in it yet, and a click adds one. */}

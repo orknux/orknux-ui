@@ -127,6 +127,8 @@ try {
   for (let tries = 0; tries < 20 && received.length === heard; tries += 1) await new Promise((resolve) => setTimeout(resolve, 250));
   const got = received.slice(heard).find((one) => one.url === '/own/action');
   record(got?.body === `Own says Seen by own ${marker}`, `action: saved, a new issue runs it with the words typed (${got?.body})`);
+  // Only this step's own call: the steps below read the stub's list from its start.
+  received.splice(heard);
   await page.screenshot({ path: 'scripts/suite/shots/automation-run-action.png' });
   await graphql('mutation ($id: ID!) { deleteIssueAutomation(id: $id) }', { id: ruled }).catch(() => undefined);
   await graphql('mutation ($id: ID!) { deleteAction(id: $id) }', { id: own }).catch(() => undefined);
