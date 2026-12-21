@@ -233,20 +233,6 @@ function AdminCertificateView({ session, onSignOut, onDiscard }: AdminCertificat
               </p>
             )}
 
-            {/* Floating at the foot of the window, above the AI button. Drawn into the body, so the button names its form. */}
-            <SaveBar>
-              {error !== null && <p className={styles.error}>{error}</p>}
-              {saved && error === null && <p className={styles.saved}>{t('Saved.')}</p>}
-              <DiscardButton onDiscard={onDiscard} disabled={saving || !changed} />
-              <button
-                type="submit"
-                form="certificate-form"
-                className={styles.save}
-                disabled={saving || name.trim() === '' || pem.trim() === '' || !changed}
-              >
-                {saving ? t('Saving…') : adding ? t('Add') : t('Save Changes')}
-              </button>
-            </SaveBar>
           </form>
 
           {!adding && (
@@ -265,6 +251,21 @@ function AdminCertificateView({ session, onSignOut, onDiscard }: AdminCertificat
               </div>
             </section>
           )}
+
+          {/* Floating at the foot of the window, above the AI button. Drawn into the body, so the button names its form - and after the Danger Zone, so the room it keeps at the foot of the page is not a gap above it. */}
+          <SaveBar>
+            {error !== null && <p className={styles.error}>{error}</p>}
+            {saved && error === null && <p className={styles.saved}>{t('Saved.')}</p>}
+            <DiscardButton onDiscard={onDiscard} disabled={saving || !changed} />
+            <button
+              type="submit"
+              form="certificate-form"
+              className={styles.save}
+              disabled={saving || name.trim() === '' || pem.trim() === '' || !changed}
+            >
+              {saving ? t('Saving…') : adding ? t('Add') : t('Save Changes')}
+            </button>
+          </SaveBar>
           <ConfirmDialog
             subject={confirmingRemove ? name : null}
             kind="removeCertificate"

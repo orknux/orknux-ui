@@ -90,6 +90,20 @@ try {
   // ---- make a rule: comment -> HTTP ---------------------------------------
   await page.getByTestId('automation-add').click();
   await page.getByTestId('automation-editor').waitFor({ timeout: 10_000 });
+
+  // ---- then: one list to choose a step from, and every step can be taken out (alice, rc.19) -------------
+  const steps = () => page.locator('[data-automation-action]').count();
+  const startedWith = await steps();
+  const remove = page.getByTestId('automation-action-remove').first();
+  record(startedWith === 1 && (await remove.isEnabled()), `then: the only step can be taken out (${startedWith} step, remove enabled: ${await remove.isEnabled()})`);
+  await remove.click();
+  record((await steps()) === 0, 'then: and it goes');
+  const then = page.getByTestId('automation-then');
+  await then.click();
+  const offered = await page.getByRole('option').allInnerTexts();
+  record(offered.some((one) => /Run workflow/.test(one)) && offered.some((one) => /Send HTTP request/.test(one)), `then: a "Then…" list offers what a rule can do (${JSON.stringify(offered)})`);
+  await page.getByRole('option', { name: 'Send HTTP request' }).click();
+  record((await steps()) === 1 && (await page.locator('[data-automation-action][data-kind="send_http"]').count()) === 1, 'then: choosing one adds that step');
   await page.getByTestId('automation-name').fill(`Notify ${marker}`);
   record((await page.getByTestId('automation-trigger').innerText()).includes('A comment is added'), 'rule: a new rule starts on "a comment is added"');
   await page.getByTestId('automation-by').waitFor({ timeout: 5_000 });

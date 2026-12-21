@@ -461,3 +461,8 @@
 .firingEvent {
   color: var(--color-text-primary);
 }
+
+/* The "Then…" list a rule's next step is chosen from. */
+.thenPicker {
+  min-width: 220px;
+}

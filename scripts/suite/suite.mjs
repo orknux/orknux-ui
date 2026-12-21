@@ -1620,6 +1620,12 @@ export const TESTS = [
     // Makes one issue and a board, and removes both.
   },
   {
+    name: 'admin-danger-gap-check',
+    what: "a template's Danger Zone follows the card above it at the usual gap, not after the save bar's room, at 1600 and on a phone",
+    needs: [],
+    // Makes a template from a workspace model and deletes it.
+  },
+  {
     name: 'board-sticky-header-check',
     what: 'scrolling a tall board keeps the board header (title, tabs, search and buttons) pinned at the top of the viewport at 1280, 1600 and 390 px',
     needs: ['workspace'],

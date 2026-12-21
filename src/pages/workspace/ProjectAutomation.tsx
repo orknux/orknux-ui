@@ -300,6 +300,10 @@ function RuleEditor({ rule, context, startSaved, onSaved, onDeleted, onFired }: 
   }
 
   async function save() {
+    if (actions.length === 0) {
+      setError(t('Choose what the rule does: add a step under Then.'));
+      return;
+    }
     setBusy(true);
     setError(null);
     setSaved(false);
@@ -430,7 +434,7 @@ function RuleEditor({ rule, context, startSaved, onSaved, onDeleted, onFired }: 
               <span className={styles.spacer} />
               <button type="button" className={styles.small} onClick={() => moveAction(at, -1)} disabled={at === 0} aria-label={t('Move up')} title={t('Move up')}>↑</button>
               <button type="button" className={styles.small} onClick={() => moveAction(at, 1)} disabled={at === actions.length - 1} aria-label={t('Move down')} title={t('Move down')}>↓</button>
-              <button type="button" className={styles.small} onClick={() => setActions((was) => was.filter((_, index) => index !== at))} disabled={actions.length === 1}
+              <button type="button" className={styles.small} onClick={() => { setActions((was) => was.filter((_, index) => index !== at)); setSaved(false); }}
                 aria-label={t('Remove action')} title={t('Remove action')} data-testid="automation-action-remove">×</button>
             </div>
             {action.kind === 'run_workflow' ? (
@@ -470,9 +474,26 @@ function RuleEditor({ rule, context, startSaved, onSaved, onDeleted, onFired }: 
             )}
           </div>
         ))}
+        {/*
+          One "Then…" list of what can be done, chosen from, rather than a link per kind (alice, rc.19). Any step can
+          be taken out, the last one too; a rule with none is refused on Save in words.
+        */}
         <div className={styles.adders}>
-          <button type="button" className={styles.link} onClick={() => { setActions((was) => [...was, blankAction('run_workflow')]); setSaved(false); }} data-testid="automation-add-workflow">+ {t('Run workflow')}</button>
-          <button type="button" className={styles.link} onClick={() => { setActions((was) => [...was, blankAction('send_http')]); setSaved(false); }} data-testid="automation-add-http">+ {t('Send HTTP request')}</button>
+          <Select
+            value=""
+            className={styles.thenPicker}
+            aria-label={t('Then…')}
+            data-testid="automation-then"
+            onChange={(picked) => {
+              if (picked !== 'run_workflow' && picked !== 'send_http') return;
+              setActions((was) => [...was, blankAction(picked)]);
+              setSaved(false);
+            }}
+          >
+            <option value="">{actions.length === 0 ? t('Then…') : t('And then…')}</option>
+            <option value="run_workflow">{t('Run workflow')}</option>
+            <option value="send_http">{t('Send HTTP request')}</option>
+          </Select>
         </div>
       </div>
 

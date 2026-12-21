@@ -393,23 +393,6 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
             )}
           </section>
 
-          {/* Floating at the foot of the window, above the AI button. Drawn into the body, so the button names its form. */}
-          {!owned && (
-          <SaveBar>
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              onClick={() => navigate('/admin/templates')}
-              disabled={saving}
-            >{t('Cancel')}</button>
-            <DiscardButton onDiscard={onDiscard} disabled={saving || !changed} />
-            <MissingFields missing={missing}>
-              <button type="submit" form="template-form" className={styles.primaryButton} disabled={!complete || saving || !changed}>
-                {saving ? t('Saving…') : adding ? t('Publish Template') : t('Save Changes')}
-              </button>
-            </MissingFields>
-          </SaveBar>
-          )}
 
           {error !== null && (
             <p className={styles.loadError} role="alert">
@@ -462,6 +445,24 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
             )}
           </div>
         </section>
+      )}
+
+      {/* Floating at the foot of the window, above the AI button. Drawn into the body, so the button names its form - and after the Danger Zone, so the room it keeps for itself at the foot of the page is under everything rather than a gap above the Danger Zone (alice, rc.18). */}
+      {loadError === null && (adding || template !== null) && !owned && (
+      <SaveBar>
+        <button
+          type="button"
+          className={styles.secondaryButton}
+          onClick={() => navigate('/admin/templates')}
+          disabled={saving}
+        >{t('Cancel')}</button>
+        <DiscardButton onDiscard={onDiscard} disabled={saving || !changed} />
+        <MissingFields missing={missing}>
+          <button type="submit" form="template-form" className={styles.primaryButton} disabled={!complete || saving || !changed}>
+            {saving ? t('Saving…') : adding ? t('Publish Template') : t('Save Changes')}
+          </button>
+        </MissingFields>
+      </SaveBar>
       )}
     </AppShell>
   );
