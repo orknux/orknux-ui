@@ -6,7 +6,7 @@
  * - Clicking the line opens what the agent is doing: the lookup it made, as the
  *   chat draws a call.
  * - Right-clicking it offers Open session, pointing at the agent's session,
- *   and Stop - which ends the turn: the line goes, and the answer the model
+ *   and Stop. The labelled Stop beside the line (#61) ends the turn: the line goes, and the answer the model
  *   would have given never lands.
  *
  * Needs a model the server calls, which looks something up and then thinks for
@@ -110,7 +110,10 @@ record(href !== null && new RegExp(`/workspace/${WORKSPACE}/sessions/\\d+$`).tes
 record((await page.locator('[data-testid="group-chat-stop-agent"]').count()) === 1, 'and Stop');
 await page.screenshot({ path: shot('group-chat-working-menu.png') });
 
-await page.click('[data-testid="group-chat-stop-agent"]');
+// Stopped by the Stop in plain sight beside it (#61), against the real turn: the menu's Stop is the same call.
+await page.keyboard.press('Escape');
+await page.mouse.click(5, 5);
+await page.click('[data-testid="group-chat-working-stop"]');
 const gone = await until(async () => (await working.count()) === 0, 15_000);
 record(gone, 'Stop ends the turn: the working line goes');
 const stoppedNote = await until(async () => (await page.locator('[data-testid="group-chat-note"]').innerText()).includes('was stopped'), 5_000);
