@@ -67,6 +67,14 @@ const auto = await page.evaluate(() => {
   return button ? { text: chosen?.textContent?.trim() ?? '', value: Math.round(chosen?.clientWidth ?? 0), needs: Math.round(chosen?.scrollWidth ?? 0) } : null;
 });
 record(auto !== null && auto.value > 0 && auto.value >= auto.needs && /^(\d+[sm]|Off|Wył.*)$/.test(auto.text), `at 1280 Auto shows its whole value (${JSON.stringify(auto)})`);
+// Nothing in the filter bar runs past the list's card: Refresh did, by 27 px, at 1280 with the sidebar open.
+const overrun = await page.evaluate(() => {
+  const bar = document.querySelector('#task-status')?.closest('[class*="filterBar"]');
+  if (!bar) return null;
+  const edge = bar.getBoundingClientRect().right;
+  return Math.max(0, ...[...bar.querySelectorAll('button, select, input')].map((one) => Math.round(one.getBoundingClientRect().right - edge)));
+});
+record(overrun === 0, `nothing in the filter bar runs past its edge (${overrun}px over)`);
 // On a phone the starter row keeps Start inside its card (Codex: 28 px past the window at 360).
 await page.setViewportSize({ width: 360, height: 800 });
 await page.waitForTimeout(500);

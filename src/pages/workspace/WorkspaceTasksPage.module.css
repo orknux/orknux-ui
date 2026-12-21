@@ -161,9 +161,17 @@
  */
 .filterBar {
   display: flex;
+  /* Never past the card's edge: a long agent's name and Auto's own width pushed Refresh 27 px out at 1280. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12);
   width: 100%;
+}
+
+/* The agent filter is as wide as a name needs up to a point, not as wide as the longest agent there is. */
+#task-agent {
+  max-width: 200px;
+  text-overflow: ellipsis;
 }
 
 /* Everything after the search box is pushed to the right-hand end. */
