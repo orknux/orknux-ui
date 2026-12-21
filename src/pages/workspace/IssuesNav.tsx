@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
+import { fetchIssueBoards } from '../../api/boards';
+import type { IssueBoard } from '../../api/boards';
 import { fetchIssueProjects, projectPath } from '../../api/projects';
 import type { IssueProject } from '../../api/projects';
 import { t } from '../../i18n';
+import { isModuleOff } from '../../navigation';
+import { useModulesOff } from '../../session/modules';
 import styles from './IssuesNav.module.css';
 
 /** What a move inside the tracker carries, so the page arriving draws without its entrance. */
@@ -21,6 +25,7 @@ export function useArrivedWithinIssues(): boolean {
  * + New project down under the pointer.
  */
 const remembered = new Map<string, IssueProject[]>();
+const rememberedBoardsMap = new Map<string, IssueBoard[]>();
 
 /** Keeps what a page read, for the next page's menu. */
 export function rememberProjects(workspaceId: string, projects: IssueProject[]): void {
@@ -30,6 +35,10 @@ export function rememberProjects(workspaceId: string, projects: IssueProject[]):
 /** What the menu last knew for this workspace, or null before the first read. */
 export function rememberedProjects(workspaceId: string): IssueProject[] | null {
   return remembered.get(workspaceId) ?? null;
+}
+
+function rememberedBoards(workspaceId: string): IssueBoard[] | null {
+  return rememberedBoardsMap.get(workspaceId) ?? null;
 }
 
 export interface IssuesNavProps {
@@ -42,13 +51,15 @@ export interface IssuesNavProps {
 
 /**
  * The menu to the left of the tracker: All issues - every issue of the
- * workspace, across projects - then PROJECTS, a flat list of them by key and
- * name, and + New project at its end. A project opens on its own page, whose
- * tabs hold its issues, its boards, its automation and its settings; there is
- * no menu of boards, since a board lives inside a project.
+ * workspace, across projects - then PROJECTS (with + New project), then BOARDS
+ * linking directly to each board inside its project (#666).
  */
 export function IssuesNav({ workspaceId, current, projects }: IssuesNavProps) {
+  const location = useLocation();
+  const modulesOff = useModulesOff();
+  const boardsOff = modulesOff !== null && isModuleOff('workspace.boards', modulesOff);
   const [read, setRead] = useState<IssueProject[] | null>(() => rememberedProjects(workspaceId));
+  const [boards, setBoards] = useState<IssueBoard[] | null>(() => rememberedBoards(workspaceId));
   useEffect(() => {
     if (projects !== undefined) {
       if (projects !== null) rememberProjects(workspaceId, projects);
@@ -56,7 +67,14 @@ export function IssuesNav({ workspaceId, current, projects }: IssuesNavProps) {
     }
     void fetchIssueProjects(workspaceId, false).then((held) => { rememberProjects(workspaceId, held); setRead(held); }, () => setRead([]));
   }, [workspaceId, projects]);
+  useEffect(() => {
+    if (boardsOff) return;
+    void fetchIssueBoards(workspaceId).then((held) => { rememberedBoardsMap.set(workspaceId, held); setBoards(held); }, () => setBoards([]));
+  }, [workspaceId, boardsOff]);
   const shown = (projects ?? read ?? rememberedProjects(workspaceId) ?? []).filter((one) => !one.archived);
+  const shownBoards = boards ?? rememberedBoards(workspaceId) ?? [];
+  const params = new URLSearchParams(location.search);
+  const activeBoard = params.get('tab') === 'board' ? params.get('board') : null;
   const base = `/workspace/${workspaceId}/issues`;
 
   return (
@@ -68,13 +86,31 @@ export function IssuesNav({ workspaceId, current, projects }: IssuesNavProps) {
       <Link to={`${base}/projects`} state={WITHIN_ISSUES} className={styles.heading} data-testid="issues-nav-projects">{t('Projects')}</Link>
       {shown.map((project) => (
         <Link key={project.id} to={projectPath(workspaceId, project.id)} state={WITHIN_ISSUES} title={project.name}
-          className={current === project.id ? styles.itemActive : styles.item}
-          aria-current={current === project.id ? 'page' : undefined} data-issues-nav-project={project.id}>
+          className={current === project.id && activeBoard === null ? styles.itemActive : styles.item}
+          aria-current={current === project.id && activeBoard === null ? 'page' : undefined} data-issues-nav-project={project.id}>
           <span className={styles.projectKey}>{project.key}</span>
           {project.name}
         </Link>
       ))}
       <Link to={`${base}/projects/new`} state={WITHIN_ISSUES} className={styles.add} data-testid="project-new">{t('+ New project')}</Link>
+      {!boardsOff && (
+        <>
+          <span className={styles.heading} data-testid="issues-nav-boards">{t('Boards')}</span>
+          {shownBoards.map((board) => {
+            const to = board.projectId !== null
+              ? `${projectPath(workspaceId, board.projectId)}?tab=board&board=${encodeURIComponent(board.id)}`
+              : `${base}/boards?board=${encodeURIComponent(board.id)}`;
+            const isCurrent = activeBoard === board.id;
+            return (
+              <Link key={board.id} to={to} state={WITHIN_ISSUES} title={board.project !== null ? `${board.project.key} · ${board.name}` : board.name}
+                className={isCurrent ? styles.itemActive : styles.item}
+                aria-current={isCurrent ? 'page' : undefined} data-issues-nav-board={board.id}>
+                {board.name}
+              </Link>
+            );
+          })}
+        </>
+      )}
     </nav>
   );
 }

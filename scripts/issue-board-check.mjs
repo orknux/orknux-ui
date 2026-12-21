@@ -80,10 +80,11 @@ try {
       );
     }
 
-    // The board is in its project: the Board tab lists it, marked, with + New board beside the list; the menu has no boards.
+    // The board is in its project AND listed under BOARDS in the Issues menu below PROJECTS (#666).
     const nav = page.getByTestId('issues-nav');
+    await nav.locator(`[data-issues-nav-board="${createIssueBoard.id}"]`).waitFor({ timeout: 10_000 }).catch(() => undefined);
     const items = await nav.locator('a, button').evaluateAll((all) => all.map((one) => one.textContent?.trim() ?? ''));
-    record(items[0] === 'All issues' && items.at(-1)?.includes('New project') && (await nav.locator('[data-issues-nav-board]').count()) === 0, `menu: All issues first, the projects, then New project - no boards (${items.slice(0, 2).join(' | ')} … ${items.at(-1)})`);
+    record(items[0] === 'All issues' && (await nav.getByTestId('issues-nav-boards').count()) === 1 && (await nav.locator(`[data-issues-nav-board="${createIssueBoard.id}"]`).count()) === 1, `menu: All issues first, Projects, then Boards listing the board (${items.join(' | ')})`);
     record((await page.getByTestId('board-list').locator(`[data-board-tab="${createIssueBoard.id}"][aria-selected="true"]`).count()) === 1, 'menu: the open board is marked on the project\'s Board tab');
     record((await page.getByTestId('board-list').getByTestId('board-new').count()) === 1, 'menu: + New board is on the Board tab');
 
