@@ -24,15 +24,16 @@ try {
   await open.click();
   const editor = page.getByTestId('template-editor');
   await editor.waitFor({ timeout: 10_000 });
-  const shown = await editor.locator('.cm-content').innerText().catch(() => '');
+  const shown = await editor.locator('.view-lines').innerText().catch(() => '');
   record(shown.includes('{') && shown.length > 20, `it opens on what the template holds (${shown.length} characters)`);
   await page.screenshot({ path: shot('template-editor.png') });
 
   // Broken JSON is said so, and Save is not given it.
-  await editor.locator('.cm-content').click();
+  await editor.locator('.view-lines').click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' broken');
-  record((await page.getByTestId('template-editor-error').count()) === 1, 'JSON that does not read is said so');
+  const refused = await page.getByTestId('template-editor-error').waitFor({ timeout: 3_000 }).then(() => true, () => false);
+  record(refused, 'JSON that does not read is said so');
   await page.keyboard.press('Control+z');
   await page.waitForTimeout(300);
 
