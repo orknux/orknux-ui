@@ -21,6 +21,7 @@ import codeIcon from '../assets/code.svg';
 import databaseIcon from '../assets/database.svg';
 import fileTextIcon from '../assets/file-text.svg';
 import filterIcon from '../assets/filter.svg';
+import folderIcon from '../assets/folder.svg';
 import kanbanIcon from '../assets/kanban.svg';
 import lockKeyholeIcon from '../assets/lock-keyhole.svg';
 import memoryIcon from '../assets/memory.svg';
@@ -95,6 +96,7 @@ const KIND_ICON: Record<EntityKind, string> = {
   Tool: toolIcon,
   Issue: bugIcon,
   Board: kanbanIcon,
+  Project: folderIcon,
   Document: fileTextIcon,
   Diagram: networkIcon,
   'Diagram node': networkIcon,
@@ -117,6 +119,7 @@ const EDIT_PATH: Record<EntityKind, (workspace: string, id: string) => string> =
   // By the number people say, which is what the tracker's own addresses use.
   Issue: (workspace, number) => `${workspace}/issues/${number}`,
   Board: (workspace, id) => `${workspace}/issues/boards?board=${id}`,
+  Project: (workspace, id) => `${workspace}/issues/projects/${id}`,
   Trigger: (workspace, id) => `${workspace}/triggers/${id}`,
   Action: (workspace, id) => `${workspace}/actions/${id}`,
   Condition: (workspace, id) => `${workspace}/conditions/${id}`,

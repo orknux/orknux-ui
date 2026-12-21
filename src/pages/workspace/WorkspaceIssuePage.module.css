@@ -1049,4 +1049,9 @@ a.ghost {
 .cardPanel .side > [data-testid='issue-ai'],
 .cardPanel .side > [data-testid='issue-tasks'] {
   grid-column: 1 / -1;
+=======
+/* The project's key before the number: ORK #28. */
+.projectKey {
+  margin-right: var(--space-4);
+  font-family: var(--font-mono);
 }

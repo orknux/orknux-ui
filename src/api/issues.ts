@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 
 import type { ProviderType } from './models';
 import { graphql } from './client';
+import type { IssueProjectRef } from './projects';
 import { t } from '../i18n';
 import { refuseOversized, sendUpload } from './uploads';
 
@@ -338,6 +339,8 @@ export interface Issue {
   workspaceId: string;
   /** Its number in this workspace: what "#3" means. */
   number: number;
+  /** The project it belongs to; its key is drawn beside the number, `ORK #3`. Every issue has one. */
+  project: IssueProjectRef | null;
   title: string;
   description: string | null;
   status: IssueStatus;
@@ -380,6 +383,8 @@ export type IssueEventKind =
   | 'RECORDING'
   | 'STATUS'
   | 'TYPE'
+  /** It was moved to another project; `was` and `became` are the project keys at the time. */
+  | 'PROJECT'
   | 'LABEL'
   | 'ASSIGNEE'
   | 'OBSERVER'
@@ -451,7 +456,7 @@ export async function fetchIssueHistory(
  * the more the tracker is used.
  */
 const ROW_FIELDS =
-  'id workspaceId number title status type { id workspaceId name issues } reporter ' +
+  'id workspaceId number project { id key name color icon archived } title status type { id workspaceId name issues } reporter ' +
   'assignee { kind id name hint providerType icon } labels createdAt lastModifiedAt lastCommentAt lastModifiedBy';
 
 const ATTACHMENT_FIELDS = 'id filename contentType sizeBytes uploadedBy uploadedAt mine';
@@ -463,7 +468,7 @@ const OBSERVER_FIELDS = 'kind id name hint addedBy addedAt mine';
 const RELATION_FIELDS = 'id kind issueId number title status linkedBy linkedAt';
 
 const FULL_FIELDS = `
-  id workspaceId number title description status reporter
+  id workspaceId number project { id key name color icon archived } title description status reporter
   type { id workspaceId name issues }
   assignee { kind id name hint providerType icon }
   labels
@@ -493,6 +498,8 @@ export async function fetchIssues(
      * mentioned it came back under it. Issue #610.
      */
     labels?: string[];
+    /** Only the issues in these projects, by id; absent is every project of the workspace. */
+    projectIds?: string[];
     page?: number;
     size?: number;
     order?: IssueOrder;
@@ -500,10 +507,10 @@ export async function fetchIssues(
   } = {},
 ): Promise<IssuePage> {
   const data = await graphql<{ workspaceIssues: IssuePage }>(
-    `query ($workspaceId: ID!, $status: String, $typeId: ID, $search: String, $labels: [String!], $page: Int,
+    `query ($workspaceId: ID!, $status: String, $typeId: ID, $search: String, $labels: [String!], $projectIds: [ID!], $page: Int,
             $size: Int, $order: IssueOrder, $ascending: Boolean) {
        workspaceIssues(workspaceId: $workspaceId, status: $status, typeId: $typeId, search: $search,
-                       labels: $labels, page: $page, size: $size, order: $order, ascending: $ascending) {
+                       labels: $labels, projectIds: $projectIds, page: $page, size: $size, order: $order, ascending: $ascending) {
          totalElements
          content { ${ROW_FIELDS} }
        }
@@ -516,6 +523,7 @@ export async function fetchIssues(
       ascending: options.ascending ?? null,
       search: options.search || null,
       labels: options.labels && options.labels.length > 0 ? options.labels : null,
+      projectIds: options.projectIds && options.projectIds.length > 0 ? options.projectIds : null,
       page: options.page ?? 0,
       size: options.size ?? 20,
     },
@@ -682,6 +690,11 @@ export interface IssueInput {
    * picker; absent leaves it alone, the way an absent description does.
    */
   typeId?: string | null;
+  /**
+   * The project. On creation, absent files it in the last project used; afterwards,
+   * absent leaves it where it is and an id moves it - the number stays.
+   */
+  projectId?: string | null;
   labels?: string[];
   /**
    * Both together, or neither.

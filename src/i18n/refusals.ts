@@ -648,6 +648,15 @@ const PL: Record<string, string> = {
   PagePinTitleInvalid: 'Nazwa przypiętej strony musi mieć od 1 do {most} znaków',
   PagePinOrderInvalid: 'Nowa kolejność musi wymieniać każdą przypiętą stronę dokładnie raz',
   PagePinNotFound: 'Nie znaleziono przypiętej strony {id}',
+  IssueProjectNotFound: 'Nie ma projektu o identyfikatorze {id}',
+  IssueProjectUnknown: 'W tej przestrzeni roboczej nie ma projektu o nazwie {name}; są tu: {known}',
+  IssueProjectKeyInvalid: 'Klucz projektu to od 2 do 10 wielkich liter, na przykład ORK',
+  IssueProjectKeyTaken: 'Ta przestrzeń robocza ma już projekt o kluczu {key}',
+  IssueProjectNameTaken: 'Ta przestrzeń robocza ma już projekt o nazwie {name}',
+  IssueProjectIconInvalid: 'Ikona projektu to nazwa, na przykład folder albo rocket',
+  IssueProjectArchived: 'Projekt {key} jest zarchiwizowany, więc nic się w nim nie zgłasza. Przywróć go albo wybierz inny projekt',
+  IssueProjectLast: 'Projekt {key} jest jedynym otwartym na zgłoszenia, a przestrzeń robocza potrzebuje jednego. Najpierw utwórz lub przywróć inny',
+  IssueProjectInUse: 'Projekt {key} ma zgłoszenia: {issues}, tablice: {boards}, więc nie można go usunąć. Przenieś je do innego projektu albo zarchiwizuj ten',
 };
 
 const CATALOGUES: Record<string, Record<string, string>> = { pl: PL };

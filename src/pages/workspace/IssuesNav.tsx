@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
-import { fetchIssueBoards } from '../../api/boards';
-import type { IssueBoard } from '../../api/boards';
+import { fetchIssueProjects, projectPath } from '../../api/projects';
+import type { IssueProject } from '../../api/projects';
 import { t } from '../../i18n';
 import styles from './IssuesNav.module.css';
 
@@ -16,47 +16,47 @@ export function useArrivedWithinIssues(): boolean {
 }
 
 /**
- * The boards last read, per workspace, so the menu is drawn whole the moment
- * a page opens rather than growing a line after the read - which moved New
- * board down under the pointer.
+ * The projects last read, per workspace, so the menu is drawn whole the moment
+ * a page opens rather than growing a line after the read - which moved
+ * + New project down under the pointer.
  */
-const remembered = new Map<string, IssueBoard[]>();
+const remembered = new Map<string, IssueProject[]>();
 
 /** Keeps what a page read, for the next page's menu. */
-export function rememberBoards(workspaceId: string, boards: IssueBoard[]): void {
-  remembered.set(workspaceId, boards);
+export function rememberProjects(workspaceId: string, projects: IssueProject[]): void {
+  remembered.set(workspaceId, projects);
 }
 
 /** What the menu last knew for this workspace, or null before the first read. */
-export function rememberedBoards(workspaceId: string): IssueBoard[] | null {
+export function rememberedProjects(workspaceId: string): IssueProject[] | null {
   return remembered.get(workspaceId) ?? null;
 }
 
 export interface IssuesNavProps {
   workspaceId: string;
-  /** Which view is open: the issue list, or a board by its id. */
-  current: 'issues' | string;
-  /** The boards where the page already holds them, so a save shows here at once; read here otherwise. */
-  boards?: IssueBoard[] | null;
-  /** What New board does where the page can open its own editor; elsewhere it goes to the boards page to do it. */
-  onNew?: () => void;
+  /** Which view is open: every issue, the projects page, or a project by its id. */
+  current: 'issues' | 'projects' | string;
+  /** The projects where the page already holds them, so a save shows here at once; read here otherwise. */
+  projects?: IssueProject[] | null;
 }
 
 /**
- * The menu to the left of the tracker: the issue list first, then every board
- * under it, and New board at the end - so a board is one click from the list
- * and from every other board, and making one is where the boards are.
+ * The menu to the left of the tracker: All issues - every issue of the
+ * workspace, across projects - then PROJECTS, a flat list of them by key and
+ * name, and + New project at its end. A project opens on its own page, whose
+ * tabs hold its issues, its boards, its automation and its settings; there is
+ * no menu of boards, since a board lives inside a project.
  */
-export function IssuesNav({ workspaceId, current, boards, onNew }: IssuesNavProps) {
-  const [read, setRead] = useState<IssueBoard[] | null>(() => rememberedBoards(workspaceId));
+export function IssuesNav({ workspaceId, current, projects }: IssuesNavProps) {
+  const [read, setRead] = useState<IssueProject[] | null>(() => rememberedProjects(workspaceId));
   useEffect(() => {
-    if (boards !== undefined) {
-      if (boards !== null) rememberBoards(workspaceId, boards);
+    if (projects !== undefined) {
+      if (projects !== null) rememberProjects(workspaceId, projects);
       return;
     }
-    void fetchIssueBoards(workspaceId).then((held) => { rememberBoards(workspaceId, held); setRead(held); }, () => setRead([]));
-  }, [workspaceId, boards]);
-  const shown = boards ?? read ?? rememberedBoards(workspaceId);
+    void fetchIssueProjects(workspaceId, false).then((held) => { rememberProjects(workspaceId, held); setRead(held); }, () => setRead([]));
+  }, [workspaceId, projects]);
+  const shown = (projects ?? read ?? rememberedProjects(workspaceId) ?? []).filter((one) => !one.archived);
   const base = `/workspace/${workspaceId}/issues`;
 
   return (
@@ -65,21 +65,16 @@ export function IssuesNav({ workspaceId, current, boards, onNew }: IssuesNavProp
         aria-current={current === 'issues' ? 'page' : undefined} data-testid="issues-nav-issues">
         {t('All issues')}
       </Link>
-      {/* A line between the list of every issue and the boards, which are views of some of them. */}
-      <hr className={styles.divider} data-testid="issues-nav-divider" />
-      <span className={styles.heading}>{t('Boards')}</span>
-      {(shown ?? []).map((board) => (
-        <Link key={board.id} to={`${base}/boards?board=${board.id}`} state={WITHIN_ISSUES} title={board.name}
-          className={current === board.id ? styles.itemActive : styles.item}
-          aria-current={current === board.id ? 'page' : undefined} data-issues-nav-board={board.id}>
-          {board.name}
+      <Link to={`${base}/projects`} state={WITHIN_ISSUES} className={styles.heading} data-testid="issues-nav-projects">{t('Projects')}</Link>
+      {shown.map((project) => (
+        <Link key={project.id} to={projectPath(workspaceId, project.id)} state={WITHIN_ISSUES} title={project.name}
+          className={current === project.id ? styles.itemActive : styles.item}
+          aria-current={current === project.id ? 'page' : undefined} data-issues-nav-project={project.id}>
+          <span className={styles.projectKey}>{project.key}</span>
+          {project.name}
         </Link>
       ))}
-      {onNew !== undefined ? (
-        <button type="button" className={styles.add} onClick={onNew} data-testid="board-new">{t('+ New board')}</button>
-      ) : (
-        <Link to={`${base}/boards?new=1`} state={WITHIN_ISSUES} className={styles.add} data-testid="board-new">{t('+ New board')}</Link>
-      )}
+      <Link to={`${base}/projects/new`} state={WITHIN_ISSUES} className={styles.add} data-testid="project-new">{t('+ New project')}</Link>
     </nav>
   );
 }

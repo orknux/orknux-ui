@@ -1,0 +1,148 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  max-width: 720px;
+}
+
+.row {
+  display: flex;
+  gap: var(--space-16);
+  align-items: flex-start;
+}
+
+.field {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.fieldKey {
+  display: flex;
+  flex: 0 0 140px;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.labelWithHint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.input,
+.textarea {
+  padding: var(--space-6) var(--space-12);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+}
+
+.textarea {
+  resize: vertical;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.swatch,
+.swatchOn,
+.swatchNone,
+.swatchNoneOn,
+.icon,
+.iconOn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font: inherit;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.swatch,
+.swatchOn {
+  border-radius: 50%;
+}
+
+.swatchOn,
+.swatchNoneOn,
+.iconOn {
+  border-color: var(--color-text-primary);
+  box-shadow: 0 0 0 1px var(--color-text-primary);
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger);
+}
+
+.saved,
+.state {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.primary {
+  padding: var(--space-6) var(--space-16);
+  background: var(--accent-brand-fill, var(--color-accent-brand));
+  border: 0;
+  border-radius: var(--radius-6);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.secondary,
+.danger {
+  padding: var(--space-6) var(--space-12);
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.secondary:hover {
+  color: var(--color-text-primary);
+}
+
+.danger {
+  border-color: var(--color-danger-border);
+  color: var(--color-danger);
+}

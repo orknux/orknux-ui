@@ -536,7 +536,7 @@ export const PAGES = [
     path: '/workspace/:workspaceId/issues',
     module: 'workspace.issues',
     access: 'signed-in',
-    goTo: { label: t('Issues'), where: 'Workspace', icon: alertTriangleIcon },
+    goTo: { label: t('Issues'), where: 'Workspace', icon: alertTriangleIcon, also: 'tracker all issues' },
   },
   {
     path: '/workspace/:workspaceId/issues/new',
@@ -547,13 +547,27 @@ export const PAGES = [
     // it gets written down at all.
     action: { label: t('Create issue'), also: 'new report file bug raise ticket' },
   },
-  // Before `.../issues/:number`, which would otherwise take "boards" for a number.
+  // Before `.../issues/:number`, which would otherwise take "boards" or "projects" for a number.
+  /*
+   * The old address of a board. Boards live inside projects now, so this only
+   * sends a link that was kept on to the board in its project.
+   */
   {
     path: '/workspace/:workspaceId/issues/boards',
     module: 'workspace.boards',
     access: 'signed-in',
-    goTo: { label: t('Boards'), where: 'Workspace', icon: alertTriangleIcon, also: 'kanban board jql columns' },
+    goTo: false,
   },
+  // Not a menu entry of its own: the tracker's own menu lists the projects, and Quick actions finds each by name.
+  { path: '/workspace/:workspaceId/issues/projects', access: 'signed-in', goTo: false },
+  /* Before the one with an id in it: `new` is a page, not a project called new. */
+  {
+    path: '/workspace/:workspaceId/issues/projects/new',
+    access: 'signed-in',
+    goTo: false,
+    action: { label: t('Create project'), also: 'new project key' },
+  },
+  { path: '/workspace/:workspaceId/issues/projects/:projectId', access: 'signed-in', goTo: false },
   { path: '/workspace/:workspaceId/issues/:number', access: 'signed-in', goTo: false },
   {
     path: '/workspace/:workspaceId/audit',
