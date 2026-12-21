@@ -4432,6 +4432,22 @@ export const TESTS = [
     // Answers the page's own query for the news itself; writes nothing.
   },
   {
+    name: 'agent-skill-states-check',
+    what: 'a skill is Hidden, Offered or Always on an agent, one row each, and the form sends the exceptions',
+    needs: ['workspace'],
+  },
+  {
+    name: 'chat-picker-pin-check',
+    what: "the chat's picker pins agents and models to its top, while searching and after a reload",
+    needs: ['workspace'],
+    // Makes a chat and deletes it; the pins are this browser's own.
+  },
+  {
+    name: 'embedded-tools-check',
+    what: 'the capabilities the release brings - pdf, diagrams, charts - are offered on an agent',
+    needs: ['workspace'],
+  },
+  {
     name: 'group-chat-scroll-hold-check',
     what: 'a channel scrolled up to read older messages stays where it is when a message arrives; at the end it follows; what the reader sends is followed down',
     needs: ['workspace'],
