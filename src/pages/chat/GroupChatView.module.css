@@ -949,7 +949,8 @@
 }
 
 .candidate:hover,
-.candidate:focus-visible {
+.candidate:focus-visible,
+.candidateActive {
   background: var(--color-surface-hover);
 }
 

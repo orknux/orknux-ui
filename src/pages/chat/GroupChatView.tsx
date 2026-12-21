@@ -2569,9 +2569,11 @@ interface MembersPanelProps {
 /** Who is in the group chat, and the controls to change that. Every member may; each change is an audit line. */
 function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: MembersPanelProps) {
   const [candidates, setCandidates] = useState<GroupChatCandidates | null>(null);
-  /** What is typed into "Add people or agents", and whether its list is open. */
+  /** What is typed into "Add people or agents", whether its list is open, and which row the arrows sit on. */
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
+  const [activeCandidate, setActiveCandidate] = useState(0);
+  const candidateListRef = useRef<HTMLUListElement>(null);
   const [title, setTitle] = useState(group.title);
   const [error, setError] = useState<string | null>(null);
 
@@ -2603,7 +2605,31 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
 
   /** Adds one row's person or agent - an agent answering when mentioned, which its member row can change - and clears the search. */
   async function add(change: () => Promise<GroupChat>) {
-    if (await act(change)) setQuery('');
+    if (await act(change)) {
+      setQuery('');
+      setActiveCandidate(0);
+    }
+  }
+
+  const candidateCount = peopleOut.length + agentsOut.length;
+  const safeCandidateIndex = candidateCount > 0 ? Math.min(activeCandidate, candidateCount - 1) : -1;
+
+  useEffect(() => {
+    if (!adding || safeCandidateIndex < 0) return;
+    const list = candidateListRef.current;
+    const active = list?.querySelector<HTMLElement>(`#group-chat-candidate-${safeCandidateIndex}`);
+    active?.scrollIntoView?.({ block: 'nearest' });
+  }, [adding, safeCandidateIndex]);
+
+  function pickCandidate(index: number) {
+    if (index < 0) return;
+    if (index < peopleOut.length) {
+      const person = peopleOut[index];
+      void add(() => addGroupChatPerson(group.id, person.username));
+    } else {
+      const agent = agentsOut[index - peopleOut.length];
+      if (agent !== undefined) void add(() => addGroupChatAgent(group.id, agent.id, 'MENTIONED'));
+    }
   }
 
   return (
@@ -2682,30 +2708,56 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
           placeholder={group.direct ? t('Add agents…') : t('Add people or agents…')}
           aria-label={group.direct ? t('Add agents') : t('Add people or agents')}
           aria-expanded={adding}
+          aria-controls={adding ? 'group-chat-candidates' : undefined}
+          aria-activedescendant={adding && safeCandidateIndex >= 0 ? `group-chat-candidate-${safeCandidateIndex}` : undefined}
           data-testid="group-chat-add-search"
           onChange={(event) => {
             setQuery(event.target.value);
             setAdding(true);
+            setActiveCandidate(0);
           }}
           onFocus={() => setAdding(true)}
           onBlur={() => window.setTimeout(() => setAdding(false), 150)}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') setAdding(false);
+            if (event.key === 'Escape') {
+              setAdding(false);
+              return;
+            }
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              if (!adding) {
+                setAdding(true);
+                setActiveCandidate(event.key === 'ArrowDown' ? 0 : Math.max(candidateCount - 1, 0));
+                return;
+              }
+              if (candidateCount === 0) return;
+              const step = event.key === 'ArrowDown' ? 1 : -1;
+              setActiveCandidate((current) => (Math.min(current, candidateCount - 1) + step + candidateCount) % candidateCount);
+              return;
+            }
+            if (event.key === 'Enter' && adding && safeCandidateIndex >= 0) {
+              event.preventDefault();
+              pickCandidate(safeCandidateIndex);
+            }
           }}
         />
         {adding && (
-          <ul className={styles.candidateList} role="listbox" data-testid="group-chat-candidates">
+          <ul ref={candidateListRef} id="group-chat-candidates" className={styles.candidateList} role="listbox" data-testid="group-chat-candidates">
             {candidates === null && <li className={styles.candidateEmpty}>{t('Loading…')}</li>}
             {candidates !== null && peopleOut.length === 0 && agentsOut.length === 0 && (
               <li className={styles.candidateEmpty}>{wanted === '' ? t('Everybody is in it already.') : t('Nobody matches.')}</li>
             )}
-            {peopleOut.map((one) => (
-              <li key={`p:${one.username}`} role="option" aria-selected={false}>
+            {peopleOut.map((one, index) => {
+              const active = index === safeCandidateIndex;
+              return (
+              <li key={`p:${one.username}`} id={`group-chat-candidate-${index}`} role="option" aria-selected={active}>
                 <button
                   type="button"
-                  className={styles.candidate}
+                  className={active ? `${styles.candidate} ${styles.candidateActive}` : styles.candidate}
                   data-testid="group-chat-candidate"
                   data-kind="PERSON"
+                  data-active={active ? 'true' : undefined}
+                  onMouseEnter={() => setActiveCandidate(index)}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => void add(() => addGroupChatPerson(group.id, one.username))}
                 >
@@ -2714,15 +2766,21 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
                   <KindTag agent={false} />
                 </button>
               </li>
-            ))}
-            {agentsOut.map((one) => (
-              <li key={`a:${one.id}`} role="option" aria-selected={false}>
+              );
+            })}
+            {agentsOut.map((one, offset) => {
+              const index = peopleOut.length + offset;
+              const active = index === safeCandidateIndex;
+              return (
+              <li key={`a:${one.id}`} id={`group-chat-candidate-${index}`} role="option" aria-selected={active}>
                 <button
                   type="button"
-                  className={styles.candidate}
+                  className={active ? `${styles.candidate} ${styles.candidateActive}` : styles.candidate}
                   data-testid="group-chat-candidate"
                   data-kind="AGENT"
+                  data-active={active ? 'true' : undefined}
                   title={t('Joins answering when mentioned; change that on its row')}
+                  onMouseEnter={() => setActiveCandidate(index)}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => void add(() => addGroupChatAgent(group.id, one.id, 'MENTIONED'))}
                 >
@@ -2731,7 +2789,8 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
                   <KindTag agent />
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </div>
