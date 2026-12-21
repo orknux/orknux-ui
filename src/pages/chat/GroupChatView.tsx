@@ -538,6 +538,8 @@ function useFollowingLog(id: string | null) {
   const unpinFromEnd = useRef<() => void>(() => undefined);
   const log = useRef<HTMLDivElement>(null);
   const pinToEnd = useRef<() => void>(() => undefined);
+  /** Keeps the end in view only while the reader is there: what somebody else says must not pull them down. */
+  const stayAtEnd = useRef<() => void>(() => undefined);
   /*
    * The log opens at its very end and is kept there while what is drawn grows after
    * it - read receipts, a picture loading, a long answer's Markdown laid out - until the reader
@@ -563,6 +565,7 @@ function useFollowingLog(id: string | null) {
       stuck = true;
       pin();
     };
+    stayAtEnd.current = pin;
     unpinFromEnd.current = () => {
       stuck = false;
     };
@@ -592,6 +595,7 @@ function useFollowingLog(id: string | null) {
     pin();
     return () => {
       pinToEnd.current = () => undefined;
+      stayAtEnd.current = () => undefined;
       unpinFromEnd.current = () => undefined;
       follow.disconnect();
       arrivals.disconnect();
@@ -602,7 +606,7 @@ function useFollowingLog(id: string | null) {
       window.removeEventListener('keydown', keyed);
     };
   }, [id]);
-  return { log, pinToEnd, unpinFromEnd };
+  return { log, pinToEnd, stayAtEnd, unpinFromEnd };
 }
 
 /**
@@ -924,12 +928,17 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   }, [groupId]);
 
   const ready = group !== null && messages !== null;
-  const { log, pinToEnd, unpinFromEnd } = useFollowingLog(ready ? groupId : null);
+  const { log, pinToEnd, stayAtEnd, unpinFromEnd } = useFollowingLog(ready ? groupId : null);
 
-  // The newest line in view as lines arrive.
+  /*
+   * The newest line in view as lines arrive - for a reader at the end. One who has scrolled up to read
+   * older messages stays where they are: this used to pin the log back to its end on every arrival, so
+   * a message from anybody pulled them down mid-sentence (alice, rc.13).
+   */
   useEffect(() => {
-    pinToEnd.current();
-  }, [messages?.length, working.length, happened.length, answers.length]);
+    stayAtEnd.current();
+  }, [messages?.length, working.length, happened.length]);
+
 
   // A click anywhere closes the right-click menu.
   useEffect(() => {
@@ -1276,6 +1285,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       (cause: unknown) => (cause instanceof Error ? cause.message : t('The command could not be run.')),
     );
     setAnswers((held) => [...held, { id: ++noteId.current, said: line, answer }]);
+    // The sender's own answer, asked for just now: brought into view wherever they were reading.
+    pinToEnd.current();
     return true;
   }
 
@@ -1457,6 +1468,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           ...held,
           { id: ++noteId.current, said: text, answer: tf('There is no /{name}. Try: {commands}', { name: slashed[1], commands: commands.map((one) => `/${one.name}`).join(', ') }) },
         ]);
+        pinToEnd.current();
         return;
       }
       const answered = replyingTo;
@@ -1467,6 +1479,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       setAttached((now) => now.filter((one) => !going.some((sent) => sent.id === one.id)));
       setReplyingTo((now) => (now === answered ? null : now));
       setMessages((held) => (held === null || held.some((one) => one.index === said.index) ? held : [...held, said].sort((a, b) => a.index - b.index)));
+      // What one says oneself is followed to the end, from wherever one was reading.
+      pinToEnd.current();
       onChangedRef.current();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not send that.'));

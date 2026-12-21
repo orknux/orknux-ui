@@ -4401,6 +4401,12 @@ export const TESTS = [
     // Makes a channel and a second person of its own, and takes both away again.
   },
   {
+    name: 'group-chat-scroll-hold-check',
+    what: 'a channel scrolled up to read older messages stays where it is when a message arrives; at the end it follows; what the reader sends is followed down',
+    needs: ['workspace'],
+    // Makes its own channel with forty messages and deletes it; no model.
+  },
+  {
     name: 'person-chat-check',
     what: "person-to-person chats: the new chat's picker offers people beside agents, each row tagged, and choosing one opens a direct conversation under Chats that the other person sees live and that choosing them again reopens",
     needs: ['workspace'],
