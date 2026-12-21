@@ -84,6 +84,10 @@ export function FooterPins({ inline = false }: { inline?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const measuring = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(Number.MAX_SAFE_INTEGER);
+  // What the row can never give up: its label and the "+N" that holds the rest. Without a floor the
+  // attribution beside it - two versions long in the desktop app - squeezed the row to nothing, and
+  // the label and the "+N" were drawn over the version and the copyright.
+  const [floor, setFloor] = useState(0);
 
   useLayoutEffect(() => {
     const container = box.current;
@@ -93,6 +97,7 @@ export function FooterPins({ inline = false }: { inline?: boolean }) {
       const chips = [...ruler.querySelectorAll<HTMLElement>('[data-measure-chip]')].map((one) => one.getBoundingClientRect().width);
       const label = ruler.querySelector<HTMLElement>('[data-measure-label]')?.getBoundingClientRect().width ?? 0;
       const more = ruler.querySelector<HTMLElement>('[data-measure-more]')?.getBoundingClientRect().width ?? 0;
+      setFloor(Math.ceil(label + GAP + more));
       const room = container.getBoundingClientRect().width - label;
       const all = chips.reduce((sum, width) => sum + GAP + width, 0);
       if (all <= room + 0.5) {
@@ -233,7 +238,14 @@ export function FooterPins({ inline = false }: { inline?: boolean }) {
   if (list.length === 0 && problem === null) return null;
 
   return (
-    <div ref={box} className={inline ? `${styles.pins} ${styles.inline}` : styles.pins} data-testid="footer-pins" role="group" aria-label={t('Pinned pages')}>
+    <div
+      ref={box}
+      className={inline ? `${styles.pins} ${styles.inline}` : styles.pins}
+      style={list.length > 0 ? { minWidth: floor } : undefined}
+      data-testid="footer-pins"
+      role="group"
+      aria-label={t('Pinned pages')}
+    >
       {list.length > 0 && (
         <span className={styles.heading} data-testid="footer-pins-label">
           {t('Pinned')}

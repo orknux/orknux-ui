@@ -1959,6 +1959,13 @@ export const TESTS = [
     // Every pin it makes is unpinned again in a finally; pins the account already had are left alone.
   },
   {
+    name: 'footer-pins-room-check',
+    what: 'in the desktop app, with two versions in the attribution, the pinned row keeps room for "Pinned +N" and draws nothing over the attribution',
+    needs: ['workspace'],
+    // Pins belong to the account every worker signs in as, and this takes them all off and puts them back in a finally.
+    alone: true,
+  },
+  {
     name: 'catalog-room-check',
     what: 'a catalog of forty scrolls its own shelf and leaves the footer on the screen',
     // Stubs the catalog: a short shelf would not test the thing that breaks,
@@ -4344,7 +4351,7 @@ export const TESTS = [
   },
   {
     name: 'group-chat-check',
-    what: 'group chats: a section above Recent listing as many as Preferences says, + starting one, @ offering the names, and two people seeing each other live; another channel's unread badge in the sidebar follows a message within seconds, without a reload',
+    what: "group chats: a section above Recent listing as many as Preferences says, + starting one, @ offering the names, and two people seeing each other live; another channel's unread badge in the sidebar follows a message within seconds, without a reload",
     needs: ['workspace'],
     /*
      * Makes its own second person, an internal user, and sets the signed-in
@@ -4356,6 +4363,12 @@ export const TESTS = [
     what: "threads in channels: Reply in thread on a channel's message opens a panel with it; a reply is drawn there and not among the channel's messages, counted under the message and live on a second page, a reply to a reply stays in the thread, the panel measured at 1280, 1600 and a 390 phone (inside the window, beside the messages or over the whole channel on a phone, nothing running past its edge), and a direct conversation has no such action and refuses a reply",
     needs: ['workspace'],
     /* Makes its own channel and, for the direct half, a second person; no model. */
+  },
+  {
+    name: 'group-chat-thread-mention-check',
+    what: "a thread's box names people as the channel's does: @ offers the members and @all, Enter, Tab or a click puts the name in, Escape shuts only the menu, and a name typed is tinted in the box - at 1280 and on a phone",
+    needs: ['workspace'],
+    // Makes a channel and a second person of its own, and takes both away again.
   },
   {
     name: 'person-chat-check',

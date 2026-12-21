@@ -621,6 +621,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [threadDraft, setThreadDraft] = useState('');
   const [threadSending, setThreadSending] = useState(false);
   const threadInput = useRef<HTMLTextAreaElement | null>(null);
+  /** The @ being typed in the thread's box, as the channel's box has its own: the two are written in apart. */
+  const [threadSuggest, setThreadSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
+  const threadCaretAfter = useRef<number | null>(null);
+  const threadMarksRef = useRef<HTMLDivElement | null>(null);
   /** What happened in it - who was added, who left, a rename - drawn between the messages where it happened. */
   const [happened, setHappened] = useState<GroupChatNotice[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -1194,6 +1198,48 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     [mentionKey, me],
   );
 
+  /*
+   * The thread's box names people the way the channel's does: @ offers the channel's members and @all and
+   * @online, and a name it says is tinted as it is typed. Nobody is invited from a thread - that is the
+   * channel's box's to do, where the whole channel sees who came in.
+   */
+  const threadOptions = useMemo((): Offer[] => {
+    if (threadSuggest === null) return [];
+    const query = threadSuggest.query.toLowerCase();
+    const groups: Offer[] = (group?.direct ? [] : group?.groupMentions ?? [])
+      .filter((one) => GROUP_WORDS[one.mention].startsWith(query))
+      .map((reach) => ({ kind: 'group', reach }));
+    const inIt: Offer[] = members
+      .filter((one) => one.username !== me)
+      .filter((one) => one.mention.toLowerCase().startsWith(query) || one.name.toLowerCase().includes(query))
+      .map((member) => ({ kind: 'member', member }));
+    return [...groups, ...inIt].slice(0, 8);
+    // members by what they are, not by the list's identity, which is new on every read of the group chat.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadSuggest, mentionKey, me, group?.direct, group?.groupMentions]);
+  const threadMentionsOpen = threadSuggest !== null && threadOptions.length > 0;
+  const threadPieces = useMemo(
+    () => splitMentions(threadDraft, [...members.map((one) => one.mention), ...GROUP_MENTION_WORDS]),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [threadDraft, mentionKey],
+  );
+  const threadNames = threadPieces.some((one) => one.mention !== null);
+
+  function readThreadSuggest(text: string, caret: number) {
+    const found = mentionAt(text, caret);
+    setThreadSuggest(found === null ? null : { ...found, at: 0 });
+  }
+
+  function chooseInThread(offer: Offer) {
+    if (threadSuggest === null) return;
+    const word = offer.kind === 'group' ? GROUP_WORDS[offer.reach.mention] : offer.kind === 'member' ? offer.member.mention : null;
+    if (word === null) return;
+    const caret = threadInput.current?.selectionStart ?? threadDraft.length;
+    setThreadDraft(`${threadDraft.slice(0, threadSuggest.start)}@${word} ${threadDraft.slice(caret)}`);
+    threadCaretAfter.current = threadSuggest.start + word.length + 2;
+    setThreadSuggest(null);
+  }
+
   /** Writes the word under the caret as the skill's command, and leaves the caret after it. */
   function completeSkill(skill: SkillOffer) {
     if (skillWord === null || marker === null) return;
@@ -1296,6 +1342,24 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     });
     caretAfter.current = start + mention.length + 2;
   }
+
+  /* The thread's caret after a name is put in, and its tint laid exactly over its box, as the channel's is. */
+  useLayoutEffect(() => {
+    const box = threadInput.current;
+    const place = threadCaretAfter.current;
+    if (box !== null && place !== null) {
+      threadCaretAfter.current = null;
+      box.focus();
+      box.setSelectionRange(place, place);
+    }
+    const over = threadMarksRef.current;
+    if (box === null || over === null) return;
+    over.style.left = `${box.offsetLeft}px`;
+    over.style.top = `${box.offsetTop}px`;
+    over.style.width = `${box.clientWidth}px`;
+    over.style.height = `${box.clientHeight}px`;
+    over.scrollTop = box.scrollTop;
+  }, [threadDraft, threadNames, thread]);
 
   // The field grows a line at a time, as the one-to-one composer does, up to a third of the window.
   useLayoutEffect(() => {
@@ -2381,6 +2445,55 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           }}
         >
           <div className={chat.composerBox}>
+            {threadNames && (
+              <div ref={threadMarksRef} className={chat.composerGhost} aria-hidden="true" data-testid="group-chat-thread-marks">
+                <span className={chat.composerGhostTyped}>
+                  {threadPieces.map((piece, index) =>
+                    piece.mention === null ? (
+                      <Fragment key={index}>{piece.text}</Fragment>
+                    ) : (
+                      <span key={index} className={chat.composerCommand} data-composer-mention="">
+                        {piece.text}
+                      </span>
+                    ),
+                  )}
+                </span>
+              </div>
+            )}
+            {threadMentionsOpen && threadSuggest !== null && (
+              <ul className={styles.suggestions} role="listbox" data-testid="group-chat-thread-mentions">
+                {threadOptions.map((one, at) => {
+                  const word = one.kind === 'group' ? GROUP_WORDS[one.reach.mention] : one.kind === 'member' ? one.member.mention : '';
+                  const name = one.kind === 'member' ? one.member.name : null;
+                  const agent = one.kind === 'member' && one.member.kind === 'AGENT';
+                  return (
+                    <li key={offerKey(one)} role="option" aria-selected={at === threadSuggest.at}>
+                      <button
+                        type="button"
+                        className={at === threadSuggest.at ? styles.suggestionCurrent : styles.suggestion}
+                        data-testid="group-chat-thread-mention"
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          chooseInThread(one);
+                        }}
+                      >
+                        <span className={styles.suggestionName}>@{word}</span>
+                        {one.kind === 'group' ? (
+                          <span className={styles.suggestionHint}>{groupHint(one.reach, group.groupMentionsAskAgents === true)}</span>
+                        ) : (
+                          <>
+                            {!agent && name !== null && name !== word && <span className={styles.suggestionHint}>{name}</span>}
+                            <span className={styles.suggestionTags}>
+                              <KindTag agent={agent} />
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             <textarea
               ref={threadInput}
               className={`${chat.composerInput} ${styles.threadInput}`}
@@ -2391,12 +2504,39 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               data-testid="group-chat-thread-input"
               onChange={(event) => {
                 setThreadDraft(event.target.value);
+                readThreadSuggest(event.target.value, event.target.selectionStart);
                 // A line at a time, up to a few, then it scrolls: the panel's messages keep the room.
                 const box = event.target;
                 box.style.height = 'auto';
                 box.style.height = `${Math.min(box.scrollHeight, 160)}px`;
               }}
+              onSelect={(event) => {
+                if (threadSuggest !== null) readThreadSuggest(event.currentTarget.value, event.currentTarget.selectionStart);
+              }}
+              onScroll={(event) => {
+                if (threadMarksRef.current !== null) threadMarksRef.current.scrollTop = event.currentTarget.scrollTop;
+              }}
+              onBlur={() => setThreadSuggest(null)}
               onKeyDown={(event) => {
+                // While the @ menu is open the arrows, Enter, Tab and Escape are its, as in the channel's box.
+                if (threadMentionsOpen && threadSuggest !== null) {
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    const step = event.key === 'ArrowDown' ? 1 : -1;
+                    setThreadSuggest({ ...threadSuggest, at: (threadSuggest.at + step + threadOptions.length) % threadOptions.length });
+                    return;
+                  }
+                  if (event.key === 'Enter' || event.key === 'Tab') {
+                    event.preventDefault();
+                    chooseInThread(threadOptions[Math.min(threadSuggest.at, threadOptions.length - 1)]);
+                    return;
+                  }
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    setThreadSuggest(null);
+                    return;
+                  }
+                }
                 if (event.key === 'Escape') {
                   event.preventDefault();
                   setThread(null);
