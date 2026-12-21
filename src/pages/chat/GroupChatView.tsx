@@ -685,6 +685,22 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   }, [groupId]);
 
   useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        setMembersOpen(false);
+        setSearchOpen(true);
+        window.setTimeout(() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        }, 0);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
     if (!searchOpen) return;
     const q = searchQuery.trim();
     if (q === '') {
@@ -1749,7 +1765,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               }
             }}
             aria-expanded={searchOpen}
-            title={t('Search in channel')}
+            title={t('Search in channel (Ctrl+F)')}
             data-testid="group-chat-search-toggle"
           >
             <img src={searchIcon} alt="" width={14} height={14} />
