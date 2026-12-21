@@ -34,10 +34,13 @@ try {
           .map((one) => one.getBoundingClientRect())
           .filter((box) => box.height > 0 && box.bottom <= top + 1);
         const bottom = Math.max(...above.map((box) => box.bottom));
-        return Math.round(top - bottom);
+        // The page's own gap between two of its cards, which the Danger Zone should keep and no more.
+        const cards = [...document.querySelectorAll('main form > section')].map((one) => one.getBoundingClientRect()).filter((box) => box.height > 0);
+        const usual = cards.length >= 2 ? Math.round(cards[1].top - cards[0].bottom) : 24;
+        return { gap: Math.round(top - bottom), usual };
       });
       await page.screenshot({ path: shot(`admin-danger-gap-${width}.png`), fullPage: true });
-      record(gap !== null && gap >= 8 && gap <= 40, `at ${width} px the Danger Zone follows the card above it at the usual gap (${gap}px)`);
+      record(gap !== null && gap.gap >= 8 && gap.gap <= gap.usual + 2, `at ${width} px the Danger Zone follows the card above it at the page's usual gap (${gap?.gap}px, cards ${gap?.usual}px apart)`);
     }
   }
 } catch (cause) {

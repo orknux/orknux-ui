@@ -1614,6 +1614,12 @@ export const TESTS = [
     // Makes a board and an issue, removes both and the imported copy.
   },
   {
+    name: 'board-standalone-check',
+    what: "a board picked from the Issues menu opens as the board alone, with no project tabs over it, and a board imported there is listed under Boards at once",
+    needs: ['workspace'],
+    // Makes a board and an issue, removes both and the imported copy.
+  },
+  {
     name: 'issue-timeline-check',
     what: "the Issue tab draws a status change and a label added among the comments, in time order, on the issue's page and in the board's panel; the History tab keeps the full record",
     needs: ['workspace'],

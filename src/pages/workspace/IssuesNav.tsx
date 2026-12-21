@@ -54,6 +54,9 @@ export interface IssuesNavProps {
  * workspace, across projects - then PROJECTS (with + New project), then BOARDS
  * linking directly to each board inside its project (#666).
  */
+/** Said on the window when a board is made, imported, changed or removed, so the menu reads its boards again. */
+export const BOARDS_CHANGED = 'orknux:boards-changed';
+
 export function IssuesNav({ workspaceId, current, projects }: IssuesNavProps) {
   const location = useLocation();
   const modulesOff = useModulesOff();
@@ -68,13 +71,17 @@ export function IssuesNav({ workspaceId, current, projects }: IssuesNavProps) {
     void fetchIssueProjects(workspaceId, false).then((held) => { rememberProjects(workspaceId, held); setRead(held); }, () => setRead([]));
   }, [workspaceId, projects]);
   useEffect(() => {
-    if (boardsOff) return;
-    void fetchIssueBoards(workspaceId).then((held) => { rememberedBoardsMap.set(workspaceId, held); setBoards(held); }, () => setBoards([]));
+    if (boardsOff) return undefined;
+    const read = () => void fetchIssueBoards(workspaceId).then((held) => { rememberedBoardsMap.set(workspaceId, held); setBoards(held); }, () => setBoards([]));
+    read();
+    // A board made, imported, renamed or removed on the page is listed here at once, not on the next visit (alice, rc.19).
+    window.addEventListener(BOARDS_CHANGED, read);
+    return () => window.removeEventListener(BOARDS_CHANGED, read);
   }, [workspaceId, boardsOff]);
   const shown = (projects ?? read ?? rememberedProjects(workspaceId) ?? []).filter((one) => !one.archived);
   const shownBoards = boards ?? rememberedBoards(workspaceId) ?? [];
   const params = new URLSearchParams(location.search);
-  const activeBoard = params.get('tab') === 'board' ? params.get('board') : null;
+  const activeBoard = location.pathname.endsWith('/issues/boards') || params.get('tab') === 'board' ? params.get('board') : null;
   const base = `/workspace/${workspaceId}/issues`;
 
   return (
@@ -97,9 +104,8 @@ export function IssuesNav({ workspaceId, current, projects }: IssuesNavProps) {
         <>
           <span className={styles.heading} data-testid="issues-nav-boards">{t('Boards')}</span>
           {shownBoards.map((board) => {
-            const to = board.projectId !== null
-              ? `${projectPath(workspaceId, board.projectId)}?tab=board&board=${encodeURIComponent(board.id)}`
-              : `${base}/boards?board=${encodeURIComponent(board.id)}`;
+            // The board alone: a project's Issues, Automation and Settings are the project's, opened from it (alice #913).
+            const to = `${base}/boards?board=${encodeURIComponent(board.id)}`;
             const isCurrent = activeBoard === board.id;
             return (
               <Link key={board.id} to={to} state={WITHIN_ISSUES} title={board.project !== null ? `${board.project.key} · ${board.name}` : board.name}

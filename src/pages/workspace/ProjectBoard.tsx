@@ -50,6 +50,7 @@ import type { IssueQueryVocabulary } from '../../components/IssueQueryEditor';
 import { Loader } from '../../components/Loader';
 import { t, tf } from '../../i18n';
 import { ReportExport } from '../admin/reportParts';
+import { BOARDS_CHANGED } from './IssuesNav';
 import { Select } from '../../components/Select';
 import styles from './ProjectBoard.module.css';
 import { AutoRefresh } from '../../components/AutoRefresh';
@@ -64,6 +65,8 @@ export interface ProjectBoardProps {
   project: IssueProject;
   /** Every project of the workspace, for moving a board to another. */
   projects: IssueProject[];
+  /** Drawn on its own at `.../issues/boards`, not as a project's Board tab: its own addresses are the boards page's. */
+  standalone?: boolean;
 }
 
 /** What a new board starts with: everything not done, newest first - a board somebody can read straight away. */
@@ -138,7 +141,7 @@ function boardWith(drawn: IssueBoardDrawn, issue: Issue): IssueBoardDrawn {
  * dragged to another column is that issue moved to that status, so a board is
  * a way of working the tracker rather than a copy of it.
  */
-export function ProjectBoard({ session, workspaceId, project, projects }: ProjectBoardProps) {
+export function ProjectBoard({ session, workspaceId, project, projects, standalone = false }: ProjectBoardProps) {
   const navigate = useNavigate();
   // Who each card's assignee is, so a card draws an agent's own face and a person's own colour.
   const faces = useIssueFaces(workspaceId);
@@ -176,8 +179,13 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
   /** Whether the panel holds writing that closing it would lose, as the panel last said. */
   const panelDirty = useRef(false);
   const openBoard = useCallback((id: string | null, replace = false) => {
-    setSearchParams(id === null ? { tab: 'board' } : { tab: 'board', board: id }, { replace });
-  }, [setSearchParams]);
+    if (standalone) setSearchParams(id === null ? {} : { board: id }, { replace });
+    else setSearchParams(id === null ? { tab: 'board' } : { tab: 'board', board: id }, { replace });
+  }, [setSearchParams, standalone]);
+  /** Where a board of another project opens: on its own where this one is on its own, else in its project. */
+  const boardAddress = (projectId: string, id: string) =>
+    standalone ? `/workspace/${workspaceId}/issues/boards?board=${encodeURIComponent(id)}` : `${projectPath(workspaceId, projectId, 'board')}&board=${id}`;
+  const boardsChanged = () => window.dispatchEvent(new Event(BOARDS_CHANGED));
   const [boards, setBoards] = useState<IssueBoard[] | null>(null);
   const [drawn, setDrawn] = useState<IssueBoardDrawn | null>(null);
   const [editing, setEditing] = useState<{ id: string | null; name: string; query: string; projectId: string } | null>(null);
@@ -423,9 +431,11 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
         : await updateIssueBoard(editing.id, editing.name, editing.query, editing.projectId);
       setEditing(null);
       if (saved.projectId !== null && saved.projectId !== project.id) {
-        navigate(`${projectPath(workspaceId, saved.projectId, 'board')}&board=${saved.id}`);
+        boardsChanged();
+        navigate(boardAddress(saved.projectId, saved.id));
         return;
       }
+      boardsChanged();
       await loadBoards();
       openBoard(saved.id);
       await loadBoard(saved.id);
@@ -437,6 +447,7 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
   async function remove(board: IssueBoard) {
     if (!window.confirm(tf('Remove the board {name}? The issues on it stay as they are.', { name: board.name }))) return;
     await deleteIssueBoard(board.id).catch(() => false);
+    boardsChanged();
     const held = await loadBoards();
     openBoard(held.length > 0 ? held[0].id : null);
   }
@@ -448,9 +459,11 @@ export function ProjectBoard({ session, workspaceId, project, projects }: Projec
       const saved = await importIssueBoard(workspaceId, json, project.id);
       setEditing(null);
       if (saved.projectId !== null && saved.projectId !== project.id) {
-        navigate(`${projectPath(workspaceId, saved.projectId, 'board')}&board=${saved.id}`);
+        boardsChanged();
+        navigate(boardAddress(saved.projectId, saved.id));
         return;
       }
+      boardsChanged();
       await loadBoards();
       openBoard(saved.id);
       await loadBoard(saved.id);

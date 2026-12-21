@@ -76,7 +76,8 @@
 }
 
 .dangerCard {
-  margin-top: var(--space-24);
+  /* The page's own gap between cards is above it already; a margin on top of that doubled it (alice #940). */
+  margin-top: 0;
   background: var(--color-danger-soft);
   border-color: var(--color-danger-border);
 }
