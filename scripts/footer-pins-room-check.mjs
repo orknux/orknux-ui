@@ -15,8 +15,8 @@ await page.addInitScript(() => {
   window.orknuxDesktop = { appVersion: () => '1.7.1-rc.11', tabShortcuts: () => undefined, recordingKeys: () => undefined };
 });
 
-const kept = (await graphql('{ pagePins { id address title } }').catch(() => ({ pagePins: [] }))).pagePins;
-for (const pin of kept) await graphql('mutation ($id: ID!) { unpinPage(id: $id) { id } }', { id: pin.id });
+// Read first, and not guessed: a failed read taken for "no pins" would have the cleanup unpin them all and put none back.
+const kept = (await graphql('{ pagePins { id address title } }')).pagePins;
 
 /** Every drawn box in the pinned row and in the attribution, and whether any of them cross. */
 const measure = () =>
@@ -46,6 +46,7 @@ const measure = () =>
   });
 
 try {
+  for (const pin of kept) await graphql('mutation ($id: ID!) { unpinPage(id: $id) { id } }', { id: pin.id });
   for (let n = 1; n <= 4; n += 1) {
     await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id } }', { a: `/admin/workspaces?room-check=${n}`, t: `Room check pinned page ${n}` });
   }
