@@ -214,6 +214,11 @@ try {
   );
 
   await page.screenshot({ path: shot('group-chat-mention-caret-placed.png') });
+} catch (cause) {
+  /* Any unexpected exception must be a recorded failure, not a swallowed one: finish()
+   * exits 0 when every recorded assertion passed, so an exception that never reached
+   * record() would otherwise let finally() clean up and finish() exit 0 - a false pass. */
+  record(false, `check failed: ${cause?.message ?? cause}`);
 } finally {
   await sweep(GROUP_ID, cleanupErrors);
   if (typeof mateId !== 'undefined') {
