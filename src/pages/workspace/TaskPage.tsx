@@ -26,6 +26,7 @@ import {
 } from '../../api/tasks';
 import type { Task, TaskStep, TaskWatchState } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
+import { readNotificationsFor } from '../../api/notifications';
 import { AppShell } from '../../components/AppShell';
 import { AutoRefresh } from '../../components/AutoRefresh';
 import { CallLine } from '../../components/CallLine';
@@ -255,6 +256,9 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
       // request they just settled, and drawing it brought the card back for a moment.
       if (asOf !== changedHere.current) return;
       setTask(found);
+      if (found !== null) {
+        void readNotificationsFor({ workspaceId, taskId: found.id }).catch(() => undefined);
+      }
       setError(null);
       if (found?.sessionId != null) {
         // Newest first and turned round, so what is drawn is the tail of the

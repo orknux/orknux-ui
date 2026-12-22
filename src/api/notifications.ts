@@ -78,3 +78,35 @@ export async function readNotifications(): Promise<number> {
   window.dispatchEvent(new Event(NOTIFICATIONS_READ));
   return data.readMyNotifications;
 }
+
+/** Clears unread bell notifications for a viewed issue, task, or channel (#85, #128). */
+export async function readNotificationsFor(params: {
+  workspaceId: string;
+  issueNumber?: number;
+  taskId?: string;
+  groupChatId?: string;
+  upToIndex?: number;
+}): Promise<number> {
+  const data = await graphql<{ readMyNotificationsFor: number }>(
+    `mutation ($workspaceId: ID!, $issueNumber: Int, $taskId: ID, $groupChatId: ID, $upToIndex: Int) {
+       readMyNotificationsFor(
+         workspaceId: $workspaceId
+         issueNumber: $issueNumber
+         taskId: $taskId
+         groupChatId: $groupChatId
+         upToIndex: $upToIndex
+       )
+     }`,
+    {
+      workspaceId: params.workspaceId,
+      issueNumber: params.issueNumber ?? null,
+      taskId: params.taskId ?? null,
+      groupChatId: params.groupChatId ?? null,
+      upToIndex: params.upToIndex ?? null,
+    },
+  );
+  if (data.readMyNotificationsFor > 0) {
+    window.dispatchEvent(new Event(NOTIFICATIONS_READ));
+  }
+  return data.readMyNotificationsFor;
+}

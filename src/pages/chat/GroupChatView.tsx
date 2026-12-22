@@ -971,7 +971,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               onState: (now) => setWorking(now),
               onMessage: (message) => {
                 setMessages((held) => withMessage(held, message));
-                if (document.visibilityState === 'visible') void markGroupChatRead(groupId).catch(() => undefined);
+                if (document.visibilityState === 'visible' && document.hasFocus()) {
+                  void markGroupChatRead(groupId).catch(() => undefined);
+                }
                 // A person writing fills the agents' allowance again: what was held back is not any more.
                 if (message.username !== null) setHeld([]);
                 onChangedRef.current();
@@ -1505,6 +1507,20 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     over.style.height = `${box.clientHeight}px`;
     over.scrollTop = box.scrollTop;
   }, [threadDraft, threadNames, thread, threadBoxes.parts]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void markGroupChatRead(groupId).catch(() => undefined);
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [groupId]);
 
   // The field grows a line at a time, as the one-to-one composer does, up to a third of the window.
   useLayoutEffect(() => {

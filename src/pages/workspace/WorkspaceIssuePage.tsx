@@ -51,6 +51,7 @@ import type { Task } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
 import { initialsOf } from '../../api/users';
 import { colourOf } from '../../api/workflowLive';
+import { readNotificationsFor } from '../../api/notifications';
 import { AppShell } from '../../components/AppShell';
 import { IssueAuthorFace, issueMentionMarks, useIssueFaces } from '../../components/IssueFaces';
 import type { IssueFaces } from '../../components/IssueFaces';
@@ -508,6 +509,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
           return;
         }
         setIssue(found);
+        void readNotificationsFor({ workspaceId, issueNumber: found.number }).catch(() => undefined);
         // An issue that says nothing opens ready to be written in; one that
         // says something opens as what it says.
         setWriting((found.description ?? '') === '');

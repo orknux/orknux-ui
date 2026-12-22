@@ -60,10 +60,15 @@ export function setDesktopNotifications(username: string, on: boolean): void {
   }
 }
 
-/** The page a path names, so a trailing slash or the host is no difference. */
+/** The page a path names, normalized so a channel message anchor (`?message=N`) still matches that channel (#85). */
 function pageOf(url: string): string {
   const parsed = new URL(url, window.location.origin);
-  return `${parsed.pathname.replace(/\/+$/, '') || '/'}${parsed.search}`;
+  const path = parsed.pathname.replace(/\/+$/, '') || '/';
+  // A channel/DM notification links to `/chat/group/:id?message=N`, while the open channel URL is `/chat/group/:id`.
+  if (/^\/chat\/group\/\d+$/.test(path)) return path;
+  // Issue and task pages match regardless of anchor/tab query parameters.
+  if (/^\/workspace\/\d+\/(issues|tasks)\/\d+$/.test(path)) return path;
+  return `${path}${parsed.search}`;
 }
 
 /** Whether `url` is the page in front of somebody right now: this window focused, and on it. */
