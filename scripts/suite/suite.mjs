@@ -1638,6 +1638,12 @@ export const TESTS = [
     // Makes two providers and two agents and deletes them.
   },
   {
+    name: 'template-editor-check',
+    what: "a template's contents open in an editor on its page; JSON that does not read is said so, and Save Changes writes an edit back into the template",
+    needs: [],
+    // Publishes a template from a workspace model and deletes it.
+  },
+  {
     name: 'board-sticky-header-check',
     what: 'scrolling a tall board keeps the board header (title, tabs, search and buttons) pinned at the top of the viewport at 1280, 1600 and 390 px',
     needs: ['workspace'],

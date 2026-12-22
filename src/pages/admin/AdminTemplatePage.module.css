@@ -391,3 +391,32 @@
 .hiddenInput {
   display: none;
 }
+
+/* The template's contents, open for editing on the page (#934). */
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  height: min(60vh, 640px);
+  min-height: 280px;
+  margin-top: var(--space-12);
+}
+
+.editor > :first-child {
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+}
+
+.editError {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+}
+
+.editNote {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
