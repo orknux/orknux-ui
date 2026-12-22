@@ -55,7 +55,7 @@ async function drawFirstPage(id: string, canvas: HTMLCanvasElement): Promise<voi
     canvas.height = Math.floor(viewport.height);
     await page.render({ canvas, viewport }).promise;
   } finally {
-    void document.destroy();
+    void document.loadingTask.destroy();
   }
 }
 

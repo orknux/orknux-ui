@@ -27,15 +27,15 @@
     "@xyflow/react": "^12.11.3",
     "diff": "9.0.0",
     "highlight.js": "11.11.2",
-    "katex": "0.16.22",
+    "katex": "0.18.11",
     "lowlight": "3.3.0",
     "monaco-editor": "^0.56.0",
-    "pdfjs-dist": "^5.7.284",
+    "pdfjs-dist": "^6.5.438",
     "prosemirror-search": "1.1.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",
-    "react-router-dom": "^7.18.2",
+    "react-router-dom": "^7.18.8",
     "rehype-highlight": "^7.0.2",
     "rehype-katex": "7.0.1",
     "remark-breaks": "^4.0.0",
@@ -50,6 +50,12 @@
     "@vitejs/plugin-react": "^6.0.5",
     "playwright": "^1.62.1",
     "typescript": "^7.0.2",
-    "vite": "^8.2.1"
+    "vite": "^8.2.6"
+  },
+  "overrides": {
+    "katex": "$katex",
+    "parse5": "8.1.1",
+    "dompurify": "3.5.2",
+    "source-map-js": "1.2.4"
   }
 }
