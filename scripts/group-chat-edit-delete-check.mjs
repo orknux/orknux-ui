@@ -299,22 +299,23 @@ try {
     await aRow.locator('[data-testid="group-chat-edit-save"]').click();
     const aSaveCaptured = await aCaptured;
 
-    // While A's save is still in flight, start editing B and type unsaved text
+    // While A's save is still in flight, switch to B, then reopen A with a newer draft (A -> B -> A)
     await bRow.locator('[data-testid="group-chat-edit"]').click();
     await bRow.locator('[data-testid="group-chat-edit-input"]').fill('unsaved B draft');
+    await aRow.locator('[data-testid="group-chat-edit"]').click();
+    await aRow.locator('[data-testid="group-chat-edit-input"]').fill('newer A draft');
 
-    // Release A's save and wait for delivery
+    // Release A's first save and wait for delivery
     releaseA?.();
     await aDelivered;
     await page.waitForTimeout(100);
     await page.unroute('**/graphql', overlapRoute);
 
-    const bStillOpen = (await bRow.locator('[data-testid="group-chat-edit-input"]').count()) === 1;
-    const bDraftValue = bStillOpen ? await bRow.locator('[data-testid="group-chat-edit-input"]').inputValue() : '';
-    const aUpdated = (await aRow.innerText()).includes('message A saved');
+    const aStillOpen = (await aRow.locator('[data-testid="group-chat-edit-input"]').count()) === 1;
+    const aDraftValue = aStillOpen ? await aRow.locator('[data-testid="group-chat-edit-input"]').inputValue() : '';
     record(
-      aSaveCaptured && aUpdated && bStillOpen && bDraftValue === 'unsaved B draft',
-      `delayed save on A does not discard active edit on B (bOpen=${bStillOpen}, bDraft=${JSON.stringify(bDraftValue)})`,
+      aSaveCaptured && aStillOpen && aDraftValue === 'newer A draft',
+      `delayed save on A does not discard a newer A -> B -> A edit session (aOpen=${aStillOpen}, aDraft=${JSON.stringify(aDraftValue)})`,
     );
   }
 } catch (cause) {

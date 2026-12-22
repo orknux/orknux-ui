@@ -830,8 +830,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   }, [groupId, searchOpen, searchQuery]);
   const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
   const [confirming, setConfirming] = useState<'delete' | 'leave' | 'hide' | null>(null);
-  /** Inline message edit state (#126). */
-  const [editing, setEditing] = useState<{ index: number; text: string; saving: boolean } | null>(null);
+  /** Inline message edit state (#126); each session gets a monotonic id so late responses cannot clobber a newer session on the same message. */
+  const editSessionRef = useRef(0);
+  const [editing, setEditing] = useState<{ id: number; index: number; text: string; saving: boolean } | null>(null);
   /** Message index awaiting delete confirmation (#126). */
   const [deletingMessage, setDeletingMessage] = useState<number | null>(null);
   /** Somebody chosen from @ who is not in the channel yet, waiting for a yes before they are added. */
@@ -1644,10 +1645,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       const updated = await editGroupChatMessage(groupId, target.index, target.text);
       setMessages((held) => applyEditedMessage(held, updated));
       setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
-      setEditing((held) => (held?.index === target.index ? null : held));
+      setEditing((held) => (held?.id === target.id ? null : held));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not save that edit.'));
-      setEditing((held) => (held?.index === target.index ? { ...held, saving: false } : held));
+      setEditing((held) => (held?.id === target.id ? { ...held, saving: false } : held));
     }
   }
 
@@ -2180,7 +2181,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               onClick={() => {
                 setMoreOn(null);
                 setPicking(null);
-                setEditing({ index: message.index, text: message.content, saving: false });
+                setEditing({ id: ++editSessionRef.current, index: message.index, text: message.content, saving: false });
               }}
             >
               <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -2918,7 +2919,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                             aria-label={t('Edit message')}
                             title={t('Edit')}
                             data-testid="group-chat-thread-edit"
-                            onClick={() => setEditing({ index: one.index, text: one.content, saving: false })}
+                            onClick={() => setEditing({ id: ++editSessionRef.current, index: one.index, text: one.content, saving: false })}
                           >
                             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
                               <path d="M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.6 12.6 2.5 13.5l.9-3.1z" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
