@@ -2264,10 +2264,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   */}
                   {!message.deleted && inlineEditor === null && (
                     <div className={styles.ownThreadBelow} data-thread-for={message.index}>
-                      {replyButton}
-                      {threadButton}
                       {editButton}
                       {deleteButton}
+                      {replyButton}
+                      {threadButton}
                     </div>
                   )}
                 </div>
@@ -2811,6 +2811,82 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   {one.editedAt != null && !one.deleted && (
                     <span className={styles.editedTag} data-testid="group-chat-edited">({t('edited')})</span>
                   )}
+                  {!one.deleted && editing?.index !== one.index && one.username === me && (
+                    <span className={styles.threadReactAnchor}>
+                      <button
+                        type="button"
+                        className={styles.reactButton}
+                        aria-label={t('Edit message')}
+                        title={t('Edit')}
+                        data-testid="group-chat-thread-edit"
+                        onClick={() => setEditing({ id: ++editSessionRef.current, index: one.index, text: one.content, saving: false })}
+                      >
+                        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                          <path d="M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.6 12.6 2.5 13.5l.9-3.1z" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.reactButton}
+                        aria-label={t('Delete message')}
+                        title={t('Delete')}
+                        data-testid="group-chat-thread-delete"
+                        onClick={() => setDeletingMessage(one.index)}
+                      >
+                        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                          <path d="M3 4.5h10M6 4.5V3.2c0-.4.3-.7.7-.7h2.6c.4 0 .7.3.7.7v1.3M5 4.5l.5 8.2c0 .4.4.8.8.8h3.4c.4 0 .8-.4.8-.8L11 4.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </button>
+                    </span>
+                  )}
+                  {!one.deleted && editing?.index !== one.index && one.username !== me && (
+                    <span className={styles.threadReactAnchor} data-reaction-picker="">
+                      <button
+                        type="button"
+                        className={picking?.index === one.index ? styles.reactButtonOpen : styles.reactButton}
+                        aria-label={t('Add a reaction')}
+                        title={t('Add a reaction')}
+                        aria-expanded={picking?.index === one.index}
+                        data-testid="group-chat-thread-react"
+                        onClick={() => {
+                          setMoreOn(null);
+                          setPicking(picking?.index === one.index ? null : { index: one.index, more: false });
+                        }}
+                      >
+                        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                          <circle cx="7" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                          <path d="M4.9 9.9c.5.8 1.2 1.2 2.1 1.2s1.6-.4 2.1-1.2" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                          <circle cx="5.2" cy="7" r=".8" fill="currentColor" />
+                          <circle cx="8.8" cy="7" r=".8" fill="currentColor" />
+                          <path d="M13 1.5v4M11 3.5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                        </svg>
+                      </button>
+                      {group.mayModerate && (
+                        <button
+                          type="button"
+                          className={styles.reactButton}
+                          aria-label={t('Delete message')}
+                          title={t('Delete')}
+                          data-testid="group-chat-thread-delete"
+                          onClick={() => setDeletingMessage(one.index)}
+                        >
+                          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                            <path d="M3 4.5h10M6 4.5V3.2c0-.4.3-.7.7-.7h2.6c.4 0 .7.3.7.7v1.3M5 4.5l.5 8.2c0 .4.4.8.8.8h3.4c.4 0 .8-.4.8-.8L11 4.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </button>
+                      )}
+                      {picking?.index === one.index && (
+                        <ReactionPicker
+                          more={picking.more}
+                          onMore={() => setPicking({ index: one.index, more: true })}
+                          onPick={(emoji) => {
+                            const held = one.reactions.some((r) => r.emoji === emoji && r.kind === 'PERSON' && r.username === me);
+                            void react(one.index, emoji, !held);
+                          }}
+                        />
+                      )}
+                    </span>
+                  )}
                 </div>
                 {one.deleted ? (
                   <div className={styles.deletedMessage} data-testid="group-chat-deleted">{t('This message was deleted')}</div>
@@ -2862,85 +2938,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                       <div className={`${styles.markdownText} ${styles.threadText}`}><Markdown mentions={marks}>{one.content}</Markdown></div>
                     )}
                     <MessageFiles files={one.attachments ?? []} side="assistant" onOpen={setPreviewId} />
-                    <div className={styles.threadFooter}>
-                      <ReactionChips reactions={one.reactions} mine={one.username === me} me={me} onToggle={(emoji, on) => void react(one.index, emoji, on)} />
-                      {one.username === me && (
-                        <span className={styles.threadReactAnchor}>
-                          <button
-                            type="button"
-                            className={styles.reactButton}
-                            aria-label={t('Edit message')}
-                            title={t('Edit')}
-                            data-testid="group-chat-thread-edit"
-                            onClick={() => setEditing({ id: ++editSessionRef.current, index: one.index, text: one.content, saving: false })}
-                          >
-                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                              <path d="M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.6 12.6 2.5 13.5l.9-3.1z" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
-                            </svg>
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.reactButton}
-                            aria-label={t('Delete message')}
-                            title={t('Delete')}
-                            data-testid="group-chat-thread-delete"
-                            onClick={() => setDeletingMessage(one.index)}
-                          >
-                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                              <path d="M3 4.5h10M6 4.5V3.2c0-.4.3-.7.7-.7h2.6c.4 0 .7.3.7.7v1.3M5 4.5l.5 8.2c0 .4.4.8.8.8h3.4c.4 0 .8-.4.8-.8L11 4.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                          </button>
-                        </span>
-                      )}
-                      {one.username !== me && (
-                        <span className={styles.threadReactAnchor} data-reaction-picker="">
-                          <button
-                            type="button"
-                            className={picking?.index === one.index ? styles.reactButtonOpen : styles.reactButton}
-                            aria-label={t('Add a reaction')}
-                            title={t('Add a reaction')}
-                            aria-expanded={picking?.index === one.index}
-                            data-testid="group-chat-thread-react"
-                            onClick={() => {
-                              setMoreOn(null);
-                              setPicking(picking?.index === one.index ? null : { index: one.index, more: false });
-                            }}
-                          >
-                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                              <circle cx="7" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
-                              <path d="M4.9 9.9c.5.8 1.2 1.2 2.1 1.2s1.6-.4 2.1-1.2" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                              <circle cx="5.2" cy="7" r=".8" fill="currentColor" />
-                              <circle cx="8.8" cy="7" r=".8" fill="currentColor" />
-                              <path d="M13 1.5v4M11 3.5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                            </svg>
-                          </button>
-                          {group.mayModerate && (
-                            <button
-                              type="button"
-                              className={styles.reactButton}
-                              aria-label={t('Delete message')}
-                              title={t('Delete')}
-                              data-testid="group-chat-thread-delete"
-                              onClick={() => setDeletingMessage(one.index)}
-                            >
-                              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                                <path d="M3 4.5h10M6 4.5V3.2c0-.4.3-.7.7-.7h2.6c.4 0 .7.3.7.7v1.3M5 4.5l.5 8.2c0 .4.4.8.8.8h3.4c.4 0 .8-.4.8-.8L11 4.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
-                              </svg>
-                            </button>
-                          )}
-                          {picking?.index === one.index && (
-                            <ReactionPicker
-                              more={picking.more}
-                              onMore={() => setPicking({ index: one.index, more: true })}
-                              onPick={(emoji) => {
-                                const held = one.reactions.some((r) => r.emoji === emoji && r.kind === 'PERSON' && r.username === me);
-                                void react(one.index, emoji, !held);
-                              }}
-                            />
-                          )}
-                        </span>
-                      )}
-                    </div>
+                    {one.reactions.length > 0 && (
+                      <div className={styles.threadFooter}>
+                        <ReactionChips reactions={one.reactions} mine={one.username === me} me={me} onToggle={(emoji, on) => void react(one.index, emoji, on)} />
+                      </div>
+                    )}
                   </>
                 )}
               </div>
