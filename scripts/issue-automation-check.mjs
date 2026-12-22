@@ -21,7 +21,7 @@
  * at the end (the project, which holds issues, is archived).
  */
 import http from 'node:http';
-import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
+import { BASE, USER, WORKSPACE, open, record, finish } from './suite/harness.mjs';
 
 const { browser, page, graphql } = await open({ viewport: { width: 1600, height: 1200 } });
 const marker = `Zz${Date.now().toString(36).replace(/[0-9]/g, (d) => 'abcdefghij'[Number(d)]).toUpperCase().slice(-5)}`;
@@ -184,7 +184,7 @@ try {
   const hook = await waitFor('the request', async () => received.length > 0 && received[0]);
   record(hook !== null && hook.method === 'POST' && hook.url === '/hooks/release', `fires: the stub got POST /hooks/release (${hook?.method} ${hook?.url})`);
   record(hook?.authorization === `Bearer secret-${marker}`, "fires: the connection's credential went with it - and was never in the rule");
-  record(hook !== null && JSON.parse(hook.body).text === `Release ${marker} blocks was commented by alice`, `fires: the body is the template filled in (${hook?.body})`);
+  record(hook !== null && JSON.parse(hook.body).text === `Release ${marker} blocks was commented by ${USER}`, `fires: the body is the template filled in (${hook?.body})`);
 
   // ---- the history on the rule --------------------------------------------
   await page.getByTestId('automation-history-refresh').click();
