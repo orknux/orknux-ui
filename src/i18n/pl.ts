@@ -6236,6 +6236,7 @@ export const PL: Record<string, string> = {
   "Write as a query instead": "Zapisz jako zapytanie",
   "Use the builder instead": "Użyj kreatora",
   "THEN": "WTEDY",
+  "a query that reads": "poprawne zapytanie",
   "Close the editor": "Zamknij edytor",
   "Edited here": "Zmieniony tutaj",
   "Not valid JSON yet: {reason}": "To jeszcze nie jest poprawny JSON: {reason}",

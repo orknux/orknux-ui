@@ -157,7 +157,24 @@ let overflowHost: HTMLElement | null = null;
  * particular editor, and tearing it down while a widget is open is a flicker for no
  * gain.
  */
-export function overflowWidgetsNode(): HTMLElement {
+export function overflowWidgetsNode(within?: HTMLElement | null): HTMLElement {
+  /*
+   * An editor in a modal dialog has its widgets in the dialog: the dialog is in the browser's top layer, and
+   * nothing on the body can be drawn over it whatever its z-index says.
+   */
+  const dialog = within?.closest('dialog') ?? null;
+  if (dialog !== null) {
+    const held = dialog.querySelector<HTMLElement>(':scope > .monaco-overflow-widgets');
+    if (held !== null) return held;
+    const made = document.createElement('div');
+    made.className = 'monaco-editor monaco-overflow-widgets';
+    made.style.position = 'absolute';
+    made.style.top = '0';
+    made.style.left = '0';
+    made.style.zIndex = '60';
+    dialog.appendChild(made);
+    return made;
+  }
   if (overflowHost === null) {
     overflowHost = document.createElement('div');
     overflowHost.className = 'monaco-editor monaco-overflow-widgets';

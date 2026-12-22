@@ -1504,7 +1504,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     over.style.width = `${box.clientWidth}px`;
     over.style.height = `${box.clientHeight}px`;
     over.scrollTop = box.scrollTop;
-  }, [threadDraft, threadNames, thread]);
+  }, [threadDraft, threadNames, thread, threadBoxes.parts]);
 
   // The field grows a line at a time, as the one-to-one composer does, up to a third of the window.
   useLayoutEffect(() => {
@@ -1547,7 +1547,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     if (over.scrollHeight > box.clientHeight) box.style.height = `${Math.min(over.scrollHeight, most)}px`;
     over.style.height = `${box.clientHeight}px`;
     over.scrollTop = box.scrollTop;
-  }, [ghost, draft, overlaid]);
+  }, [ghost, draft, overlaid, codeBoxes.parts]);
 
   /**
    * Uploads what was picked, pasted or dropped and keeps it beside the message being written - as a chat's

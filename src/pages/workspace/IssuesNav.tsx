@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { fetchIssueBoards } from '../../api/boards';
 import type { IssueBoard } from '../../api/boards';
@@ -9,6 +9,7 @@ import { t } from '../../i18n';
 import { isModuleOff } from '../../navigation';
 import { useModulesOff } from '../../session/modules';
 import styles from './IssuesNav.module.css';
+import { NewBoardDialog } from './NewBoardDialog';
 
 /** What a move inside the tracker carries, so the page arriving draws without its entrance. */
 export const WITHIN_ISSUES = { withinIssues: true };
@@ -59,6 +60,8 @@ export const BOARDS_CHANGED = 'orknux:boards-changed';
 
 export function IssuesNav({ workspaceId, current, projects }: IssuesNavProps) {
   const location = useLocation();
+  const navigate = useNavigate();
+  const [making, setMaking] = useState(false);
   const modulesOff = useModulesOff();
   const boardsOff = modulesOff !== null && isModuleOff('workspace.boards', modulesOff);
   const [read, setRead] = useState<IssueProject[] | null>(() => rememberedProjects(workspaceId));
@@ -116,8 +119,18 @@ export function IssuesNav({ workspaceId, current, projects }: IssuesNavProps) {
             );
           })}
           {/* The way to a first board, now that a project has no Board tab to make one from (alice #974). */}
-          <Link to={`${base}/boards?new=1`} state={WITHIN_ISSUES} className={styles.add} data-testid="issues-nav-board-new">{t('+ New board')}</Link>
+          <button type="button" className={styles.add} onClick={() => setMaking(true)} data-testid="issues-nav-board-new">{t('+ New board')}</button>
         </>
+      )}
+      {making && (
+        <NewBoardDialog workspaceId={workspaceId} projects={shown}
+          projectId={shown.find((one) => one.id === current)?.id ?? shownBoards.find((one) => one.id === activeBoard)?.projectId ?? null}
+          onClose={() => setMaking(false)}
+          onMade={(made) => {
+            setMaking(false);
+            window.dispatchEvent(new Event(BOARDS_CHANGED));
+            navigate(`${base}/boards?board=${encodeURIComponent(made.id)}`, { state: WITHIN_ISSUES });
+          }} />
       )}
     </nav>
   );

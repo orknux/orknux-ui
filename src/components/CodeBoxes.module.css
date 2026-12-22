@@ -6,6 +6,20 @@
   flex-wrap: wrap;
 }
 
+/*
+ * What follows a block is a line of the message like the ones before it: from the box's own edge and as wide as it
+ * is, with the buttons in a row of their own under it, as Slack has it. Beside the + it started a button's width in,
+ * under a block that starts at the edge (alice #1281).
+ */
+:global([data-composer-box]):has(> .boxes) > textarea {
+  flex: 1 0 100%;
+  order: -1;
+}
+
+:global([data-composer-box]):has(> .boxes) > textarea + * {
+  margin-left: auto;
+}
+
 .boxes {
   flex: 1 0 100%;
   order: -2;
@@ -43,6 +57,7 @@
 }
 
 .code {
+  position: relative;
   box-sizing: border-box;
   min-width: 0;
   border: 1px solid var(--color-border);
@@ -51,17 +66,37 @@
   overflow: hidden;
 }
 
+/*
+ * The language and the ×, in the block's corner and only while it is pointed at or they are in use: a block is its
+ * code, as Slack's is, and not a form with a heading (alice #1281). A language that was given stays, small.
+ */
 .head {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  z-index: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 2px var(--space-8) 2px var(--space-12);
-  border-bottom: 1px solid var(--color-border);
+  gap: var(--space-4);
+  padding: 4px var(--space-8);
+  border-radius: var(--radius-8);
+  background: var(--color-surface);
+}
+
+.head > * {
+  opacity: 0;
+}
+
+.code:hover .head > *,
+.head:focus-within > *,
+.language:not(:placeholder-shown) {
+  opacity: 1;
 }
 
 .language {
-  width: 14ch;
-  min-width: 0;
+  field-sizing: content;
+  min-width: 2ch;
+  max-width: 14ch;
   padding: 2px 0;
   border: 0;
   background: transparent;
@@ -104,6 +139,13 @@
   resize: none;
   overflow: auto;
   outline: none;
+}
+
+/* Nothing to point with: they are there. */
+@media (hover: none) {
+  .head > * {
+    opacity: 1;
+  }
 }
 
 /* 16px, or a phone zooms the page in when a field takes the caret, and leaves it there. */

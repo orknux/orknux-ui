@@ -54,22 +54,50 @@ try {
   const after = new URL(page.url());
   record(copy !== undefined && after.pathname.endsWith('/issues/boards') && after.searchParams.get('board') === copy.id, `and opens on its own (${after.pathname}${after.search})`);
 
-  // ---- + New board from the menu: the way to a board now that projects have no Board tab (alice #974) ----
-  await page.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
+  // ---- + New board from the menu: a window over the page, the board still there behind it (alice #974, #1283) ----
+  await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/boards?board=${board.id}`, { waitUntil: 'domcontentloaded' });
+  const card = page.locator(`[data-board-card="${issue.number}"]`);
+  await card.waitFor({ timeout: 20_000 });
   const add = page.getByTestId('issues-nav-board-new');
-  await add.waitFor({ timeout: 15_000 }).catch(() => undefined);
+  const windowed = page.locator('dialog[open][data-testid="board-editor"]');
   record((await add.count()) === 1, 'the menu has + New board under Boards');
-  await add.click().catch(() => undefined);
-  const editorOpen = await page.getByTestId('board-editor').waitFor({ timeout: 15_000 }).then(() => true, () => false);
-  record(editorOpen, 'it opens a new board to name');
-  if (editorOpen) {
-    await page.locator('#board-name').fill(`${marker} from the menu`);
-    await page.getByTestId('board-save').click();
-    await page.getByTestId('board-columns').waitFor({ timeout: 15_000 }).catch(() => undefined);
-    const fresh = (await graphql('query($w: ID!) { issueBoards(workspaceId: $w) { id name } }', { w: WORKSPACE })).issueBoards.find((one) => one.name === `${marker} from the menu`);
+  await add.click();
+  record(await windowed.waitFor({ timeout: 15_000 }).then(() => true, () => false), 'it opens a window to make one in');
+  record(await card.isVisible() && new URL(page.url()).searchParams.get('board') === board.id, 'and the board that was open stays open behind it');
+  // What the query completes with is drawn over the window, not under it.
+  await windowed.locator('.view-lines').first().click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('sta');
+  const offered = page.locator('.suggest-widget.visible .monaco-list-row').first();
+  await offered.waitFor({ timeout: 8_000 }).catch(() => undefined);
+  const over = await offered.evaluate((row) => { const box = row.getBoundingClientRect(); return row.contains(document.elementFromPoint(box.left + 20, box.top + box.height / 2)); }).catch(() => false);
+  record(over, 'the query suggests as it is typed, over the window');
+  await page.screenshot({ path: shot('board-new-window.png') });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  record((await windowed.count()) === 1, 'Escape puts the suggestions away and leaves the window');
+  await windowed.getByRole('button', { name: 'Cancel' }).click();
+  record((await windowed.count()) === 0 && await card.isVisible(), 'Cancel is back on the board');
+  for (const [from, press] of [['the menu', add], ['the board page', page.getByTestId('board-new')]]) {
+    const name = `${marker} from ${from}`;
+    await press.click();
+    await windowed.waitFor({ timeout: 15_000 });
+    record(await page.getByTestId('board-save').isDisabled(), `from ${from}: a board needs a name`);
+    await page.locator('#board-name').fill(name);
+    await page.locator('#board-name').press('Enter');
+    await windowed.waitFor({ state: 'detached', timeout: 15_000 }).catch(() => undefined);
+    const fresh = (await graphql('query($w: ID!) { issueBoards(workspaceId: $w) { id name } }', { w: WORKSPACE })).issueBoards.find((one) => one.name === name);
     if (fresh !== undefined) made.boards.push(fresh.id);
-    record(fresh !== undefined && (await page.locator(`[data-issues-nav-board="${fresh.id}"]`).count()) === 1, 'saved, it is listed under Boards at once');
+    await page.locator(`[data-issues-nav-board="${fresh?.id}"][aria-current="page"]`).waitFor({ timeout: 15_000 }).catch(() => undefined);
+    record(fresh !== undefined && new URL(page.url()).searchParams.get('board') === fresh.id && (await page.locator(`[data-issues-nav-board="${fresh.id}"]`).count()) === 1
+      && await page.locator(`[data-board-tab="${fresh.id}"][aria-selected="true"]`).waitFor({ timeout: 10_000 }).then(() => true, () => false), `from ${from}: saved, it is listed under Boards at once and open`);
   }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('board-new').click();
+  await windowed.waitFor({ timeout: 15_000 });
+  const place = await windowed.boundingBox();
+  record(place !== null && place.x >= 0 && place.x + place.width <= 390, `and it fits a phone (${JSON.stringify(place)})`);
+  await page.screenshot({ path: shot('board-new-window-phone.png') });
 } catch (cause) {
   record(false, `the check stopped: ${cause?.message ?? cause}`);
 } finally {

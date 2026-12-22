@@ -9,7 +9,6 @@ import { createPortal } from 'react-dom';
 
 import {
   checkIssueQuery,
-  createIssueBoard,
   deleteIssueBoard,
   fetchIssueBoard,
   fetchIssueBoardDefinition,
@@ -51,6 +50,7 @@ import { Loader } from '../../components/Loader';
 import { t, tf } from '../../i18n';
 import { ReportExport } from '../admin/reportParts';
 import { BOARDS_CHANGED } from './IssuesNav';
+import { NewBoardDialog } from './NewBoardDialog';
 import { Select } from '../../components/Select';
 import styles from './ProjectBoard.module.css';
 import { AutoRefresh } from '../../components/AutoRefresh';
@@ -70,7 +70,6 @@ export interface ProjectBoardProps {
 }
 
 /** What a new board starts with: everything not done, newest first - a board somebody can read straight away. */
-const STARTING_QUERY = 'ORDER BY updated DESC';
 
 /** An exported board's headings, in the order the server writes a row, in the page's language. */
 const exportColumns = () => [t('Number'), t('Title'), t('Type'), t('Status'), t('Assignee'), t('Reporter'), t('Labels'), t('Created'), t('Updated'), t('URL')];
@@ -188,7 +187,9 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
   const boardsChanged = () => window.dispatchEvent(new Event(BOARDS_CHANGED));
   const [boards, setBoards] = useState<IssueBoard[] | null>(null);
   const [drawn, setDrawn] = useState<IssueBoardDrawn | null>(null);
-  const [editing, setEditing] = useState<{ id: string | null; name: string; query: string; projectId: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; name: string; query: string; projectId: string } | null>(null);
+  /** A new board being made, in a window over this one. */
+  const [making, setMaking] = useState(false);
   const [check, setCheck] = useState<IssueQueryCheck | null>(null);
   const [error, setError] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -317,9 +318,8 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
   }
 
   function startNew() {
-    setCheck(null);
-    setError(null);
-    setEditing({ id: null, name: '', query: STARTING_QUERY, projectId: project.id });
+    setEditing(null);
+    setMaking(true);
   }
 
   const loadBoards = useCallback(async () => {
@@ -327,6 +327,13 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
     setBoards(held);
     return held;
   }, [workspaceId, project.id]);
+
+  // One made from the menu is this page's to list as well.
+  useEffect(() => {
+    const read = () => void loadBoards();
+    window.addEventListener(BOARDS_CHANGED, read);
+    return () => window.removeEventListener(BOARDS_CHANGED, read);
+  }, [loadBoards]);
 
   const loadBoard = useCallback(async (id: string): Promise<IssueBoardDrawn | null> => {
     setError(null);
@@ -426,9 +433,7 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
     if (editing === null) return;
     setError(null);
     try {
-      const saved = editing.id === null
-        ? await createIssueBoard(workspaceId, editing.name, editing.query, project.id)
-        : await updateIssueBoard(editing.id, editing.name, editing.query, editing.projectId);
+      const saved = await updateIssueBoard(editing.id, editing.name, editing.query, editing.projectId);
       setEditing(null);
       if (saved.projectId !== null && saved.projectId !== project.id) {
         boardsChanged();
@@ -823,8 +828,7 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
     };
   }, [openNumber]);
 
-  const settingsOpen = editing !== null && editing.id !== null;
-  const heading = editing !== null && editing.id === null ? t('New board') : board?.name ?? t('Boards');
+  const settingsOpen = editing !== null;
 
   return (
     <div className={openNumber === null ? styles.boardRow : `${styles.boardRow} ${styles.layoutWithPanel}`} ref={rowRef}>
@@ -833,8 +837,8 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
         <header className={styles.header}>
           <div className={styles.boardList} role="tablist" aria-label={t('Boards')} data-testid="board-list">
             {(boards ?? []).map((one) => (
-              <button key={one.id} type="button" role="tab" aria-selected={chosen === one.id && !(editing !== null && editing.id === null)}
-                className={chosen === one.id && !(editing !== null && editing.id === null) ? styles.boardTabOn : styles.boardTab}
+              <button key={one.id} type="button" role="tab" aria-selected={chosen === one.id}
+                className={chosen === one.id ? styles.boardTabOn : styles.boardTab}
                 data-board-tab={one.id} title={one.name}
                 onClick={() => { setEditing(null); openBoard(one.id); }}>{one.name}</button>
             ))}
@@ -855,7 +859,7 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
               }}
             />
           </div>
-          {board !== null && drawn !== null && !(editing !== null && editing.id === null) && (
+          {board !== null && drawn !== null && (
             <div className={styles.headerActions}>
               <span className={styles.searchGroup}>
                 <input
@@ -909,8 +913,7 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
           )}
         </header>
 
-        {editing !== null && editing.id === null && <h2 className={styles.title} data-testid="board-title">{heading}</h2>}
-        {board !== null && !(editing !== null && editing.id === null) && <h2 className={styles.title} data-testid="board-title">{board.name}</h2>}
+        {board !== null && <h2 className={styles.title} data-testid="board-title">{board.name}</h2>}
         </div>
 
         {editing !== null && (
@@ -918,7 +921,7 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
             <label className={styles.label} htmlFor="board-name">{t('Name')}</label>
             <input id="board-name" className={styles.input} value={editing.name} placeholder={t('My work')}
               onChange={(event) => setEditing({ ...editing, name: event.target.value })} />
-            {editing.id !== null && projects.length > 1 && (
+            {projects.length > 1 && (
               <>
                 <label className={styles.label} htmlFor="board-project">{t('Project')}</label>
                 <Select id="board-project" className={styles.input} value={editing.projectId}
@@ -935,7 +938,7 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
                 {t('Written the way Jira’s JQL is. Fields: status, type, labels, assignee, reporter, text, title, number, created, updated, commented. Operators: = != ~ in, not in, is EMPTY, < <= > >=. Optional leading WHERE; combine with AND, OR, NOT and brackets; ORDER BY sorts. Dates: 2026-12-01, -7d, startOfWeek(). Examples: status in (Open, "In progress") AND assignee = currentUser() · labels = p1 ORDER BY updated DESC · text ~ login AND created >= -14d')}
               </FieldHint>
             </span>
-            <IssueQueryEditor key={editing.id ?? 'new'} initial={editing.query} vocabulary={vocabulary}
+            <IssueQueryEditor key={editing.id} initial={editing.query} vocabulary={vocabulary}
               onChange={(query) => setEditing((was) => (was === null ? was : { ...was, query }))}
               errorAt={check !== null && !check.valid ? { position: check.position ?? 0, message: check.message ?? '' } : null} />
             <p className={check !== null && !check.valid ? styles.checkBad : styles.checkGood} data-testid="board-query-check" role="status">
@@ -947,12 +950,18 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
               <button type="button" className={styles.create} disabled={editing.name.trim() === '' || (check !== null && !check.valid)}
                 onClick={() => void save()} data-testid="board-save">{t('Save board')}</button>
               <button type="button" className={styles.secondary} onClick={() => setEditing(null)}>{t('Cancel')}</button>
-              {editing.id !== null && board !== null && (
+              {board !== null && (
                 <button type="button" className={styles.danger} onClick={() => { setEditing(null); void remove(board); }}
                   data-testid="board-remove">{t('Remove board')}</button>
               )}
             </div>
           </div>
+        )}
+
+        {making && (
+          <NewBoardDialog workspaceId={workspaceId} projects={[project]} projectId={project.id}
+            onClose={() => setMaking(false)}
+            onMade={(made) => { setMaking(false); boardsChanged(); openBoard(made.id); }} />
         )}
 
         {error !== null && <p className={styles.error} role="alert">{error}</p>}
@@ -977,7 +986,7 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
           <Loader />
         ) : boards.length === 0 && editing === null ? (
           <p className={styles.empty}>{t('No boards in this project yet. A board is a query over its issues - make one with + New board.')}</p>
-        ) : editing !== null && editing.id === null ? null : board !== null && drawn !== null ? (
+        ) : board !== null && drawn !== null ? (
           <>
             <div className={styles.columns} data-testid="board-columns"
               onDragOver={(event) => {

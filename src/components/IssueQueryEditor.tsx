@@ -196,7 +196,7 @@ export function IssueQueryEditor({ initial, onChange, vocabulary, ariaLabel = t(
       suggestOnTriggerCharacters: true,
       wordBasedSuggestions: 'off',
       fixedOverflowWidgets: true,
-      overflowWidgetsDomNode: overflowWidgetsNode(),
+      overflowWidgetsDomNode: overflowWidgetsNode(host.current),
     });
     editor.current = created;
     const model = created.getModel();

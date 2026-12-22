@@ -4215,7 +4215,7 @@ ${named}`;
     over.scrollTop = box.scrollTop;
     // fitComposer reads only refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ghost, draft, commandMarked, codeMarked]);
+  }, [ghost, draft, commandMarked, codeMarked, codeBoxes.parts]);
 
   /*
    * The row the arrows reached, kept in sight. The menus scroll past eight or

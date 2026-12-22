@@ -49,6 +49,25 @@ async function write(where, input) {
   await page.keyboard.press('ArrowDown');
   record(await page.locator(input).evaluate((one) => document.activeElement === one), `${where}: down from its last line is back in the message`);
   await page.keyboard.type('what is wrong?');
+  // As Slack has it (alice #1281): what follows starts at the block's own edge and is as wide, its buttons under it.
+  const laid = await page.evaluate((field) => {
+    const box = (one) => one.getBoundingClientRect();
+    const line = document.querySelector(field);
+    const form = line.closest('[data-composer-box]');
+    const buttons = [...form.querySelectorAll(':scope > button, :scope > div > button')].filter((one) => box(one).width > 0 && one.closest('[data-code-boxes]') === null).map(box);
+    const code = box(form.querySelector('[data-testid="code-box"]'));
+    const text = form.querySelector('[data-testid="code-box-text"]');
+    const send = buttons.reduce((far, one) => (one.right > far.right ? one : far));
+    return { left: Math.round(box(line).left - code.left), right: Math.round(box(line).right - code.right), under: buttons.every((one) => one.top >= box(line).bottom), buttons: buttons.length,
+      send: Math.round(send.right - code.right), heading: Math.round(box(text).top - code.top), close: getComputedStyle(form.querySelector('[data-testid="code-box-remove"]')).opacity };
+  }, input);
+  record(laid.left === 0 && Math.abs(laid.right) <= 1, `${where}: the words after the code start and end where it does (${JSON.stringify(laid)})`);
+  record(laid.under && laid.buttons >= 2 && Math.abs(laid.send) <= 1, `${where}: the buttons are in a row under them, Send at the right edge`);
+  record(laid.heading <= 2 && laid.close === '0', `${where}: the code has no heading over it, and no × until it is pointed at`);
+  await box.hover();
+  await page.waitForTimeout(200);
+  record((await box.getByTestId('code-box-remove').evaluate((one) => getComputedStyle(one).opacity)) === '1', `${where}: pointed at, the × is there`);
+  await page.screenshot({ path: shot(`code-box-${where}-after.png`) });
 }
 const SENT = `look at ${marker}\n\`\`\`kotlin\nfun main() {\n    println("hi")\n}\n\`\`\`\nwhat is wrong?`;
 
