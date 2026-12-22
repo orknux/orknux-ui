@@ -93,6 +93,21 @@ try {
   const opened = await page.locator('[data-testid="group-chat-thread-message"]').allInnerTexts();
   record(opened.length === 1 && /what do we ship\?/.test(opened[0]), `the panel opens on the message the thread is of (${JSON.stringify(opened)})`);
 
+  /* ------------------------------------------------ typing & deleting in a long thread reply (#113, #114) */
+  {
+    const box = page.locator('[data-testid="group-chat-thread-input"]');
+    const seed = 'word '.repeat(70).trim();
+    await box.fill(seed);
+    await box.focus();
+    const t0 = Date.now();
+    await page.keyboard.type(' trailing text for perf check', { delay: 0 });
+    for (let i = 0; i < 29; i++) await page.keyboard.press('Backspace');
+    const elapsed = Date.now() - t0;
+    const after = await box.inputValue();
+    record(after === seed && elapsed < 3000, `typing and deleting in a long thread reply stays accurate and responsive (${elapsed}ms)`);
+    await box.fill('');
+  }
+
   /* ------------------------------------------------ a reply goes in the panel, not the channel */
   await page.fill('[data-testid="group-chat-thread-input"]', 'the parser');
   await page.click('[data-testid="group-chat-thread-send"]');
@@ -183,6 +198,15 @@ try {
       const panel = document.querySelector('[data-testid="group-chat-thread"]');
       const spilled = [...document.querySelectorAll('[data-testid="group-chat-thread-message"]')]
         .filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.getAttribute('data-index'));
+      // Consecutive replies without reactions: vertical gap from one reply's last text line to the next reply's author line (#121).
+      const replies = [...document.querySelectorAll('[data-testid="group-chat-thread-message"]:not([data-root="true"])')];
+      const gaps = [];
+      for (let i = 0; i < replies.length - 1; i++) {
+        if (replies[i].querySelector('[data-testid="group-chat-reaction"]')) continue;
+        const text = replies[i].querySelector('p:last-of-type')?.getBoundingClientRect();
+        const nextByline = replies[i + 1].firstElementChild?.getBoundingClientRect();
+        if (text && nextByline) gaps.push(Math.round(nextByline.top - text.bottom));
+      }
       return {
         vw: document.documentElement.clientWidth,
         vh: window.innerHeight,
@@ -193,6 +217,7 @@ try {
         send: box(document.querySelector('[data-testid="group-chat-thread-send"]')),
         input: box(document.querySelector('[data-testid="group-chat-thread-input"]')),
         spilled,
+        gaps,
       };
     });
     const inside = (inner, outer) => inner !== null && outer !== null && inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
@@ -209,6 +234,7 @@ try {
     record(inside(m.close, m.panel) && inside(m.send, m.panel) && inside(m.input, m.panel), `${at} Close, the box and Send are inside the panel`);
     record(m.input !== null && m.send !== null && m.input.right <= m.send.left + 0.5, `${at} the box ends before Send begins`);
     record(m.spilled.length === 0, `${at} no message in the panel runs past its edge (${JSON.stringify(m.spilled)})`);
+    record(m.gaps.length >= 2 && m.gaps.every((g) => g >= 8 && g <= 24), `${at} consecutive thread replies sit densely without ~50px gaps (${JSON.stringify(m.gaps)})`);
 
     // The reactions to choose from, under the thread's last message: all of them inside the list, not cut off by its edges (alice #1138).
     const last = page.locator(`[data-testid="group-chat-thread-message"][data-index="${lastWord.index}"]`);
@@ -235,6 +261,74 @@ try {
   const linked = await page.waitForSelector(`[data-testid="group-chat-thread"] [data-testid="group-chat-thread-message"][data-index="${fromMate.index}"]`, { timeout: 15_000 })
     .then(() => true, () => false);
   record(linked, 'a link to a reply - as the bell gives - opens the thread it is in, at that reply');
+
+  /* ------------------------------------------------ closing and reopening a thread preserves unsent draft + code blocks (#113, #114) */
+  {
+    const tInput = page.locator('[data-testid="group-chat-thread-input"]');
+    await tInput.click();
+    await tInput.fill('');
+    await page.keyboard.type('```ts');
+    await page.keyboard.press('Enter');
+    const codeField = page.locator('[data-testid="group-chat-thread"] [data-testid="code-box-text"]').first();
+    const openedBox = await codeField.waitFor({ timeout: 5_000 }).then(() => true, () => false);
+    record(openedBox, 'typing a code fence in the thread composer opens a code block');
+    if (openedBox) {
+      await codeField.fill('const kept = 42;');
+      await tInput.click();
+      await tInput.fill('still drafting after close');
+      await page.locator('[data-testid="group-chat-thread-close"]').click();
+      await page.locator('[data-testid="group-chat-thread"]').waitFor({ state: 'detached', timeout: 5_000 });
+      // Reopen the thread via its reply link
+      await page.locator('[data-testid="group-chat-thread-link"]').first().click();
+      await page.locator('[data-testid="group-chat-thread"]').waitFor({ timeout: 5_000 });
+      const keptDraft = await page.locator('[data-testid="group-chat-thread-input"]').inputValue();
+      const keptCode = await page.locator('[data-testid="group-chat-thread"] [data-testid="code-box-text"]').first().inputValue().catch(() => '');
+      record(
+        keptDraft === 'still drafting after close' && keptCode === 'const kept = 42;',
+        `closing and reopening the thread preserves unsent draft and code blocks (draft=${JSON.stringify(keptDraft)}, code=${JSON.stringify(keptCode)})`,
+      );
+
+      // Delayed in-flight send: closing and reopening while pending must block duplicate submit and clear draft on completion.
+      let delayedSends = 0;
+      const delayRoute = async (route) => {
+        const post = route.request().postData() ?? '';
+        if (post.includes('sendGroupChatMessage')) {
+          delayedSends += 1;
+          await new Promise((r) => setTimeout(r, 700));
+        }
+        await route.continue();
+      };
+      await page.route('**/graphql', delayRoute);
+      const countBefore = await page.locator('[data-testid="group-chat-thread-message"]').count();
+      await page.locator('[data-testid="group-chat-thread-send"]').click();
+      await page.waitForTimeout(100);
+      await page.locator('[data-testid="group-chat-thread-close"]').click();
+      await page.locator('[data-testid="group-chat-thread"]').waitFor({ state: 'detached', timeout: 5_000 });
+      await page.locator('[data-testid="group-chat-thread-link"]').first().click();
+      await page.locator('[data-testid="group-chat-thread"]').waitFor({ timeout: 5_000 });
+      const sendDisabledWhileInFlight = await page.locator('[data-testid="group-chat-thread-send"]').isDisabled();
+      record(sendDisabledWhileInFlight, 'reopening a thread while a reply is in flight keeps Send disabled to block duplicate submission');
+      await page.waitForFunction(
+        (want) => document.querySelectorAll('[data-testid="group-chat-thread-message"]').length === want,
+        countBefore + 1,
+        { timeout: 10_000 },
+      );
+      await page.unroute('**/graphql', delayRoute);
+      await page.waitForTimeout(150);
+      const afterSendDraft = await page.locator('[data-testid="group-chat-thread-input"]').inputValue();
+      const afterSendBoxes = await page.locator('[data-testid="group-chat-thread"] [data-testid="code-box-text"]').count();
+      await page.locator('[data-testid="group-chat-thread-close"]').click();
+      await page.locator('[data-testid="group-chat-thread"]').waitFor({ state: 'detached', timeout: 5_000 });
+      await page.locator('[data-testid="group-chat-thread-link"]').first().click();
+      await page.locator('[data-testid="group-chat-thread"]').waitFor({ timeout: 5_000 });
+      const reopenDraft = await page.locator('[data-testid="group-chat-thread-input"]').inputValue();
+      const reopenBoxes = await page.locator('[data-testid="group-chat-thread"] [data-testid="code-box-text"]').count();
+      record(
+        delayedSends === 1 && afterSendDraft === '' && afterSendBoxes === 0 && reopenDraft === '' && reopenBoxes === 0,
+        `in-flight send delivers once and clears cached draft + code blocks (sends=${delayedSends}, draft=${JSON.stringify(afterSendDraft)}/${JSON.stringify(reopenDraft)}, boxes=${afterSendBoxes}/${reopenBoxes})`,
+      );
+    }
+  }
 
   /* ------------------------------------------------ a direct conversation has none */
   {

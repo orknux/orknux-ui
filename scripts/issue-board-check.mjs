@@ -8,9 +8,9 @@
  *   query - the editor says how many issues a query finds, and what is wrong
  *           with one that names a status the workspace has not got
  *   move  - a card dragged to another column is that issue in that status
- *   add   - + Add issue on a column files a new issue in that status, moves an
- *           existing issue into it, and says when an added issue does not match
- *           the board's query
+ *   add   - + Add issue sits at the top of the column, above its cards; it files
+ *           a new issue in that status, moves an existing issue into it, and
+ *           says when an added issue does not match the board's query
  *   menu  - the board lives in its project: the project's Board tab lists its
  *           boards with + New board there, and the tracker's menu (All issues,
  *           the projects) has no boards section
@@ -73,6 +73,15 @@ try {
     record((await statusOf()) === target, `move: dragged to ${target}, the issue is in ${await statusOf()}`);
     const movedCard = page.locator(`[data-board-column="${target}"] [data-board-card="${createIssue.number}"]`);
     record((await movedCard.count()) === 1, 'move: and the card is in that column');
+    // The + Add issue button sits at the top of the column: above its cards (#101).
+    const buttonFirst = await page
+      .locator(`[data-board-column="${target}"]`)
+      .evaluate((column) => {
+        const button = column.querySelector('[data-column-add-issue]');
+        const cards = column.querySelector('[data-board-cards]');
+        return button !== null && cards !== null && Boolean(button.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING);
+      });
+    record(buttonFirst, "add: the + Add issue button sits above the column's cards");
     if (assignee !== null) {
       record(
         (await movedCard.locator('[data-board-card-assignee]').innerText().catch(() => '')).includes(assignee.name),
