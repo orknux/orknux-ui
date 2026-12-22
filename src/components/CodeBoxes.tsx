@@ -22,6 +22,8 @@ export interface CodeBoxesState {
   /** The message as it is sent, with [draft] - what the message box holds - at its end. */
   compose: (draft: string) => string;
   clear: () => void;
+  /** Replaces the current blocks (e.g. when syncing after an in-flight send completes). */
+  replace: (next: CodePart[]) => void;
   /** Takes a change of the message box that finished typing a fence, and opens a block instead; false for any other. */
   typed: (event: ChangeEvent<HTMLTextAreaElement>) => boolean;
   /** Takes a paste that is code; false for any other. */
@@ -99,6 +101,10 @@ export function useCodeBoxes(
     filled: partsFilled(parts),
     compose: (tail) => composeParts(parts, tail),
     clear: () => setParts((held) => (held.length === 0 ? held : [])),
+    replace: (next) => {
+      serial.current = next.reduce((highest, one) => Math.max(highest, one.id), serial.current);
+      setParts(next);
+    },
     typed: (event) => {
       const native = event.nativeEvent as InputEvent;
       if (native.inputType !== 'insertText' || native.data !== '`') return false;

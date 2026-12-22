@@ -827,6 +827,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const codeBoxes = useCodeBoxes(draft, setDraft, composer);
   /** Unsent thread reply text and code blocks held in a ref so closing/reopening a thread keeps the draft without re-rendering the channel (#113, #114). */
   const threadDraftCache = useRef<{ groupId: string; draft: string; parts: CodePart[] }>({ groupId: '', draft: '', parts: [] });
+  /** In-flight thread send state held in the parent so closing/reopening while sending blocks duplicate submits and clears the sent draft on completion. */
+  const [threadSending, setThreadSending] = useState(false);
+  const threadSendingRef = useRef(false);
+  /** Bumped when an in-flight thread send clears the cached draft, so a mounted/reopened ThreadComposer syncs its state. */
+  const [threadDraftVersion, setThreadDraftVersion] = useState(0);
   /** Where the caret goes once the text a mention was put into is drawn. */
   const caretAfter = useRef<number | null>(null);
 
@@ -911,6 +916,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setThread(null);
     codeBoxes.clear();
     threadDraftCache.current = { groupId, draft: '', parts: [] };
+    threadSendingRef.current = false;
+    setThreadSending(false);
     let live = true;
     Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
       .then(([held, said, notices]) => {
@@ -1566,16 +1573,39 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     }
   }
 
-  const onThreadSent = useCallback(
-    (said: GroupChatMessage, sentIds: string[]) => {
-      if (sentIds.length > 0) {
-        setThreadAttached((now) => now.filter((one) => !sentIds.includes(one.id)));
+  const sendThreadReply = useCallback(
+    async (text: string, typed: string, sentParts: CodePart[], going: Attachment[], targetThread: number) => {
+      if (threadSendingRef.current) return;
+      const targetGroupId = groupId;
+      threadSendingRef.current = true;
+      setThreadSending(true);
+      setError(null);
+      try {
+        const sentIds = going.map((one) => one.id);
+        const said = await sendGroupChatMessage(targetGroupId, text, null, sentIds, targetThread);
+        const cached = threadDraftCache.current;
+        if (cached.groupId === targetGroupId) {
+          const nextDraft = cached.draft.trim() === typed ? '' : cached.draft;
+          const nextParts = cached.parts === sentParts ? [] : cached.parts;
+          if (nextDraft !== cached.draft || nextParts !== cached.parts) {
+            threadDraftCache.current = { groupId: targetGroupId, draft: nextDraft, parts: nextParts };
+            setThreadDraftVersion((v) => v + 1);
+          }
+        }
+        if (sentIds.length > 0) {
+          setThreadAttached((now) => now.filter((one) => !sentIds.includes(one.id)));
+        }
+        pinThreadToEnd.current();
+        setMessages((held) => withMessage(held, said));
+        onChangedRef.current();
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : t('Could not send that.'));
+      } finally {
+        threadSendingRef.current = false;
+        setThreadSending(false);
       }
-      pinThreadToEnd.current();
-      setMessages((held) => withMessage(held, said));
-      onChangedRef.current();
     },
-    [],
+    [groupId],
   );
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
@@ -2640,14 +2670,15 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           attachmentsAllowed={attachmentsAllowed}
           attached={threadAttached}
           uploading={threadUploading}
+          sending={threadSending}
           draftCache={threadDraftCache}
+          draftVersion={threadDraftVersion}
           inputRef={threadInput}
           filesRef={threadFilesRef}
           onPreview={setPreviewId}
           onRemoveAttachment={unattach}
           onFiles={(files) => void handleFiles(files, true)}
-          onSent={onThreadSent}
-          onError={setError}
+          onSend={sendThreadReply}
           onClose={() => setThread(null)}
         />
       </aside>
@@ -3199,14 +3230,15 @@ const ThreadComposer = memo(function ThreadComposer({
   attachmentsAllowed,
   attached,
   uploading,
+  sending,
   draftCache,
+  draftVersion,
   inputRef,
   filesRef,
   onPreview,
   onRemoveAttachment,
   onFiles,
-  onSent,
-  onError,
+  onSend,
   onClose,
 }: {
   groupId: string;
@@ -3218,18 +3250,18 @@ const ThreadComposer = memo(function ThreadComposer({
   attachmentsAllowed: boolean;
   attached: Attachment[];
   uploading: UploadingFile[];
+  sending: boolean;
   draftCache: RefObject<{ groupId: string; draft: string; parts: CodePart[] }>;
+  draftVersion: number;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   filesRef: RefObject<HTMLInputElement | null>;
   onPreview: (id: string) => void;
   onRemoveAttachment: (file: Attachment) => void;
   onFiles: (files: FileList | File[] | null) => void;
-  onSent: (said: GroupChatMessage, sentIds: string[]) => void;
-  onError: (message: string | null) => void;
+  onSend: (text: string, typed: string, sentParts: CodePart[], going: Attachment[], targetThread: number) => Promise<void>;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState(() => (draftCache.current.groupId === groupId ? draftCache.current.draft : ''));
-  const [sending, setSending] = useState(false);
   const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
   const caretAfter = useRef<number | null>(null);
   const marksRef = useRef<HTMLDivElement | null>(null);
@@ -3241,6 +3273,21 @@ const ThreadComposer = memo(function ThreadComposer({
     inputRef,
     draftCache.current.groupId === groupId ? draftCache.current.parts : [],
   );
+  const lastDraftVersion = useRef(draftVersion);
+
+  useEffect(() => {
+    if (lastDraftVersion.current === draftVersion) return;
+    lastDraftVersion.current = draftVersion;
+    if (draftCache.current.groupId === groupId) {
+      setDraft(draftCache.current.draft);
+      boxes.replace(draftCache.current.parts);
+      if (draftCache.current.draft === '') {
+        clampedRef.current = false;
+        if (inputRef.current !== null) inputRef.current.style.height = '';
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftVersion, groupId]);
 
   useEffect(() => {
     draftCache.current = { groupId, draft, parts: boxes.parts };
@@ -3318,21 +3365,7 @@ const ThreadComposer = memo(function ThreadComposer({
     const typed = draft.trim();
     const text = boxes.compose(draft).trim();
     if ((text === '' && attached.length === 0) || sending || uploading.length > 0) return;
-    const going = attached;
-    setSending(true);
-    onError(null);
-    try {
-      const said = await sendGroupChatMessage(groupId, text, null, going.map((one) => one.id), thread);
-      setDraft((now) => (now.trim() === typed ? '' : now));
-      boxes.clear();
-      clampedRef.current = false;
-      if (inputRef.current !== null) inputRef.current.style.height = '';
-      onSent(said, going.map((one) => one.id));
-    } catch (cause) {
-      onError(cause instanceof Error ? cause.message : t('Could not send that.'));
-    } finally {
-      setSending(false);
-    }
+    await onSend(text, typed, boxes.parts, attached, thread);
   }
 
   return (

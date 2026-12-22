@@ -287,6 +287,46 @@ try {
         keptDraft === 'still drafting after close' && keptCode === 'const kept = 42;',
         `closing and reopening the thread preserves unsent draft and code blocks (draft=${JSON.stringify(keptDraft)}, code=${JSON.stringify(keptCode)})`,
       );
+
+      // Delayed in-flight send: closing and reopening while pending must block duplicate submit and clear draft on completion.
+      let delayedSends = 0;
+      const delayRoute = async (route) => {
+        const post = route.request().postData() ?? '';
+        if (post.includes('sendGroupChatMessage')) {
+          delayedSends += 1;
+          await new Promise((r) => setTimeout(r, 700));
+        }
+        await route.continue();
+      };
+      await page.route('**/graphql', delayRoute);
+      const countBefore = await page.locator('[data-testid="group-chat-thread-message"]').count();
+      await page.locator('[data-testid="group-chat-thread-send"]').click();
+      await page.waitForTimeout(100);
+      await page.locator('[data-testid="group-chat-thread-close"]').click();
+      await page.locator('[data-testid="group-chat-thread"]').waitFor({ state: 'detached', timeout: 5_000 });
+      await page.locator('[data-testid="group-chat-thread-link"]').first().click();
+      await page.locator('[data-testid="group-chat-thread"]').waitFor({ timeout: 5_000 });
+      const sendDisabledWhileInFlight = await page.locator('[data-testid="group-chat-thread-send"]').isDisabled();
+      record(sendDisabledWhileInFlight, 'reopening a thread while a reply is in flight keeps Send disabled to block duplicate submission');
+      await page.waitForFunction(
+        (want) => document.querySelectorAll('[data-testid="group-chat-thread-message"]').length === want,
+        countBefore + 1,
+        { timeout: 10_000 },
+      );
+      await page.unroute('**/graphql', delayRoute);
+      await page.waitForTimeout(150);
+      const afterSendDraft = await page.locator('[data-testid="group-chat-thread-input"]').inputValue();
+      const afterSendBoxes = await page.locator('[data-testid="group-chat-thread"] [data-testid="code-box-text"]').count();
+      await page.locator('[data-testid="group-chat-thread-close"]').click();
+      await page.locator('[data-testid="group-chat-thread"]').waitFor({ state: 'detached', timeout: 5_000 });
+      await page.locator('[data-testid="group-chat-thread-link"]').first().click();
+      await page.locator('[data-testid="group-chat-thread"]').waitFor({ timeout: 5_000 });
+      const reopenDraft = await page.locator('[data-testid="group-chat-thread-input"]').inputValue();
+      const reopenBoxes = await page.locator('[data-testid="group-chat-thread"] [data-testid="code-box-text"]').count();
+      record(
+        delayedSends === 1 && afterSendDraft === '' && afterSendBoxes === 0 && reopenDraft === '' && reopenBoxes === 0,
+        `in-flight send delivers once and clears cached draft + code blocks (sends=${delayedSends}, draft=${JSON.stringify(afterSendDraft)}/${JSON.stringify(reopenDraft)}, boxes=${afterSendBoxes}/${reopenBoxes})`,
+      );
     }
   }
 
