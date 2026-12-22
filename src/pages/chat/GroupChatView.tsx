@@ -574,13 +574,17 @@ function withMessage(held: GroupChatMessage[] | null, message: GroupChatMessage)
   return [...counted, message].sort((a, b) => a.index - b.index);
 }
 
-/** Updates an edited message in place; tombstones are terminal so a late edit never resurrects a deleted message (#126). */
+/** Updates an edited message in place; tombstones (on the message itself or its quoted target) are terminal (#126). */
 function applyEditedMessage(held: GroupChatMessage[] | null, updated: GroupChatMessage): GroupChatMessage[] | null {
   if (held === null) return null;
   return held.map((one) => {
     if (one.index !== updated.index) return one;
     if (one.deleted) return one;
-    return { ...updated, replyCount: one.replyCount };
+    const quotedGone =
+      updated.quote != null &&
+      (one.quote?.deleted === true || held.some((m) => m.index === updated.quote!.index && m.deleted === true));
+    const quote = quotedGone && updated.quote != null ? { ...updated.quote, deleted: true, text: null } : updated.quote;
+    return { ...updated, quote, replyCount: one.replyCount };
   });
 }
 

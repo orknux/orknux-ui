@@ -158,16 +158,20 @@ try {
 
     let releaseEdit = null;
     const editHeld = new Promise((resolve) => { releaseEdit = resolve; });
-    let editIntercepted = false;
+    let onCapturedOk = null;
+    const capturedOk = new Promise((resolve) => { onCapturedOk = resolve; });
+    let onDelivered = null;
+    const delivered = new Promise((resolve) => { onDelivered = resolve; });
     const raceRoute = async (route) => {
       const post = route.request().postData() ?? '';
       if (post.includes('editGroupChatMessage')) {
-        editIntercepted = true;
-        // Fetch the server response now (while message is still alive), then hold it until after deletion
         const response = await route.fetch();
         const body = await response.body();
+        const parsed = JSON.parse(body.toString('utf8'));
+        onCapturedOk?.(parsed.errors === undefined && parsed.data?.editGroupChatMessage?.content === 'late edit text');
         await editHeld;
         await route.fulfill({ response, body });
+        onDelivered?.();
         return;
       }
       await route.continue();
@@ -177,20 +181,81 @@ try {
     await raceRow.locator('[data-testid="group-chat-edit"]').click();
     await raceRow.locator('[data-testid="group-chat-edit-input"]').fill('late edit text');
     await raceRow.locator('[data-testid="group-chat-edit-save"]').click();
-    await page.waitForTimeout(200);
+    const editWasValid = await capturedOk;
 
     // Now delete the message on the server so the live message_deleted SSE frame arrives before the held edit response
     await graphql('mutation ($id: ID!, $index: Int!) { deleteGroupChatMessage(id: $id, index: $index) { deleted } }', { id: channelId, index: raceIdx });
     await raceRow.locator('[data-testid="group-chat-deleted"]').waitFor({ timeout: 10_000 });
 
-    // Release the held successful edit response and verify tombstone stays terminal
+    // Release the held successful edit response and wait for fulfillment
     releaseEdit?.();
-    await page.waitForTimeout(250);
+    await delivered;
+    await page.waitForTimeout(100);
     await page.unroute('**/graphql', raceRoute);
 
     const stillDeleted = (await raceRow.locator('[data-testid="group-chat-deleted"]').count()) === 1
       && !(await raceRow.innerText()).includes('late edit text');
-    record(editIntercepted && stillDeleted, 'delayed edit response arriving after deletion does not resurrect a tombstoned message');
+    record(editWasValid && stillDeleted, 'delayed edit response arriving after deletion does not resurrect a tombstoned message');
+  }
+
+  // 6. Delayed edit on message B quoting A must not restore A's deleted text after A is deleted
+  {
+    const aIdx = (await graphql(
+      'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
+      { id: channelId, t: 'secret original A' },
+    )).sendGroupChatMessage.index;
+    const bIdx = (await graphql(
+      'mutation ($id: ID!, $t: String!, $r: Int) { sendGroupChatMessage(id: $id, text: $t, replyTo: $r) { index } }',
+      { id: channelId, t: 'reply B quoting A', r: aIdx },
+    )).sendGroupChatMessage.index;
+    const bRow = page.locator(`[data-testid="group-chat-message"][data-index="${bIdx}"]`);
+    await bRow.waitFor({ timeout: 10_000 });
+
+    let releaseB = null;
+    const bHeld = new Promise((resolve) => { releaseB = resolve; });
+    let onBCaptured = null;
+    const bCaptured = new Promise((resolve) => { onBCaptured = resolve; });
+    let onBDelivered = null;
+    const bDelivered = new Promise((resolve) => { onBDelivered = resolve; });
+    const quoteRoute = async (route) => {
+      const post = route.request().postData() ?? '';
+      if (post.includes('editGroupChatMessage')) {
+        const response = await route.fetch();
+        const body = await response.body();
+        const parsed = JSON.parse(body.toString('utf8'));
+        onBCaptured?.(
+          parsed.errors === undefined
+          && parsed.data?.editGroupChatMessage?.content === 'edited B text'
+          && parsed.data?.editGroupChatMessage?.quote?.deleted === false,
+        );
+        await bHeld;
+        await route.fulfill({ response, body });
+        onBDelivered?.();
+        return;
+      }
+      await route.continue();
+    };
+    await page.route('**/graphql', quoteRoute);
+
+    await bRow.locator('[data-testid="group-chat-edit"]').click();
+    await bRow.locator('[data-testid="group-chat-edit-input"]').fill('edited B text');
+    await bRow.locator('[data-testid="group-chat-edit-save"]').click();
+    const bEditCaptured = await bCaptured;
+
+    // Delete A while B's edit response (containing A's non-deleted quote) is still held
+    await graphql('mutation ($id: ID!, $index: Int!) { deleteGroupChatMessage(id: $id, index: $index) { deleted } }', { id: channelId, index: aIdx });
+    await page.locator(`[data-testid="group-chat-message"][data-index="${aIdx}"] [data-testid="group-chat-deleted"]`).waitFor({ timeout: 10_000 });
+
+    releaseB?.();
+    await bDelivered;
+    await bRow.locator('[data-testid="group-chat-edit-box"]').waitFor({ state: 'detached', timeout: 5_000 });
+    await page.unroute('**/graphql', quoteRoute);
+
+    const bText = await bRow.innerText();
+    record(
+      bEditCaptured && bText.includes('edited B text') && !bText.includes('secret original A'),
+      'delayed edit on message B preserves tombstoned quote when A was deleted while B edit was in flight',
+    );
   }
 } catch (cause) {
   record(false, `check failed: ${cause?.message ?? cause}`);
