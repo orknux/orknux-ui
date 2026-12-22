@@ -40,9 +40,14 @@ export interface CodeBoxesState {
  * The message box stays the plain one it was - its menus, its suggestions and its keys know nothing of blocks -
  * and holds what comes after the last of them.
  */
-export function useCodeBoxes(draft: string, setDraft: (text: string) => void, box: RefObject<HTMLTextAreaElement | null>): CodeBoxesState {
-  const [parts, setParts] = useState<CodePart[]>([]);
-  const serial = useRef(0);
+export function useCodeBoxes(
+  draft: string,
+  setDraft: (text: string) => void,
+  box: RefObject<HTMLTextAreaElement | null>,
+  initialParts: CodePart[] = [],
+): CodeBoxesState {
+  const [parts, setParts] = useState<CodePart[]>(() => initialParts);
+  const serial = useRef(initialParts.reduce((highest, one) => Math.max(highest, one.id), 0));
   const fields = useRef(new Map<number, HTMLTextAreaElement>());
   const wanted = useRef<Wanted>(null);
 

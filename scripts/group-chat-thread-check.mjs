@@ -262,6 +262,34 @@ try {
     .then(() => true, () => false);
   record(linked, 'a link to a reply - as the bell gives - opens the thread it is in, at that reply');
 
+  /* ------------------------------------------------ closing and reopening a thread preserves unsent draft + code blocks (#113, #114) */
+  {
+    const tInput = page.locator('[data-testid="group-chat-thread-input"]');
+    await tInput.click();
+    await tInput.fill('');
+    await page.keyboard.type('```ts');
+    await page.keyboard.press('Enter');
+    const codeField = page.locator('[data-testid="group-chat-thread"] [data-testid="code-box-text"]').first();
+    const openedBox = await codeField.waitFor({ timeout: 5_000 }).then(() => true, () => false);
+    record(openedBox, 'typing a code fence in the thread composer opens a code block');
+    if (openedBox) {
+      await codeField.fill('const kept = 42;');
+      await tInput.click();
+      await tInput.fill('still drafting after close');
+      await page.locator('[data-testid="group-chat-thread-close"]').click();
+      await page.locator('[data-testid="group-chat-thread"]').waitFor({ state: 'detached', timeout: 5_000 });
+      // Reopen the thread via its reply link
+      await page.locator('[data-testid="group-chat-thread-link"]').first().click();
+      await page.locator('[data-testid="group-chat-thread"]').waitFor({ timeout: 5_000 });
+      const keptDraft = await page.locator('[data-testid="group-chat-thread-input"]').inputValue();
+      const keptCode = await page.locator('[data-testid="group-chat-thread"] [data-testid="code-box-text"]').first().inputValue().catch(() => '');
+      record(
+        keptDraft === 'still drafting after close' && keptCode === 'const kept = 42;',
+        `closing and reopening the thread preserves unsent draft and code blocks (draft=${JSON.stringify(keptDraft)}, code=${JSON.stringify(keptCode)})`,
+      );
+    }
+  }
+
   /* ------------------------------------------------ a direct conversation has none */
   {
     const direct = await graphql('mutation ($w: ID!, $u: String!) { startDirectChat(workspaceId: $w, username: $u) { id } }', { w: WORKSPACE, u: MATE });

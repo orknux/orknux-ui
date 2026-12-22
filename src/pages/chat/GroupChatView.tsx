@@ -70,6 +70,7 @@ import { keepComposerFocus } from '../../components/keepComposerFocus';
 import { splitMentions } from '../../components/mentionMarks';
 import type { MentionMarks } from '../../components/mentionMarks';
 import { CodeBoxes, useCodeBoxes } from '../../components/CodeBoxes';
+import type { CodePart } from '../../components/codeParts';
 import { commandAnswer } from './commandAnswer';
 import { Select } from '../../components/Select';
 import { Thinking } from '../../components/Thinking';
@@ -824,6 +825,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const composer = useRef<HTMLTextAreaElement>(null);
   /** The code blocks of the message being written; each box holds what comes after its own. Issue #9. */
   const codeBoxes = useCodeBoxes(draft, setDraft, composer);
+  /** Unsent thread reply text and code blocks held in a ref so closing/reopening a thread keeps the draft without re-rendering the channel (#113, #114). */
+  const threadDraftCache = useRef<{ groupId: string; draft: string; parts: CodePart[] }>({ groupId: '', draft: '', parts: [] });
   /** Where the caret goes once the text a mention was put into is drawn. */
   const caretAfter = useRef<number | null>(null);
 
@@ -907,6 +910,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setAnswers([]);
     setThread(null);
     codeBoxes.clear();
+    threadDraftCache.current = { groupId, draft: '', parts: [] };
     let live = true;
     Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
       .then(([held, said, notices]) => {
@@ -2636,6 +2640,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           attachmentsAllowed={attachmentsAllowed}
           attached={threadAttached}
           uploading={threadUploading}
+          draftCache={threadDraftCache}
           inputRef={threadInput}
           filesRef={threadFilesRef}
           onPreview={setPreviewId}
@@ -3194,6 +3199,7 @@ const ThreadComposer = memo(function ThreadComposer({
   attachmentsAllowed,
   attached,
   uploading,
+  draftCache,
   inputRef,
   filesRef,
   onPreview,
@@ -3212,6 +3218,7 @@ const ThreadComposer = memo(function ThreadComposer({
   attachmentsAllowed: boolean;
   attached: Attachment[];
   uploading: UploadingFile[];
+  draftCache: RefObject<{ groupId: string; draft: string; parts: CodePart[] }>;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   filesRef: RefObject<HTMLInputElement | null>;
   onPreview: (id: string) => void;
@@ -3221,14 +3228,23 @@ const ThreadComposer = memo(function ThreadComposer({
   onError: (message: string | null) => void;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(() => (draftCache.current.groupId === groupId ? draftCache.current.draft : ''));
   const [sending, setSending] = useState(false);
   const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
   const caretAfter = useRef<number | null>(null);
   const marksRef = useRef<HTMLDivElement | null>(null);
   const prevLenRef = useRef(0);
   const clampedRef = useRef(false);
-  const boxes = useCodeBoxes(draft, setDraft, inputRef);
+  const boxes = useCodeBoxes(
+    draft,
+    setDraft,
+    inputRef,
+    draftCache.current.groupId === groupId ? draftCache.current.parts : [],
+  );
+
+  useEffect(() => {
+    draftCache.current = { groupId, draft, parts: boxes.parts };
+  }, [draftCache, groupId, draft, boxes.parts]);
 
   const options = useMemo((): Offer[] => {
     if (suggest === null) return [];
