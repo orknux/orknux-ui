@@ -1632,6 +1632,18 @@ export const TESTS = [
     // Makes a template from a workspace model and deletes it.
   },
   {
+    name: 'template-visual-editor-check',
+    what: "a template is edited in fields or as JSON, by choice: a step, an agent and a function's code are edited, a rename is followed, edited code is compiled, the rest is untouched, and each editor shows the other's changes",
+    needs: [],
+    // Makes a template of its own and deletes it.
+  },
+  {
+    name: 'agent-model-effort-check',
+    what: "an agent with a thinking effort is moved to a model that takes none, and a refused save says why beside Save",
+    needs: ['workspace'],
+    // Makes two providers and two agents and deletes them.
+  },
+  {
     name: 'template-editor-check',
     what: "a template's contents open in an editor on its page; JSON that does not read is said so, and Save Changes writes an edit back into the template",
     needs: [],

@@ -52,7 +52,7 @@ import { OpenDefinitionIcon } from './OpenDefinitionIcon';
 import { SlackTargetField } from './SlackTargetField';
 import { t } from '../i18n';
 import { withScheme } from './address';
-import { DiscardButton } from './SaveBar';
+import { DiscardButton, SaveRefusal } from './SaveBar';
 import { useDirty } from './useDirty';
 import { Select } from './Select';
 
@@ -1705,7 +1705,7 @@ export function ActionForm({
           )}
         </div>
 
-        {error !== null && (
+        {error !== null && !actionsSlot && (
           <p className={styles.error} role="alert">
             {error}
           </p>
@@ -1735,6 +1735,7 @@ export function ActionForm({
                */
               const buttons = (
                 <>
+                  {error !== null && actionsSlot && <SaveRefusal>{error}</SaveRefusal>}
                   {editing && onDeleted !== undefined && (
                     <button
                       type="button"

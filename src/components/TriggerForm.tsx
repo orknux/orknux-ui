@@ -40,7 +40,7 @@ import { IconField } from './IconField';
 import { NameDialog } from './NameDialog';
 import own from './TriggerForm.module.css';
 import { t } from '../i18n';
-import { DiscardButton } from './SaveBar';
+import { DiscardButton, SaveRefusal } from './SaveBar';
 import { useDirty } from './useDirty';
 import { Select } from './Select';
 
@@ -1267,7 +1267,7 @@ export function TriggerForm({
           </div>
         </div>
 
-        {error !== null && (
+        {error !== null && !actionsSlot && (
           <p className={styles.error} role="alert">
             {error}
           </p>
@@ -1297,6 +1297,7 @@ export function TriggerForm({
                */
               const buttons = (
                 <>
+                  {error !== null && actionsSlot && <SaveRefusal>{error}</SaveRefusal>}
                   {onCancel !== undefined && (
                     <button type="button" className={styles.ghost} onClick={onCancel} disabled={submitting}>
                       {t('Cancel')}

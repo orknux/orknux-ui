@@ -54,7 +54,7 @@ import { MissingFields, Required } from './MissingFields';
 import { FieldHint } from './FieldHint';
 import { IconField } from './IconField';
 import { t, tf } from '../i18n';
-import { DiscardButton } from './SaveBar';
+import { DiscardButton, SaveRefusal } from './SaveBar';
 import { useDirty } from './useDirty';
 import { Select } from './Select';
 
@@ -943,7 +943,7 @@ export function ConditionForm({
           {condition !== null && <p className={styles.fieldHint}>{condition.description}</p>}
         </div>
 
-        {error !== null && (
+        {error !== null && !actionsSlot && (
           <p className={styles.error} role="alert">
             {error}
           </p>
@@ -973,6 +973,7 @@ export function ConditionForm({
                */
               const buttons = (
                 <>
+                  {error !== null && actionsSlot && <SaveRefusal>{error}</SaveRefusal>}
                   {editing && onDeleted !== undefined && (
                     <button type="button" className={styles.danger} onClick={handleDelete} disabled={submitting}>
                       {t('Delete')}

@@ -24,6 +24,11 @@ try {
   await open.click();
   const editor = page.getByTestId('template-editor');
   await editor.waitFor({ timeout: 10_000 });
+  // It opens on the fields; the file itself is the other of the two editors (template-visual-editor-check has the first).
+  record(await page.locator('[data-template-mode="visual"][aria-selected="true"]').count() === 1, 'it opens on the visual editor');
+  await page.locator('[data-template-mode="json"]').click();
+  await editor.locator('.view-lines').waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(500);
   const shown = await editor.locator('.view-lines').innerText().catch(() => '');
   record(shown.includes('{') && shown.length > 20, `it opens on what the template holds (${shown.length} characters)`);
   await page.screenshot({ path: shot('template-editor.png') });
@@ -34,7 +39,17 @@ try {
   await page.keyboard.type(' broken');
   const refused = await page.getByTestId('template-editor-error').waitFor({ timeout: 3_000 }).then(() => true, () => false);
   record(refused, 'JSON that does not read is said so');
-  await page.keyboard.press('Control+z');
+  record(await page.getByRole('button', { name: 'Save Changes' }).isDisabled(), 'and cannot be saved');
+  // Going to the fields and back must not lose it.
+  await page.locator('[data-template-mode="visual"]').click();
+  record(await page.getByTestId('template-visual').count() === 0 && await page.getByTestId('template-editor-error').isVisible(), 'the visual editor waits for it to read');
+  await page.locator('[data-template-mode="json"]').click();
+  await page.waitForTimeout(800);
+  await editor.locator('.view-lines').click();
+  await page.keyboard.press('Control+End');
+  await page.waitForTimeout(300);
+  record((await editor.locator('.view-lines').innerText()).includes('broken'), 'and what was typed is still there');
+  for (let i = 0; i < ' broken'.length; i += 1) await page.keyboard.press('Backspace');
   await page.waitForTimeout(300);
 
   // A real edit: a marker added as a top-level field, then Save Changes.

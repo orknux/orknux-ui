@@ -34,6 +34,18 @@
   min-width: 0;
 }
 
+/* The refusal takes the room the buttons leave, and wraps in it; a very long one scrolls rather than covers the page. */
+.refusal {
+  flex: 1 1 240px;
+  max-height: 20vh;
+  margin: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: var(--text-md);
+  text-align: right;
+  color: var(--color-danger);
+}
+
 /* Discard, beside Save: a quiet outline, the opposite of the filled Save it sits by. */
 .discard {
   padding: var(--space-8) var(--space-16);

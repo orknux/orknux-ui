@@ -133,6 +133,16 @@ export function SaveBar({ children, slot }: SaveBarProps) {
   );
 }
 
+/**
+ * Why the last save was refused, drawn in the bar beside Save.
+ *
+ * At the end of a long form it is out of sight while Save floats in view, and a press that is refused there looks
+ * like a press that did nothing (alice #1223).
+ */
+export function SaveRefusal({ children }: { children: ReactNode }) {
+  return <p className={styles.refusal} role="alert" data-testid="save-bar-refusal">{children}</p>;
+}
+
 export interface DiscardButtonProps {
   /** Puts the page's fields back to what was last loaded or saved. */
   onDiscard: () => void;

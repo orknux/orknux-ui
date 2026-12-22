@@ -318,12 +318,6 @@
 
 /* ---- What is inside ---- */
 
-/*
-  The contents are a read-only list rather than an editor. A template holds a
-  file, and the only edits it has are its name, its description and replacing
-  that file wholesale - a screen that let somebody take one component out of an
-  envelope would be a second exporter.
-*/
 .contents {
   display: flex;
   flex-direction: column;
@@ -402,7 +396,41 @@
   margin-top: var(--space-12);
 }
 
-.editor > :first-child {
+.editorVisual {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  margin-top: var(--space-12);
+}
+
+.modes {
+  display: flex;
+  gap: var(--space-16);
+}
+
+.mode,
+.modeOn {
+  padding: var(--space-6) var(--space-4);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.mode:hover {
+  color: var(--color-text-primary);
+}
+
+.modeOn {
+  border-bottom-color: var(--color-text-primary);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.editorCode {
   flex: 1 1 auto;
   min-height: 0;
   border: 1px solid var(--color-border);

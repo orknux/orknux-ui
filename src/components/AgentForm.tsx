@@ -37,7 +37,7 @@ import { segments } from './searchMatches';
 import own from './AgentForm.module.css';
 import { ModelPicker } from './ModelPicker';
 import { t, tf } from '../i18n';
-import { DiscardButton } from './SaveBar';
+import { DiscardButton, SaveRefusal } from './SaveBar';
 import { useDirty } from './useDirty';
 import { Select } from './Select';
 import { bindingInput, RecipeVariablesField } from './RecipeVariablesField';
@@ -3097,7 +3097,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
         />
       </div>
 
-      {saveError !== null && (
+      {saveError !== null && !actionsSlot && (
         <p className={styles.error} role="alert">
           {saveError}
         </p>
@@ -3112,6 +3112,7 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
          */
         const buttons = (
           <>
+            {saveError !== null && actionsSlot && <SaveRefusal>{saveError}</SaveRefusal>}
             {saved && saveError === null && styles.savedNote !== undefined && (
               <p className={styles.savedNote}>{t('Saved.')}</p>
             )}
