@@ -24,6 +24,8 @@ const drawn = (box) => page.evaluate((input) => {
 
 /** Types a message with code in it the way a person does, and says what the page showed. */
 async function write(where, input) {
+  const hint = () => page.locator(input).getAttribute('placeholder');
+  record((await hint()) !== '', `${where}: an empty message says what to do ("${await hint()}")`);
   await page.locator(input).click();
   await page.keyboard.type(`look at ${marker}`);
   await page.keyboard.press('Shift+Enter');
@@ -31,6 +33,8 @@ async function write(where, input) {
   const box = page.getByTestId('code-box');
   record((await box.count()) === 1, `${where}: the third backtick opens a code box`);
   record(!(await page.locator(input).inputValue()).includes('`') && !(await page.getByTestId('code-box-words').inputValue()).includes('`'), `${where}: and no backticks are left to look at`);
+  // The message box is empty again, and the message is not: nothing invites somebody to start one (alice #1259).
+  record((await hint()) === '', `${where}: and the hint does not come back under it ("${await hint()}")`);
   await page.keyboard.type('kotlin');
   await page.keyboard.press('Enter');
   record((await box.getByTestId('code-box-language').inputValue()) === 'kotlin' && (await box.getByTestId('code-box-text').inputValue()) === '', `${where}: a language typed first, as after a fence, names the code`);
@@ -61,6 +65,7 @@ try {
   await until(async () => (await held()).length === 1);
   record((await held())[0]?.content === SENT, `channel: sent as Markdown, fenced and with its language (${JSON.stringify((await held())[0]?.content)})`);
   record(await until(async () => (await page.getByTestId('code-box').count()) === 0), 'channel: and the box is gone from the composer');
+  record((await page.locator('[data-testid="group-chat-input"]').getAttribute('placeholder')) !== '', 'channel: where the hint is back');
   record((await page.locator('[data-testid="group-chat-message"] pre').count()) === 1, 'channel: the message shows it as a code block');
 
   /* ---- its thread ---- */

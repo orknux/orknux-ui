@@ -2547,7 +2547,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           className={chat.composerInput}
           value={draft}
           rows={1}
-          placeholder={group.direct ? tf('Write to {name}', { name: group.title }) : t('Write to the channel - @ names somebody')}
+          placeholder={codeBoxes.hint(group.direct ? tf('Write to {name}', { name: group.title }) : t('Write to the channel - @ names somebody'))}
           aria-label={t('Message')}
           data-testid="group-chat-input"
           onChange={(event) => {
@@ -2794,7 +2794,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               className={`${chat.composerInput} ${styles.threadInput}`}
               value={threadDraft}
               rows={1}
-              placeholder={t('Reply in thread')}
+              placeholder={threadBoxes.hint(t('Reply in thread'))}
               aria-label={t('Reply in thread')}
               data-testid="group-chat-thread-input"
               onChange={(event) => {

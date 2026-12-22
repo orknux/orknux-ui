@@ -12,6 +12,11 @@ type Wanted = { part: number; end: boolean } | { box: number } | null;
 
 export interface CodeBoxesState {
   parts: CodePart[];
+  /**
+   * The message box's placeholder: [words], and nothing once there is a block. The box is empty then because what
+   * was written stands above it, and an invitation to start writing under a message half written is wrong (alice #1259).
+   */
+  hint: (words: string) => string;
   /** Something in the blocks to send, so Send is on although the message box is empty. */
   filled: boolean;
   /** The message as it is sent, with [draft] - what the message box holds - at its end. */
@@ -85,6 +90,7 @@ export function useCodeBoxes(draft: string, setDraft: (text: string) => void, bo
 
   return {
     parts,
+    hint: (words) => (parts.length === 0 ? words : ''),
     filled: partsFilled(parts),
     compose: (tail) => composeParts(parts, tail),
     clear: () => setParts((held) => (held.length === 0 ? held : [])),

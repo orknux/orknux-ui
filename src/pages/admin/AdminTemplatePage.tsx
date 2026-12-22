@@ -20,13 +20,9 @@ import { AppShell } from '../../components/AppShell';
 import { DiscardButton, SaveBar, SaveRefusal } from '../../components/SaveBar';
 import { useDirty } from '../../components/useDirty';
 import { BackLink } from '../../components/BackLink';
-import { CodeEditor } from '../../components/CodeEditor';
-import { compile } from '../../components/monaco';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
 import { shellUser } from '../../session/user';
-import { TemplateVisualEditor } from './TemplateVisualEditor';
-import { compiledParts, readTemplate } from './templateParts';
 import styles from './AdminTemplatePage.module.css';
 import { t, tf } from '../../i18n';
 import { MissingFields, needed } from '../../components/MissingFields';
@@ -37,22 +33,20 @@ export interface AdminTemplatePageProps {
   onSignOut?: () => void;
 }
 
-/** A file laid out to be read: the stored one is one line. */
-function laidOut(text: string): string {
-  try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; }
-}
-
 /**
  * One template: published here for the first time, or edited here afterwards.
  *
  * The same shape as the other admin forms — one form for adding and editing, and a
  * danger zone for removing the thing — because it is the same kind of screen.
- * What is particular to a template is that it *is* an exported file. Its edits
- * are its name, its description, replacing that file wholesale, and changing
- * the file's text - in fields or as JSON, two editors over the one text, chosen
- * between by whoever is editing.
+ * What is particular to a template is that its *contents* are read-only. A
+ * template holds an exported file and nothing else, so the edits it has are its
+ * name, its description, and replacing that file wholesale; a screen that let
+ * somebody take one component out of an envelope would be a second exporter,
+ * and the moment there were two the file would stop being the thing that
+ * decided what a template holds.
  *
- * Nothing else moves a template on, which the page says out loud. Everybody who sees a named thing beside the thing it was made from
+ * Replacing is also the only way a template moves on, which the page says out
+ * loud. Everybody who sees a named thing beside the thing it was made from
  * assumes the two follow each other. These do not.
  */
 function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageProps & { onDiscard: () => void }) {
@@ -69,16 +63,6 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
   /** The uploaded file: required when publishing, "replace it" when editing. */
   const [envelope, setEnvelope] = useState<string | null>(null);
   const [fileName, setFileName] = useState('');
-  /*
-   * What the template holds, open in an editor on this page (alice #934): edited there, it is what Save
-   * Changes writes back into the template - as a chosen file is - and never anything else.
-   */
-  const [editing, setEditing] = useState<string | null>(null);
-  const [editError, setEditError] = useState<string | null>(null);
-  /** Which of the two editors is open on it: fields, or the file itself. Both edit the same text (alice #1219). */
-  const [mode, setMode] = useState<'visual' | 'json'>('visual');
-  /** What the template held when it was opened, so a save compiles only the code that was edited. */
-  const opened = useRef<string | null>(null);
 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -129,47 +113,25 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
 
   async function chosen(file: File | undefined) {
     if (file === undefined) return;
-    const text = await file.text();
     setFileName(file.name);
-    setEnvelope(text);
+    setEnvelope(await file.text());
     setError(null);
-    // An editor open on what the template held shows the file that is to replace it, or closes on one it cannot read.
-    if (editing !== null) setEditing(readTemplate(text) === null ? null : laidOut(text));
-    setEditError(null);
-    opened.current = null;
     // A name worth suggesting, once, and only where there is nothing to lose.
     if (name.trim() === '') setName(file.name.replace(/\.orkx\.json$|\.json$/, ''));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!complete || saving || editError !== null) return;
+    if (!complete || saving) return;
     setSaving(true);
     setError(null);
-
-    let kept = envelope;
-    if (envelope !== null && opened.current !== null) {
-      try {
-        kept = await compiledParts(envelope, opened.current, async (code, called) => {
-          const emitted = await compile(code);
-          if (emitted.ok) return emitted.javascript;
-          throw new Error(emitted.line === null
-            ? tf('The code of {name} does not compile: {reason}', { name: called, reason: emitted.reason })
-            : tf('The code of {name} does not compile, line {line}: {reason}', { name: called, line: emitted.line, reason: emitted.reason }));
-        });
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : t('Could not save the template.'));
-        setSaving(false);
-        return;
-      }
-    }
 
     const input = {
       name: name.trim(),
       description: description.trim() === '' ? null : description.trim(),
       // Absent means "leave the stored file alone", which is what somebody
       // fixing a typo in a description expects. Only a chosen file replaces one.
-      ...(kept === null ? {} : { envelope: kept }),
+      ...(envelope === null ? {} : { envelope }),
     };
 
     try {
@@ -181,43 +143,12 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
         setTemplate(updated);
         setEnvelope(null);
         setFileName('');
-        if (kept !== null && editing !== null) {
-          opened.current = kept;
-          setEditing(laidOut(kept));
-        }
         if (fileRef.current !== null) fileRef.current.value = '';
         setSaving(false);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not save the template.'));
       setSaving(false);
-    }
-  }
-
-  async function openEditor() {
-    if (templateId === undefined) return;
-    setError(null);
-    try {
-      const held = envelope ?? (await fetchTemplateEnvelope(templateId));
-      if (envelope === null) opened.current = held;
-      setEditing(laidOut(held));
-      setMode(readTemplate(held) === null ? 'json' : 'visual');
-      setEditError(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('Could not open it.'));
-    }
-  }
-
-  function edited(text: string) {
-    setEditing(text);
-    try {
-      JSON.parse(text);
-      setEditError(null);
-      setEnvelope(text);
-      setFileName(t('Edited here'));
-    } catch (cause) {
-      // Held back from Save until it reads: a template that cannot be read is refused anyway, and later.
-      setEditError(tf('Not valid JSON yet: {reason}', { reason: cause instanceof Error ? cause.message : String(cause) }));
     }
   }
 
@@ -452,16 +383,6 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
                     disabled={saving}
                   >{t('Download')}</button>
                 )}
-                {!adding && !owned && (
-                  <button
-                    type="button"
-                    className={styles.secondaryButton}
-                    onClick={() => { if (editing === null) void openEditor(); else { setEditing(null); setEditError(null); } }}
-                    disabled={saving}
-                    aria-expanded={editing !== null}
-                    data-testid="template-edit"
-                  >{editing === null ? t('Open in editor') : t('Close the editor')}</button>
-                )}
                 {canPublish && !owned && template?.usable && !template.ofModels && !template.ofIntegrations && (
                   <button type="button" className={styles.secondaryButton} disabled={changed || saving}
                     onClick={() => { setPublished(false); setPublishedUrl(null); setPublishing(true); }}>
@@ -470,30 +391,6 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
                 )}
               </div>
               {fileName !== '' && <p className={styles.fileName}>{fileName}</p>}
-              {editing !== null && (
-                <div className={mode === 'json' ? styles.editor : styles.editorVisual} data-testid="template-editor">
-                  <div className={styles.modes} role="tablist" aria-label={t('Editor')}>
-                    {(['visual', 'json'] as const).map((one) => (
-                      <button key={one} type="button" role="tab" aria-selected={mode === one} data-template-mode={one}
-                        className={mode === one ? styles.modeOn : styles.mode}
-                        onClick={() => {
-                          if (one === mode) return;
-                          setMode(one);
-                          // A name half typed is let go of with its field; JSON that does not read stays said until it does.
-                          if (one === 'json') setEditError(null);
-                        }}>{one === 'visual' ? t('Visual') : 'JSON'}</button>
-                    ))}
-                  </div>
-                  {mode === 'json'
-                    ? <div className={styles.editorCode}><CodeEditor value={editing} onChange={edited} language="json" /></div>
-                    : readTemplate(editing) === null
-                      ? <p className={styles.editNote}>{t('The JSON does not read yet. Mend it in the JSON editor and the fields are here again.')}</p>
-                      : <TemplateVisualEditor value={editing} onChange={edited} onProblem={setEditError} />}
-                  {editError !== null
-                    ? <p className={styles.editError} role="alert" data-testid="template-editor-error">{editError}</p>
-                    : <p className={styles.editNote}>{t('Save Changes writes what is here into the template.')}</p>}
-                </div>
-              )}
             </div>
             )}
           </section>
@@ -569,7 +466,7 @@ function AdminTemplateView({ session, onSignOut, onDiscard }: AdminTemplatePageP
         >{t('Cancel')}</button>
         <DiscardButton onDiscard={onDiscard} disabled={saving || !changed} />
         <MissingFields missing={missing}>
-          <button type="submit" form="template-form" className={styles.primaryButton} disabled={!complete || saving || !changed || editError !== null}>
+          <button type="submit" form="template-form" className={styles.primaryButton} disabled={!complete || saving || !changed}>
             {saving ? t('Saving…') : adding ? t('Publish Template') : t('Save Changes')}
           </button>
         </MissingFields>

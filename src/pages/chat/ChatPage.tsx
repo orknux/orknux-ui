@@ -6646,7 +6646,7 @@ ${named}`;
                   void handleFiles(pasted);
                 }}
                 onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-                placeholder={t('Type a message...')}
+                placeholder={codeBoxes.hint(t('Type a message...'))}
                 rows={1}
                 aria-label={t('Message')}
               />

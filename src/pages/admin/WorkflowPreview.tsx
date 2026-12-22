@@ -1,5 +1,3 @@
-import type { KeyboardEvent } from 'react';
-
 import { t } from '../../i18n';
 import styles from './TemplateMarketplace.module.css';
 
@@ -21,8 +19,7 @@ function point(node: unknown): Point | null {
   return { key: node.key, name, x: node.x, y: node.y };
 }
 
-/** One workflow as it is laid out. With [onPick] each step is a button, and the one [picked] is marked. */
-export function Drawing({ workflow, picked, onPick }: { workflow: Record<string, unknown>; picked?: string | null; onPick?: (key: string) => void }) {
+function Drawing({ workflow }: { workflow: Record<string, unknown> }) {
   if (!Array.isArray(workflow.nodes)) return null;
   const nodes = workflow.nodes.map(point).filter((node) => node !== null);
   if (!nodes.length) return null;
@@ -41,7 +38,7 @@ export function Drawing({ workflow, picked, onPick }: { workflow: Record<string,
   return (
     <figure className={styles.preview}>
       <figcaption>{String(workflow.name ?? '')}</figcaption>
-      <svg role={onPick === undefined ? 'img' : 'group'} aria-label={t('Workflow layout')} viewBox={`${left - 96} ${top - 36} ${right - left + 192} ${bottom - top + 72}`}>
+      <svg role="img" aria-label={t('Workflow layout')} viewBox={`${left - 96} ${top - 36} ${right - left + 192} ${bottom - top + 72}`}>
         {edges.map((edge, index) => {
           if (!record(edge)) return null;
           const from = byKey.get(String(edge.source));
@@ -50,12 +47,7 @@ export function Drawing({ workflow, picked, onPick }: { workflow: Record<string,
           return <line key={index} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
         })}
         {nodes.map(node => (
-          <g key={node.key} transform={`translate(${node.x} ${node.y})`} data-template-step={onPick === undefined ? undefined : node.key}
-            {...(onPick === undefined ? {} : {
-              role: 'button', tabIndex: 0, 'aria-label': node.name, 'aria-pressed': picked === node.key, className: styles.pick,
-              onClick: () => onPick(node.key),
-              onKeyDown: (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPick(node.key); } },
-            })}>
+          <g key={node.key} transform={`translate(${node.x} ${node.y})`}>
             <title>{node.name}</title>
             <rect x={-82} y={-21} width={164} height={42} rx={6} />
             <text textAnchor="middle" dominantBaseline="middle">

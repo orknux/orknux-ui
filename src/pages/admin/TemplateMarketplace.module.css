@@ -91,21 +91,6 @@
   font-size: var(--text-sm);
 }
 
-.preview .pick {
-  cursor: pointer;
-  outline: none;
-}
-
-.preview .pick:hover rect,
-.preview .pick:focus-visible rect {
-  fill: var(--color-surface-hover);
-}
-
-.preview .pick[aria-pressed='true'] rect {
-  fill: var(--color-surface-hover);
-  stroke-width: 3;
-}
-
 @media (max-width: 650px) {
   .columns { grid-template-columns: minmax(0, 1fr); }
   .list { max-height: 25vh; }
