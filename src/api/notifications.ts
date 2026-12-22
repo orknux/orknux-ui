@@ -79,22 +79,29 @@ export async function readNotifications(): Promise<number> {
   return data.readMyNotifications;
 }
 
-/** Clears unread bell notifications for a viewed issue, task, or channel (#85, #128). */
+/** True only when this tab is visible and focused so background tabs do not silently clear unread notifications (#85, #128). */
+export function isPageActive(): boolean {
+  return document.visibilityState === 'visible' && document.hasFocus();
+}
+
+/** Clears unread bell notifications for a viewed issue, task, or seen channel messages (#85, #128). */
 export async function readNotificationsFor(params: {
   workspaceId: string;
   issueNumber?: number;
   taskId?: string;
   groupChatId?: string;
   upToIndex?: number;
+  messageIndices?: number[];
 }): Promise<number> {
   const data = await graphql<{ readMyNotificationsFor: number }>(
-    `mutation ($workspaceId: ID!, $issueNumber: Int, $taskId: ID, $groupChatId: ID, $upToIndex: Int) {
+    `mutation ($workspaceId: ID!, $issueNumber: Int, $taskId: ID, $groupChatId: ID, $upToIndex: Int, $messageIndices: [Int!]) {
        readMyNotificationsFor(
          workspaceId: $workspaceId
          issueNumber: $issueNumber
          taskId: $taskId
          groupChatId: $groupChatId
          upToIndex: $upToIndex
+         messageIndices: $messageIndices
        )
      }`,
     {
@@ -103,6 +110,7 @@ export async function readNotificationsFor(params: {
       taskId: params.taskId ?? null,
       groupChatId: params.groupChatId ?? null,
       upToIndex: params.upToIndex ?? null,
+      messageIndices: params.messageIndices ?? null,
     },
   );
   if (data.readMyNotificationsFor > 0) {

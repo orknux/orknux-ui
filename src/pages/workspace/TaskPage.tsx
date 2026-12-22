@@ -26,7 +26,7 @@ import {
 } from '../../api/tasks';
 import type { Task, TaskStep, TaskWatchState } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
-import { readNotificationsFor } from '../../api/notifications';
+import { isPageActive, readNotificationsFor } from '../../api/notifications';
 import { AppShell } from '../../components/AppShell';
 import { AutoRefresh } from '../../components/AutoRefresh';
 import { CallLine } from '../../components/CallLine';
@@ -246,6 +246,26 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
    */
   /** Bumped by a decision made on this page, so a refresh read before it is not drawn over it. */
   const changedHere = useRef(0);
+  const loadedTaskId = task?.id ?? null;
+  useEffect(() => {
+    if (loadedTaskId === null) return;
+    let cleared = false;
+    const flush = () => {
+      if (cleared || !isPageActive()) return;
+      cleared = true;
+      void readNotificationsFor({ workspaceId, taskId: loadedTaskId }).catch(() => {
+        cleared = false;
+      });
+    };
+    flush();
+    window.addEventListener('focus', flush);
+    document.addEventListener('visibilitychange', flush);
+    return () => {
+      window.removeEventListener('focus', flush);
+      document.removeEventListener('visibilitychange', flush);
+    };
+  }, [workspaceId, loadedTaskId]);
+
   const pull = useCallback(async (afresh: boolean) => {
     if (taskId === '' || pulling.current) return;
     pulling.current = true;
@@ -256,9 +276,6 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
       // request they just settled, and drawing it brought the card back for a moment.
       if (asOf !== changedHere.current) return;
       setTask(found);
-      if (found !== null) {
-        void readNotificationsFor({ workspaceId, taskId: found.id }).catch(() => undefined);
-      }
       setError(null);
       if (found?.sessionId != null) {
         // Newest first and turned round, so what is drawn is the tail of the

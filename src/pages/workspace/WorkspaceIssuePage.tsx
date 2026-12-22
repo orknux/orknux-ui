@@ -51,7 +51,7 @@ import type { Task } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
 import { initialsOf } from '../../api/users';
 import { colourOf } from '../../api/workflowLive';
-import { readNotificationsFor } from '../../api/notifications';
+import { isPageActive, readNotificationsFor } from '../../api/notifications';
 import { AppShell } from '../../components/AppShell';
 import { IssueAuthorFace, issueMentionMarks, useIssueFaces } from '../../components/IssueFaces';
 import type { IssueFaces } from '../../components/IssueFaces';
@@ -509,7 +509,6 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
           return;
         }
         setIssue(found);
-        void readNotificationsFor({ workspaceId, issueNumber: found.number }).catch(() => undefined);
         // An issue that says nothing opens ready to be written in; one that
         // says something opens as what it says.
         setWriting((found.description ?? '') === '');
@@ -528,6 +527,27 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
       current = false;
     };
   }, [creating, workspaceId, number]);
+
+  // Clear issue bell notifications only once the issue is displayed in a visible, focused tab (#128).
+  const loadedIssueNumber = issue?.number ?? null;
+  useEffect(() => {
+    if (loadedIssueNumber === null) return;
+    let cleared = false;
+    const flush = () => {
+      if (cleared || !isPageActive()) return;
+      cleared = true;
+      void readNotificationsFor({ workspaceId, issueNumber: loadedIssueNumber }).catch(() => {
+        cleared = false;
+      });
+    };
+    flush();
+    window.addEventListener('focus', flush);
+    document.addEventListener('visibilitychange', flush);
+    return () => {
+      window.removeEventListener('focus', flush);
+      document.removeEventListener('visibilitychange', flush);
+    };
+  }, [workspaceId, loadedIssueNumber]);
 
   /*
    * The history, once somebody asks for it and again whenever the issue moves.

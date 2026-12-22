@@ -3,6 +3,8 @@ import { formatAt, moment } from '../../session/timeZone';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
+import { isPageActive, readNotificationsFor } from '../../api/notifications';
+
 import {
   addGroupChatAgent,
   addGroupChatPerson,
@@ -977,7 +979,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           return extra.length === 0 ? said : [...said, ...extra].sort((a, b) => a.index - b.index);
         });
         setHappened((early) => inOrder([...notices, ...early.filter((one) => !notices.some((had) => had.id === one.id))]));
-        void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+        if (isPageActive()) {
+          void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+        }
         // A receipt the stream brought before this answer did is kept where it is further on.
         void fetchGroupChatReads(groupId)
           .then((held) => {
@@ -1503,19 +1507,74 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     caretAfter.current = start + mention.length + 2;
   }
 
+  const seenNotifiedRef = useRef<Set<number>>(new Set());
   useEffect(() => {
-    const onFocus = () => {
-      if (document.visibilityState === 'visible') {
-        void markGroupChatRead(groupId).catch(() => undefined);
+    seenNotifiedRef.current = new Set();
+  }, [groupId]);
+
+  // Clear bell notifications ONLY for messages actually visible in the viewport (and open thread) while focused (#85, #128).
+  const flushVisibleNotifications = useCallback(() => {
+    if (!isPageActive() || group === null) return;
+    const newlySeen: number[] = [];
+    const scan = (container: HTMLElement | null, selector: string) => {
+      if (container === null) return;
+      const bounds = container.getBoundingClientRect();
+      if (bounds.height <= 0) return;
+      for (const node of container.querySelectorAll<HTMLElement>(selector)) {
+        const raw = node.dataset.index;
+        if (raw === undefined) continue;
+        const idx = Number(raw);
+        if (!Number.isInteger(idx) || seenNotifiedRef.current.has(idx)) continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.height > 0 && rect.bottom > bounds.top + 4 && rect.top < bounds.bottom - 4) {
+          seenNotifiedRef.current.add(idx);
+          newlySeen.push(idx);
+        }
       }
+    };
+    scan(log.current, '[data-testid="group-chat-message"][data-index]');
+    if (thread !== null) {
+      scan(threadLog.current, '[data-testid="group-chat-thread-message"][data-index]');
+    }
+    if (newlySeen.length > 0) {
+      void readNotificationsFor({
+        workspaceId: group.workspaceId,
+        groupChatId: groupId,
+        messageIndices: newlySeen,
+      }).catch(() => {
+        newlySeen.forEach((idx) => seenNotifiedRef.current.delete(idx));
+      });
+    }
+  }, [group, groupId, log, thread, threadLog]);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => flushVisibleNotifications());
+    const onFocus = () => {
+      if (isPageActive()) {
+        void markGroupChatRead(groupId).catch(() => undefined);
+        flushVisibleNotifications();
+      }
+    };
+    const mainEl = log.current;
+    const threadEl = threadLog.current;
+    let scrollTimer: number | null = null;
+    const onScroll = () => {
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => flushVisibleNotifications(), 120);
     };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
+    mainEl?.addEventListener('scroll', onScroll, { passive: true });
+    threadEl?.addEventListener('scroll', onScroll, { passive: true });
     return () => {
+      window.cancelAnimationFrame(raf);
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
+      mainEl?.removeEventListener('scroll', onScroll);
+      threadEl?.removeEventListener('scroll', onScroll);
     };
-  }, [groupId]);
+  }, [groupId, flushVisibleNotifications, log, threadLog, messages?.length, thread]);
   // The field grows a line at a time, as the one-to-one composer does, up to a third of the window.
   useLayoutEffect(() => {
     const field = composer.current;

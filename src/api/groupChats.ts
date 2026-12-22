@@ -3,7 +3,6 @@ import { graphql } from './client';
 import type { Attachment } from './attachments';
 import { refuseOversized, sendUpload } from './uploads';
 import { t } from '../i18n';
-import { NOTIFICATIONS_READ } from './notifications';
 import { payloadOf, readEventStream } from './sse';
 
 /**
@@ -467,7 +466,6 @@ export async function discardGroupChatAttachment(id: string, attachmentId: strin
 
 export async function markGroupChatRead(id: string): Promise<void> {
   await graphql(`mutation MarkGroupChatRead($id: ID!) { markGroupChatRead(id: $id) { id } }`, { id });
-  window.dispatchEvent(new Event(NOTIFICATIONS_READ));
 }
 
 export async function stopGroupChatAgent(id: string, agentId: string): Promise<boolean> {
