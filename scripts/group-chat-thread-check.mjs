@@ -183,6 +183,15 @@ try {
       const panel = document.querySelector('[data-testid="group-chat-thread"]');
       const spilled = [...document.querySelectorAll('[data-testid="group-chat-thread-message"]')]
         .filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.getAttribute('data-index'));
+      // Consecutive replies without reactions: vertical gap from one reply's last text line to the next reply's author line (#121).
+      const replies = [...document.querySelectorAll('[data-testid="group-chat-thread-message"]:not([data-root="true"])')];
+      const gaps = [];
+      for (let i = 0; i < replies.length - 1; i++) {
+        if (replies[i].querySelector('[data-testid="group-chat-reaction"]')) continue;
+        const text = replies[i].querySelector('p:last-of-type')?.getBoundingClientRect();
+        const nextByline = replies[i + 1].firstElementChild?.getBoundingClientRect();
+        if (text && nextByline) gaps.push(Math.round(nextByline.top - text.bottom));
+      }
       return {
         vw: document.documentElement.clientWidth,
         vh: window.innerHeight,
@@ -193,6 +202,7 @@ try {
         send: box(document.querySelector('[data-testid="group-chat-thread-send"]')),
         input: box(document.querySelector('[data-testid="group-chat-thread-input"]')),
         spilled,
+        gaps,
       };
     });
     const inside = (inner, outer) => inner !== null && outer !== null && inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
@@ -209,6 +219,7 @@ try {
     record(inside(m.close, m.panel) && inside(m.send, m.panel) && inside(m.input, m.panel), `${at} Close, the box and Send are inside the panel`);
     record(m.input !== null && m.send !== null && m.input.right <= m.send.left + 0.5, `${at} the box ends before Send begins`);
     record(m.spilled.length === 0, `${at} no message in the panel runs past its edge (${JSON.stringify(m.spilled)})`);
+    record(m.gaps.length >= 2 && m.gaps.every((g) => g >= 8 && g <= 24), `${at} consecutive thread replies sit densely without ~50px gaps (${JSON.stringify(m.gaps)})`);
 
     // The reactions to choose from, under the thread's last message: all of them inside the list, not cut off by its edges (alice #1138).
     const last = page.locator(`[data-testid="group-chat-thread-message"][data-index="${lastWord.index}"]`);
