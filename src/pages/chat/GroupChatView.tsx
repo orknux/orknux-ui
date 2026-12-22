@@ -63,6 +63,7 @@ import { givenUp } from '../../api/sse';
 import { AgentAvatar, type AgentFace } from '../../components/AgentAvatar';
 import { CallLine } from '../../components/CallLine';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import drag from '../../components/DragSize.module.css';
 import { useInlineCompletion } from '../../components/inlineCompletion';
 import { Loader } from '../../components/Loader';
 import { Markdown } from '../../components/Markdown';
@@ -693,6 +694,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [thread, setThread] = useState<number | null>(null);
   const [threadDraft, setThreadDraft] = useState('');
   const [threadSending, setThreadSending] = useState(false);
+  /** Manual height set by dragging the thread composer's top resize handle; null = auto-grow (#127). */
+  const [threadManualHeight, setThreadManualHeight] = useState<number | null>(null);
+  const [resizingThread, setResizingThread] = useState(false);
   const threadInput = useRef<HTMLTextAreaElement | null>(null);
   /** What is going with the reply being written in the thread: its own, beside the channel's (alice #905). */
   const [threadAttached, setThreadAttached] = useState<Attachment[]>([]);
@@ -914,6 +918,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setAnswers([]);
     setThread(null);
     setThreadDraft('');
+    setThreadManualHeight(null);
     threadBoxes.clear();
     codeBoxes.clear();
     let live = true;
@@ -1515,6 +1520,21 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     field.style.height = `${Math.min(field.scrollHeight, most)}px`;
     field.style.overflowY = field.scrollHeight > most ? 'auto' : 'hidden';
   }, [draft]);
+
+  // Thread composer auto-grows up to a third of the window, or holds the height dragged by its handle (#127).
+  useLayoutEffect(() => {
+    const field = threadInput.current;
+    if (field === null) return;
+    if (threadManualHeight !== null) {
+      field.style.height = `${threadManualHeight}px`;
+      field.style.overflowY = 'auto';
+      return;
+    }
+    field.style.height = '20px';
+    const most = Math.max(160, Math.round(window.innerHeight / 3));
+    field.style.height = `${Math.min(field.scrollHeight, most)}px`;
+    field.style.overflowY = field.scrollHeight > most ? 'auto' : 'hidden';
+  }, [threadDraft, thread, threadBoxes.parts, threadManualHeight]);
 
   useLayoutEffect(() => {
     const place = caretAfter.current;
@@ -2705,6 +2725,45 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           })}
         </div>
         {/* The channel's own composer box, so the two boxes sit level and read as the same control. */}
+        <button
+          type="button"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={t('Resize reply box')}
+          title={t('Drag to resize reply box (double-click to reset)')}
+          className={`${drag.handle} ${drag.horizontal} ${resizingThread ? drag.dragging : ''}`}
+          data-testid="group-chat-thread-resize"
+          onDoubleClick={() => setThreadManualHeight(null)}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            const cur = threadManualHeight ?? threadInput.current?.getBoundingClientRect().height ?? 20;
+            const maxH = Math.max(240, Math.round(window.innerHeight * 0.65));
+            const delta = event.key === 'ArrowUp' ? 24 : -24;
+            setThreadManualHeight(Math.max(20, Math.min(maxH, Math.round(cur + delta))));
+          }}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            const startY = event.clientY;
+            const startH = threadInput.current?.getBoundingClientRect().height ?? 20;
+            const maxH = Math.max(240, Math.round(window.innerHeight * 0.65));
+            setResizingThread(true);
+            const onMove = (move: PointerEvent) => {
+              const next = Math.max(20, Math.min(maxH, Math.round(startH + (startY - move.clientY))));
+              setThreadManualHeight(next);
+            };
+            const onUp = () => {
+              setResizingThread(false);
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              window.removeEventListener('pointercancel', onUp);
+            };
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+            window.addEventListener('pointercancel', onUp);
+          }}
+        />
         <form
           className={`${chat.composer} ${styles.threadComposer}`}
           onSubmit={(event) => {
@@ -2805,10 +2864,6 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 }
                 setThreadDraft(event.target.value);
                 readThreadSuggest(event.target.value, event.target.selectionStart);
-                // A line at a time, up to a few, then it scrolls: the panel's messages keep the room.
-                const box = event.target;
-                box.style.height = 'auto';
-                box.style.height = `${Math.min(box.scrollHeight, 160)}px`;
               }}
               onSelect={(event) => {
                 if (threadSuggest !== null) readThreadSuggest(event.currentTarget.value, event.currentTarget.selectionStart);
