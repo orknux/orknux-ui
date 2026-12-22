@@ -6,22 +6,15 @@
  * clears it.
  */
 import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
+import { aBoard } from './suite/board.mjs';
 
-const { browser, page } = await open({ viewport: { width: 1600, height: 1000 } });
-await page.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
-await page.getByTestId('issues-nav').waitFor({ timeout: 20_000 });
-// The menu is drawn before its boards arrive; read it then and there are none to look at.
-await page.locator('[data-issues-nav-board]').first().waitFor({ timeout: 20_000 }).catch(() => undefined);
-const ids = await page.locator('[data-issues-nav-board]').evaluateAll((all) => all.map((a) => a.getAttribute('data-issues-nav-board')));
-let id = null; let titles = [];
-for (const one of ids) {
-  await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/boards?board=${one}`, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(2500);
-  titles = await page.locator('[data-board-card-assignee]').count() >= 0
-    ? await page.locator('a[href*="/issues/"] [class*="cardTitle"]').allInnerTexts() : [];
-  if (titles.length >= 3) { id = one; break; }
-}
-record(id !== null, `a board with at least three cards (${titles.length})`);
+const { browser, page, graphql } = await open({ viewport: { width: 1600, height: 1000 } });
+const board = await aBoard(graphql, WORKSPACE);
+const id = board.id;
+await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/boards?board=${id}`, { waitUntil: 'domcontentloaded' });
+await page.locator('[data-board-card]').nth(2).waitFor({ timeout: 20_000 }).catch(() => undefined);
+const titles = await page.locator('a[href*="/issues/"] [class*="cardTitle"]').allInnerTexts();
+record(titles.length >= 3, `a board with at least three cards (${titles.length})`);
 const box = page.getByTestId('board-search');
 const there = await box.waitFor({ timeout: 10_000 }).then(() => true, () => false);
 record(there, 'a search box sits in the board header');
@@ -53,4 +46,5 @@ if (there && id !== null) {
   const cleared = (await page.getByTestId('board-count').innerText({ timeout: 5000 }).catch(() => '')).trim();
   record(cleared === `${titles.length} issue(s)`, `and the board's count is the whole board again ("${cleared}")`);
 }
+await board.remove();
 await finish(browser);

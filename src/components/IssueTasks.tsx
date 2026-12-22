@@ -18,7 +18,8 @@ function firstLine(text: string): string {
  */
 export function doingNow(task: Task): string | null {
   const last = task.lastActivity;
-  if (last === null) return null;
+  // Absent from a server older than it.
+  if (last == null) return null;
   if (last.kind === 'TOOL') return `${t('Running')} ${last.actor}`;
   if (last.kind === 'THINKING') return t('Thinking');
   const line = firstLine(last.text ?? '');

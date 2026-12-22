@@ -88,7 +88,7 @@ if (await drawn(page, 'the issue page')) {
 
 await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/new`, { waitUntil: 'domcontentloaded' });
 if (await drawn(page, 'the new-issue form')) {
-  const title = page.locator('input[aria-label="Title"], input[placeholder*="itle"]').first();
+  const title = page.locator('textarea[aria-label="Title"]').first();
   await title.waitFor({ timeout: 15_000 }).catch(() => undefined);
   const similar = page.locator('[data-testid="issue-similar"]');
   await title.fill(`${MARK} hearing the channel as it happens, again`);

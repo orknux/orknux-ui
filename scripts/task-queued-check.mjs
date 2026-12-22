@@ -63,8 +63,10 @@ const stub = http.createServer((request, response) => {
     response.end(frames.map((frame) => `data: ${frame}\n\n`).join('') + 'data: [DONE]\n\n');
   });
 });
-await new Promise((resolve) => stub.listen(0, '127.0.0.1', resolve));
-const endpoint = `http://127.0.0.1:${stub.address().port}`;
+// The server calls it: from a container, 127.0.0.1 is the container. ORKNUX_STUB_HOST is this machine as it reaches it.
+const STUB_HOST = process.env.ORKNUX_STUB_HOST ?? '127.0.0.1';
+await new Promise((resolve) => stub.listen(0, STUB_HOST === '127.0.0.1' ? '127.0.0.1' : '0.0.0.0', resolve));
+const endpoint = `http://${STUB_HOST}:${stub.address().port}`;
 
 // --- what an earlier run left, and the fixture ---------------------------------
 

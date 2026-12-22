@@ -51,6 +51,10 @@ const lists = [
   },
   {
     kind: 'skills', path: 'skills', name: 'AAA dup skill', names: listed('workspaceSkills'),
+    at: async () => {
+      const { workspaceSkills } = await q('query($w: ID!) { workspaceSkills(workspaceId: $w, size: 200) { content { name catalogId } } }');
+      return `?catalog=${workspaceSkills.content.find((one) => one.name === 'AAA dup skill')?.catalogId ?? ''}`;
+    },
     make: (n) => q(`mutation($w: ID!, $n: String!) { createSkill(input: { workspaceId: $w, name: $n }) { id } }`, { n }),
     remove: (id) => q(`mutation($id: ID!) { deleteSkill(id: $id) }`, { id }),
   },
@@ -74,7 +78,8 @@ for (const list of lists) {
   });
   if (!made) continue;
 
-  await page.goto(`${BASE}/workspace/${W}/${list.path}`, { waitUntil: 'domcontentloaded' });
+  // A list in catalogs opens on one of them; [at] says which holds the scratch one.
+  await page.goto(`${BASE}/workspace/${W}/${list.path}${list.at === undefined ? '' : await list.at()}`, { waitUntil: 'domcontentloaded' });
   await drawn(page, `the ${list.kind} list`);
   const button = page.locator(`[data-duplicate="${list.name}"]`).first();
   const there = await button.waitFor({ timeout: 20_000 }).then(() => true).catch(() => false);

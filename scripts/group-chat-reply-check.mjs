@@ -135,11 +135,11 @@ try {
 
   /* ---------------------------------------------------- hover -> Reply */
 
-  /* The reader's own line: nothing to reply to or react to on it. */
+  /* The reader's own line can be replied to as anybody's can (alice, rc.18), from the row under it. */
   const own = row(page, ownLine);
   await own.scrollIntoViewIfNeeded();
   await own.hover();
-  record((await own.locator('[data-testid="group-chat-reply"]').count()) === 0, "the reader's own message offers no Reply button");
+  record((await page.locator('[data-testid="group-chat-reply"]').count()) >= 1, "the reader's own message offers Reply");
 
   const target = row(page, original);
   await target.scrollIntoViewIfNeeded();

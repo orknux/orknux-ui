@@ -71,7 +71,7 @@ try {
 
     await box.locator('[data-report-export-open]').click();
     const formats = await box.locator('[role="menu"] [role="menuitem"]').allInnerTexts();
-    record(formats.length === 2 && formats[0] === 'CSV, plain text' && formats[1] === 'Excel workbook (.xlsx)', `control: its formats are a menu of two (${formats.join(' · ')})`);
+    record(formats.length === 3 && formats[0] === 'CSV, plain text' && formats[1] === 'Excel workbook (.xlsx)' && formats[2] === 'Board definition (.json)', `control: its formats are a menu of three (${formats.join(' · ')})`);
     await page.mouse.click(2, 2);
     record((await box.locator('[role="menu"]').count()) === 0, 'control: the menu closes on a press elsewhere');
 

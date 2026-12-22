@@ -10,6 +10,18 @@ const COLUMNS = ['colWorker', 'colState', 'colProgress', 'colTurns', 'colWhen'];
 
 // 1280 px with the sidebar open: the width the title was squeezed to nothing at (#69).
 const { browser, page } = await open({ viewport: { width: 1280, height: 900 } });
+// One row that can be deleted and one that cannot, whatever tasks this installation happens to have.
+await page.route('**/graphql', async (route) => {
+  if (!(route.request().postData() ?? '').includes('workspaceTasks(')) return route.continue();
+  const answered = await route.fetch();
+  const body = await answered.json();
+  const content = body.data?.workspaceTasks?.content;
+  if (Array.isArray(content) && content.length > 0) {
+    const first = content[0];
+    content.push({ ...first, id: '99999931', status: 'RUNNING', finishedAt: null }, { ...first, id: '99999932', status: 'DONE', finishedAt: new Date().toISOString() });
+  }
+  return route.fulfill({ response: answered, json: body });
+});
 await page.goto(`${BASE}/workspace/${WORKSPACE}/tasks`, { waitUntil: 'domcontentloaded' });
 await page.locator('[data-testid="task-row-state"]').first().waitFor({ timeout: 20_000 }).catch(() => undefined);
 await page.waitForTimeout(1000);

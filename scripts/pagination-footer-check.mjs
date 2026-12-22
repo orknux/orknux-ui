@@ -188,7 +188,7 @@ const LISTS = [
   {
     file: 'WorkspaceIssuesPage.tsx',
     path: '/issues',
-    title: 'Issues',
+    title: 'All issues',
     unit: 'issues',
     column: null,
     why: 'the issue list draws rows without a heading row over them',

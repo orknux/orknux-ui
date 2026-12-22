@@ -61,7 +61,7 @@ if (await drawn(page, 'the chat')) {
   const picker = await page.evaluate(() => {
     const box = document.querySelector('[class*="_picker"]');
     return {
-      tabs: [...document.querySelectorAll('[role="tab"]')].map((tab) => (tab.textContent ?? '').trim()),
+      tabs: [...document.querySelectorAll('[role="tab"]')].filter((tab) => tab.closest('[data-testid="chat-sidebar-switch"]') === null).map((tab) => (tab.textContent ?? '').trim()),
       // The words of each entry, not its face: a provider's badge draws initials ("L" for llama.cpp) before the name.
       entries: [...document.querySelectorAll('[class*="_pickerEntry"]')].map((entry) => {
         const words = entry.cloneNode(true);

@@ -9,8 +9,10 @@
  * of its own, and removed at the end.
  */
 import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
+import { aBoard } from './suite/board.mjs';
 
 const { browser, page, graphql } = await open({ viewport: { width: 1600, height: 1000 } });
+const fixture = await aBoard(graphql, WORKSPACE);
 await page.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
 await page.getByTestId('issues-nav').waitFor({ timeout: 20_000 });
 // The menu is drawn before its boards arrive; read it then and there are none to look at.
@@ -33,6 +35,7 @@ for (const id of boards.slice(0, 6)) {
     else seen.grey.push(`${face.text} ${face.background}`);
   }
 }
+await fixture.remove();
 console.log('faces:', JSON.stringify(seen).slice(0, 300));
 record(seen.agent + seen.person > 0, `cards with assignees found (${seen.agent} agents, ${seen.person} people)`);
 record(seen.grey.length === 0, `no assignee is drawn as plain grey initials (${seen.grey.slice(0, 3).join(' | ')})`);

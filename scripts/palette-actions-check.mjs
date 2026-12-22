@@ -102,12 +102,9 @@ record(create !== undefined, 'Create issue is one of them, without having to kno
  * would have taken away the thing this box was built for.
  *
  * It read "more than half" when there were three actions and a dozen screens.
- * There are five now - *Start a task* is the newest - and the resting list is
- * ten rows with every action offered before any page, so five and five is what
- * the design produces and the old wording made a correct palette fail. The
- * property worth keeping is the one this measures: the verbs may not outnumber
- * the places. A sixth action is what would trip it, which is the moment to
- * decide whether ten rows is still the right number.
+ * There are more now, every one offered before any page, and the list has grown with
+ * them so the places keep up. The property worth keeping is the one this measures:
+ * the verbs may not outnumber the places.
  */
 const destinations = resting.filter((row) => !VERBS.has(row.label));
 record(
@@ -170,7 +167,7 @@ if (there) {
   );
 
   const drew = await page.evaluate(() => document.querySelector('main')?.innerText ?? '');
-  const asks = (await page.locator('input[placeholder="What is wrong?"]').count()) > 0;
+  const asks = (await page.locator('textarea[placeholder="What is wrong?"]').count()) > 0;
   record(asks, `and that page drew the box to write it in ("${drew.replace(/\s+/g, ' ').slice(0, 60)}…")`);
 }
 

@@ -168,15 +168,17 @@ await check('issues list', `${BASE}/workspace/${WORKSPACE}/issues`, () =>
  * number is a fixture only one database has.
  */
 const { workspaceIssues } = await graphql(
-  'query($w: ID!) { workspaceIssues(workspaceId: $w, page: 0, size: 1) { content { number } } }',
+  'query($w: ID!) { workspaceIssues(workspaceId: $w, page: 0, size: 1) { content { number title } } }',
   { w: WORKSPACE },
 );
 const anIssue = workspaceIssues.content[0]?.number;
+/** The issue's own title, which is on its page wherever its number is written. */
+const itsTitle = workspaceIssues.content[0]?.title;
 if (anIssue === undefined) {
   record(false, 'issue detail: there are no issues in this workspace to open');
 } else {
   await check('issue detail', `${BASE}/workspace/${WORKSPACE}/issues/${anIssue}`, () =>
-    seen(page.getByText(`#${anIssue}`, { exact: true })),
+    seen(page.getByText(itsTitle).first()),
   );
 }
 

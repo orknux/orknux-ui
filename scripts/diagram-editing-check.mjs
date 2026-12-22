@@ -193,6 +193,8 @@ try {
 
   // A web address with words of its own: the card shows the words and leads to the address.
   await page.getByTestId('diagram-link-filter-web').click();
+  // The form takes the caret to its address a frame after it opens; words filled in before that landed in the address.
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'diagram-link-web-address', null, { timeout: 5000 }).catch(() => undefined);
   await page.getByTestId('diagram-link-web-address').fill('https://example.test/handbook');
   await page.getByTestId('diagram-link-web-text').fill('The handbook');
   await page.waitForFunction(() => document.querySelector('[data-testid="diagram-link-web-add"]')?.disabled === false, null, { timeout: 5000 }).catch(() => undefined);

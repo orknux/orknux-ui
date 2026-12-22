@@ -1242,6 +1242,36 @@ const IN_THE_OPEN = [
     because: 'status',
     why: 'what the search for an issue to add to a column found: nothing, in place of an empty list',
   },
+  {
+    file: 'src/components/ImportPasswordDialog.tsx',
+    says: 'Password the file was sealed with',
+    because: 'label',
+    why: 'the name of the field it labels',
+  },
+  {
+    file: 'src/pages/admin/AdminTemplatePage.tsx',
+    says: 'Save Changes writes what is here into the template.',
+    because: 'label',
+    why: 'what the button below does with the text being edited, which is otherwise taken for a preview',
+  },
+  {
+    file: 'src/pages/chat/ChatPage.tsx',
+    says: 'Could not mark them as read.',
+    because: 'status',
+    why: 'said when the button failed, and only then',
+  },
+  {
+    file: 'src/pages/chat/GroupChatView.tsx',
+    says: 'Post the tracker here: a claim, a filing and a status change',
+    because: 'label',
+    why: 'the name of the checkbox it stands beside',
+  },
+  {
+    file: 'src/pages/workspace/TaskPage.tsx',
+    says: 'This task was removed. The issue it came from keeps its comments.',
+    because: 'status',
+    why: 'in place of the task that is not there',
+  },
 ];
 
 // ---------------------------------------------------------------------------

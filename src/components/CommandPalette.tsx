@@ -496,7 +496,8 @@ export function CommandPalette({ workspacePath, showAdmin = true, showChat = tru
         headings.set(head.length, t('Quick actions'));
       }
       return {
-        found: [...head, ...actions, ...pinning, ...commands].slice(0, SHOWN),
+        // As many places as things to do, however many of those there come to be: ten rows of which six were verbs was a menu.
+        found: [...head, ...actions, ...pinning, ...commands].slice(0, Math.max(SHOWN, actions.length * 2)),
         headings,
         empty: 'unfound' as const,
       };

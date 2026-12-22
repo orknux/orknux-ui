@@ -291,7 +291,7 @@
 .colState {
   flex-shrink: 0;
   /* Wide enough for "Paused" and why under it - "gpt-x is switched off" - before it is cut. */
-  width: 120px;
+  width: 156px;
   /* A flex child holding a line that is cut has to be told it may shrink. */
   min-width: 0;
 }
@@ -310,7 +310,7 @@
 /* And for "last step 59 minutes ago" under when it started. */
 .colWhen {
   flex-shrink: 0;
-  width: 140px;
+  width: 164px;
 }
 
 /*

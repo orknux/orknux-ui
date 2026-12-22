@@ -194,6 +194,9 @@ if (await page.getByTestId('wireframe-chat-send').isDisabled()) {
 
   answer();
   await page.locator('[data-element-type="button"]').waitFor({ timeout: 10_000 }).catch(() => undefined);
+  // The drawing lands before the answer's last words do.
+  await page.getByTestId('wireframe-drawing-area').waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined);
+  await page.getByTestId('wireframe-chat-message').filter({ hasText: 'Added a Sign in button.' }).waitFor({ timeout: 10_000 }).catch(() => undefined);
   record((await page.getByTestId('wireframe-drawing-area').count()) === 0, 'the mark is gone once the model answers');
   record(asked !== null && asked.messages.at(-1).content === 'Add a sign in button', `the chat sends what was asked (${JSON.stringify(asked?.messages)})`);
   record((await page.locator('[data-element-type="button"]').textContent().catch(() => '')).includes('Sign in'), 'what the model drew is on the canvas');

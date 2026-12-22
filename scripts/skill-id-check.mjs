@@ -77,6 +77,8 @@ record(held !== null && held.key === WANTED, `a typed id saves and the server ho
 
 /* --------------------------------------------------------- on the card --- */
 
+// Saving goes to the list by itself; gone to while that was under way, the navigation was aborted on a slow machine.
+await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => undefined);
 await page.goto(`${BASE}/workspace/${WORKSPACE}/skills`, { waitUntil: 'domcontentloaded' });
 await drawn(page, 'the skills page');
 const shown = await page.locator('[data-skill-key]').allInnerTexts();

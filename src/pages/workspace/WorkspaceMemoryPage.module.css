@@ -168,6 +168,10 @@
   cursor: pointer;
 }
 
+.newCatalog:hover {
+  background: color-mix(in srgb, var(--color-text-primary) 22%, var(--color-border));
+}
+
 .railActions {
   display: flex;
   gap: var(--space-4);
