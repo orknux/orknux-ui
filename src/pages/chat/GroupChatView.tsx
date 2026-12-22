@@ -1,12 +1,14 @@
-import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatAt, moment } from '../../session/timeZone';
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
 import {
   addGroupChatAgent,
   addGroupChatPerson,
   deleteGroupChat,
+  deleteGroupChatMessage,
+  editGroupChatMessage,
   fetchGroupChat,
   fetchGroupChatCandidates,
   fetchGroupChatCompletion,
@@ -71,6 +73,7 @@ import { keepComposerFocus } from '../../components/keepComposerFocus';
 import { splitMentions } from '../../components/mentionMarks';
 import type { MentionMarks } from '../../components/mentionMarks';
 import { CodeBoxes, useCodeBoxes } from '../../components/CodeBoxes';
+import type { CodePart } from '../../components/codeParts';
 import { commandAnswer } from './commandAnswer';
 import { Select } from '../../components/Select';
 import { Thinking } from '../../components/Thinking';
@@ -573,6 +576,40 @@ function withMessage(held: GroupChatMessage[] | null, message: GroupChatMessage)
   return [...counted, message].sort((a, b) => a.index - b.index);
 }
 
+/** Updates an edited message in place; tombstones (on the message itself or its quoted target) are terminal (#126). */
+function applyEditedMessage(held: GroupChatMessage[] | null, updated: GroupChatMessage): GroupChatMessage[] | null {
+  if (held === null) return null;
+  return held.map((one) => {
+    if (one.index !== updated.index) return one;
+    if (one.deleted) return one;
+    const quotedGone =
+      updated.quote != null &&
+      (one.quote?.deleted === true || held.some((m) => m.index === updated.quote!.index && m.deleted === true));
+    const quote = quotedGone && updated.quote != null ? { ...updated.quote, deleted: true, text: null } : updated.quote;
+    return { ...updated, quote, replyCount: one.replyCount };
+  });
+}
+
+/** Replaces a deleted message with its tombstone, tombstones quotes pointing to it, and decrements thread replyCount once. */
+function applyDeletedMessage(held: GroupChatMessage[] | null, removed: GroupChatMessage): GroupChatMessage[] | null {
+  if (held === null) return null;
+  const prior = held.find((one) => one.index === removed.index);
+  const wasAlive = prior !== undefined && !prior.deleted;
+  return held.map((one) => {
+    if (one.index === removed.index) {
+      return { ...removed, replyCount: one.replyCount };
+    }
+    let next = one;
+    if (next.quote != null && next.quote.index === removed.index && !next.quote.deleted) {
+      next = { ...next, quote: { ...next.quote, deleted: true, text: null } };
+    }
+    if (wasAlive && removed.parentIndex !== null && next.index === removed.parentIndex) {
+      next = { ...next, replyCount: Math.max(0, next.replyCount - 1) };
+    }
+    return next;
+  });
+}
+
 /** The messages with one reaction put on or taken back, as a `reaction` frame says; nothing moves for one already applied. */
 function withReaction(messages: GroupChatMessage[] | null, change: GroupChatReactionChange): GroupChatMessage[] | null {
   if (messages === null) return messages;
@@ -692,20 +729,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [messages, setMessages] = useState<GroupChatMessage[] | null>(null);
   /** The thread open beside the channel, by the place of the message that opened it; a channel's only. */
   const [thread, setThread] = useState<number | null>(null);
-  const [threadDraft, setThreadDraft] = useState('');
-  const [threadSending, setThreadSending] = useState(false);
-  /** Manual height set by dragging the thread composer's top resize handle; null = auto-grow (#127). */
-  const [threadManualHeight, setThreadManualHeight] = useState<number | null>(null);
-  const [resizingThread, setResizingThread] = useState(false);
   const threadInput = useRef<HTMLTextAreaElement | null>(null);
   /** What is going with the reply being written in the thread: its own, beside the channel's (alice #905). */
   const [threadAttached, setThreadAttached] = useState<Attachment[]>([]);
   const [threadUploading, setThreadUploading] = useState<UploadingFile[]>([]);
   const threadFilesRef = useRef<HTMLInputElement>(null);
-  /** The @ being typed in the thread's box, as the channel's box has its own: the two are written in apart. */
-  const [threadSuggest, setThreadSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
-  const threadCaretAfter = useRef<number | null>(null);
-  const threadMarksRef = useRef<HTMLDivElement | null>(null);
   /** What happened in it - who was added, who left, a rename - drawn between the messages where it happened. */
   const [happened, setHappened] = useState<GroupChatNotice[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -798,6 +826,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   }, [groupId, searchOpen, searchQuery]);
   const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
   const [confirming, setConfirming] = useState<'delete' | 'leave' | 'hide' | null>(null);
+  /** Inline message edit state (#126); each session gets a monotonic id so late responses cannot clobber a newer session on the same message. */
+  const editSessionRef = useRef(0);
+  const [editing, setEditing] = useState<{ id: number; index: number; text: string; saving: boolean } | null>(null);
+  /** Message index awaiting delete confirmation (#126). */
+  const [deletingMessage, setDeletingMessage] = useState<number | null>(null);
   /** Somebody chosen from @ who is not in the channel yet, waiting for a yes before they are added. */
   const [inviting, setInviting] = useState<{ offer: Invitable; start: number; query: string } | null>(null);
   /** The workspace's people and agents, for @ to invite whoever is not in it yet. */
@@ -832,9 +865,15 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   /** The grey copy of the box a suggested completion is drawn in. */
   const ghostRef = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
-  /** The code blocks of the message, and of the reply, being written; each box holds what comes after its own. Issue #9. */
+  /** The code blocks of the message being written; each box holds what comes after its own. Issue #9. */
   const codeBoxes = useCodeBoxes(draft, setDraft, composer);
-  const threadBoxes = useCodeBoxes(threadDraft, setThreadDraft, threadInput);
+  /** Unsent thread reply text and code blocks held in a ref so closing/reopening a thread keeps the draft without re-rendering the channel (#113, #114). */
+  const threadDraftCache = useRef<{ groupId: string; draft: string; parts: CodePart[] }>({ groupId: '', draft: '', parts: [] });
+  /** In-flight thread send state held in the parent so closing/reopening while sending blocks duplicate submits and clears the sent draft on completion. */
+  const [threadSending, setThreadSending] = useState(false);
+  const threadSendingRef = useRef(false);
+  /** Bumped when an in-flight thread send clears the cached draft, so a mounted/reopened ThreadComposer syncs its state. */
+  const [threadDraftVersion, setThreadDraftVersion] = useState(0);
   /** Where the caret goes once the text a mention was put into is drawn. */
   const caretAfter = useRef<number | null>(null);
 
@@ -914,13 +953,15 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setPicking(null);
     setMoreOn(null);
     setReplyingTo(null);
+    setEditing(null);
+    setDeletingMessage(null);
     setFlashing(null);
     setAnswers([]);
     setThread(null);
-    setThreadDraft('');
-    setThreadManualHeight(null);
-    threadBoxes.clear();
     codeBoxes.clear();
+    threadDraftCache.current = { groupId, draft: '', parts: [] };
+    threadSendingRef.current = false;
+    setThreadSending(false);
     let live = true;
     Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
       .then(([held, said, notices]) => {
@@ -980,6 +1021,15 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 // A person writing fills the agents' allowance again: what was held back is not any more.
                 if (message.username !== null) setHeld([]);
                 onChangedRef.current();
+              },
+              onMessageEdited: (updated) => {
+                setMessages((held) => applyEditedMessage(held, updated));
+                setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
+              },
+              onMessageDeleted: (removed) => {
+                setMessages((held) => applyDeletedMessage(held, removed));
+                setReplyingTo((held) => (held?.index === removed.index ? null : held));
+                setEditing((held) => (held?.index === removed.index ? null : held));
               },
               onHeld: (one) => setHeld((now) => [...now.filter((other) => other.agentId !== one.agentId), one]),
               onNotice: (notice) => setHappened((held) => (held.some((one) => one.id === notice.id) ? held : inOrder([...held, notice]))),
@@ -1346,48 +1396,6 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     [mentionKey, me],
   );
 
-  /*
-   * The thread's box names people the way the channel's does: @ offers the channel's members and @all and
-   * @online, and a name it says is tinted as it is typed. Nobody is invited from a thread - that is the
-   * channel's box's to do, where the whole channel sees who came in.
-   */
-  const threadOptions = useMemo((): Offer[] => {
-    if (threadSuggest === null) return [];
-    const query = threadSuggest.query.toLowerCase();
-    const groups: Offer[] = (group?.direct ? [] : group?.groupMentions ?? [])
-      .filter((one) => GROUP_WORDS[one.mention].startsWith(query))
-      .map((reach) => ({ kind: 'group', reach }));
-    const inIt: Offer[] = members
-      .filter((one) => one.username !== me)
-      .filter((one) => one.mention.toLowerCase().startsWith(query) || one.name.toLowerCase().includes(query))
-      .map((member) => ({ kind: 'member', member }));
-    return [...groups, ...inIt].slice(0, 8);
-    // members by what they are, not by the list's identity, which is new on every read of the group chat.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [threadSuggest, mentionKey, me, group?.direct, group?.groupMentions]);
-  const threadMentionsOpen = threadSuggest !== null && threadOptions.length > 0;
-  const threadPieces = useMemo(
-    () => splitMentions(threadDraft, [...members.map((one) => one.mention), ...GROUP_MENTION_WORDS]),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [threadDraft, mentionKey],
-  );
-  const threadNames = threadPieces.some((one) => one.mention !== null);
-
-  function readThreadSuggest(text: string, caret: number) {
-    const found = mentionAt(text, caret);
-    setThreadSuggest(found === null ? null : { ...found, at: 0 });
-  }
-
-  function chooseInThread(offer: Offer) {
-    if (threadSuggest === null) return;
-    const word = offer.kind === 'group' ? GROUP_WORDS[offer.reach.mention] : offer.kind === 'member' ? offer.member.mention : null;
-    if (word === null) return;
-    const caret = threadInput.current?.selectionStart ?? threadDraft.length;
-    setThreadDraft(`${threadDraft.slice(0, threadSuggest.start)}@${word} ${threadDraft.slice(caret)}`);
-    threadCaretAfter.current = threadSuggest.start + word.length + 2;
-    setThreadSuggest(null);
-  }
-
   /** Writes the word under the caret as the skill's command, and leaves the caret after it. */
   function completeSkill(skill: SkillOffer) {
     if (skillWord === null || marker === null) return;
@@ -1493,24 +1501,6 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     caretAfter.current = start + mention.length + 2;
   }
 
-  /* The thread's caret after a name is put in, and its tint laid exactly over its box, as the channel's is. */
-  useLayoutEffect(() => {
-    const box = threadInput.current;
-    const place = threadCaretAfter.current;
-    if (box !== null && place !== null) {
-      threadCaretAfter.current = null;
-      box.focus();
-      box.setSelectionRange(place, place);
-    }
-    const over = threadMarksRef.current;
-    if (box === null || over === null) return;
-    over.style.left = `${box.offsetLeft}px`;
-    over.style.top = `${box.offsetTop}px`;
-    over.style.width = `${box.clientWidth}px`;
-    over.style.height = `${box.clientHeight}px`;
-    over.scrollTop = box.scrollTop;
-  }, [threadDraft, threadNames, thread, threadBoxes.parts]);
-
   // The field grows a line at a time, as the one-to-one composer does, up to a third of the window.
   useLayoutEffect(() => {
     const field = composer.current;
@@ -1520,21 +1510,6 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     field.style.height = `${Math.min(field.scrollHeight, most)}px`;
     field.style.overflowY = field.scrollHeight > most ? 'auto' : 'hidden';
   }, [draft]);
-
-  // Thread composer auto-grows up to a third of the window, or holds the height dragged by its handle (#127).
-  useLayoutEffect(() => {
-    const field = threadInput.current;
-    if (field === null) return;
-    if (threadManualHeight !== null) {
-      field.style.height = `${threadManualHeight}px`;
-      field.style.overflowY = 'auto';
-      return;
-    }
-    field.style.height = '20px';
-    const most = Math.max(160, Math.round(window.innerHeight / 3));
-    field.style.height = `${Math.min(field.scrollHeight, most)}px`;
-    field.style.overflowY = field.scrollHeight > most ? 'auto' : 'hidden';
-  }, [threadDraft, thread, threadBoxes.parts, threadManualHeight]);
 
   useLayoutEffect(() => {
     const place = caretAfter.current;
@@ -1604,6 +1579,22 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     void discardGroupChatAttachment(groupId, file.id).catch(() => undefined);
   }
 
+  async function saveEdit() {
+    if (editing === null || editing.saving) return;
+    const target = editing;
+    setEditing({ ...target, saving: true });
+    setError(null);
+    try {
+      const updated = await editGroupChatMessage(groupId, target.index, target.text);
+      setMessages((held) => applyEditedMessage(held, updated));
+      setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
+      setEditing((held) => (held?.id === target.id ? null : held));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not save that edit.'));
+      setEditing((held) => (held?.id === target.id ? { ...held, saving: false } : held));
+    }
+  }
+
   async function send() {
     const typed = draft.trim();
     const text = codeBoxes.compose(draft).trim();
@@ -1651,30 +1642,40 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     }
   }
 
-  /** Says what is typed in the thread panel as a reply under the message the thread is of. */
-  async function sendThread() {
-    const typed = threadDraft.trim();
-    const text = threadBoxes.compose(threadDraft).trim();
-    if (thread === null || (text === '' && threadAttached.length === 0) || threadSending || threadUploading.length > 0) return;
-    const going = threadAttached;
-    setThreadSending(true);
-    setError(null);
-    try {
-      const said = await sendGroupChatMessage(groupId, text, null, going.map((one) => one.id), thread);
-      setThreadAttached((now) => now.filter((one) => !going.some((sent) => sent.id === one.id)));
-      setThreadDraft((now) => (now.trim() === typed ? '' : now));
-      threadBoxes.clear();
-      if (threadInput.current !== null) threadInput.current.style.height = '';
-      // One's own reply is followed down, wherever the thread was scrolled to, and its picture as it loads.
-      pinThreadToEnd.current();
-      setMessages((held) => withMessage(held, said));
-      onChangedRef.current();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('Could not send that.'));
-    } finally {
-      setThreadSending(false);
-    }
-  }
+  const sendThreadReply = useCallback(
+    async (text: string, typed: string, sentParts: CodePart[], going: Attachment[], targetThread: number) => {
+      if (threadSendingRef.current) return;
+      const targetGroupId = groupId;
+      threadSendingRef.current = true;
+      setThreadSending(true);
+      setError(null);
+      try {
+        const sentIds = going.map((one) => one.id);
+        const said = await sendGroupChatMessage(targetGroupId, text, null, sentIds, targetThread);
+        const cached = threadDraftCache.current;
+        if (cached.groupId === targetGroupId) {
+          const nextDraft = cached.draft.trim() === typed ? '' : cached.draft;
+          const nextParts = cached.parts === sentParts ? [] : cached.parts;
+          if (nextDraft !== cached.draft || nextParts !== cached.parts) {
+            threadDraftCache.current = { groupId: targetGroupId, draft: nextDraft, parts: nextParts };
+            setThreadDraftVersion((v) => v + 1);
+          }
+        }
+        if (sentIds.length > 0) {
+          setThreadAttached((now) => now.filter((one) => !sentIds.includes(one.id)));
+        }
+        pinThreadToEnd.current();
+        setMessages((held) => withMessage(held, said));
+        onChangedRef.current();
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : t('Could not send that.'));
+      } finally {
+        threadSendingRef.current = false;
+        setThreadSending(false);
+      }
+    },
+    [groupId],
+  );
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (codeBoxes.key(event)) return;
@@ -2105,10 +2106,102 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 >
                   {t('Copy')}
                 </button>
+                {group.mayModerate && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={`${styles.menuItem} ${styles.menuItemDanger}`}
+                    data-testid="group-chat-more-delete"
+                    onClick={() => {
+                      setMoreOn(null);
+                      setDeletingMessage(message.index);
+                    }}
+                  >
+                    {t('Delete')}
+                  </button>
+                )}
               </div>
             )}
           </div>
           );
+          const editButton = mine && !message.deleted ? (
+            <button
+              type="button"
+              className={styles.reactButton}
+              aria-label={t('Edit message')}
+              title={t('Edit')}
+              data-testid="group-chat-edit"
+              onClick={() => {
+                setMoreOn(null);
+                setPicking(null);
+                setEditing({ id: ++editSessionRef.current, index: message.index, text: message.content, saving: false });
+              }}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path d="M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.6 12.6 2.5 13.5l.9-3.1z" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+              </svg>
+            </button>
+          ) : null;
+          const deleteButton = mine && !message.deleted ? (
+            <button
+              type="button"
+              className={styles.reactButton}
+              aria-label={t('Delete message')}
+              title={t('Delete')}
+              data-testid="group-chat-delete"
+              onClick={() => {
+                setMoreOn(null);
+                setPicking(null);
+                setDeletingMessage(message.index);
+              }}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path d="M3 4.5h10M6 4.5V3.2c0-.4.3-.7.7-.7h2.6c.4 0 .7.3.7.7v1.3M5 4.5l.5 8.2c0 .4.4.8.8.8h3.4c.4 0 .8-.4.8-.8L11 4.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          ) : null;
+          const inlineEditor = editing?.index === message.index ? (
+            <div className={styles.editBox} data-testid="group-chat-edit-box" onMouseDown={(event) => event.stopPropagation()}>
+              <textarea
+                className={styles.editInput}
+                data-testid="group-chat-edit-input"
+                aria-label={t('Edit message')}
+                value={editing.text}
+                autoFocus
+                disabled={editing.saving}
+                onChange={(event) => setEditing((held) => (held === null ? null : { ...held, text: event.target.value }))}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    setEditing(null);
+                  } else if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    void saveEdit();
+                  }
+                }}
+              />
+              <div className={styles.editActions}>
+                <button
+                  type="button"
+                  className={styles.editCancel}
+                  data-testid="group-chat-edit-cancel"
+                  disabled={editing.saving}
+                  onClick={() => setEditing(null)}
+                >
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="button"
+                  className={styles.editSave}
+                  data-testid="group-chat-edit-save"
+                  disabled={editing.saving || (editing.text.trim() === '' && (message.attachments?.length ?? 0) === 0)}
+                  onClick={() => void saveEdit()}
+                >
+                  {editing.saving ? t('Saving…') : t('Save')}
+                </button>
+              </div>
+            </div>
+          ) : null;
           return (
             <FragmentWithFailures key={message.index} failures={failures.filter((one) => one.after === message.index)} before={before}>
             {/* Drawn as a one-to-one chat draws its lines: your own as a bubble on the right, everybody else's - people and agents - on the left under their name. */}
@@ -2133,35 +2226,50 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   {when !== null && (
                     <div className={styles.ownMetaRow}>
                       <span className={chat.sentAt}>{when}</span>
+                      {message.editedAt != null && !message.deleted && (
+                        <span className={styles.editedTag} data-testid="group-chat-edited">({t('edited')})</span>
+                      )}
                     </div>
                   )}
                   <div className={chat.userLine}>
                     <span className={chat.userAvatar} aria-hidden="true">{initialsOf(message.authorName)}</span>
                     {/* What was said above what came with it, as everybody else is shown it: side by side, a caption was squeezed to a few words a line on a phone. */}
                     <div className={styles.ownStack} data-testid="group-chat-own-stack">
-                    {/* No bubble for a picture sent alone: an empty one was drawn beside it (#65). */}
-                    {(message.content !== '' || message.quote != null) && (
-                      <div className={chat.userBubble} data-testid="group-chat-text">
-                        {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} inBubble />}
-                        {/* The same Markdown everybody else reads it in: drawn as typed, a fenced block showed its backticks to its author alone. */}
-                        {message.content !== '' && (
-                          <div className={styles.ownMarkdown} data-testid={message.quote != null ? 'group-chat-words' : undefined}>
-                            <Markdown mentions={marks}>{message.content}</Markdown>
+                    {message.deleted ? (
+                      <div className={styles.deletedMessage} data-testid="group-chat-deleted">{t('This message was deleted')}</div>
+                    ) : inlineEditor !== null ? (
+                      inlineEditor
+                    ) : (
+                      <>
+                        {/* No bubble for a picture sent alone: an empty one was drawn beside it (#65). */}
+                        {(message.content !== '' || message.quote != null) && (
+                          <div className={chat.userBubble} data-testid="group-chat-text">
+                            {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} inBubble />}
+                            {/* The same Markdown everybody else reads it in: drawn as typed, a fenced block showed its backticks to its author alone. */}
+                            {message.content !== '' && (
+                              <div className={styles.ownMarkdown} data-testid={message.quote != null ? 'group-chat-words' : undefined}>
+                                <Markdown mentions={marks}>{message.content}</Markdown>
+                              </div>
+                            )}
                           </div>
                         )}
-                      </div>
+                        <MessageFiles files={message.attachments ?? []} side="user" onOpen={setPreviewId} />
+                      </>
                     )}
-                    <MessageFiles files={message.attachments ?? []} side="user" onOpen={setPreviewId} />
                     </div>
                   </div>
                   {/*
                     Reply in thread below one's own message, at its right edge (alice #873): inside the message and
                     drawn over the gap under it, so it adds no row of its own to the log (alice, rc.18: padding).
                   */}
-                  <div className={styles.ownThreadBelow} data-thread-for={message.index}>
-                    {replyButton}
-                    {threadButton}
-                  </div>
+                  {!message.deleted && inlineEditor === null && (
+                    <div className={styles.ownThreadBelow} data-thread-for={message.index}>
+                      {replyButton}
+                      {threadButton}
+                      {editButton}
+                      {deleteButton}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <>
@@ -2176,16 +2284,25 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                     <span className={chat.assistantName}>
                       {message.authorName}
                       {when !== null && <span className={`${chat.sentAt} ${styles.inlineTime}`}>{when}</span>}
+                      {message.editedAt != null && !message.deleted && (
+                        <span className={styles.editedTag} data-testid="group-chat-edited">({t('edited')})</span>
+                      )}
                     </span>
-                    {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} />}
-                    {message.content !== '' && (
-                      <div className={`${chat.assistantText} ${styles.markdownText}`} data-testid="group-chat-text">
-                        {/* Markdown with the members' @-names set apart, outside code: `@Helper` in backticks stays code. */}
-                        <Markdown mentions={marks}>{message.content}</Markdown>
-                      </div>
+                    {message.deleted ? (
+                      <div className={styles.deletedMessage} data-testid="group-chat-deleted">{t('This message was deleted')}</div>
+                    ) : (
+                      <>
+                        {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} />}
+                        {message.content !== '' && (
+                          <div className={`${chat.assistantText} ${styles.markdownText}`} data-testid="group-chat-text">
+                            {/* Markdown with the members' @-names set apart, outside code: `@Helper` in backticks stays code. */}
+                            <Markdown mentions={marks}>{message.content}</Markdown>
+                          </div>
+                        )}
+                        <MessageFiles files={message.attachments ?? []} side="assistant" onOpen={setPreviewId} />
+                        {reactAnchor}
+                      </>
                     )}
-                    <MessageFiles files={message.attachments ?? []} side="assistant" onOpen={setPreviewId} />
-                    {reactAnchor}
                   </div>
                 </>
               )}
@@ -2625,6 +2742,20 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         }}
       />
       <ConfirmDialog
+        subject={deletingMessage === null ? null : `#${deletingMessage}`}
+        kind="deleteGroupChatMessage"
+        onClose={() => setDeletingMessage(null)}
+        onConfirm={async () => {
+          if (deletingMessage === null) return;
+          const idx = deletingMessage;
+          const removed = await deleteGroupChatMessage(groupId, idx);
+          setMessages((held) => applyDeletedMessage(held, removed));
+          setReplyingTo((held) => (held?.index === idx ? null : held));
+          setEditing((held) => (held?.index === idx ? null : held));
+          setDeletingMessage(null);
+        }}
+      />
+      <ConfirmDialog
         subject={confirming === null ? null : group.title}
         kind={confirming === 'delete' ? 'deleteGroupChat' : confirming === 'hide' ? 'hideDirectChat' : 'leaveGroupChat'}
         onClose={() => setConfirming(null)}
@@ -2677,246 +2808,168 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   )}
                   <span className={styles.threadAuthor}>{one.authorName}</span>
                   {one.at !== null && <span className={styles.threadTime}>{formatAt(new Date(one.at), { hour: '2-digit', minute: '2-digit' })}</span>}
-                </div>
-                {one.quote != null && <QuoteCard quote={one.quote} me={me} onOpen={jumpTo} />}
-                {one.content !== '' && (
-                  <div className={`${styles.markdownText} ${styles.threadText}`}><Markdown mentions={marks}>{one.content}</Markdown></div>
-                )}
-                <MessageFiles files={one.attachments ?? []} side="assistant" onOpen={setPreviewId} />
-                <div className={styles.threadFooter}>
-                  <ReactionChips reactions={one.reactions} mine={one.username === me} me={me} onToggle={(emoji, on) => void react(one.index, emoji, on)} />
-                  {one.username !== me && (
-                    <span className={styles.threadReactAnchor} data-reaction-picker="">
-                      <button
-                        type="button"
-                        className={picking?.index === one.index ? styles.reactButtonOpen : styles.reactButton}
-                        aria-label={t('Add a reaction')}
-                        title={t('Add a reaction')}
-                        aria-expanded={picking?.index === one.index}
-                        data-testid="group-chat-thread-react"
-                        onClick={() => {
-                          setMoreOn(null);
-                          setPicking(picking?.index === one.index ? null : { index: one.index, more: false });
-                        }}
-                      >
-                        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                          <circle cx="7" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
-                          <path d="M4.9 9.9c.5.8 1.2 1.2 2.1 1.2s1.6-.4 2.1-1.2" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                          <circle cx="5.2" cy="7" r=".8" fill="currentColor" />
-                          <circle cx="8.8" cy="7" r=".8" fill="currentColor" />
-                          <path d="M13 1.5v4M11 3.5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                        </svg>
-                      </button>
-                      {picking?.index === one.index && (
-                        <ReactionPicker
-                          more={picking.more}
-                          onMore={() => setPicking({ index: one.index, more: true })}
-                          onPick={(emoji) => {
-                            const held = one.reactions.some((r) => r.emoji === emoji && r.kind === 'PERSON' && r.username === me);
-                            void react(one.index, emoji, !held);
-                          }}
-                        />
-                      )}
-                    </span>
+                  {one.editedAt != null && !one.deleted && (
+                    <span className={styles.editedTag} data-testid="group-chat-edited">({t('edited')})</span>
                   )}
                 </div>
+                {one.deleted ? (
+                  <div className={styles.deletedMessage} data-testid="group-chat-deleted">{t('This message was deleted')}</div>
+                ) : editing?.index === one.index ? (
+                  <div className={styles.editBox} data-testid="group-chat-edit-box" onMouseDown={(event) => event.stopPropagation()}>
+                    <textarea
+                      className={styles.editInput}
+                      data-testid="group-chat-edit-input"
+                      aria-label={t('Edit message')}
+                      value={editing.text}
+                      autoFocus
+                      disabled={editing.saving}
+                      onChange={(event) => setEditing((held) => (held === null ? null : { ...held, text: event.target.value }))}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          event.preventDefault();
+                          setEditing(null);
+                        } else if (event.key === 'Enter' && !event.shiftKey) {
+                          event.preventDefault();
+                          void saveEdit();
+                        }
+                      }}
+                    />
+                    <div className={styles.editActions}>
+                      <button
+                        type="button"
+                        className={styles.editCancel}
+                        data-testid="group-chat-edit-cancel"
+                        disabled={editing.saving}
+                        onClick={() => setEditing(null)}
+                      >
+                        {t('Cancel')}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.editSave}
+                        data-testid="group-chat-edit-save"
+                        disabled={editing.saving || (editing.text.trim() === '' && (one.attachments?.length ?? 0) === 0)}
+                        onClick={() => void saveEdit()}
+                      >
+                        {editing.saving ? t('Saving…') : t('Save')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {one.quote != null && <QuoteCard quote={one.quote} me={me} onOpen={jumpTo} />}
+                    {one.content !== '' && (
+                      <div className={`${styles.markdownText} ${styles.threadText}`}><Markdown mentions={marks}>{one.content}</Markdown></div>
+                    )}
+                    <MessageFiles files={one.attachments ?? []} side="assistant" onOpen={setPreviewId} />
+                    <div className={styles.threadFooter}>
+                      <ReactionChips reactions={one.reactions} mine={one.username === me} me={me} onToggle={(emoji, on) => void react(one.index, emoji, on)} />
+                      {one.username === me && (
+                        <span className={styles.threadReactAnchor}>
+                          <button
+                            type="button"
+                            className={styles.reactButton}
+                            aria-label={t('Edit message')}
+                            title={t('Edit')}
+                            data-testid="group-chat-thread-edit"
+                            onClick={() => setEditing({ id: ++editSessionRef.current, index: one.index, text: one.content, saving: false })}
+                          >
+                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                              <path d="M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.6 12.6 2.5 13.5l.9-3.1z" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.reactButton}
+                            aria-label={t('Delete message')}
+                            title={t('Delete')}
+                            data-testid="group-chat-thread-delete"
+                            onClick={() => setDeletingMessage(one.index)}
+                          >
+                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                              <path d="M3 4.5h10M6 4.5V3.2c0-.4.3-.7.7-.7h2.6c.4 0 .7.3.7.7v1.3M5 4.5l.5 8.2c0 .4.4.8.8.8h3.4c.4 0 .8-.4.8-.8L11 4.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          </button>
+                        </span>
+                      )}
+                      {one.username !== me && (
+                        <span className={styles.threadReactAnchor} data-reaction-picker="">
+                          <button
+                            type="button"
+                            className={picking?.index === one.index ? styles.reactButtonOpen : styles.reactButton}
+                            aria-label={t('Add a reaction')}
+                            title={t('Add a reaction')}
+                            aria-expanded={picking?.index === one.index}
+                            data-testid="group-chat-thread-react"
+                            onClick={() => {
+                              setMoreOn(null);
+                              setPicking(picking?.index === one.index ? null : { index: one.index, more: false });
+                            }}
+                          >
+                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                              <circle cx="7" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                              <path d="M4.9 9.9c.5.8 1.2 1.2 2.1 1.2s1.6-.4 2.1-1.2" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                              <circle cx="5.2" cy="7" r=".8" fill="currentColor" />
+                              <circle cx="8.8" cy="7" r=".8" fill="currentColor" />
+                              <path d="M13 1.5v4M11 3.5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                            </svg>
+                          </button>
+                          {group.mayModerate && (
+                            <button
+                              type="button"
+                              className={styles.reactButton}
+                              aria-label={t('Delete message')}
+                              title={t('Delete')}
+                              data-testid="group-chat-thread-delete"
+                              onClick={() => setDeletingMessage(one.index)}
+                            >
+                              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                                <path d="M3 4.5h10M6 4.5V3.2c0-.4.3-.7.7-.7h2.6c.4 0 .7.3.7.7v1.3M5 4.5l.5 8.2c0 .4.4.8.8.8h3.4c.4 0 .8-.4.8-.8L11 4.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            </button>
+                          )}
+                          {picking?.index === one.index && (
+                            <ReactionPicker
+                              more={picking.more}
+                              onMore={() => setPicking({ index: one.index, more: true })}
+                              onPick={(emoji) => {
+                                const held = one.reactions.some((r) => r.emoji === emoji && r.kind === 'PERSON' && r.username === me);
+                                void react(one.index, emoji, !held);
+                              }}
+                            />
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             );
           })}
         </div>
-        {/* The channel's own composer box, so the two boxes sit level and read as the same control. */}
-        <button
-          type="button"
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label={t('Resize reply box')}
-          title={t('Drag to resize reply box (double-click to reset)')}
-          className={`${drag.handle} ${drag.horizontal} ${resizingThread ? drag.dragging : ''}`}
-          data-testid="group-chat-thread-resize"
-          onDoubleClick={() => setThreadManualHeight(null)}
-          onKeyDown={(event) => {
-            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-            event.preventDefault();
-            const cur = threadManualHeight ?? threadInput.current?.getBoundingClientRect().height ?? 20;
-            const maxH = Math.max(240, Math.round(window.innerHeight * 0.65));
-            const delta = event.key === 'ArrowUp' ? 24 : -24;
-            setThreadManualHeight(Math.max(20, Math.min(maxH, Math.round(cur + delta))));
-          }}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            event.preventDefault();
-            const startY = event.clientY;
-            const startH = threadInput.current?.getBoundingClientRect().height ?? 20;
-            const maxH = Math.max(240, Math.round(window.innerHeight * 0.65));
-            setResizingThread(true);
-            const onMove = (move: PointerEvent) => {
-              const next = Math.max(20, Math.min(maxH, Math.round(startH + (startY - move.clientY))));
-              setThreadManualHeight(next);
-            };
-            const onUp = () => {
-              setResizingThread(false);
-              window.removeEventListener('pointermove', onMove);
-              window.removeEventListener('pointerup', onUp);
-              window.removeEventListener('pointercancel', onUp);
-            };
-            window.addEventListener('pointermove', onMove);
-            window.addEventListener('pointerup', onUp);
-            window.addEventListener('pointercancel', onUp);
-          }}
+        {/* Isolated composer so typing/deleting in a thread does not re-render the channel or thread logs (#113, #114). */}
+        <ThreadComposer
+          key={group.id}
+          groupId={groupId}
+          group={group}
+          thread={thread}
+          me={me}
+          members={members}
+          mentionKey={mentionKey}
+          attachmentsAllowed={attachmentsAllowed}
+          attached={threadAttached}
+          uploading={threadUploading}
+          sending={threadSending}
+          draftCache={threadDraftCache}
+          draftVersion={threadDraftVersion}
+          inputRef={threadInput}
+          filesRef={threadFilesRef}
+          onPreview={setPreviewId}
+          onRemoveAttachment={unattach}
+          onFiles={(files) => void handleFiles(files, true)}
+          onSend={sendThreadReply}
+          onClose={() => setThread(null)}
         />
-        <form
-          className={`${chat.composer} ${styles.threadComposer}`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void sendThread();
-          }}
-        >
-          <PendingFiles name="group-chat-thread" attached={threadAttached} uploading={threadUploading} onOpen={setPreviewId} onRemove={unattach} />
-          <div className={chat.composerBox} data-composer-box="">
-            <CodeBoxes boxes={threadBoxes} />
-            {attachmentsAllowed && (
-              <div className={chat.addWrapper}>
-                <button
-                  type="button"
-                  className={chat.addButton}
-                  onClick={() => threadFilesRef.current?.click()}
-                  disabled={threadUploading.length > 0}
-                  aria-label={t('Upload files')}
-                  title={threadUploading.length > 0 ? t('Uploading…') : t('Upload files')}
-                  data-testid="group-chat-thread-add"
-                >
-                  +
-                </button>
-                <input
-                  ref={threadFilesRef}
-                  className={chat.hiddenAnchor}
-                  type="file"
-                  multiple
-                  data-testid="group-chat-thread-file-input"
-                  onChange={(event) => void handleFiles(event.target.files, true)}
-                  aria-hidden="true"
-                  tabIndex={-1}
-                />
-              </div>
-            )}
-            {threadNames && (
-              <div ref={threadMarksRef} className={chat.composerGhost} aria-hidden="true" data-testid="group-chat-thread-marks">
-                <span className={chat.composerGhostTyped}>
-                  {threadPieces.map((piece, index) =>
-                    piece.mention === null ? (
-                      <Fragment key={index}>{piece.text}</Fragment>
-                    ) : (
-                      <span key={index} className={chat.composerCommand} data-composer-mention="">
-                        {piece.text}
-                      </span>
-                    ),
-                  )}
-                </span>
-              </div>
-            )}
-            {threadMentionsOpen && threadSuggest !== null && (
-              <ul className={styles.suggestions} role="listbox" data-testid="group-chat-thread-mentions">
-                {threadOptions.map((one, at) => {
-                  const word = one.kind === 'group' ? GROUP_WORDS[one.reach.mention] : one.kind === 'member' ? one.member.mention : '';
-                  const name = one.kind === 'member' ? one.member.name : null;
-                  const agent = one.kind === 'member' && one.member.kind === 'AGENT';
-                  return (
-                    <li key={offerKey(one)} role="option" aria-selected={at === threadSuggest.at}>
-                      <button
-                        type="button"
-                        className={at === threadSuggest.at ? styles.suggestionCurrent : styles.suggestion}
-                        data-testid="group-chat-thread-mention"
-                        onMouseDown={(event) => {
-                          event.preventDefault();
-                          chooseInThread(one);
-                        }}
-                      >
-                        <span className={styles.suggestionName}>@{word}</span>
-                        {one.kind === 'group' ? (
-                          <span className={styles.suggestionHint}>{groupHint(one.reach, group.groupMentionsAskAgents === true)}</span>
-                        ) : (
-                          <>
-                            {!agent && name !== null && name !== word && <span className={styles.suggestionHint}>{name}</span>}
-                            <span className={styles.suggestionTags}>
-                              <KindTag agent={agent} />
-                            </span>
-                          </>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <textarea
-              ref={threadInput}
-              className={`${chat.composerInput} ${styles.threadInput}`}
-              value={threadDraft}
-              rows={1}
-              placeholder={threadBoxes.hint(t('Reply in thread'))}
-              aria-label={t('Reply in thread')}
-              data-testid="group-chat-thread-input"
-              onChange={(event) => {
-                if (threadBoxes.typed(event)) {
-                  // Its lines went above the block; the box is one line again.
-                  event.target.style.height = '';
-                  return;
-                }
-                setThreadDraft(event.target.value);
-                readThreadSuggest(event.target.value, event.target.selectionStart);
-              }}
-              onSelect={(event) => {
-                if (threadSuggest !== null) readThreadSuggest(event.currentTarget.value, event.currentTarget.selectionStart);
-              }}
-              onScroll={(event) => {
-                if (threadMarksRef.current !== null) threadMarksRef.current.scrollTop = event.currentTarget.scrollTop;
-              }}
-              // A pasted picture is attached, and a paste that carries words is left to the box, as in the channel's.
-              onPaste={(event) => {
-                if (threadBoxes.pasted(event)) {
-                  event.currentTarget.style.height = '';
-                  return;
-                }
-                if (!attachmentsAllowed) return;
-                const pasted = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'));
-                if (pasted.length === 0 || event.clipboardData.getData('text/plain') !== '') return;
-                event.preventDefault();
-                void handleFiles(pasted, true);
-              }}
-              onBlur={() => setThreadSuggest(null)}
-              onKeyDown={(event) => {
-                if (threadBoxes.key(event)) return;
-                // While the @ menu is open the arrows, Enter, Tab and Escape are its, as in the channel's box.
-                if (threadMentionsOpen && threadSuggest !== null) {
-                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                    event.preventDefault();
-                    const step = event.key === 'ArrowDown' ? 1 : -1;
-                    setThreadSuggest({ ...threadSuggest, at: (threadSuggest.at + step + threadOptions.length) % threadOptions.length });
-                    return;
-                  }
-                  if (event.key === 'Enter' || event.key === 'Tab') {
-                    event.preventDefault();
-                    chooseInThread(threadOptions[Math.min(threadSuggest.at, threadOptions.length - 1)]);
-                    return;
-                  }
-                  if (event.key === 'Escape') {
-                    event.preventDefault();
-                    setThreadSuggest(null);
-                    return;
-                  }
-                }
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  setThread(null);
-                } else if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault();
-                  void sendThread();
-                }
-              }}
-            />
-            <button type="submit" className={chat.sendButton} disabled={threadSending || threadUploading.length > 0 || (threadDraft.trim() === '' && !threadBoxes.filled && threadAttached.length === 0)} data-testid="group-chat-thread-send">{t('Send')}</button>
-          </div>
-        </form>
       </aside>
     )}
     </div>
@@ -3447,6 +3500,371 @@ function ReactionPicker({ more, onMore, onPick }: { more: boolean; onMore: () =>
     </div>
   );
 }
+
+/**
+ * Isolated composer for the thread panel (#113, #114).
+ *
+ * Keeping draft state, @-mention suggestions, and code-box state local to this
+ * component means typing or deleting in a long thread reply never re-renders
+ * the channel or thread message lists, and height/overlay updates run in a
+ * single layout pass instead of forcing synchronous reflow inside `onChange`.
+ */
+const ThreadComposer = memo(function ThreadComposer({
+  groupId,
+  group,
+  thread,
+  me,
+  members,
+  mentionKey,
+  attachmentsAllowed,
+  attached,
+  uploading,
+  sending,
+  draftCache,
+  draftVersion,
+  inputRef,
+  filesRef,
+  onPreview,
+  onRemoveAttachment,
+  onFiles,
+  onSend,
+  onClose,
+}: {
+  groupId: string;
+  group: GroupChat;
+  thread: number;
+  me: string;
+  members: GroupChatMember[];
+  mentionKey: string;
+  attachmentsAllowed: boolean;
+  attached: Attachment[];
+  uploading: UploadingFile[];
+  sending: boolean;
+  draftCache: RefObject<{ groupId: string; draft: string; parts: CodePart[] }>;
+  draftVersion: number;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  filesRef: RefObject<HTMLInputElement | null>;
+  onPreview: (id: string) => void;
+  onRemoveAttachment: (file: Attachment) => void;
+  onFiles: (files: FileList | File[] | null) => void;
+  onSend: (text: string, typed: string, sentParts: CodePart[], going: Attachment[], targetThread: number) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState(() => (draftCache.current.groupId === groupId ? draftCache.current.draft : ''));
+  const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
+  /** Manual height set by dragging the thread composer's top resize handle; null = auto-grow (#127). */
+  const [manualHeight, setManualHeight] = useState<number | null>(null);
+  const [resizing, setResizing] = useState(false);
+  const caretAfter = useRef<number | null>(null);
+  const marksRef = useRef<HTMLDivElement | null>(null);
+  const prevLenRef = useRef(0);
+  const clampedRef = useRef(false);
+  const boxes = useCodeBoxes(
+    draft,
+    setDraft,
+    inputRef,
+    draftCache.current.groupId === groupId ? draftCache.current.parts : [],
+  );
+  const lastDraftVersion = useRef(draftVersion);
+
+  useEffect(() => {
+    if (lastDraftVersion.current === draftVersion) return;
+    lastDraftVersion.current = draftVersion;
+    if (draftCache.current.groupId === groupId) {
+      setDraft(draftCache.current.draft);
+      boxes.replace(draftCache.current.parts);
+      if (draftCache.current.draft === '') {
+        clampedRef.current = false;
+        if (inputRef.current !== null) inputRef.current.style.height = '';
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftVersion, groupId]);
+
+  useEffect(() => {
+    draftCache.current = { groupId, draft, parts: boxes.parts };
+  }, [draftCache, groupId, draft, boxes.parts]);
+
+  const options = useMemo((): Offer[] => {
+    if (suggest === null) return [];
+    const query = suggest.query.toLowerCase();
+    const groups: Offer[] = (group.direct ? [] : group.groupMentions ?? [])
+      .filter((one) => GROUP_WORDS[one.mention].startsWith(query))
+      .map((reach) => ({ kind: 'group', reach }));
+    const inIt: Offer[] = members
+      .filter((one) => one.username !== me)
+      .filter((one) => one.mention.toLowerCase().startsWith(query) || one.name.toLowerCase().includes(query))
+      .map((member) => ({ kind: 'member', member }));
+    return [...groups, ...inIt].slice(0, 8);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggest, mentionKey, me, group.direct, group.groupMentions]);
+  const mentionsOpen = suggest !== null && options.length > 0;
+  const pieces = useMemo(
+    () => splitMentions(draft, [...members.map((one) => one.mention), ...GROUP_MENTION_WORDS]),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [draft, mentionKey],
+  );
+  const hasNames = pieces.some((one) => one.mention !== null);
+
+  function readSuggest(text: string, caret: number) {
+    const found = mentionAt(text, caret);
+    setSuggest(found === null ? null : { ...found, at: 0 });
+  }
+
+  function choose(offer: Offer) {
+    if (suggest === null) return;
+    const word = offer.kind === 'group' ? GROUP_WORDS[offer.reach.mention] : offer.kind === 'member' ? offer.member.mention : null;
+    if (word === null) return;
+    const caret = inputRef.current?.selectionStart ?? draft.length;
+    setDraft(`${draft.slice(0, suggest.start)}@${word} ${draft.slice(caret)}`);
+    caretAfter.current = suggest.start + word.length + 2;
+    setSuggest(null);
+  }
+
+  useLayoutEffect(() => {
+    const box = inputRef.current;
+    if (box !== null) {
+      const place = caretAfter.current;
+      if (place !== null) {
+        caretAfter.current = null;
+        box.focus();
+        box.setSelectionRange(place, place);
+      }
+      const prevLen = prevLenRef.current;
+      prevLenRef.current = draft.length;
+      if (manualHeight !== null) {
+        box.style.height = `${manualHeight}px`;
+        box.style.overflowY = 'auto';
+        clampedRef.current = false;
+      } else {
+        const most = Math.max(160, Math.round(window.innerHeight / 3));
+        if (draft === '') {
+          box.style.height = '20px';
+          box.style.overflowY = 'hidden';
+          clampedRef.current = false;
+        } else if (!(clampedRef.current && draft.length > prevLen)) {
+          // Resize in one layout pass; skip forced reflow while growing an already-clamped reply (#114, #127).
+          box.style.height = '20px';
+          const h = box.scrollHeight;
+          box.style.height = `${Math.min(h, most)}px`;
+          box.style.overflowY = h > most ? 'auto' : 'hidden';
+          clampedRef.current = h >= most;
+        }
+      }
+      const over = marksRef.current;
+      if (over !== null) {
+        over.style.left = `${box.offsetLeft}px`;
+        over.style.top = `${box.offsetTop}px`;
+        over.style.width = `${box.clientWidth}px`;
+        over.style.height = `${box.clientHeight}px`;
+        over.scrollTop = box.scrollTop;
+      }
+    }
+  }, [draft, hasNames, thread, boxes.parts, inputRef, manualHeight]);
+
+  async function send() {
+    const typed = draft.trim();
+    const text = boxes.compose(draft).trim();
+    if ((text === '' && attached.length === 0) || sending || uploading.length > 0) return;
+    await onSend(text, typed, boxes.parts, attached, thread);
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label={t('Resize reply box')}
+        title={t('Drag to resize reply box (double-click to reset)')}
+        className={`${drag.handle} ${drag.horizontal} ${resizing ? drag.dragging : ''}`}
+        data-testid="group-chat-thread-resize"
+        onDoubleClick={() => setManualHeight(null)}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+          event.preventDefault();
+          const cur = manualHeight ?? inputRef.current?.getBoundingClientRect().height ?? 20;
+          const maxH = Math.max(240, Math.round(window.innerHeight * 0.65));
+          const delta = event.key === 'ArrowUp' ? 24 : -24;
+          setManualHeight(Math.max(20, Math.min(maxH, Math.round(cur + delta))));
+        }}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          const startY = event.clientY;
+          const startH = inputRef.current?.getBoundingClientRect().height ?? 20;
+          const maxH = Math.max(240, Math.round(window.innerHeight * 0.65));
+          setResizing(true);
+          const onMove = (move: PointerEvent) => {
+            const next = Math.max(20, Math.min(maxH, Math.round(startH + (startY - move.clientY))));
+            setManualHeight(next);
+          };
+          const onUp = () => {
+            setResizing(false);
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onUp);
+        }}
+      />
+      <form
+        className={`${chat.composer} ${styles.threadComposer}`}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send();
+      }}
+    >
+      <PendingFiles name="group-chat-thread" attached={attached} uploading={uploading} onOpen={onPreview} onRemove={onRemoveAttachment} />
+      <div className={chat.composerBox} data-composer-box="">
+        <CodeBoxes boxes={boxes} />
+        {attachmentsAllowed && (
+          <div className={chat.addWrapper}>
+            <button
+              type="button"
+              className={chat.addButton}
+              onClick={() => filesRef.current?.click()}
+              disabled={uploading.length > 0}
+              aria-label={t('Upload files')}
+              title={uploading.length > 0 ? t('Uploading…') : t('Upload files')}
+              data-testid="group-chat-thread-add"
+            >
+              +
+            </button>
+            <input
+              ref={filesRef}
+              className={chat.hiddenAnchor}
+              type="file"
+              multiple
+              data-testid="group-chat-thread-file-input"
+              onChange={(event) => onFiles(event.target.files)}
+              aria-hidden="true"
+              tabIndex={-1}
+            />
+          </div>
+        )}
+        {hasNames && (
+          <div ref={marksRef} className={chat.composerGhost} aria-hidden="true" data-testid="group-chat-thread-marks">
+            <span className={chat.composerGhostTyped}>
+              {pieces.map((piece, index) =>
+                piece.mention === null ? (
+                  <Fragment key={index}>{piece.text}</Fragment>
+                ) : (
+                  <span key={index} className={chat.composerCommand} data-composer-mention="">
+                    {piece.text}
+                  </span>
+                ),
+              )}
+            </span>
+          </div>
+        )}
+        {mentionsOpen && suggest !== null && (
+          <ul className={styles.suggestions} role="listbox" data-testid="group-chat-thread-mentions">
+            {options.map((one, at) => {
+              const word = one.kind === 'group' ? GROUP_WORDS[one.reach.mention] : one.kind === 'member' ? one.member.mention : '';
+              const name = one.kind === 'member' ? one.member.name : null;
+              const agent = one.kind === 'member' && one.member.kind === 'AGENT';
+              return (
+                <li key={offerKey(one)} role="option" aria-selected={at === suggest.at}>
+                  <button
+                    type="button"
+                    className={at === suggest.at ? styles.suggestionCurrent : styles.suggestion}
+                    data-testid="group-chat-thread-mention"
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      choose(one);
+                    }}
+                  >
+                    <span className={styles.suggestionName}>@{word}</span>
+                    {one.kind === 'group' ? (
+                      <span className={styles.suggestionHint}>{groupHint(one.reach, group.groupMentionsAskAgents === true)}</span>
+                    ) : (
+                      <>
+                        {!agent && name !== null && name !== word && <span className={styles.suggestionHint}>{name}</span>}
+                        <span className={styles.suggestionTags}>
+                          <KindTag agent={agent} />
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <textarea
+          ref={inputRef}
+          className={`${chat.composerInput} ${styles.threadInput}`}
+          value={draft}
+          rows={1}
+          placeholder={boxes.hint(t('Reply in thread'))}
+          aria-label={t('Reply in thread')}
+          data-testid="group-chat-thread-input"
+          onChange={(event) => {
+            if (boxes.typed(event)) {
+              event.target.style.height = '';
+              clampedRef.current = false;
+              return;
+            }
+            setDraft(event.target.value);
+            readSuggest(event.target.value, event.target.selectionStart);
+          }}
+          onSelect={(event) => {
+            if (suggest !== null) readSuggest(event.currentTarget.value, event.currentTarget.selectionStart);
+          }}
+          onScroll={(event) => {
+            if (marksRef.current !== null) marksRef.current.scrollTop = event.currentTarget.scrollTop;
+          }}
+          onPaste={(event) => {
+            if (boxes.pasted(event)) {
+              event.currentTarget.style.height = '';
+              clampedRef.current = false;
+              return;
+            }
+            if (!attachmentsAllowed) return;
+            const pasted = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'));
+            if (pasted.length === 0 || event.clipboardData.getData('text/plain') !== '') return;
+            event.preventDefault();
+            onFiles(pasted);
+          }}
+          onBlur={() => setSuggest(null)}
+          onKeyDown={(event) => {
+            if (boxes.key(event)) return;
+            if (mentionsOpen && suggest !== null) {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                const step = event.key === 'ArrowDown' ? 1 : -1;
+                setSuggest({ ...suggest, at: (suggest.at + step + options.length) % options.length });
+                return;
+              }
+              if (event.key === 'Enter' || event.key === 'Tab') {
+                event.preventDefault();
+                choose(options[Math.min(suggest.at, options.length - 1)]);
+                return;
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                setSuggest(null);
+                return;
+              }
+            }
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              onClose();
+            } else if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault();
+              void send();
+            }
+          }}
+        />
+        <button type="submit" className={chat.sendButton} disabled={sending || uploading.length > 0 || (draft.trim() === '' && !boxes.filled && attached.length === 0)} data-testid="group-chat-thread-send">{t('Send')}</button>
+      </div>
+    </form>
+    </>
+  );
+});
 
 /** One or two letters for a member's face in the header: the first of each of the first two words. */
 function initialsOf(name: string): string {

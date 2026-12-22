@@ -40,6 +40,8 @@ export interface GroupChat {
   unreadCount: number;
   members: GroupChatMember[];
   mayDelete: boolean;
+  /** Whether the caller may delete other members' messages in this channel. */
+  mayModerate?: boolean;
   /** A direct conversation between two people, listed among Chats; its title is then the other person's name. */
   direct: boolean;
   /** Whether @all and @online also ask the channel's agents to answer; off unless the channel says so. Absent from a server before group mentions. */
@@ -91,6 +93,10 @@ export interface GroupChatMessage {
   parentIndex: number | null;
   /** How many replies the thread this message opened holds; nought on a reply. */
   replyCount: number;
+  /** When this message was last edited, or null if never edited. Issue #126. */
+  editedAt?: string | null;
+  /** Whether this message has been deleted (tombstoned with words wiped). Issue #126. */
+  deleted?: boolean;
 }
 
 /**
@@ -156,11 +162,11 @@ export interface GroupChatCandidates {
 }
 
 const GROUP_FIELDS =
-  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete direct trackerLinked members { id kind username agentId name replies mention providerType icon } groupMentionsAskAgents repliesWakeAgents groupMentions { mention people agents }';
+  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete mayModerate direct trackerLinked members { id kind username agentId name replies mention providerType icon } groupMentionsAskAgents repliesWakeAgents groupMentions { mention people agents }';
 const REACTION_FIELDS = 'emoji kind username agentId name at';
 const QUOTE_FIELDS = 'index username agentId authorName text at deleted';
 const ATTACHMENT_FIELDS = 'id filename contentType sizeBytes';
-const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} } quote { ${QUOTE_FIELDS} } attachments { ${ATTACHMENT_FIELDS} } groupMention reached { kind username agentId name } parentIndex replyCount`;
+const MESSAGE_FIELDS = `index content username agentId authorName at reactions { ${REACTION_FIELDS} } quote { ${QUOTE_FIELDS} } attachments { ${ATTACHMENT_FIELDS} } groupMention reached { kind username agentId name } parentIndex replyCount editedAt deleted`;
 
 /** A message as this page holds it: one from a frame or an older answer may come without its reactions. */
 function withReactions(message: GroupChatMessage): GroupChatMessage {
@@ -169,6 +175,8 @@ function withReactions(message: GroupChatMessage): GroupChatMessage {
     // Absent from a frame of a server before threads: a message of the channel, with no replies yet.
     parentIndex: message.parentIndex ?? null,
     replyCount: message.replyCount ?? 0,
+    editedAt: message.editedAt ?? null,
+    deleted: Boolean(message.deleted),
     reactions: (message.reactions ?? []).map((one) => ({ ...one, agentId: one.agentId === null ? null : String(one.agentId) })),
     // A frame carries ids as numbers and an answer as strings; the page holds them as strings, as a chat's files are.
     attachments: (message.attachments ?? []).map((one) => ({ ...one, id: String(one.id) })),
@@ -239,6 +247,28 @@ export async function reactToGroupChatMessage(groupChatId: string, index: number
     { groupChatId, index, emoji, on },
   );
   return data.reactToGroupChatMessage;
+}
+
+/** Edits a message the caller wrote in a channel or direct chat. Issue #126. */
+export async function editGroupChatMessage(id: string, index: number, text: string): Promise<GroupChatMessage> {
+  const data = await graphql<{ editGroupChatMessage: GroupChatMessage }>(
+    `mutation EditGroupChatMessage($id: ID!, $index: Int!, $text: String!) {
+       editGroupChatMessage(id: $id, index: $index, text: $text) { ${MESSAGE_FIELDS} }
+     }`,
+    { id, index, text },
+  );
+  return withReactions(data.editGroupChatMessage);
+}
+
+/** Deletes a message in a channel or direct chat (soft-delete tombstone). Issue #126. */
+export async function deleteGroupChatMessage(id: string, index: number): Promise<GroupChatMessage> {
+  const data = await graphql<{ deleteGroupChatMessage: GroupChatMessage }>(
+    `mutation DeleteGroupChatMessage($id: ID!, $index: Int!) {
+       deleteGroupChatMessage(id: $id, index: $index) { ${MESSAGE_FIELDS} }
+     }`,
+    { id, index },
+  );
+  return withReactions(data.deleteGroupChatMessage);
 }
 
 /**
@@ -495,6 +525,10 @@ export class FollowRefused extends Error {}
 export interface GroupChatStreamHandlers {
   onState: (working: GroupWorking[]) => void;
   onMessage: (message: GroupChatMessage) => void;
+  /** A message was edited in place. Issue #126. */
+  onMessageEdited?: (message: GroupChatMessage) => void;
+  /** A message was deleted (tombstoned). Issue #126. */
+  onMessageDeleted?: (message: GroupChatMessage) => void;
   /** Something happened - somebody added, removed or leaving, a rename - said in the conversation. */
   onNotice: (notice: GroupChatNotice) => void;
   onWorking: (working: GroupWorking) => void;
@@ -555,6 +589,12 @@ export async function followGroupChat(id: string, handlers: GroupChatStreamHandl
         break;
       case 'message':
         handlers.onMessage(withReactions(payload as unknown as GroupChatMessage));
+        break;
+      case 'message_edited':
+        handlers.onMessageEdited?.(withReactions(payload as unknown as GroupChatMessage));
+        break;
+      case 'message_deleted':
+        handlers.onMessageDeleted?.(withReactions(payload as unknown as GroupChatMessage));
         break;
       case 'reaction': {
         const change = payload as unknown as GroupChatReactionChange;

@@ -45,6 +45,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import form from '../../components/Dialog.module.css';
 import { LivePointers, Presence, useAutosave, useLiveRoom } from '../../components/LiveRoom';
 import { Loader } from '../../components/Loader';
+import { SharePopover } from '../../components/SharePopover';
 import { UnsavedWorkDialog } from '../../components/UnsavedWorkDialog';
 import { askBeforeLeaving, useLeaveGuard } from '../../components/leaveGuard';
 import { t, tf } from '../../i18n';
@@ -1917,6 +1918,12 @@ export function SheetEditorPage({ session, onSignOut }: SheetEditorPageProps) {
               </div>
             )}
           </div>
+          <SharePopover
+            url={sheet === null ? null : `${window.location.origin}/workspace/${workspaceId}/design/sheets/${sheet.id}`}
+            disabled={sheet === null}
+            buttonClassName={`${form.ghost} ${shell.toolbarButton}`}
+            testIdPrefix="sheet"
+          />
         </div>
       </div>
 
