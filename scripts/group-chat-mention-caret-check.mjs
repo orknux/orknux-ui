@@ -16,36 +16,33 @@
  *   the caret was;
  * - an ordinary member (already in) still places the caret directly, with no dialog.
  *
- * Makes its own channel and its own second person, as group-chat-group-mention-check does. No model:
- * nobody answers. The person is left in the workspace with no roles and an unknown password, so they
- * can sign in to nothing.
+ * Makes its own channel and its own second person, named for this run's stamp so they can collide
+ * with nothing - not with another run's, not with anybody's real ones. No model: nobody answers.
+ * finally deletes this run's channel by its own id; the person is left in the workspace with no
+ * roles and an unknown password, so they can sign in to nothing.
  */
 import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';
 
-const PREFIX = 'zzMentionCaret';
-const MATE = 'zzmentioncaretmate';
-const MATE_NAME = 'Mention Caret Mate';
-const MATE_PASSWORD = `zz-${crypto.randomUUID()}`;
 const stamp = Date.now();
+const TITLE = `zzMentionCaret ${stamp}`;
+const MATE = `zzmentioncaretmate${stamp}`;
+const MATE_NAME = `Mention Caret Mate ${stamp}`;
+const MATE_PASSWORD = `zz-${crypto.randomUUID()}`;
 
 const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 900 } });
 
-async function sweep() {
-  const found = await graphql('query ($w: ID!) { groupChats(workspaceId: $w) { id title } }', { w: WORKSPACE });
-  for (const old of found.groupChats.filter((one) => one.title.startsWith(PREFIX))) {
-    await graphql('mutation ($id: ID!) { deleteGroupChat(id: $id) }', { id: old.id }).catch(() => undefined);
+/** Deletes the one channel this run made, by its own id - never anything else. */
+async function sweep(groupId) {
+  if (groupId) {
+    await graphql('mutation ($id: ID!) { deleteGroupChat(id: $id) }', { id: groupId }).catch(() => undefined);
   }
 }
 
 async function person() {
+  /* A fresh person per run: the username carries the stamp, so no existing account is ever
+   * found, reused, or rewritten - the roles and password set here are this run's own. */
   const roles = (await graphql('{ roles { id builtin } }')).roles.filter((one) => one.builtin).map((one) => one.id);
-  const held = (await graphql('query ($s: String) { users(search: $s) { id username } }', { s: MATE })).users.find((one) => one.username === MATE);
-  let id = held?.id;
-  if (id !== undefined) {
-    await graphql('mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }', { id, input: { displayName: MATE_NAME, roleIds: roles } });
-  } else {
-    id = (await graphql('mutation ($input: UserInput!) { createUser(input: $input) { id } }', { input: { username: MATE, displayName: MATE_NAME, roleIds: roles } })).createUser.id;
-  }
+  const id = (await graphql('mutation ($input: UserInput!) { createUser(input: $input) { id } }', { input: { username: MATE, displayName: MATE_NAME, roleIds: roles } })).createUser.id;
   await graphql('mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }', { id, p: MATE_PASSWORD });
   return id;
 }
@@ -78,10 +75,12 @@ const read = () =>
 /**
  * Reads the group's members, so the assertions know the mention the member
  * was given - the page puts the name in as @mention, not as @display name.
+ * Answers null while the member is not in the group, so a wait on it cannot
+ * pass before the membership is real.
  */
 async function readMention() {
   const group = await graphql('query ($id: ID!) { groupChat(id: $id) { members { kind username name mention } } }', { id: GROUP_ID });
-  return group.groupChat.members.find((one) => one.kind === 'PERSON' && one.username === MATE)?.mention ?? MATE;
+  return group.groupChat.members.find((one) => one.kind === 'PERSON' && one.username === MATE)?.mention ?? null;
 }
 
 let GROUP_ID;
@@ -106,13 +105,12 @@ async function inviteThroughMenu(word, prefix) {
   return before;
 }
 
-await sweep();
 let mateId;
 try {
   mateId = await person();
   const group = (
     await graphql('mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }', {
-      input: { workspaceId: WORKSPACE, title: `${PREFIX} ${stamp}` },
+      input: { workspaceId: WORKSPACE, title: TITLE },
     })
   ).createGroupChat;
   GROUP_ID = group.id;
@@ -195,7 +193,7 @@ try {
 
   await page.screenshot({ path: shot('group-chat-mention-caret-placed.png') });
 } finally {
-  await sweep().catch(() => undefined);
+  await sweep(GROUP_ID);
   if (typeof mateId !== 'undefined') {
     await graphql('mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }', {
       id: mateId,
