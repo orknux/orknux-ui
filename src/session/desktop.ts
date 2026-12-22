@@ -17,7 +17,7 @@ interface DesktopBridge {
   recordingKeys(on: boolean): void;
   /** Absent on an app older than this page, as `windowShortcuts` is. */
   connectedServer?(): string | null;
-  /** The desktop app's own version. Absent on an app older than 1.7.1. */
+  /** The desktop app's own version. Absent on an app older than 1.8.0. */
   appVersion?(): string;
   disconnect?(): void;
   /** Absent on an app older than this page, as the others are. */
