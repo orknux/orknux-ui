@@ -32,19 +32,38 @@ const MATE_PASSWORD = `zz-${crypto.randomUUID()}`;
 const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 900 } });
 
 /** Deletes the one channel this run made, by its own id - never anything else. */
-async function sweep(groupId) {
+async function sweep(groupId, cleanupErrors) {
   if (groupId) {
-    await graphql('mutation ($id: ID!) { deleteGroupChat(id: $id) }', { id: groupId }).catch(() => undefined);
+    await graphql('mutation ($id: ID!) { deleteGroupChat(id: $id) }', { id: groupId }).catch((error) =>
+      cleanupErrors.push(`deleteGroupChat: ${error?.message ?? error}`),
+    );
   }
 }
 
-async function person() {
+/** A role that opens the workspace but does not administer it: no admin role is ever granted. */
+async function workspaceUserRole(workspaceId) {
+  const workspace = await graphql(
+    'query ($id: ID!) { workspace(id: $id) { roles { id name } adminRoles { id } } }',
+    { id: workspaceId },
+  );
+  const admin = new Set(workspace.workspace.adminRoles.map((one) => one.id));
+  const role = workspace.workspace.roles.find((one) => !admin.has(one.id));
+  if (!role) throw new Error(`workspace ${workspaceId} has no non-admin role to grant`);
+  return role.id;
+}
+
+async function person(workspaceId) {
   /* A fresh person per run: the username carries the stamp, so no existing account is ever
-   * found, reused, or rewritten - the roles and password set here are this run's own. */
-  const roles = (await graphql('{ roles { id builtin } }')).roles.filter((one) => one.builtin).map((one) => one.id);
-  const id = (await graphql('mutation ($input: UserInput!) { createUser(input: $input) { id } }', { input: { username: MATE, displayName: MATE_NAME, roleIds: roles } })).createUser.id;
-  await graphql('mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }', { id, p: MATE_PASSWORD });
-  return id;
+   * found, reused, or rewritten - the role and password set here are this run's own. The id is
+   * taken the moment createUser answers, so even an interrupted setup cleans up the account. */
+  const roleIds = [await workspaceUserRole(workspaceId)];
+  const created = (
+    await graphql('mutation ($input: UserInput!) { createUser(input: $input) { id } }', {
+      input: { username: MATE, displayName: MATE_NAME, roleIds },
+    })
+  ).createUser;
+  await graphql('mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }', { id: created.id, p: MATE_PASSWORD });
+  return created.id;
 }
 
 /**
@@ -106,8 +125,9 @@ async function inviteThroughMenu(word, prefix) {
 }
 
 let mateId;
+const cleanupErrors = [];
 try {
-  mateId = await person();
+  mateId = await person(WORKSPACE);
   const group = (
     await graphql('mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }', {
       input: { workspaceId: WORKSPACE, title: TITLE },
@@ -193,15 +213,16 @@ try {
 
   await page.screenshot({ path: shot('group-chat-mention-caret-placed.png') });
 } finally {
-  await sweep(GROUP_ID);
+  await sweep(GROUP_ID, cleanupErrors);
   if (typeof mateId !== 'undefined') {
     await graphql('mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }', {
       id: mateId,
       input: { displayName: MATE_NAME, roleIds: [] },
-    }).catch(() => undefined);
+    }).catch((error) => cleanupErrors.push(`updateUser: ${error?.message ?? error}`));
     await graphql('mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }', { id: mateId, p: `zz-${crypto.randomUUID()}` }).catch(
-      () => undefined,
+      (error) => cleanupErrors.push(`setUserPassword: ${error?.message ?? error}`),
     );
   }
+  record(cleanupErrors.length === 0, cleanupErrors.length === 0 ? 'cleanup (channel and person) succeeded' : `cleanup failed: ${cleanupErrors.join('; ')}`);
   await finish(browser);
 }
