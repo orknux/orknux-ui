@@ -48,7 +48,7 @@
  *      what was asked in the prompt, which is the whole point of the feature and
  *      the only assertion here about the *work* rather than about the machinery.
  */
-import { BASE, WORKSPACE, open, check, shot, finish, chooseOption } from './suite/harness.mjs';
+import { BASE, USER, WORKSPACE, open, check, shot, finish, chooseOption } from './suite/harness.mjs';
 
 /** Where a model that works slowly is, as the *server* sees it. */
 const STUB = process.env.ORKNUX_MESSAGE_STUB ?? 'http://localhost:8199';
@@ -244,7 +244,7 @@ const inLog = page.locator(`[data-testid="task-log"] :text("${MESSAGE}")`);
 await inLog.first().waitFor({ timeout: 30_000 }).catch(() => undefined);
 const withMessage = await readPage();
 check(
-  withMessage.log.includes(MESSAGE) && withMessage.log.includes('alice'),
+  withMessage.log.includes(MESSAGE) && withMessage.log.includes(USER),
   'the message is in the task log, under the name of whoever said it',
   'the message never appeared in the task log',
 );
