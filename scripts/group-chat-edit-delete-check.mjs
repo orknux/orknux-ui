@@ -257,6 +257,66 @@ try {
       'delayed edit on message B preserves tombstoned quote when A was deleted while B edit was in flight',
     );
   }
+
+  // 7. Delayed save on message A must not discard an active edit started on message B
+  {
+    const aIdx = (await graphql(
+      'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
+      { id: channelId, t: 'message A before save' },
+    )).sendGroupChatMessage.index;
+    const bIdx = (await graphql(
+      'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
+      { id: channelId, t: 'message B before edit' },
+    )).sendGroupChatMessage.index;
+    const aRow = page.locator(`[data-testid="group-chat-message"][data-index="${aIdx}"]`);
+    const bRow = page.locator(`[data-testid="group-chat-message"][data-index="${bIdx}"]`);
+    await bRow.waitFor({ timeout: 10_000 });
+
+    let releaseA = null;
+    const aHeld = new Promise((resolve) => { releaseA = resolve; });
+    let onACaptured = null;
+    const aCaptured = new Promise((resolve) => { onACaptured = resolve; });
+    let onADelivered = null;
+    const aDelivered = new Promise((resolve) => { onADelivered = resolve; });
+    const overlapRoute = async (route) => {
+      const post = route.request().postData() ?? '';
+      if (post.includes('editGroupChatMessage')) {
+        const response = await route.fetch();
+        const body = await response.body();
+        const parsed = JSON.parse(body.toString('utf8'));
+        onACaptured?.(parsed.errors === undefined && parsed.data?.editGroupChatMessage?.content === 'message A saved');
+        await aHeld;
+        await route.fulfill({ response, body });
+        onADelivered?.();
+        return;
+      }
+      await route.continue();
+    };
+    await page.route('**/graphql', overlapRoute);
+
+    await aRow.locator('[data-testid="group-chat-edit"]').click();
+    await aRow.locator('[data-testid="group-chat-edit-input"]').fill('message A saved');
+    await aRow.locator('[data-testid="group-chat-edit-save"]').click();
+    const aSaveCaptured = await aCaptured;
+
+    // While A's save is still in flight, start editing B and type unsaved text
+    await bRow.locator('[data-testid="group-chat-edit"]').click();
+    await bRow.locator('[data-testid="group-chat-edit-input"]').fill('unsaved B draft');
+
+    // Release A's save and wait for delivery
+    releaseA?.();
+    await aDelivered;
+    await page.waitForTimeout(100);
+    await page.unroute('**/graphql', overlapRoute);
+
+    const bStillOpen = (await bRow.locator('[data-testid="group-chat-edit-input"]').count()) === 1;
+    const bDraftValue = bStillOpen ? await bRow.locator('[data-testid="group-chat-edit-input"]').inputValue() : '';
+    const aUpdated = (await aRow.innerText()).includes('message A saved');
+    record(
+      aSaveCaptured && aUpdated && bStillOpen && bDraftValue === 'unsaved B draft',
+      `delayed save on A does not discard active edit on B (bOpen=${bStillOpen}, bDraft=${JSON.stringify(bDraftValue)})`,
+    );
+  }
 } catch (cause) {
   record(false, `check failed: ${cause?.message ?? cause}`);
 } finally {

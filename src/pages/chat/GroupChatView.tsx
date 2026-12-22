@@ -1644,7 +1644,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       const updated = await editGroupChatMessage(groupId, target.index, target.text);
       setMessages((held) => applyEditedMessage(held, updated));
       setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
-      setEditing(null);
+      setEditing((held) => (held?.index === target.index ? null : held));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not save that edit.'));
       setEditing((held) => (held?.index === target.index ? { ...held, saving: false } : held));
