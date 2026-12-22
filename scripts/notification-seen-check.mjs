@@ -173,19 +173,13 @@ try {
   const whileScrolledUp = await countNow();
   record(whileScrolledUp === 2, `off-screen mention in same channel stays unread while scrolled to top (got ${whileScrolledUp})`);
 
-  // Wait for desktopNews 15s poll to run on both Client 1 (focused on channel A) and Client 2 (on /issues)
-  await secondClientPage.waitForFunction(
-    () => (window.__toasts?.length ?? 0) >= 1,
-    null,
-    { timeout: 20_000 },
-  ).catch(() => undefined);
+  // Wait past one desktopNews 15s poll cycle while Client 1 has channel A focused:
+  // #85 requires ONE focused client to suppress desktop toasts on BOTH Client 1 AND Client 2.
+  await page.waitForTimeout(16_500);
   const client1Toasts = await page.evaluate(() => window.__toasts.length);
-  const client2Toasts = await secondClientPage.evaluate(() => window.__toasts.length);
+  const client2ToastsFocused = await secondClientPage.evaluate(() => window.__toasts.length);
   record(client1Toasts === 0, `focused channel A suppresses desktop toast on Client 1 (got ${client1Toasts})`);
-  record(client2Toasts >= 1, `second client on another page receives desktop toast for channel A mention (got ${client2Toasts})`);
-
-  await secondClientPage.close();
-  secondClientPage = null;
+  record(client2ToastsFocused === 0, `focused channel A on Client 1 also suppresses desktop toast on Client 2 (got ${client2ToastsFocused})`);
 
   // Scroll to bottom -> off-screen mention enters viewport and clears
   await page.mouse.wheel(0, 8000);
@@ -209,6 +203,31 @@ try {
   await page.waitForSelector('[data-testid="group-chat-thread-message"]', { timeout: 10_000 });
   const afterOpenThread = await waitForCount(1);
   record(afterOpenThread === 1, `opening the thread clears the thread mention notification (got ${afterOpenThread})`);
+
+  // Now Client 1 leaves channel A so NEITHER client is viewing channel A -> a new mention delivers a desktop toast (#85)
+  await page.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(600);
+  await secondClientPage.evaluate(() => { window.__toasts.length = 0; });
+  await mateGql(
+    'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
+    { id: ch1Id, t: 'unfocused ping @alice after leaving A' },
+  );
+  await secondClientPage.waitForFunction(
+    () => (window.__toasts?.length ?? 0) >= 1,
+    null,
+    { timeout: 20_000 },
+  ).catch(() => undefined);
+  const client2ToastsUnfocused = await secondClientPage.evaluate(() => window.__toasts.length);
+  record(client2ToastsUnfocused >= 1, `once neither client is viewing channel A, desktop toast is delivered (got ${client2ToastsUnfocused})`);
+  await secondClientPage.close();
+  secondClientPage = null;
+
+  // Clear the channel A unfocused mention so remaining issue check starts cleanly at 1 (channel B only)
+  await graphql('mutation ($w: ID!, $g: ID!, $u: Int) { readMyNotificationsFor(workspaceId: $w, groupChatId: $g, upToIndex: $u) }', {
+    w: WORKSPACE,
+    g: ch1Id,
+    u: 999999,
+  });
 
   // Background/unfocused issue page (#128): opening while unfocused preserves unread until focused
   issue1 = (await graphql(

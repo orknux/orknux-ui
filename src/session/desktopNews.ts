@@ -1,6 +1,6 @@
 import { graphql } from '../api/client';
 import { currentSession } from '../api/session';
-import { fetchNotifications } from '../api/notifications';
+import { fetchFocusedChannels, fetchNotifications } from '../api/notifications';
 import type { Notification } from '../api/notifications';
 import { readRelation } from '../api/issues';
 import { SAYS } from '../components/NotificationBell';
@@ -192,11 +192,21 @@ export function watchDesktopNews(): () => void {
   };
 
   async function lookAtNews() {
-    const items = await fetchNotifications(10);
+    const [items, focusedIds] = await Promise.all([
+      fetchNotifications(10),
+      fetchFocusedChannels().catch(() => [] as string[]),
+    ]);
+    const focusedPaths = new Set(focusedIds.map((id) => `/chat/group/${id}`));
     const known = news;
     news = new Set([...(known ?? []), ...items.map((item) => item.id)]);
     if (known === null) return;
-    items.filter((item) => item.unread && !known.has(item.id)).forEach((item) => say(noticeOfNews(item)));
+    items
+      .filter((item) => item.unread && !known.has(item.id))
+      .forEach((item) => {
+        const notice = noticeOfNews(item);
+        if (notice.url !== null && focusedPaths.has(pageOf(notice.url))) return;
+        say(notice);
+      });
   }
 
   async function lookAtChats() {

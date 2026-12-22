@@ -118,3 +118,18 @@ export async function readNotificationsFor(params: {
   }
   return data.readMyNotificationsFor;
 }
+
+/** Reports whether this client currently has [groupChatId] actively focused so other clients of the same user suppress duplicate desktop toasts (#85). */
+export async function reportChannelFocus(groupChatId: string, focused: boolean): Promise<boolean> {
+  const data = await graphql<{ setMyChannelFocus: boolean }>(
+    `mutation ($groupChatId: ID!, $focused: Boolean!) { setMyChannelFocus(groupChatId: $groupChatId, focused: $focused) }`,
+    { groupChatId, focused },
+  );
+  return data.setMyChannelFocus;
+}
+
+/** Channel IDs currently focused on any of the signed-in user's clients (#85). */
+export async function fetchFocusedChannels(): Promise<string[]> {
+  const data = await graphql<{ myFocusedChannels: string[] }>(`query { myFocusedChannels }`);
+  return data.myFocusedChannels ?? [];
+}

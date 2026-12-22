@@ -3,7 +3,7 @@ import { formatAt, moment } from '../../session/timeZone';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
-import { isPageActive, readNotificationsFor } from '../../api/notifications';
+import { isPageActive, readNotificationsFor, reportChannelFocus } from '../../api/notifications';
 
 import {
   addGroupChatAgent,
@@ -1510,6 +1510,33 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const seenNotifiedRef = useRef<Set<number>>(new Set());
   useEffect(() => {
     seenNotifiedRef.current = new Set();
+  }, [groupId]);
+
+  // Report focused channel presence to the server so other clients of this user suppress duplicate desktop toasts (#85).
+  useEffect(() => {
+    let active = isPageActive();
+    const sync = (next: boolean) => {
+      active = next;
+      void reportChannelFocus(groupId, next).catch(() => undefined);
+    };
+    if (active) sync(true);
+    const onFocus = () => sync(isPageActive());
+    const onBlur = () => {
+      if (active) sync(false);
+    };
+    const heartbeat = window.setInterval(() => {
+      if (isPageActive()) void reportChannelFocus(groupId, true).catch(() => undefined);
+    }, 15_000);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.clearInterval(heartbeat);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onFocus);
+      if (active) void reportChannelFocus(groupId, false).catch(() => undefined);
+    };
   }, [groupId]);
 
   // Clear bell notifications ONLY for messages actually visible in the viewport (and open thread) while focused (#85, #128).

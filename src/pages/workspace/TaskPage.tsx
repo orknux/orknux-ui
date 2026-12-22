@@ -247,15 +247,14 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
   /** Bumped by a decision made on this page, so a refresh read before it is not drawn over it. */
   const changedHere = useRef(0);
   const loadedTaskId = task?.id ?? null;
+  const taskUpdateSignal = task === null
+    ? ''
+    : `${task.status}:${task.turnsSpent}:${task.requests.length}:${task.finishedAt ?? ''}:${log.length}`;
   useEffect(() => {
     if (loadedTaskId === null) return;
-    let cleared = false;
     const flush = () => {
-      if (cleared || !isPageActive()) return;
-      cleared = true;
-      void readNotificationsFor({ workspaceId, taskId: loadedTaskId }).catch(() => {
-        cleared = false;
-      });
+      if (!isPageActive()) return;
+      void readNotificationsFor({ workspaceId, taskId: loadedTaskId }).catch(() => undefined);
     };
     flush();
     window.addEventListener('focus', flush);
@@ -264,7 +263,7 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
       window.removeEventListener('focus', flush);
       document.removeEventListener('visibilitychange', flush);
     };
-  }, [workspaceId, loadedTaskId]);
+  }, [workspaceId, loadedTaskId, taskUpdateSignal]);
 
   const pull = useCallback(async (afresh: boolean) => {
     if (taskId === '' || pulling.current) return;
