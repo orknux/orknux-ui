@@ -1,22 +1,27 @@
 /**
  * Notifications seen & focused channel suppression (#85, #128):
+ * - Uses isolated non-admin test accounts with generated passwords so existing user state is untouched.
  * - Two mentions in two channels create 2 unread bell notifications.
  * - Opening channel A clears only visible channel A notifications while keeping channel B unread.
  * - While channel A is open and focused at bottom, a new visible mention clears immediately (bell stays at 1).
- * - Same-channel off-screen regression (#128) + Desktop toast delivery (#85):
- *   scrolling up in channel A with a real wheel gesture keeps a new mention at the bottom unread;
- *   Client 1 (focused on channel A) receives 0 desktop toasts (inFront() suppresses it),
- *   while Client 2 (on another page) receives 1 desktop toast via window.orknuxDesktop.notify().
+ * - Multi-client per-client focus (#85) + Same-channel off-screen regression (#128):
+ *   Client 1 and Client 2 both focus channel A, then Client 2 leaves to /issues while Client 1 stays focused
+ *   and scrolled up -> before the next heartbeat, a new off-screen mention stays unread in the bell AND
+ *   produces 0 desktop toasts on BOTH Client 1 AND Client 2.
  *   Scrolling back to the bottom clears the off-screen bell notification.
  * - Unopened thread regression (#128): a mention in a thread stays unread while the thread is closed,
  *   and clears once the thread is opened.
- * - Background/unfocused page (#128): opening an issue while unfocused keeps its notification unread
- *   until the page gains focus.
+ * - Once Client 1 also leaves channel A (neither client viewing A), a new mention delivers a desktop toast.
+ * - Background/unfocused issue page (#128): opening an issue while unfocused keeps its notification unread
+ *   until focused, and a second comment arriving while already viewing the issue clears when displayed.
+ * - Verified cleanup of all created test resources.
  */
+import crypto from 'node:crypto';
 import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
 
-const installDesktopBridge = async (targetPage) => {
-  await targetPage.addInitScript(() => {
+const installDesktopBridge = async (targetPage, workspaceId) => {
+  await targetPage.addInitScript((wsId) => {
+    window.localStorage.setItem('orknux.lastWorkspace', String(wsId));
     const toasts = [];
     window.__toasts = toasts;
     window.orknuxDesktop = {
@@ -29,44 +34,90 @@ const installDesktopBridge = async (targetPage) => {
         toasts.push(notice);
       },
     };
-  });
+  }, workspaceId);
 };
 
-const { browser, page, graphql } = await open({ viewport: { width: 1280, height: 720 } });
-await installDesktopBridge(page);
-const stamp = Date.now();
-const mateUser = `zznotif${stamp.toString().slice(-6)}`;
-const matePass = 'verify-password-123';
+const { browser, graphql: adminGql } = await open({ viewport: { width: 1280, height: 720 } });
+const stamp = `${Date.now()}${crypto.randomBytes(2).toString('hex')}`;
+const viewerUser = `zzview${stamp.slice(-8)}`;
+const mateUser = `zzmate${stamp.slice(-8)}`;
+const viewerPass = `V!${crypto.randomBytes(12).toString('hex')}`;
+const matePass = `M!${crypto.randomBytes(12).toString('hex')}`;
+let tempRoleId = null;
+let origWorkspaceRoleIds = null;
+let viewerId = null;
 let mateId = null;
 let ch1Id = null;
 let ch2Id = null;
 let issue1 = null;
+let viewerContext = null;
+let secondClientContext = null;
 let mateContext = null;
+let page = null;
 let secondClientPage = null;
 
 try {
-  // Ensure clean starting bell
-  await graphql('mutation { readMyNotifications }').catch(() => undefined);
+  // Provision minimum non-admin workspace role for our isolated test users
+  const ws = (await adminGql(
+    'query ($id: ID!) { workspace(id: $id) { id name roles { id name scopes } } }',
+    { id: WORKSPACE },
+  )).workspace;
+  const nonAdminRole = (ws.roles ?? []).find((r) => !(r.scopes ?? []).includes('ADMIN'));
+  let memberRoleId = nonAdminRole?.id ?? null;
+  if (memberRoleId === null) {
+    origWorkspaceRoleIds = (ws.roles ?? []).map((r) => r.id);
+    tempRoleId = (await adminGql(
+      'mutation ($input: RoleInput!) { createRole(input: $input) { id } }',
+      { input: { name: `zz-notif-role-${stamp.slice(-6)}` } },
+    )).createRole.id;
+    await adminGql(
+      'mutation ($id: ID!, $input: UpdateWorkspaceInput!) { updateWorkspace(id: $id, input: $input) { id } }',
+      { id: WORKSPACE, input: { name: ws.name, roleIds: [...origWorkspaceRoleIds, tempRoleId] } },
+    );
+    memberRoleId = tempRoleId;
+  }
 
-  // Create a second user (Bob) in the workspace so Bob can mention Alice
-  const wsRoles = (await graphql('query { roles { id name } }')).roles ?? [];
-  const adminRole = wsRoles.find((r) => /admin/i.test(r.name)) ?? wsRoles[0];
-  mateId = (await graphql(
+  viewerId = (await adminGql(
     'mutation ($input: UserInput!) { createUser(input: $input) { id } }',
-    { input: { username: mateUser, displayName: 'Notif Mate', roleIds: adminRole ? [adminRole.id] : [] } },
+    { input: { username: viewerUser, displayName: 'Notif Viewer', roleIds: [memberRoleId] } },
   )).createUser.id;
-  await graphql(
+  await adminGql(
+    'mutation ($id: ID!, $password: String!) { setUserPassword(id: $id, password: $password) { id } }',
+    { id: viewerId, password: viewerPass },
+  );
+
+  mateId = (await adminGql(
+    'mutation ($input: UserInput!) { createUser(input: $input) { id } }',
+    { input: { username: mateUser, displayName: 'Notif Mate', roleIds: [memberRoleId] } },
+  )).createUser.id;
+  await adminGql(
     'mutation ($id: ID!, $password: String!) { setUserPassword(id: $id, password: $password) { id } }',
     { id: mateId, password: matePass },
   );
 
-  // Sign in mate in a separate context to send messages as mate
+  // Sign in isolated viewer in its own context (never touching admin's notifications)
+  viewerContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  page = await viewerContext.newPage();
+  await installDesktopBridge(page, WORKSPACE);
+  const viewerLogin = await page.request.post(`${BASE}/api/session`, {
+    data: { username: viewerUser, password: viewerPass },
+  });
+  record(viewerLogin.ok(), `isolated non-admin viewer signs in (${viewerLogin.status()})`);
+
+  const viewerGql = async (query, variables = {}) => {
+    const res = await page.request.post(`${BASE}/graphql`, { data: { query, variables } });
+    const body = await res.json();
+    if (body.errors) throw new Error(JSON.stringify(body.errors));
+    return body.data;
+  };
+
+  // Sign in isolated mate in a separate context
   mateContext = await browser.newContext();
   const matePage = await mateContext.newPage();
-  const loginRes = await matePage.request.post(`${BASE}/api/session`, {
+  const mateLogin = await matePage.request.post(`${BASE}/api/session`, {
     data: { username: mateUser, password: matePass },
   });
-  record(loginRes.ok(), `second user signs in (${loginRes.status()})`);
+  record(mateLogin.ok(), `isolated non-admin mate signs in (${mateLogin.status()})`);
 
   const mateGql = async (query, variables = {}) => {
     const res = await matePage.request.post(`${BASE}/graphql`, { data: { query, variables } });
@@ -75,27 +126,27 @@ try {
     return body.data;
   };
 
-  ch1Id = (await graphql(
+  ch1Id = (await viewerGql(
     'mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }',
     { input: { workspaceId: WORKSPACE, title: `NotifA ${stamp}`, people: [mateUser], agents: [] } },
   )).createGroupChat.id;
 
-  ch2Id = (await graphql(
+  ch2Id = (await viewerGql(
     'mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }',
     { input: { workspaceId: WORKSPACE, title: `NotifB ${stamp}`, people: [mateUser], agents: [] } },
   )).createGroupChat.id;
 
-  // Mate mentions alice in both channels
+  // Mate mentions viewer in both channels
   const m0 = (await mateGql(
     'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
-    { id: ch1Id, t: 'hey @alice check channel A' },
+    { id: ch1Id, t: `hey @${viewerUser} check channel A` },
   )).sendGroupChatMessage;
   await mateGql(
     'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
-    { id: ch2Id, t: 'hey @alice check channel B' },
+    { id: ch2Id, t: `hey @${viewerUser} check channel B` },
   );
 
-  const countNow = async () => (await graphql('query { myNotificationCount }')).myNotificationCount;
+  const countNow = async () => (await viewerGql('query { myNotificationCount }')).myNotificationCount;
   const waitForCount = async (expected, timeoutMs = 10_000) => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
@@ -108,7 +159,8 @@ try {
   const beforeOpen = await countNow();
   record(beforeOpen === 2, `two mentions in two channels create 2 unread bell notifications (got ${beforeOpen})`);
 
-  // Open channel A -> clears channel A's visible notification, leaves channel B's unread
+  // Open channel A on Client 1 -> clears channel A's visible notification, leaves channel B's unread
+  await page.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
   await page.goto(`${BASE}/chat/group/${ch1Id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="group-chat-message"]', { timeout: 20_000 });
   await page.bringToFront();
@@ -116,21 +168,35 @@ try {
   const afterOpenA = await waitForCount(1);
   record(afterOpenA === 1, `opening channel A clears its visible notification while keeping channel B unread (got ${afterOpenA})`);
 
-  // Second client tab for Alice (on another page, not viewing channel A) to observe desktop toast delivery (#85)
-  secondClientPage = await page.context().newPage();
-  await installDesktopBridge(secondClientPage);
+  // Open channel A on a separate Client 2 context (independent localStorage/session, real second client),
+  // then have Client 2 leave to /issues while Client 1 stays focused:
+  // Client 2's blur/unmount must NOT cancel Client 1's active focus (#85).
+  secondClientContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  secondClientPage = await secondClientContext.newPage();
+  await installDesktopBridge(secondClientPage, WORKSPACE);
+  const secondLogin = await secondClientPage.request.post(`${BASE}/api/session`, {
+    data: { username: viewerUser, password: viewerPass },
+  });
+  record(secondLogin.ok(), `second client for viewer signs in (${secondLogin.status()})`);
   await secondClientPage.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
-  await secondClientPage.waitForTimeout(1_000);
+  await secondClientPage.goto(`${BASE}/chat/group/${ch1Id}`, { waitUntil: 'domcontentloaded' });
+  await secondClientPage.waitForSelector('[data-testid="group-chat-message"]', { timeout: 20_000 });
+  await secondClientPage.bringToFront();
+  await secondClientPage.waitForTimeout(300);
+  await secondClientPage.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
+  await secondClientPage.waitForTimeout(600);
+
   await page.bringToFront();
+  await page.locator('[data-testid="group-chat-input"]').waitFor({ state: 'visible', timeout: 10_000 });
   await page.locator('[data-testid="group-chat-input"]').click();
 
-  // While Client 1 is focused at the bottom of channel A, mate mentions alice -> visible immediately, bell stays at 1
+  // While Client 1 is focused at the bottom of channel A, mate mentions viewer -> visible immediately, bell stays at 1
   await mateGql(
     'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
-    { id: ch1Id, t: 'second ping @alice while looking at A' },
+    { id: ch1Id, t: `second ping @${viewerUser} while looking at A` },
   );
   await page.waitForFunction(
-    () => (document.body.innerText ?? '').includes('second ping @alice while looking at A'),
+    () => (document.body.innerText ?? '').includes('second ping'),
     null,
     { timeout: 10_000 },
   );
@@ -138,8 +204,7 @@ try {
   const afterFocusedMsg = await countNow();
   record(afterFocusedMsg === 1, `new visible mention in focused channel A does not accumulate in bell (got ${afterFocusedMsg})`);
 
-  // Same-channel off-screen regression (#128) + Desktop toast suppression vs second-client delivery (#85):
-  // Fill channel A so it scrolls, scroll to top with a real wheel gesture (unpinning useFollowingLog), send mention at bottom
+  // Same-channel off-screen regression (#128) + Multi-client focus suppression (#85):
   for (let i = 0; i < 18; i += 1) {
     await mateGql(
       'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
@@ -156,13 +221,12 @@ try {
   await page.mouse.wheel(0, -6000);
   await page.waitForTimeout(300);
 
-  // Reset recorded toasts on both tabs before sending the off-screen mention
   await page.evaluate(() => { window.__toasts.length = 0; });
   await secondClientPage.evaluate(() => { window.__toasts.length = 0; });
 
   await mateGql(
     'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
-    { id: ch1Id, t: 'off-screen ping @alice at bottom' },
+    { id: ch1Id, t: `off-screen ping @${viewerUser} at bottom` },
   );
   await page.waitForFunction(
     () => document.querySelectorAll('[data-testid="group-chat-message"]').length >= 21,
@@ -173,13 +237,13 @@ try {
   const whileScrolledUp = await countNow();
   record(whileScrolledUp === 2, `off-screen mention in same channel stays unread while scrolled to top (got ${whileScrolledUp})`);
 
-  // Wait past one desktopNews 15s poll cycle while Client 1 has channel A focused:
-  // #85 requires ONE focused client to suppress desktop toasts on BOTH Client 1 AND Client 2.
+  // Wait past one desktopNews 15s poll cycle while Client 1 remains focused on channel A (even after Client 2 left):
+  // BOTH Client 1 AND Client 2 must receive 0 desktop toasts.
   await page.waitForTimeout(16_500);
   const client1Toasts = await page.evaluate(() => window.__toasts.length);
   const client2ToastsFocused = await secondClientPage.evaluate(() => window.__toasts.length);
   record(client1Toasts === 0, `focused channel A suppresses desktop toast on Client 1 (got ${client1Toasts})`);
-  record(client2ToastsFocused === 0, `focused channel A on Client 1 also suppresses desktop toast on Client 2 (got ${client2ToastsFocused})`);
+  record(client2ToastsFocused === 0, `focused channel A on Client 1 suppresses desktop toast on Client 2 even after Client 2 left (got ${client2ToastsFocused})`);
 
   // Scroll to bottom -> off-screen mention enters viewport and clears
   await page.mouse.wheel(0, 8000);
@@ -189,7 +253,7 @@ try {
   // Unopened thread mention regression (#128): mention in thread of m0 stays unread while thread is closed
   await mateGql(
     'mutation ($id: ID!, $t: String!, $parentIndex: Int) { sendGroupChatMessage(id: $id, text: $t, parentIndex: $parentIndex) { index } }',
-    { id: ch1Id, t: 'thread ping @alice inside m0', parentIndex: m0.index },
+    { id: ch1Id, t: `thread ping @${viewerUser} inside m0`, parentIndex: m0.index },
   );
   const whileThreadClosed = await waitForCount(2);
   await page.waitForTimeout(500);
@@ -210,7 +274,7 @@ try {
   await secondClientPage.evaluate(() => { window.__toasts.length = 0; });
   await mateGql(
     'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
-    { id: ch1Id, t: 'unfocused ping @alice after leaving A' },
+    { id: ch1Id, t: `unfocused ping @${viewerUser} after leaving A` },
   );
   await secondClientPage.waitForFunction(
     () => (window.__toasts?.length ?? 0) >= 1,
@@ -222,15 +286,15 @@ try {
   await secondClientPage.close();
   secondClientPage = null;
 
-  // Clear the channel A unfocused mention so remaining issue check starts cleanly at 1 (channel B only)
-  await graphql('mutation ($w: ID!, $g: ID!, $u: Int) { readMyNotificationsFor(workspaceId: $w, groupChatId: $g, upToIndex: $u) }', {
+  // Clear the channel A unfocused mention for viewer so remaining issue check starts at 1 (channel B only)
+  await viewerGql('mutation ($w: ID!, $g: ID!, $u: Int) { readMyNotificationsFor(workspaceId: $w, groupChatId: $g, upToIndex: $u) }', {
     w: WORKSPACE,
     g: ch1Id,
     u: 999999,
   });
 
-  // Background/unfocused issue page (#128): opening while unfocused preserves unread until focused
-  issue1 = (await graphql(
+  // Background/unfocused issue page (#128) + second comment clearing on live view
+  issue1 = (await viewerGql(
     'mutation ($w: ID!, $t: String!) { createIssue(input: { workspaceId: $w, title: $t }) { id number } }',
     { w: WORKSPACE, t: `Notif Issue ${stamp}` },
   )).createIssue;
@@ -241,8 +305,8 @@ try {
   const withIssueNotif = await countNow();
   record(withIssueNotif === 2, `comment on issue adds a bell notification (got ${withIssueNotif})`);
 
-  // Simulate background tab on load by overriding document.hasFocus -> false
-  const bgPage = await page.context().newPage();
+  // Open issue in simulated background tab (hasFocus -> false) -> stays unread until focused
+  const bgPage = await viewerContext.newPage();
   await bgPage.addInitScript(() => {
     let focused = false;
     window.__setTestFocus = (v) => { focused = v; };
@@ -261,17 +325,57 @@ try {
   });
   const afterFocusIssue = await waitForCount(1);
   record(afterFocusIssue === 1, `focusing the issue tab clears its bell notification while keeping channel B unread (got ${afterFocusIssue})`);
+
+  // Second comment arrives while already viewing the issue -> re-focusing/updating clears without navigation (#128)
+  await mateGql(
+    'mutation ($id: ID!, $c: String!) { commentOnIssue(id: $id, content: $c) { id } }',
+    { id: issue1.id, c: 'second comment while open' },
+  );
+  const withSecondComment = await countNow();
+  record(withSecondComment === 2, `second comment on issue adds a new unread notification (got ${withSecondComment})`);
+  await bgPage.evaluate(() => { window.dispatchEvent(new Event('focus')); });
+  const afterSecondClear = await waitForCount(1);
+  record(afterSecondClear === 1, `second comment clears on the already-open issue without navigating away (got ${afterSecondClear})`);
   await bgPage.close();
 } catch (cause) {
-  record(false, `check failed: ${cause?.message ?? cause}`);
+  const dbgUrl = page ? page.url() : 'none';
+  const dbgBody = page ? await page.evaluate(() => (document.body.innerText ?? '').slice(0, 200)).catch(() => '') : '';
+  record(false, `check failed (url=${dbgUrl}, body=${JSON.stringify(dbgBody)}): ${cause?.message ?? cause}`);
 } finally {
-  if (secondClientPage !== null) await secondClientPage.close().catch(() => undefined);
-  if (mateContext !== null) await mateContext.close().catch(() => undefined);
-  if (ch1Id !== null) await graphql('mutation ($id: ID!) { deleteGroupChat(id: $id) }', { id: ch1Id }).catch(() => undefined);
-  if (ch2Id !== null) await graphql('mutation ($id: ID!) { deleteGroupChat(id: $id) }', { id: ch2Id }).catch(() => undefined);
-  if (issue1 !== null) await graphql('mutation ($id: ID!) { deleteIssue(id: $id) }', { id: issue1.id }).catch(() => undefined);
-  if (mateId !== null) {
-    await graphql('mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }', { id: mateId, input: { displayName: 'Removed', roleIds: [] } }).catch(() => undefined);
+  const cleanupErrors = [];
+  if (ch1Id !== null && page !== null) {
+    await page.request.post(`${BASE}/graphql`, { data: { query: 'mutation ($id: ID!) { deleteGroupChat(id: $id) }', variables: { id: ch1Id } } })
+      .then(async (r) => { const b = await r.json(); if (b.errors) cleanupErrors.push(JSON.stringify(b.errors)); })
+      .catch((e) => cleanupErrors.push(String(e)));
   }
+  if (ch2Id !== null && page !== null) {
+    await page.request.post(`${BASE}/graphql`, { data: { query: 'mutation ($id: ID!) { deleteGroupChat(id: $id) }', variables: { id: ch2Id } } })
+      .then(async (r) => { const b = await r.json(); if (b.errors) cleanupErrors.push(JSON.stringify(b.errors)); })
+      .catch((e) => cleanupErrors.push(String(e)));
+  }
+  if (issue1 !== null) await adminGql('mutation ($id: ID!) { deleteIssue(id: $id) }', { id: issue1.id }).catch((e) => cleanupErrors.push(String(e)));
+  if (secondClientPage !== null) await secondClientPage.close().catch((e) => cleanupErrors.push(String(e)));
+  if (secondClientContext !== null) await secondClientContext.close().catch((e) => cleanupErrors.push(String(e)));
+  if (viewerContext !== null) await viewerContext.close().catch((e) => cleanupErrors.push(String(e)));
+  if (mateContext !== null) await mateContext.close().catch((e) => cleanupErrors.push(String(e)));
+  for (const uid of [viewerId, mateId]) {
+    if (uid !== null) {
+      await adminGql('mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }', {
+        id: uid,
+        input: { displayName: 'Removed', roleIds: [] },
+      }).catch((e) => cleanupErrors.push(String(e)));
+    }
+  }
+  if (tempRoleId !== null && origWorkspaceRoleIds !== null) {
+    const wsNow = await adminGql('query ($id: ID!) { workspace(id: $id) { name } }', { id: WORKSPACE }).catch(() => null);
+    if (wsNow?.workspace?.name) {
+      await adminGql('mutation ($id: ID!, $input: UpdateWorkspaceInput!) { updateWorkspace(id: $id, input: $input) { id } }', {
+        id: WORKSPACE,
+        input: { name: wsNow.workspace.name, roleIds: origWorkspaceRoleIds },
+      }).catch((e) => cleanupErrors.push(String(e)));
+    }
+    await adminGql('mutation ($id: ID!) { deleteRole(id: $id) }', { id: tempRoleId }).catch((e) => cleanupErrors.push(String(e)));
+  }
+  record(cleanupErrors.length === 0, `all temporary test resources cleaned up (${cleanupErrors.join('; ') || 'clean'})`);
   await finish(browser);
 }

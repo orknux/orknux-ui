@@ -528,17 +528,16 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
     };
   }, [creating, workspaceId, number]);
 
-  // Clear issue bell notifications only once the issue is displayed in a visible, focused tab (#128).
+  // Clear issue bell notifications whenever the issue (or new comments/updates on it) is displayed in a visible, focused tab (#128).
   const loadedIssueNumber = issue?.number ?? null;
+  const issueUpdateSignal = issue === null
+    ? ''
+    : `${issue.number}:${issue.comments.length}:${issue.status}:${issue.title}`;
   useEffect(() => {
     if (loadedIssueNumber === null) return;
-    let cleared = false;
     const flush = () => {
-      if (cleared || !isPageActive()) return;
-      cleared = true;
-      void readNotificationsFor({ workspaceId, issueNumber: loadedIssueNumber }).catch(() => {
-        cleared = false;
-      });
+      if (!isPageActive()) return;
+      void readNotificationsFor({ workspaceId, issueNumber: loadedIssueNumber }).catch(() => undefined);
     };
     flush();
     window.addEventListener('focus', flush);
@@ -547,7 +546,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
       window.removeEventListener('focus', flush);
       document.removeEventListener('visibilitychange', flush);
     };
-  }, [workspaceId, loadedIssueNumber]);
+  }, [workspaceId, loadedIssueNumber, issueUpdateSignal]);
 
   /*
    * The history, once somebody asks for it and again whenever the issue moves.

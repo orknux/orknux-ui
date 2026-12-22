@@ -119,11 +119,15 @@ export async function readNotificationsFor(params: {
   return data.readMyNotificationsFor;
 }
 
-/** Reports whether this client currently has [groupChatId] actively focused so other clients of the same user suppress duplicate desktop toasts (#85). */
+const CLIENT_ID = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+  ? crypto.randomUUID()
+  : `client-${Math.random().toString(36).slice(2)}-${Date.now()}`;
+
+/** Reports whether this client instance currently has [groupChatId] actively focused so other clients of the same user suppress duplicate desktop toasts (#85). */
 export async function reportChannelFocus(groupChatId: string, focused: boolean): Promise<boolean> {
   const data = await graphql<{ setMyChannelFocus: boolean }>(
-    `mutation ($groupChatId: ID!, $focused: Boolean!) { setMyChannelFocus(groupChatId: $groupChatId, focused: $focused) }`,
-    { groupChatId, focused },
+    `mutation ($groupChatId: ID!, $focused: Boolean!, $clientId: String!) { setMyChannelFocus(groupChatId: $groupChatId, focused: $focused, clientId: $clientId) }`,
+    { groupChatId, focused, clientId: CLIENT_ID },
   );
   return data.setMyChannelFocus;
 }
