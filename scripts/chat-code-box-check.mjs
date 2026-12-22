@@ -133,10 +133,15 @@ try {
 
   /* ---- a chat ---- */
   let asked = null;
+  // Held until the message has been looked at. Cut off at once, the page takes back what the server never had, and
+  // whether the message was still there to see depended on how fast the machine was.
+  let looked = () => undefined;
+  const untilLooked = new Promise((resolve) => { looked = resolve; });
   await page.route('**/*', async (route) => {
     const body = route.request().method() === 'POST' ? (route.request().postData() ?? '') : '';
     if (!body.includes('what is wrong?') || body.includes('ompletion')) return route.continue();
     asked = body;
+    await untilLooked;
     return route.abort();
   });
   await page.goto(`${BASE}/chat`, { waitUntil: 'domcontentloaded' });
@@ -155,6 +160,7 @@ try {
   const shown = await bubble.innerText().catch(() => '');
   record((await bubble.locator('pre').count()) === 1 && !shown.includes('`') && shown.includes('println("hi")'), `chat: the sent message shows it as a code block (${JSON.stringify(shown)})`);
   await page.screenshot({ path: shot('code-box-chat-sent.png') });
+  looked();
 
   /* And the ways it can be written: two blocks, words that look like Markdown, a fence never closed, a long line. */
   const long = 'x'.repeat(400);

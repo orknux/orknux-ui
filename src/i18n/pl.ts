@@ -6242,7 +6242,6 @@ export const PL: Record<string, string> = {
   "Not valid JSON yet: {reason}": "To jeszcze nie jest poprawny JSON: {reason}",
   "Save Changes writes what is here into the template.": "Zapisz zmiany zapisze to, co jest tutaj, do szablonu.",
   "Could not open it.": "Nie udało się tego otworzyć.",
-  "Endpoint": "Adres API",
   "Then…": "Następnie…",
   "Action: {name}": "Akcja: {name}",
   "It takes nothing.": "Nie przyjmuje żadnych danych.",
