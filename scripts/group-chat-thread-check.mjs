@@ -93,6 +93,21 @@ try {
   const opened = await page.locator('[data-testid="group-chat-thread-message"]').allInnerTexts();
   record(opened.length === 1 && /what do we ship\?/.test(opened[0]), `the panel opens on the message the thread is of (${JSON.stringify(opened)})`);
 
+  /* ------------------------------------------------ typing & deleting in a long thread reply (#113, #114) */
+  {
+    const box = page.locator('[data-testid="group-chat-thread-input"]');
+    const seed = 'word '.repeat(70).trim();
+    await box.fill(seed);
+    await box.focus();
+    const t0 = Date.now();
+    await page.keyboard.type(' trailing text for perf check', { delay: 0 });
+    for (let i = 0; i < 29; i++) await page.keyboard.press('Backspace');
+    const elapsed = Date.now() - t0;
+    const after = await box.inputValue();
+    record(after === seed && elapsed < 3000, `typing and deleting in a long thread reply stays accurate and responsive (${elapsed}ms)`);
+    await box.fill('');
+  }
+
   /* ------------------------------------------------ a reply goes in the panel, not the channel */
   await page.fill('[data-testid="group-chat-thread-input"]', 'the parser');
   await page.click('[data-testid="group-chat-thread-send"]');
