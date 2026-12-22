@@ -57,7 +57,7 @@ record(
 
 await box.fill('bad id 2');
 await page.getByRole('button', { name: 'Save Changes' }).click();
-await page.waitForTimeout(1500);
+await page.locator('[role="alert"]', { hasText: 'cannot be a skill id' }).waitFor({ timeout: 10_000 }).catch(() => undefined);
 const refused = await page.locator('[role="alert"]').allInnerTexts();
 record(
   refused.some((said) => said.includes('cannot be a skill id')),

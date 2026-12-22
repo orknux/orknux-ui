@@ -1022,6 +1022,8 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
   const [scratchpads, setScratchpads] = useState<SessionScratchpad[] | null>(null);
   /** Whether the dialog choosing what goes into the scratchpads .zip is open. */
   const [exportingPads, setExportingPads] = useState(false);
+  /** How many times it was opened: each opening starts from its own choices, not the last one's. */
+  const [exportOpening, setExportOpening] = useState(0);
   const loadScratchpads = useCallback(() => {
     if (sessionId === '') return;
     fetchSessionScratchpads(sessionId)
@@ -1637,7 +1639,10 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
                   <button
                     type="button"
                     className={styles.refresh}
-                    onClick={() => setExportingPads(true)}
+                    onClick={() => {
+                      setExportOpening((count) => count + 1);
+                      setExportingPads(true);
+                    }}
                     data-testid="session-export"
                   >
                     <img src={downloadIcon} alt="" width={14} height={14} />
@@ -2749,7 +2754,7 @@ export function SessionDetailPage({ session, onSignOut }: SessionDetailPageProps
       />
       {/* Drawn for every session: the transcript is always there to export, the pads only where it has some. */}
       {held !== null && (
-        <SessionExportDialog open={exportingPads} sessionId={held.id} pads={scratchpads ?? []} search={search} kinds={kinds} onClose={() => setExportingPads(false)} />
+        <SessionExportDialog key={exportOpening} open={exportingPads} sessionId={held.id} pads={scratchpads ?? []} search={search} kinds={kinds} onClose={() => setExportingPads(false)} />
       )}
     </AppShell>
   );

@@ -184,7 +184,9 @@ try {
   await page.screenshot({ path: shot('group-chat-settings.png') });
   await wake.click();
   const off = await until(async () => (await graphql('query ($id: ID!) { groupChat(id: $id) { repliesWakeAgents } }', { id: group.id })).groupChat.repliesWakeAgents === false, 5_000);
-  record(off && !(await wake.isChecked()), 'and unticking it turns it off for the channel');
+  // The box is drawn from the server's answer, which reaches the page a moment after the server has it.
+  const drawnOff = await until(async () => !(await wake.isChecked()), 5_000);
+  record(off && drawnOff, `and unticking it turns it off for the channel (the server: ${off ? 'off' : 'on'}, the box: ${drawnOff ? 'off' : 'on'})`);
   await page.click('[data-testid="group-chat-members-toggle"]');
   await page.click('[data-testid="group-chat-input"]');
   await page.keyboard.type(' @on');

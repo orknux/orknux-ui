@@ -121,6 +121,25 @@ try {
     return { table: Math.round(table.scrollWidth), room: Math.round(table.parentElement.clientWidth) };
   });
   record(fits.table <= fits.room, `and the history still fits its card (${fits.table} <= ${fits.room})`);
+
+  // A cloud machine's host name, long and with nowhere to break: CI drew 981px of history in a 918px card on one.
+  const LONG_HOST = 'ip-172-17-0-1.us-west-2.compute.internal';
+  const named = async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(/"hostname":(null|"[^"]*")/g, `"hostname":"${LONG_HOST}"`) });
+  };
+  await page.route('**/graphql', named);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByTestId('mcp-calls').getByText(LONG_HOST).first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+  const long = await page.evaluate((host) => {
+    const table = document.querySelector('[data-testid="mcp-calls"]');
+    return { hosts: [...table.querySelectorAll('span')].filter((one) => one.textContent === host).length, table: Math.round(table.scrollWidth), room: Math.round(table.parentElement.clientWidth) };
+  }, LONG_HOST);
+  record(long.hosts > 0 && long.table <= long.room, `and with a cloud machine's host name in it (${JSON.stringify(long)})`);
+  await page.screenshot({ path: 'scripts/suite/shots/mcp-clients-long-host.png' });
+  await page.unroute('**/graphql', named);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByTestId('mcp-calls').waitFor({ timeout: 15_000 });
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   // ---- Every heading but Arguments puts its table in order, by the server ----

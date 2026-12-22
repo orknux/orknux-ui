@@ -43,6 +43,9 @@ function sizeOf(bytes: number): string {
  * is the server's (`transcript.txt`, from the CSV's own rows, so the same lines
  * are concealed); where the browser refuses the clipboard it is shown in a box
  * to copy from by hand, and where the server's cap cut it the dialog says so.
+ *
+ * Each opening is a dialog of its own, by the page's `key`: one that put its choices back as it opened was drawn
+ * for a moment with the last export's, and a press in that moment was taken back.
  */
 export function SessionExportDialog({
   open,
@@ -62,7 +65,11 @@ export function SessionExportDialog({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const [ticked, setTicked] = useState<Set<string>>(() => new Set(pads.map((pad) => pad.name)));
+  /*
+   * What was unticked rather than what is ticked: every pad goes unless somebody took it out, so one that
+   * arrives after the dialog was opened - the list still loading, an agent writing - is in, as its count says.
+   */
+  const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set());
   const [filter, setFilter] = useState('');
   const [keepFolders, setKeepFolders] = useState(true);
   const [ownOnly, setOwnOnly] = useState(false);
@@ -75,18 +82,11 @@ export function SessionExportDialog({
     const element = dialogRef.current;
     if (element === null) return;
     if (open && !element.open) {
-      setTicked(new Set(pads.map((pad) => pad.name)));
-      setFilter('');
-      setKeepFolders(true);
-      setOwnOnly(false);
-      setWithTranscript(true);
-      setWithPads(false);
-      setCopy({ at: 'idle' });
       element.showModal();
     } else if (!open && element.open) {
       element.close();
     }
-  }, [open, pads]);
+  }, [open]);
 
   // Only its own: the others are left out of the list as well as the archive, so the boxes say what is sent.
   const offered = useMemo(() => pads.filter((pad) => !ownOnly || pad.ownedHere), [pads, ownOnly]);
@@ -94,7 +94,7 @@ export function SessionExportDialog({
     const words = filter.trim().toLowerCase();
     return words === '' ? offered : offered.filter((pad) => pad.name.toLowerCase().includes(words));
   }, [offered, filter]);
-  const chosen = offered.filter((pad) => ticked.has(pad.name));
+  const chosen = offered.filter((pad) => !left.has(pad.name));
   const bytes = chosen.reduce((sum, pad) => sum + pad.bytes, 0);
   const hasPads = pads.length > 0;
   const padsAsked = hasPads && withPads;
@@ -143,7 +143,7 @@ export function SessionExportDialog({
   }
 
   function toggle(name: string) {
-    setTicked((held) => {
+    setLeft((held) => {
       const next = new Set(held);
       if (next.has(name)) next.delete(name);
       else next.add(name);
@@ -213,10 +213,10 @@ export function SessionExportDialog({
         )}
 
         <div className={styles.toolbar}>
-          <button type="button" className={styles.linkButton} onClick={() => setTicked(new Set(pads.map((pad) => pad.name)))} data-scratchpad-export-all="">
+          <button type="button" className={styles.linkButton} onClick={() => setLeft(new Set())} data-scratchpad-export-all="">
             {t('Select all')}
           </button>
-          <button type="button" className={styles.linkButton} onClick={() => setTicked(new Set())} data-scratchpad-export-none="">
+          <button type="button" className={styles.linkButton} onClick={() => setLeft(new Set(pads.map((pad) => pad.name)))} data-scratchpad-export-none="">
             {t('Select none')}
           </button>
           <span className={styles.summary} data-scratchpad-export-summary="">
@@ -228,7 +228,7 @@ export function SessionExportDialog({
           {shown.map((pad) => (
             <li key={pad.name} className={styles.row}>
               <label className={styles.rowLabel}>
-                <input type="checkbox" checked={ticked.has(pad.name)} onChange={() => toggle(pad.name)} data-scratchpad-export-pad={pad.name} />
+                <input type="checkbox" checked={!left.has(pad.name)} onChange={() => toggle(pad.name)} data-scratchpad-export-pad={pad.name} />
                 <span className={styles.name} title={pad.description ?? undefined}>{pad.name}</span>
                 <span className={styles.meta}>
                   {[sizeOf(pad.bytes), pad.contentType ?? null, pad.ownedHere ? null : t('from a related session')].filter(Boolean).join(' · ')}

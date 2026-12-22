@@ -168,6 +168,39 @@ if (chosen === null) {
         record(flat !== null && flat.inside.includes('notes.md') && !flat.inside.some((one) => one.includes(`zz-folder-${stamp}/`)), `folders dropped on asking (${flat?.inside.filter((one) => one.includes('notes')).join(', ')})`);
       }
     }
+
+    if (there) {
+      // Opened before the pads have arrived: they are ticked when they do. They came unticked, and Download stayed grey.
+      const dialog = page.locator('[data-scratchpad-export-dialog]');
+      const slow = async (route) => {
+        if (/scratchpads/i.test(route.request().postData() ?? '')) await new Promise((after) => { setTimeout(after, 3_000); });
+        await route.continue().catch(() => undefined);
+      };
+      await page.route('**/graphql', slow);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator('[data-testid="session-export"]').click();
+      const early = await dialog.locator('[data-session-export-pads]').count();
+      await dialog.locator('[data-session-export-pads]').check({ timeout: 15_000 });
+      const summary = await dialog.locator('[data-scratchpad-export-summary]').innerText();
+      record(early === 0 && !/^0 /.test(summary) && (await dialog.locator('[data-scratchpad-export-download]').isEnabled()),
+        `opened before its pads arrived, the dialog has them ticked and Download ready (${early} at first, then ${summary})`);
+      await page.unroute('**/graphql', slow);
+
+      // Opened again, it never shows the last opening's ticks - a press on one of those was taken back.
+      await dialog.locator('button', { hasText: 'Cancel' }).click();
+      const drawn = await page.evaluate(() => new Promise((done) => {
+        const seen = [];
+        const look = () => {
+          const box = document.querySelector('[data-scratchpad-export-dialog]');
+          if (box?.open) seen.push(box.querySelector('[data-session-export-pads]')?.checked);
+        };
+        new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+        document.querySelector('[data-testid="session-export"]').click();
+        look();
+        setTimeout(() => { look(); done(seen); }, 600);
+      }));
+      record(drawn.length > 0 && drawn.every((one) => one === false), `opened again, it starts from its own choices and never draws the last ones (${JSON.stringify(drawn)})`);
+    }
   } finally {
     for (const name of names) {
       await graphql('mutation ($s: ID!, $n: String!) { deleteSessionScratchpad(sessionId: $s, name: $n) }', { s: id, n: name }).catch(() => {});

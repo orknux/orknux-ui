@@ -191,6 +191,15 @@
   max-width: 150px;
 }
 
+/*
+ * The host name under a call's address takes the column's width and never sets it: a cloud machine's
+ * ("ip-172-17-0-1.us-west-2.compute.internal") made the history 63px wider than its card at 1280.
+ */
+.address + .sub {
+  width: 0;
+  min-width: 100%;
+}
+
 /* Why a call failed is a glance under its pill, the whole of it in the title; it is not what sets the column. */
 .reason {
   max-width: 120px;
