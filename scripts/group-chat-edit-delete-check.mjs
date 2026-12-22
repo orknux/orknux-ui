@@ -119,6 +119,79 @@ try {
     const tombText = (await replyRow.locator('[data-testid="group-chat-deleted"]').innerText()).trim();
     record(/deleted/i.test(tombText), `deleting a thread reply shows tombstone ("${tombText}")`);
   }
+
+  // Close thread panel for the live two-viewer & delayed-edit checks
+  await page.locator('[data-testid="group-chat-thread-close"]').click();
+  await page.locator('[data-testid="group-chat-thread"]').waitFor({ state: 'detached', timeout: 5_000 });
+
+  // 4. Two viewers: pending reply composer clears when original is deleted live
+  const otherPage = await page.context().newPage();
+  try {
+    const liveIdx = (await graphql(
+      'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
+      { id: channelId, t: 'message quoted before live delete' },
+    )).sendGroupChatMessage.index;
+
+    await otherPage.goto(`${BASE}/chat/group/${channelId}`, { waitUntil: 'domcontentloaded' });
+    const otherTarget = otherPage.locator(`[data-testid="group-chat-message"][data-index="${liveIdx}"]`);
+    await otherTarget.waitFor({ timeout: 15_000 });
+    await otherTarget.locator('[data-testid="group-chat-reply"]').click();
+    await otherPage.locator('[data-testid="group-chat-replying"]').waitFor({ timeout: 5_000 });
+
+    // Delete on primary page via GraphQL -> live message_deleted SSE reaches otherPage
+    await graphql('mutation ($id: ID!, $index: Int!) { deleteGroupChatMessage(id: $id, index: $index) { deleted } }', { id: channelId, index: liveIdx });
+    await otherTarget.locator('[data-testid="group-chat-deleted"]').waitFor({ timeout: 10_000 });
+    const clearedReplyPreview = await otherPage.locator('[data-testid="group-chat-replying"]').waitFor({ state: 'detached', timeout: 5_000 }).then(() => true, () => false);
+    record(clearedReplyPreview, 'live deletion clears pending quote-reply preview on another viewer');
+  } finally {
+    await otherPage.close().catch(() => undefined);
+  }
+
+  // 5. Delayed edit response arriving after a live deletion must not resurrect the tombstone
+  {
+    const raceIdx = (await graphql(
+      'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
+      { id: channelId, t: 'message racing edit vs delete' },
+    )).sendGroupChatMessage.index;
+    const raceRow = page.locator(`[data-testid="group-chat-message"][data-index="${raceIdx}"]`);
+    await raceRow.waitFor({ timeout: 10_000 });
+
+    let releaseEdit = null;
+    const editHeld = new Promise((resolve) => { releaseEdit = resolve; });
+    let editIntercepted = false;
+    const raceRoute = async (route) => {
+      const post = route.request().postData() ?? '';
+      if (post.includes('editGroupChatMessage')) {
+        editIntercepted = true;
+        // Fetch the server response now (while message is still alive), then hold it until after deletion
+        const response = await route.fetch();
+        const body = await response.body();
+        await editHeld;
+        await route.fulfill({ response, body });
+        return;
+      }
+      await route.continue();
+    };
+    await page.route('**/graphql', raceRoute);
+
+    await raceRow.locator('[data-testid="group-chat-edit"]').click();
+    await raceRow.locator('[data-testid="group-chat-edit-input"]').fill('late edit text');
+    await raceRow.locator('[data-testid="group-chat-edit-save"]').click();
+    await page.waitForTimeout(200);
+
+    // Now delete the message on the server so the live message_deleted SSE frame arrives before the held edit response
+    await graphql('mutation ($id: ID!, $index: Int!) { deleteGroupChatMessage(id: $id, index: $index) { deleted } }', { id: channelId, index: raceIdx });
+    await raceRow.locator('[data-testid="group-chat-deleted"]').waitFor({ timeout: 10_000 });
+
+    // Release the held successful edit response and verify tombstone stays terminal
+    releaseEdit?.();
+    await page.waitForTimeout(250);
+    await page.unroute('**/graphql', raceRoute);
+
+    const stillDeleted = (await raceRow.locator('[data-testid="group-chat-deleted"]').count()) === 1
+      && !(await raceRow.innerText()).includes('late edit text');
+    record(editIntercepted && stillDeleted, 'delayed edit response arriving after deletion does not resurrect a tombstoned message');
+  }
 } catch (cause) {
   record(false, `check failed: ${cause?.message ?? cause}`);
 } finally {

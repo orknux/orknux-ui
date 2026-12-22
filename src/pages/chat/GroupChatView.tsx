@@ -574,6 +574,16 @@ function withMessage(held: GroupChatMessage[] | null, message: GroupChatMessage)
   return [...counted, message].sort((a, b) => a.index - b.index);
 }
 
+/** Updates an edited message in place; tombstones are terminal so a late edit never resurrects a deleted message (#126). */
+function applyEditedMessage(held: GroupChatMessage[] | null, updated: GroupChatMessage): GroupChatMessage[] | null {
+  if (held === null) return null;
+  return held.map((one) => {
+    if (one.index !== updated.index) return one;
+    if (one.deleted) return one;
+    return { ...updated, replyCount: one.replyCount };
+  });
+}
+
 /** Replaces a deleted message with its tombstone, tombstones quotes pointing to it, and decrements thread replyCount once. */
 function applyDeletedMessage(held: GroupChatMessage[] | null, removed: GroupChatMessage): GroupChatMessage[] | null {
   if (held === null) return null;
@@ -1005,12 +1015,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 onChangedRef.current();
               },
               onMessageEdited: (updated) => {
-                setMessages((held) =>
-                  held === null ? null : held.map((one) => (one.index === updated.index ? { ...updated, replyCount: one.replyCount } : one)),
-                );
+                setMessages((held) => applyEditedMessage(held, updated));
+                setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
               },
               onMessageDeleted: (removed) => {
                 setMessages((held) => applyDeletedMessage(held, removed));
+                setReplyingTo((held) => (held?.index === removed.index ? null : held));
+                setEditing((held) => (held?.index === removed.index ? null : held));
               },
               onHeld: (one) => setHeld((now) => [...now.filter((other) => other.agentId !== one.agentId), one]),
               onNotice: (notice) => setHappened((held) => (held.some((one) => one.id === notice.id) ? held : inOrder([...held, notice]))),
@@ -1627,9 +1638,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setError(null);
     try {
       const updated = await editGroupChatMessage(groupId, target.index, target.text);
-      setMessages((held) =>
-        held === null ? null : held.map((one) => (one.index === updated.index ? { ...updated, replyCount: one.replyCount } : one)),
-      );
+      setMessages((held) => applyEditedMessage(held, updated));
+      setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
       setEditing(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not save that edit.'));
@@ -2782,6 +2792,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           const idx = deletingMessage;
           const removed = await deleteGroupChatMessage(groupId, idx);
           setMessages((held) => applyDeletedMessage(held, removed));
+          setReplyingTo((held) => (held?.index === idx ? null : held));
           setEditing((held) => (held?.index === idx ? null : held));
           setDeletingMessage(null);
         }}
