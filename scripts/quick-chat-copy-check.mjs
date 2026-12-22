@@ -37,7 +37,7 @@ try {
     for (let at = button; at !== null; at = at.parentElement) seen *= Number(getComputedStyle(at).opacity);
     return seen;
   });
-  const bubble = page.locator('p', { hasText: /^hi$/ }).last();
+  const bubble = page.locator('[class*="askedText"]', { hasText: /^hi$/ }).last();
   const message = bubble.locator('..');
 
   await page.mouse.move(5, 5);

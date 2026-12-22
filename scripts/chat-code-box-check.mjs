@@ -148,6 +148,48 @@ try {
   await until(async () => asked !== null);
   record(asked !== null && asked.includes(JSON.stringify(SENT).slice(1, -1)), `chat: sent as the same Markdown (${(asked ?? 'nothing sent').slice(0, 220)})`);
   record((await page.getByTestId('code-box').count()) === 0, 'chat: and the box is gone from the composer');
+
+  /* What was sent, as the chat shows it: the code as a block, and no backticks nobody typed (alice #1292). */
+  const bubble = page.locator('[class*="userBubble"]').filter({ hasText: marker }).last();
+  await bubble.waitFor({ timeout: 10_000 }).catch(() => undefined);
+  const shown = await bubble.innerText().catch(() => '');
+  record((await bubble.locator('pre').count()) === 1 && !shown.includes('`') && shown.includes('println("hi")'), `chat: the sent message shows it as a code block (${JSON.stringify(shown)})`);
+  await page.screenshot({ path: shot('code-box-chat-sent.png') });
+
+  /* And the ways it can be written: two blocks, words that look like Markdown, a fence never closed, a long line. */
+  const long = 'x'.repeat(400);
+  const written = [`# ${marker} not a heading`, '* nor a list', '```', 'foo', '```', '', 'hi', '```sql', long, '```', '``` never closed'].join('\n');
+  const { chatSessions } = await graphql('query ($w: ID!) { chatSessions(workspaceId: $w) { id } }', { w: WORKSPACE });
+  let given = false;
+  await page.unroute('**/*');
+  await page.route('**/graphql', async (route) => {
+    const answered = await route.fetch();
+    const body = await answered.text();
+    // The first thing a person said in the chat, put in other words on the way to the page; nothing is written.
+    const held = JSON.parse(body);
+    const walk = (one) => {
+      if (Array.isArray(one)) return one.forEach(walk);
+      if (one === null || typeof one !== 'object') return undefined;
+      if (typeof one.content === 'string' && /^user$/i.test(String(one.role)) && !given) { one.content = written; given = true; return undefined; }
+      return Object.values(one).forEach(walk);
+    };
+    given = false;
+    walk(held.data);
+    return route.fulfill({ response: answered, body: JSON.stringify(held) });
+  });
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`${BASE}/chat/${chatSessions[0].id}`, { waitUntil: 'domcontentloaded' });
+    await bubble.waitFor({ timeout: 20_000 }).catch(() => undefined);
+    const drawnAs = await bubble.evaluate((one) => ({
+      blocks: one.querySelectorAll('pre').length, headings: one.querySelectorAll('h1, li').length, text: one.innerText,
+      right: Math.round(one.getBoundingClientRect().right), left: Math.round(one.getBoundingClientRect().left), page: document.documentElement.scrollWidth - window.innerWidth,
+    })).catch(() => null);
+    record(drawnAs !== null && drawnAs.blocks === 2 && drawnAs.headings === 0 && drawnAs.text.includes(`# ${marker} not a heading\n* nor a list`) && drawnAs.text.includes('``` never closed'),
+      `chat, ${width}: two blocks, and the words around them as they were typed (${JSON.stringify({ ...drawnAs, text: drawnAs?.text.replace(long, 'xxx') })})`);
+    record(drawnAs !== null && drawnAs.left >= 0 && drawnAs.right <= width && drawnAs.page <= 0, `chat, ${width}: a long line scrolls inside its block`);
+    await page.screenshot({ path: shot(`code-box-chat-said-${width}.png`) });
+  }
 } catch (cause) {
   record(false, `the check stopped: ${cause?.message ?? cause}`);
 } finally {

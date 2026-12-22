@@ -1,0 +1,18 @@
+/* One's own message with code in it: words and blocks one under the other, in the bubble. */
+.said {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.words {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The bubble keeps line breaks as typed; the ones between a block's own elements are not anybody's. */
+.code {
+  min-width: 0;
+  white-space: normal;
+}

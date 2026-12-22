@@ -98,6 +98,7 @@ import { fetchChatReviews, fetchSessionReviewsOffered } from '../../api/ratings'
 import { fetchCommandRunsOffered } from '../../api/commands';
 import { commandPieces, hasFence } from './commandMarks';
 import { ComposerMarks } from './ComposerMarks';
+import { SaidByPerson } from './SaidByPerson';
 import type { CommandRunOffer } from '../../api/commands';
 import type { ChatReview } from '../../api/ratings';
 import type { SessionUser } from '../../api/session';
@@ -5697,7 +5698,7 @@ ${named}`;
                           {(message.actor ?? shellUser(session).name).slice(0, 2).toUpperCase()}
                         </span>
                       )}
-                      {shownText(message) !== '' && <div className={styles.userBubble}>{shownText(message)}</div>}
+                      {shownText(message) !== '' && <div className={styles.userBubble}><SaidByPerson text={shownText(message)} /></div>}
                     </div>
                     {filesOf(filesUnder(message), 'user')}
                     {index === messages.length - 1 && !sending && failure !== null && (

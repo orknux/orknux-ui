@@ -19,6 +19,7 @@ import helpIcon from '../assets/circle-help.svg';
 import scanIcon from '../assets/scan-search.svg';
 import type { MarkdownProps } from './Markdown';
 import { CopyButton } from './CopyButton';
+import { SaidByPerson } from '../pages/chat/SaidByPerson';
 import { pasteAsCode } from './pastedCode';
 import { ResizeHandle, useDragSize, useWindowHeight } from './DragSize';
 import { PAGES } from '../navigation';
@@ -691,7 +692,7 @@ export function QuickChat({ workspacePath, userName }: QuickChatProps) {
             {said.map((turn, index) =>
               turn.role === 'user' ? (
                 <div key={index} className={styles.asked}>
-                  <p className={styles.askedText}>{turn.content}</p>
+                  <div className={styles.askedText}><SaidByPerson text={turn.content} /></div>
                   <span className={`${styles.messageCopy} ${styles.askedCopy}`}>
                     <CopyButton text={turn.content} label={t('Copy this message')} testId="quick-chat-message-copy" />
                   </span>
