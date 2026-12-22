@@ -1117,6 +1117,10 @@ if (imageModel) {
       description: 'Writes the monthly customer newsletter, and draws its pictures.',
       systemPrompt: NEWSLETTER_PROMPT,
       icon: 'file-text',
+      // The scripted Writer calls what it is handed and knows nothing of tool_find or tool_run. Carrying only its
+      // Always tools, as a new agent does, it was handed no drawing tool and no task_done: its tasks drew nothing,
+      // never ended, and the manual kept the pictures of a release long gone.
+      carryAllTools: true,
     },
   });
   newsletter = createAgent;

@@ -206,6 +206,7 @@ const run = found.executions.content[0];
 const find = (list, name, key = 'name') => list.find((item) => item[key] === name) ?? null;
 const banner = find(found.workflows.content, 'Draw the morning banner');
 const bannerRun = find(found.executions.content, 'Draw the morning banner', 'workflowName');
+const answeredChat = find(found.chats ?? [], 'First checks for a login failure', 'title');
 const drawnChat = find(found.chats ?? [], 'A picture for the October newsletter', 'title');
 const drawnTask = find(found.tasks?.content ?? [], 'Pictures for the October newsletter', 'title');
 const illustratedRun = find(found.executions.content, 'Illustrate the weekly update', 'workflowName');
@@ -720,6 +721,10 @@ const SHOTS = [
       // The list opens on the newest ten, which are the research's documents by now: a search brings the pictures up.
       await page.getByPlaceholder('Search artifacts').fill('harbour');
       await waitForPicture(page, 'main img[src*="/api/"]');
+      // Every one of them drawn, not only the first asked for: the picture was taken over four empty frames.
+      await page.waitForFunction(() => [...document.querySelectorAll('main img[src*="/api/"]')].every((one) => one.complete && one.naturalWidth > 0));
+      await page.evaluate(() => Promise.all([...document.querySelectorAll('main img[src*="/api/"]')].map((one) => one.decode().catch(() => undefined))));
+      await page.waitForTimeout(500);
     },
   },
   /*
@@ -821,7 +826,8 @@ const SHOTS = [
   },
   // The composer, by its label rather than its placeholder: `text=` matches
   // content, and a placeholder is an attribute, so it never matched at all.
-  { name: 'chat', path: '/chat', waitFor: 'textarea[aria-label="Message"]' },
+  // A chat that was answered, by its title: the newest is one that fails on purpose, and it opened the chapter (#97).
+  { name: 'chat', path: answeredChat ? `/chat/${answeredChat.id}` : '/chat', waitFor: 'textarea[aria-label="Message"]' },
   /*
    * A picture asked for in a chat, in the thread where it was drawn, scrolled
    * to so that it is the middle of the frame rather than below its fold.

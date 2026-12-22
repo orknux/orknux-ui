@@ -4,17 +4,21 @@ Each workspace has a tracker of its own. An issue about a workflow belongs
 beside the workflow, and the alternative - a link to another product - is a link
 nobody follows while they are in the middle of fixing something.
 
-It is small on purpose. There are no projects, no milestones and no
-workflow of its own: a title, what is wrong, who is looking at it, and the
-conversation underneath.
+It is small on purpose: a title, what is wrong, who is looking at it, and the
+conversation underneath. Around that there are three things for a tracker that
+has grown: **projects** keep unrelated work apart, **boards** show it as columns
+of cards, and **automation** does something when an issue changes.
 
 ## The list
 
 ![The tracker: the states along the top, one search beside them, and the labels in use underneath](/screens/issues.png)
 
-**Issues**, under **Workspace** in the menu down the left, opens it.
+**Issues**, under **Workspace** in the menu down the left, opens it. The
+tracker has a menu of its own beside the list: **All issues**, then the
+workspace's projects, then its boards.
 
-Four states along the top: **Open**, **In progress**, **Closed** and **All**.
+The states along the top: **Open**, **In progress**, **Review**, **Closed** and
+**All**, or the workspace's own where it has changed them.
 Open is what you get when the address says nothing, because that is what
 somebody arriving is looking for. In progress means somebody has picked it up;
 open means nobody has yet.
@@ -382,10 +386,47 @@ Attachments use the installation's own storage and its size limit, and can be
 switched off for the whole installation; see Administration. Switched off, the
 buttons are not offered, and what has already been attached stays readable.
 
+## Projects
+
+![The projects of a workspace, each with its key and how much is in it](/screens/issue-projects.png)
+
+Every issue belongs to one project. A workspace starts with one, named after the
+workspace, and needs no second until two kinds of work get in each other's way:
+the server and the website, say, or one customer and another. **+ New project**
+in the tracker's menu makes one.
+
+A project has a name, a description, a colour, an icon and a **key**: two to ten
+capital letters, unique in the workspace. The key is drawn before an issue's
+number, `ORK #28`. The number itself is counted per workspace and not per
+project, so `#28` means the same issue wherever it is said, and an issue moved to
+another project keeps it.
+
+Opening a project shows its own issues, and beside them:
+
+- **Automation**, the rules that run when one of its issues changes, below;
+- **Settings**, where it is renamed, archived or deleted.
+
+A new issue goes to the project it is made in. Made from **All issues**, it goes
+to the project you pick, starting from the one you used last. An issue's page
+says which project it is in, and changing it there moves it.
+
+**Archive** a project that is finished. It is kept, with everything in it, but
+listed apart, and no new issue can go into it. **Restore** brings it back. A
+project can be deleted only while it holds no issue and no board, so nothing is
+ever lost with one. The last open project cannot be archived, because a new issue
+has to go somewhere.
+
+When a workspace from an earlier version is upgraded, all its issues go into one
+project named after the workspace. Nothing else about them changes.
+
 ## Boards
 
-The menu to the left of the tracker lists **Issues** - the list - and every
-board under it, with **+ New board** at the end. A board shows the workspace's issues as columns of cards, one
+![A board: a column per status, and the cards its query found](/screens/issue-board.png)
+
+The menu to the left of the tracker lists every board, with **+ New board** at the
+end. It opens a window over the page you are on: a name, the project where there
+are several, and the query. A board belongs to one project and shows that
+project's issues as columns of cards, one
 column per status, holding what a **query** finds. A card dragged to another
 column is that issue moved to that status - the list, the issue page and the
 bell all see it - so a board is a way of working the tracker, not a copy of it.
@@ -437,6 +478,60 @@ address says which issue is open (`?issue=28`), so a reload, Back and Forward
 and a link sent to somebody keep it; **Open full page** goes to the issue's own
 page. Ctrl-click and middle-click still open the issue page in a new tab, and on
 a phone the panel takes the whole width over the board.
+
+## Automation
+
+![A rule: when it runs, on which issues, and what it does, with a test of it on one issue](/screens/issue-automation.png)
+
+A project's **Automation** tab holds its rules. A rule reads as a sentence: *when
+this happens to one of the project's issues, and the issue is one of these, do
+that*. **Add rule** makes one, and its parts are asked for in that order.
+
+**When** is one of three:
+
+- an issue is **created**;
+- its **status changes** - from one status to another, with **Any** on either
+  side;
+- a **comment** is added - by a person, by an agent, or by anybody.
+
+**If** is optional, and narrows it to some issues. The conditions are built from
+rows, in groups that ask for **All** or **Any** of them, and groups go inside
+groups. They are the boards' own query language underneath, and **Write as a query
+instead** shows it:
+
+    labels = p1 AND (labels = escalation OR labels = billing)
+
+Change either and the other follows. A query the rows cannot show, one with
+`NOT` for instance, stays as text. Besides the fields a board has there is
+`actor`, who did it: a name, or `person`, `agent` or `system`.
+
+**Then** is one step or several, done in order:
+
+- **Run workflow** starts one of the workspace's workflows. It is given the issue
+  and what happened to it as its input, `{ issue, event }`, and any extra input
+  you write.
+- **Send HTTP request** calls an address, through one of the workspace's
+  connections or in full. The connection adds its credential itself, so a token
+  is never typed into a rule.
+- **Action: ...** runs one of the workspace's own actions, with a field for each
+  thing it takes. Left empty, a field is what the action itself says.
+
+What is written into a step may hold a placeholder, `{{issue.title}}` or
+`{{issue.url}}`, filled in from the issue when the rule runs.
+
+**Test on an issue** is a dry run. Give it a number, and it says whether the
+conditions hold for that issue and what each step would send. Nothing is sent and
+nothing is started. It reads the rule as it is saved, so save first.
+
+**History**, under the rule, lists every time it ran: for which issue, on what,
+and what came of it - a link to the workflow's run, or the status the other end
+answered with. One that failed is in red. The list of rules says when each last
+ran. A rule is switched off with **Enabled**, and its history stays.
+
+Rules cannot chase each other for ever. What a rule's own run changes does not
+start that rule again, a chain of rules stops after three, and one rule runs at
+most ten times a minute for the same issue. An administrator can change the last
+two under **Admin → Settings → Limits**.
 
 ## Notifications
 
