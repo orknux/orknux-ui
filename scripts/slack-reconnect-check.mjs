@@ -106,14 +106,25 @@ async function measure() {
 
 // ------------------------------------------------------------ a Slack connection
 
-await at(slack.id);
-await page.waitForSelector('#connection-socket', { timeout: 15_000 }).catch(() => {});
-const before = await measure();
+/*
+ * The socket is being tried while the page is read: it goes from CONNECTING to FAILED on its own, and a page
+ * drawn before that and a server asked after it disagree with neither being wrong. So the server is asked on
+ * both sides of the drawing, and a drawing it changed under is made again.
+ */
+let state = null;
+let before = null;
+for (let attempt = 0; attempt < 5; attempt += 1) {
+  const earlier = await socketOf(slack.id);
+  await at(slack.id);
+  await page.waitForSelector('#connection-socket', { timeout: 15_000 }).catch(() => {});
+  before = await measure();
+  state = await socketOf(slack.id);
+  if (earlier?.status === state?.status) break;
+}
 shot('slack-reconnect-before');
 
 record(before !== null, 'a Slack connection’s page draws a socket line');
 if (before !== null) {
-  const state = await socketOf(slack.id);
   record(
     state !== null && before.text.startsWith(OPENS[state.status]),
     `the line says what the server says (${state?.status}): ${JSON.stringify(before.text)}`,

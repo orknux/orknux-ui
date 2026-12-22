@@ -32,6 +32,7 @@
  * until the page is left, and it leaves without pressing Save.
  */
 import { BASE, WORKSPACE, WORKFLOW, open, record, shot, finish } from './suite/harness.mjs';
+import { keptOf } from './suite/agent.mjs';
 
 /** Enough rows that a bound is a bound, rather than a list that happened to fit. */
 const WANT_ROWS = 24;
@@ -149,16 +150,13 @@ if (agentNode === null) {
  * Cleared at the start rather than restored at the end: a run that fails part
  * way through should still leave the next one something it can measure.
  */
-const { agent: itsOwn } = await graphql(`query($id: ID!) { agent(id: $id) { id name } }`, {
-  id: agentNode.agentId,
-});
 await graphql(
-  // The name goes with it: the mutation takes one, and an agent has to keep
-  // the name it had.
-  `mutation($id: ID!, $name: String!) {
-     updateAgent(id: $id, input: { name: $name, tools: [], memoryCatalogs: [], skillCatalogs: [], mcpServers: [] }) { id }
-   }`,
-  { id: agentNode.agentId, name: itsOwn.name },
+  // Its name, model and prompt go with it: left out, they are cleared for every check after this one.
+  `mutation($id: ID!, $input: UpdateAgentInput!) { updateAgent(id: $id, input: $input) { id } }`,
+  {
+    id: agentNode.agentId,
+    input: { ...(await keptOf(graphql, agentNode.agentId)), tools: [], memoryCatalogs: [], skillCatalogs: [], mcpServers: [] },
+  },
 ).catch((cause) => console.log(`NOTE: could not clear the agent's grants first: ${cause}`));
 
 // -------------------------------------------------------------- the questions

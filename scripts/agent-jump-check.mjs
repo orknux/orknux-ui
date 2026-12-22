@@ -30,6 +30,7 @@
  * killed run is swept at the start.
  */
 import { pickModel, modelsOffered, BASE, WORKSPACE, WORKFLOW, open, record, shot, finish } from './suite/harness.mjs';
+import { keptOf } from './suite/agent.mjs';
 
 /** Nobody's MCP server is called this. The sweep is by prefix. */
 const SCRATCH = 'jumpCheckServer_';
@@ -82,13 +83,13 @@ const agentNode = graph.nodes.find((node) => node.kind === 'AGENT' && node.agent
 let held = null;
 
 async function grantUnknown() {
-  const { agent } = await graphql(`query ($id: ID!) { agent(id: $id) { id name type mcpServers } }`, {
+  const { agent } = await graphql(`query ($id: ID!) { agent(id: $id) { id mcpServers } }`, {
     id: agentNode.agentId,
   });
-  held = agent;
+  held = { ...agent, kept: await keptOf(graphql, agent.id) };
   await graphql(`mutation ($id: ID!, $input: UpdateAgentInput!) { updateAgent(id: $id, input: $input) { id } }`, {
     id: agent.id,
-    input: { name: agent.name, type: agent.type, mcpServers: [...agent.mcpServers, UNKNOWN] },
+    input: { ...held.kept, mcpServers: [...agent.mcpServers, UNKNOWN] },
   });
 }
 
@@ -96,7 +97,7 @@ async function done(...extras) {
   if (held !== null) {
     await graphql(`mutation ($id: ID!, $input: UpdateAgentInput!) { updateAgent(id: $id, input: $input) { id } }`, {
       id: held.id,
-      input: { name: held.name, type: held.type, mcpServers: held.mcpServers },
+      input: { ...held.kept, mcpServers: held.mcpServers },
     }).catch(() => {});
   }
   await removeServer(registered.id).catch(() => {});
