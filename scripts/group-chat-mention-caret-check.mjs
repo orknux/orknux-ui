@@ -12,7 +12,8 @@
  *   "Add to channel" dialog without writing the name into the box first;
  * - confirming adds the member and puts the name in the box where the token was typed, and the caret
  *   sits right after the inserted mention - what is typed next continues after it, not before it;
- * - cancelling puts nothing in the box and leaves what is typed after landing where it was;
+ * - cancelling keeps the typed @name in the box as it was typed, and what is typed after lands where
+ *   the caret was;
  * - an ordinary member (already in) still places the caret directly, with no dialog.
  *
  * Makes its own channel and its own second person, as group-chat-group-mention-check does. No model:
@@ -83,7 +84,6 @@ let GROUP_ID;
 
 /** Types ` @` and takes the mate from the menu, ending at the invite dialog (or, taken, back in the box). */
 async function inviteThroughMenu(word, prefix) {
-  const before = await read();
   await page.keyboard.type(` ${word} @`);
   await page.waitForSelector('[data-testid="group-chat-mentions"]', { state: 'visible', timeout: 5_000 });
   await page.keyboard.type(prefix);
@@ -93,10 +93,12 @@ async function inviteThroughMenu(word, prefix) {
     8_000,
   );
   record(offered, `@ offers the person who is not in the channel yet, tagged invite (${word} @${prefix}...)`);
+  /* The draft as the dialog takes it: the typed @name is in the box, and cancel keeps it there. */
+  const before = await read();
   await page.keyboard.press('Enter');
   const dialogOpen = await until(async () => (await page.locator('dialog[open]').count()) === 1, 5_000);
   record(dialogOpen, 'choosing them asks before adding, in the invite dialog');
-  record((await read())?.value === before?.value, `and nothing has been put in the box yet ("${(await read())?.value}")`);
+  record((await read())?.value === before?.value, `and choosing them does not change the box ("${(await read())?.value}")`);
   return before;
 }
 
@@ -115,16 +117,16 @@ try {
   await page.waitForSelector(INPUT, { state: 'visible', timeout: 25_000 });
   await page.waitForTimeout(1200);
 
-  /* ------------------------------- cancelled: nothing put in, caret unmoved */
+  /* ------------------------- cancelled: the typed @name stays, caret unmoved */
 
-  // Cancel must not put anything in the box, and what is typed after still lands where the caret was.
-  // Asked for first: confirming would make the mate a member, and there would be nobody left to invite.
+  // Cancel keeps the typed @name in the box (it is not erased), and what is typed after still lands
+  // where the caret was. Asked for first: confirming would make the mate a member, and there would
+  // be nobody left to invite.
   await page.keyboard.type(' and');
-  const cancelBefore = await read();
   const cancelled = await inviteThroughMenu('again', MATE);
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await until(async () => (await page.locator('dialog[open]').count()) === 0, 5_000);
-  record((await read())?.value === cancelBefore?.value, `cancelling leaves the box as it was ("${(await read())?.value}")`);
+  record((await read())?.value === cancelled?.value, `cancelling keeps the typed @name in the box ("${(await read())?.value}")`);
   await page.keyboard.type('!');
   record((await read())?.value === `${cancelled?.value}!`, `and typing goes where the caret was left ("${(await read())?.value}")`);
   await page.keyboard.press('Backspace');
@@ -145,7 +147,9 @@ try {
   record(mention !== null, `confirming adds the member and writes the mention in ("${(await read())?.value}")`);
 
   const placed = await read();
-  const afterName = (placed?.value.indexOf(`@${mention} `) ?? -1) + mention.length + 2;
+  // last, not first: the cancel section above left the typed name in the box, so the mention text
+  // occurs earlier too, and the caret belongs after the one just inserted.
+  const afterName = (placed?.value.lastIndexOf(`@${mention} `) ?? -1) + mention.length + 2;
   record(placed?.focused === true, 'the composer has the focus back after the dialog closed');
   record(placed?.caret === afterName, `the caret sits right after the inserted mention (${placed?.caret}, not 0)`);
 
@@ -168,7 +172,9 @@ try {
   const direct = await read();
   record(direct?.value.includes(`@${mention} `) === true, `a member is named without a dialog ("${direct?.value}")`);
   record((await page.locator('dialog[open]').count()) === 0, 'and no dialog was opened for one');
-  const directAt = direct?.value.indexOf(`@${mention} `) ?? -1;
+  // last, not first: the mention added through the dialog above is still in the box, so it occurs
+  // twice, and the caret belongs after the one just typed.
+  const directAt = direct?.value.lastIndexOf(`@${mention} `) ?? -1;
   record(
     directAt >= 0 && direct?.caret === directAt + mention.length + 2,
     `and the caret sits after them there too (${direct?.caret})`,
