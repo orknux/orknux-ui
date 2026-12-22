@@ -1,7 +1,7 @@
 {
   "name": "orknux-ui",
   "private": true,
-  "version": "1.7.1-rc.41",
+  "version": "1.7.1-rc.42",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
