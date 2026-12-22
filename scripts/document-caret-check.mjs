@@ -29,14 +29,16 @@ async function openAt(id) {
   return page.getByTestId('document-page').first().boundingBox();
 }
 const typed = () => page.getByTestId('document-prose').evaluate((prose) => [...prose.querySelectorAll('p')].map((one) => one.textContent));
+// Nobody's fingers are as quick as this script's: on a busy runner its first letters went out before the press had
+// landed. A space among them scrolled the desk instead, and the next press then missed the line it was aimed at.
+const landed = () => page.getByTestId('document-prose').and(page.locator(':focus')).waitFor({ timeout: 5_000 }).catch(() => {});
 const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
 
 // An empty document: the middle of the sheet takes the press, and the typing.
 const empty = await make(`Caret empty ${stamp}`);
 let sheet = await openAt(empty);
 await page.mouse.click(sheet.x + sheet.width / 2, sheet.y + sheet.height / 2);
-// Nobody's fingers are as quick as this script's: on a busy runner its first letters went out before the press had landed.
-await page.getByTestId('document-prose').and(page.locator(':focus')).waitFor({ timeout: 5_000 }).catch(() => {});
+await landed();
 await page.keyboard.type('Typed mid-sheet');
 await page.waitForTimeout(300);
 record(await focused() === 'document-prose', `a press in the middle of an empty sheet focuses the editor (${await focused()})`);
@@ -54,6 +56,7 @@ const written = await make(`Caret written ${stamp}`, {
 });
 sheet = await openAt(written);
 await page.mouse.click(sheet.x + sheet.width / 2, sheet.y + 600);
+await landed();
 await page.keyboard.type(' after');
 await page.waitForTimeout(300);
 lines = await typed();
@@ -61,6 +64,7 @@ record(lines.join('|') === 'First|Last after', `a press below the text types aft
 
 const first = await page.getByTestId('document-prose').locator('p').first().boundingBox();
 await page.mouse.click(sheet.x + sheet.width - 20, first.y + first.height / 2);
+await landed();
 await page.keyboard.type(' beside');
 await page.waitForTimeout(300);
 lines = await typed();
