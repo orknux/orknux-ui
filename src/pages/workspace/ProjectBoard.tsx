@@ -1070,74 +1070,6 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
                       )}
                     </span>
                   </div>
-                  <div className={styles.cards} data-board-cards={column.status}>
-                    {slot !== null && slot.status === column.status && dragging !== null && (
-                      <span className={styles.dropLine} style={{ top: slot.top }} data-drop-line={slot.index} aria-hidden="true" />
-                    )}
-                    {column.issues.filter(matches).map((card) => (
-                      <Link key={card.id} to={`/workspace/${workspaceId}/issues/${card.number}`}
-                        className={[styles.cardItem, dragging?.id === card.id ? styles.cardDragging : '', openNumber === card.number ? styles.cardOpen : ''].filter(Boolean).join(' ')}
-                        draggable data-board-card={card.number}
-                        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                        data-board-card-open={openNumber === card.number ? '' : undefined}
-                        aria-current={openNumber === card.number ? 'true' : undefined}
-                        onClick={(event) => {
-                          // The click that ends a long press opened the card's menu; it must not open the issue too.
-                          if (pressedLong.current) { event.preventDefault(); pressedLong.current = false; return; }
-                          openCard(event, card.number);
-                        }}
-                        onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', card.id); setDragging(card); }}
-                        onDragEnd={dragEnded}
-                        onContextMenu={(event) => { event.preventDefault(); openCardMenu(event, card); }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
-                            event.preventDefault();
-                            openCardMenu(event, card);
-                            return;
-                          }
-                          moveFromKeyboard(event, card, column);
-                        }}
-                        onTouchStart={(event) => {
-                          const touch = event.touches[0];
-                          const target = event.currentTarget;
-                          if (touch === undefined) return;
-                          pressTimer.current = window.setTimeout(() => {
-                            pressTimer.current = null;
-                            pressedLong.current = true;
-                            openCardMenu({ clientX: touch.clientX, clientY: touch.clientY, currentTarget: target }, card);
-                          }, 500);
-                        }}
-                        onTouchMove={() => { if (pressTimer.current !== null) { window.clearTimeout(pressTimer.current); pressTimer.current = null; } }}
-                        onTouchEnd={(event) => {
-                          if (pressTimer.current !== null) { window.clearTimeout(pressTimer.current); pressTimer.current = null; }
-                          if (pressedLong.current) { event.preventDefault(); pressedLong.current = false; }
-                        }}
-                      >
-                        <span className={styles.cardTop}>
-                          <span className={styles.number}>#{card.number}</span>
-                          {card.type !== null && <IssueTypeBadge name={card.type} />}
-                        </span>
-                        <span className={styles.cardTitle}>{card.title}</span>
-                        {(card.labels.length > 0 || card.assignee !== null) && (
-                          <span className={styles.cardFoot}>
-                            {card.labels.map((label) => <span key={label} className={styles.label2}>{label}</span>)}
-                            {card.assignee !== null && (
-                              <span
-                                className={styles.assignee}
-                                data-board-card-assignee
-                                title={card.assigneeKind !== null ? `${card.assignee} · ${t(ASSIGNEE_KIND_LABEL[card.assigneeKind])}` : card.assignee}
-                              >
-                                <BoardFace name={card.assignee} faces={faces} />
-                                <span className={styles.assigneeName}>{card.assignee}</span>
-                              </span>
-                            )}
-                          </span>
-                        )}
-                      </Link>
-                    ))}
-                    {column.issues.length === 0 && addingIssue?.status !== column.status && <span className={styles.none}>{t('Nothing here')}</span>}
-                    {column.issues.length > 0 && words.length > 0 && !column.issues.some(matches) && <span className={styles.none}>{t('Nothing matches')}</span>}
-                  </div>
                   {addingIssue?.status === column.status ? (
                     <div className={styles.addIssueBox} data-column-add-issue-form={column.status}>
                       <div className={styles.addIssueModes} role="tablist" aria-label={t('Add issue')}>
@@ -1244,6 +1176,74 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
                       onClick={() => openAddIssue(column.status)}
                     >{t('+ Add issue')}</button>
                   )}
+                  <div className={styles.cards} data-board-cards={column.status}>
+                    {slot !== null && slot.status === column.status && dragging !== null && (
+                      <span className={styles.dropLine} style={{ top: slot.top }} data-drop-line={slot.index} aria-hidden="true" />
+                    )}
+                    {column.issues.filter(matches).map((card) => (
+                      <Link key={card.id} to={`/workspace/${workspaceId}/issues/${card.number}`}
+                        className={[styles.cardItem, dragging?.id === card.id ? styles.cardDragging : '', openNumber === card.number ? styles.cardOpen : ''].filter(Boolean).join(' ')}
+                        draggable data-board-card={card.number}
+                        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                        data-board-card-open={openNumber === card.number ? '' : undefined}
+                        aria-current={openNumber === card.number ? 'true' : undefined}
+                        onClick={(event) => {
+                          // The click that ends a long press opened the card's menu; it must not open the issue too.
+                          if (pressedLong.current) { event.preventDefault(); pressedLong.current = false; return; }
+                          openCard(event, card.number);
+                        }}
+                        onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', card.id); setDragging(card); }}
+                        onDragEnd={dragEnded}
+                        onContextMenu={(event) => { event.preventDefault(); openCardMenu(event, card); }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+                            event.preventDefault();
+                            openCardMenu(event, card);
+                            return;
+                          }
+                          moveFromKeyboard(event, card, column);
+                        }}
+                        onTouchStart={(event) => {
+                          const touch = event.touches[0];
+                          const target = event.currentTarget;
+                          if (touch === undefined) return;
+                          pressTimer.current = window.setTimeout(() => {
+                            pressTimer.current = null;
+                            pressedLong.current = true;
+                            openCardMenu({ clientX: touch.clientX, clientY: touch.clientY, currentTarget: target }, card);
+                          }, 500);
+                        }}
+                        onTouchMove={() => { if (pressTimer.current !== null) { window.clearTimeout(pressTimer.current); pressTimer.current = null; } }}
+                        onTouchEnd={(event) => {
+                          if (pressTimer.current !== null) { window.clearTimeout(pressTimer.current); pressTimer.current = null; }
+                          if (pressedLong.current) { event.preventDefault(); pressedLong.current = false; }
+                        }}
+                      >
+                        <span className={styles.cardTop}>
+                          <span className={styles.number}>#{card.number}</span>
+                          {card.type !== null && <IssueTypeBadge name={card.type} />}
+                        </span>
+                        <span className={styles.cardTitle}>{card.title}</span>
+                        {(card.labels.length > 0 || card.assignee !== null) && (
+                          <span className={styles.cardFoot}>
+                            {card.labels.map((label) => <span key={label} className={styles.label2}>{label}</span>)}
+                            {card.assignee !== null && (
+                              <span
+                                className={styles.assignee}
+                                data-board-card-assignee
+                                title={card.assigneeKind !== null ? `${card.assignee} · ${t(ASSIGNEE_KIND_LABEL[card.assigneeKind])}` : card.assignee}
+                              >
+                                <BoardFace name={card.assignee} faces={faces} />
+                                <span className={styles.assigneeName}>{card.assignee}</span>
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </Link>
+                    ))}
+                    {column.issues.length === 0 && addingIssue?.status !== column.status && <span className={styles.none}>{t('Nothing here')}</span>}
+                    {column.issues.length > 0 && words.length > 0 && !column.issues.some(matches) && <span className={styles.none}>{t('Nothing matches')}</span>}
+                  </div>
                 </div>
               ))}
               {adding === null ? (
