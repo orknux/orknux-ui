@@ -1419,7 +1419,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                 that it and the server's refusal agree - a button that exists
                 only to be told no is worse than no button.
               */}
-              {!creating && !embedded && (
+              {!creating && (
                 <span className={styles.shareHolder}>
                   <button
                     type="button"
@@ -1439,8 +1439,10 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                         className={styles.shareItem}
                         data-issue-copy-link=""
                         onClick={() => {
-                          // The whole address, so it can be pasted anywhere: a path means nothing outside this page.
-                          const address = `${window.location.origin}${window.location.pathname}`;
+                          // The whole address, so it can be pasted anywhere: in the board preview use the issue's full page (#104).
+                          const address = panel !== undefined
+                            ? new URL(panel.fullPage, window.location.origin).href
+                            : `${window.location.origin}${window.location.pathname}`;
                           setSharing(false);
                           void copyText(address).then((done) => setShared(done ? t('Link copied') : address));
                         }}
