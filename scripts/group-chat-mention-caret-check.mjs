@@ -50,6 +50,10 @@ async function person() {
   return id;
 }
 
+/**
+ * Waits until what() answers true, then says so - true/false only. Anything a probe
+ * wants to keep it captures itself, in a variable of its own outside the callback.
+ */
 async function until(what, ms) {
   const stop = Date.now() + ms;
   while (Date.now() < stop) {
@@ -137,19 +141,28 @@ try {
   await page.keyboard.press('End');
   await inviteThroughMenu('then', MATE);
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  const mention = await until(
+  let mention = null;
+  // until() answers only true/false, so the callback captures the mention itself. It waits for the
+  // membership to be confirmed (readMention asks the group) and for the newly inserted mention to
+  // stand at the end of the draft - not anywhere in it, since the token the cancel left earlier
+  // already contains the name.
+  const added = await until(
     async () => {
       const taken = await readMention();
-      return (await read())?.value?.includes(`@${taken} `) === true ? taken : null;
+      const value = (await read())?.value ?? '';
+      if (!taken || value.endsWith(`@${taken} `) !== true) return false;
+      mention = taken;
+      return true;
     },
     10_000,
   );
-  record(mention !== null, `confirming adds the member and writes the mention in ("${(await read())?.value}")`);
+  record(added === true && mention !== null, `confirming adds the member and writes the mention in ("${(await read())?.value}")`);
 
   const placed = await read();
   // last, not first: the cancel section above left the typed name in the box, so the mention text
   // occurs earlier too, and the caret belongs after the one just inserted.
-  const afterName = (placed?.value.lastIndexOf(`@${mention} `) ?? -1) + mention.length + 2;
+  const at = mention === null ? -1 : (placed?.value.lastIndexOf(`@${mention} `) ?? -1);
+  const afterName = at < 0 ? -1 : at + mention.length + 2;
   record(placed?.focused === true, 'the composer has the focus back after the dialog closed');
   record(placed?.caret === afterName, `the caret sits right after the inserted mention (${placed?.caret}, not 0)`);
 
