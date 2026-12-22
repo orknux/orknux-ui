@@ -54,14 +54,16 @@ async function workspaceUserRole(workspaceId) {
 
 async function person(workspaceId) {
   /* A fresh person per run: the username carries the stamp, so no existing account is ever
-   * found, reused, or rewritten - the role and password set here are this run's own. The id is
-   * taken the moment createUser answers, so even an interrupted setup cleans up the account. */
+   * found, reused, or rewritten - the role and password set here are this run's own. The id
+   * is assigned to the outer mateId the moment createUser answers, BEFORE the password is
+   * set, so even a failure in setUserPassword still cleans the account up. */
   const roleIds = [await workspaceUserRole(workspaceId)];
   const created = (
     await graphql('mutation ($input: UserInput!) { createUser(input: $input) { id } }', {
       input: { username: MATE, displayName: MATE_NAME, roleIds },
     })
   ).createUser;
+  mateId = created.id;
   await graphql('mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }', { id: created.id, p: MATE_PASSWORD });
   return created.id;
 }
@@ -127,7 +129,7 @@ async function inviteThroughMenu(word, prefix) {
 let mateId;
 const cleanupErrors = [];
 try {
-  mateId = await person(WORKSPACE);
+  await person(WORKSPACE); /* person() itself takes mateId, the moment createUser answers */
   const group = (
     await graphql('mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }', {
       input: { workspaceId: WORKSPACE, title: TITLE },
