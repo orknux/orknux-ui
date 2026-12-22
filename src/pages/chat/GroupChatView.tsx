@@ -7,6 +7,8 @@ import {
   addGroupChatAgent,
   addGroupChatPerson,
   deleteGroupChat,
+  deleteGroupChatMessage,
+  editGroupChatMessage,
   fetchGroupChat,
   fetchGroupChatCandidates,
   fetchGroupChatCompletion,
@@ -573,6 +575,40 @@ function withMessage(held: GroupChatMessage[] | null, message: GroupChatMessage)
   return [...counted, message].sort((a, b) => a.index - b.index);
 }
 
+/** Updates an edited message in place; tombstones (on the message itself or its quoted target) are terminal (#126). */
+function applyEditedMessage(held: GroupChatMessage[] | null, updated: GroupChatMessage): GroupChatMessage[] | null {
+  if (held === null) return null;
+  return held.map((one) => {
+    if (one.index !== updated.index) return one;
+    if (one.deleted) return one;
+    const quotedGone =
+      updated.quote != null &&
+      (one.quote?.deleted === true || held.some((m) => m.index === updated.quote!.index && m.deleted === true));
+    const quote = quotedGone && updated.quote != null ? { ...updated.quote, deleted: true, text: null } : updated.quote;
+    return { ...updated, quote, replyCount: one.replyCount };
+  });
+}
+
+/** Replaces a deleted message with its tombstone, tombstones quotes pointing to it, and decrements thread replyCount once. */
+function applyDeletedMessage(held: GroupChatMessage[] | null, removed: GroupChatMessage): GroupChatMessage[] | null {
+  if (held === null) return null;
+  const prior = held.find((one) => one.index === removed.index);
+  const wasAlive = prior !== undefined && !prior.deleted;
+  return held.map((one) => {
+    if (one.index === removed.index) {
+      return { ...removed, replyCount: one.replyCount };
+    }
+    let next = one;
+    if (next.quote != null && next.quote.index === removed.index && !next.quote.deleted) {
+      next = { ...next, quote: { ...next.quote, deleted: true, text: null } };
+    }
+    if (wasAlive && removed.parentIndex !== null && next.index === removed.parentIndex) {
+      next = { ...next, replyCount: Math.max(0, next.replyCount - 1) };
+    }
+    return next;
+  });
+}
+
 /** The messages with one reaction put on or taken back, as a `reaction` frame says; nothing moves for one already applied. */
 function withReaction(messages: GroupChatMessage[] | null, change: GroupChatReactionChange): GroupChatMessage[] | null {
   if (messages === null) return messages;
@@ -789,6 +825,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   }, [groupId, searchOpen, searchQuery]);
   const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
   const [confirming, setConfirming] = useState<'delete' | 'leave' | 'hide' | null>(null);
+  /** Inline message edit state (#126); each session gets a monotonic id so late responses cannot clobber a newer session on the same message. */
+  const editSessionRef = useRef(0);
+  const [editing, setEditing] = useState<{ id: number; index: number; text: string; saving: boolean } | null>(null);
+  /** Message index awaiting delete confirmation (#126). */
+  const [deletingMessage, setDeletingMessage] = useState<number | null>(null);
   /** Somebody chosen from @ who is not in the channel yet, waiting for a yes before they are added. */
   const [inviting, setInviting] = useState<{ offer: Invitable; start: number; query: string } | null>(null);
   /** The workspace's people and agents, for @ to invite whoever is not in it yet. */
@@ -911,6 +952,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setPicking(null);
     setMoreOn(null);
     setReplyingTo(null);
+    setEditing(null);
+    setDeletingMessage(null);
     setFlashing(null);
     setAnswers([]);
     setThread(null);
@@ -977,6 +1020,15 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 // A person writing fills the agents' allowance again: what was held back is not any more.
                 if (message.username !== null) setHeld([]);
                 onChangedRef.current();
+              },
+              onMessageEdited: (updated) => {
+                setMessages((held) => applyEditedMessage(held, updated));
+                setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
+              },
+              onMessageDeleted: (removed) => {
+                setMessages((held) => applyDeletedMessage(held, removed));
+                setReplyingTo((held) => (held?.index === removed.index ? null : held));
+                setEditing((held) => (held?.index === removed.index ? null : held));
               },
               onHeld: (one) => setHeld((now) => [...now.filter((other) => other.agentId !== one.agentId), one]),
               onNotice: (notice) => setHappened((held) => (held.some((one) => one.id === notice.id) ? held : inOrder([...held, notice]))),
@@ -1526,6 +1578,22 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     void discardGroupChatAttachment(groupId, file.id).catch(() => undefined);
   }
 
+  async function saveEdit() {
+    if (editing === null || editing.saving) return;
+    const target = editing;
+    setEditing({ ...target, saving: true });
+    setError(null);
+    try {
+      const updated = await editGroupChatMessage(groupId, target.index, target.text);
+      setMessages((held) => applyEditedMessage(held, updated));
+      setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
+      setEditing((held) => (held?.id === target.id ? null : held));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not save that edit.'));
+      setEditing((held) => (held?.id === target.id ? { ...held, saving: false } : held));
+    }
+  }
+
   async function send() {
     const typed = draft.trim();
     const text = codeBoxes.compose(draft).trim();
@@ -2037,10 +2105,102 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 >
                   {t('Copy')}
                 </button>
+                {group.mayModerate && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={`${styles.menuItem} ${styles.menuItemDanger}`}
+                    data-testid="group-chat-more-delete"
+                    onClick={() => {
+                      setMoreOn(null);
+                      setDeletingMessage(message.index);
+                    }}
+                  >
+                    {t('Delete')}
+                  </button>
+                )}
               </div>
             )}
           </div>
           );
+          const editButton = mine && !message.deleted ? (
+            <button
+              type="button"
+              className={styles.reactButton}
+              aria-label={t('Edit message')}
+              title={t('Edit')}
+              data-testid="group-chat-edit"
+              onClick={() => {
+                setMoreOn(null);
+                setPicking(null);
+                setEditing({ id: ++editSessionRef.current, index: message.index, text: message.content, saving: false });
+              }}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path d="M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.6 12.6 2.5 13.5l.9-3.1z" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+              </svg>
+            </button>
+          ) : null;
+          const deleteButton = mine && !message.deleted ? (
+            <button
+              type="button"
+              className={styles.reactButton}
+              aria-label={t('Delete message')}
+              title={t('Delete')}
+              data-testid="group-chat-delete"
+              onClick={() => {
+                setMoreOn(null);
+                setPicking(null);
+                setDeletingMessage(message.index);
+              }}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path d="M3 4.5h10M6 4.5V3.2c0-.4.3-.7.7-.7h2.6c.4 0 .7.3.7.7v1.3M5 4.5l.5 8.2c0 .4.4.8.8.8h3.4c.4 0 .8-.4.8-.8L11 4.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          ) : null;
+          const inlineEditor = editing?.index === message.index ? (
+            <div className={styles.editBox} data-testid="group-chat-edit-box" onMouseDown={(event) => event.stopPropagation()}>
+              <textarea
+                className={styles.editInput}
+                data-testid="group-chat-edit-input"
+                aria-label={t('Edit message')}
+                value={editing.text}
+                autoFocus
+                disabled={editing.saving}
+                onChange={(event) => setEditing((held) => (held === null ? null : { ...held, text: event.target.value }))}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    setEditing(null);
+                  } else if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    void saveEdit();
+                  }
+                }}
+              />
+              <div className={styles.editActions}>
+                <button
+                  type="button"
+                  className={styles.editCancel}
+                  data-testid="group-chat-edit-cancel"
+                  disabled={editing.saving}
+                  onClick={() => setEditing(null)}
+                >
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="button"
+                  className={styles.editSave}
+                  data-testid="group-chat-edit-save"
+                  disabled={editing.saving || (editing.text.trim() === '' && (message.attachments?.length ?? 0) === 0)}
+                  onClick={() => void saveEdit()}
+                >
+                  {editing.saving ? t('Saving…') : t('Save')}
+                </button>
+              </div>
+            </div>
+          ) : null;
           return (
             <FragmentWithFailures key={message.index} failures={failures.filter((one) => one.after === message.index)} before={before}>
             {/* Drawn as a one-to-one chat draws its lines: your own as a bubble on the right, everybody else's - people and agents - on the left under their name. */}
@@ -2065,35 +2225,50 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   {when !== null && (
                     <div className={styles.ownMetaRow}>
                       <span className={chat.sentAt}>{when}</span>
+                      {message.editedAt != null && !message.deleted && (
+                        <span className={styles.editedTag} data-testid="group-chat-edited">({t('edited')})</span>
+                      )}
                     </div>
                   )}
                   <div className={chat.userLine}>
                     <span className={chat.userAvatar} aria-hidden="true">{initialsOf(message.authorName)}</span>
                     {/* What was said above what came with it, as everybody else is shown it: side by side, a caption was squeezed to a few words a line on a phone. */}
                     <div className={styles.ownStack} data-testid="group-chat-own-stack">
-                    {/* No bubble for a picture sent alone: an empty one was drawn beside it (#65). */}
-                    {(message.content !== '' || message.quote != null) && (
-                      <div className={chat.userBubble} data-testid="group-chat-text">
-                        {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} inBubble />}
-                        {/* The same Markdown everybody else reads it in: drawn as typed, a fenced block showed its backticks to its author alone. */}
-                        {message.content !== '' && (
-                          <div className={styles.ownMarkdown} data-testid={message.quote != null ? 'group-chat-words' : undefined}>
-                            <Markdown mentions={marks}>{message.content}</Markdown>
+                    {message.deleted ? (
+                      <div className={styles.deletedMessage} data-testid="group-chat-deleted">{t('This message was deleted')}</div>
+                    ) : inlineEditor !== null ? (
+                      inlineEditor
+                    ) : (
+                      <>
+                        {/* No bubble for a picture sent alone: an empty one was drawn beside it (#65). */}
+                        {(message.content !== '' || message.quote != null) && (
+                          <div className={chat.userBubble} data-testid="group-chat-text">
+                            {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} inBubble />}
+                            {/* The same Markdown everybody else reads it in: drawn as typed, a fenced block showed its backticks to its author alone. */}
+                            {message.content !== '' && (
+                              <div className={styles.ownMarkdown} data-testid={message.quote != null ? 'group-chat-words' : undefined}>
+                                <Markdown mentions={marks}>{message.content}</Markdown>
+                              </div>
+                            )}
                           </div>
                         )}
-                      </div>
+                        <MessageFiles files={message.attachments ?? []} side="user" onOpen={setPreviewId} />
+                      </>
                     )}
-                    <MessageFiles files={message.attachments ?? []} side="user" onOpen={setPreviewId} />
                     </div>
                   </div>
                   {/*
                     Reply in thread below one's own message, at its right edge (alice #873): inside the message and
                     drawn over the gap under it, so it adds no row of its own to the log (alice, rc.18: padding).
                   */}
-                  <div className={styles.ownThreadBelow} data-thread-for={message.index}>
-                    {replyButton}
-                    {threadButton}
-                  </div>
+                  {!message.deleted && inlineEditor === null && (
+                    <div className={styles.ownThreadBelow} data-thread-for={message.index}>
+                      {replyButton}
+                      {threadButton}
+                      {editButton}
+                      {deleteButton}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <>
@@ -2108,16 +2283,25 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                     <span className={chat.assistantName}>
                       {message.authorName}
                       {when !== null && <span className={`${chat.sentAt} ${styles.inlineTime}`}>{when}</span>}
+                      {message.editedAt != null && !message.deleted && (
+                        <span className={styles.editedTag} data-testid="group-chat-edited">({t('edited')})</span>
+                      )}
                     </span>
-                    {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} />}
-                    {message.content !== '' && (
-                      <div className={`${chat.assistantText} ${styles.markdownText}`} data-testid="group-chat-text">
-                        {/* Markdown with the members' @-names set apart, outside code: `@Helper` in backticks stays code. */}
-                        <Markdown mentions={marks}>{message.content}</Markdown>
-                      </div>
+                    {message.deleted ? (
+                      <div className={styles.deletedMessage} data-testid="group-chat-deleted">{t('This message was deleted')}</div>
+                    ) : (
+                      <>
+                        {message.quote != null && <QuoteCard quote={message.quote} me={me} onOpen={jumpTo} />}
+                        {message.content !== '' && (
+                          <div className={`${chat.assistantText} ${styles.markdownText}`} data-testid="group-chat-text">
+                            {/* Markdown with the members' @-names set apart, outside code: `@Helper` in backticks stays code. */}
+                            <Markdown mentions={marks}>{message.content}</Markdown>
+                          </div>
+                        )}
+                        <MessageFiles files={message.attachments ?? []} side="assistant" onOpen={setPreviewId} />
+                        {reactAnchor}
+                      </>
                     )}
-                    <MessageFiles files={message.attachments ?? []} side="assistant" onOpen={setPreviewId} />
-                    {reactAnchor}
                   </div>
                 </>
               )}
@@ -2557,6 +2741,20 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         }}
       />
       <ConfirmDialog
+        subject={deletingMessage === null ? null : `#${deletingMessage}`}
+        kind="deleteGroupChatMessage"
+        onClose={() => setDeletingMessage(null)}
+        onConfirm={async () => {
+          if (deletingMessage === null) return;
+          const idx = deletingMessage;
+          const removed = await deleteGroupChatMessage(groupId, idx);
+          setMessages((held) => applyDeletedMessage(held, removed));
+          setReplyingTo((held) => (held?.index === idx ? null : held));
+          setEditing((held) => (held?.index === idx ? null : held));
+          setDeletingMessage(null);
+        }}
+      />
+      <ConfirmDialog
         subject={confirming === null ? null : group.title}
         kind={confirming === 'delete' ? 'deleteGroupChat' : confirming === 'hide' ? 'hideDirectChat' : 'leaveGroupChat'}
         onClose={() => setConfirming(null)}
@@ -2609,50 +2807,140 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   )}
                   <span className={styles.threadAuthor}>{one.authorName}</span>
                   {one.at !== null && <span className={styles.threadTime}>{formatAt(new Date(one.at), { hour: '2-digit', minute: '2-digit' })}</span>}
-                  {one.username !== me && (
-                    <span className={styles.threadReactAnchor} data-reaction-picker="">
-                      <button
-                        type="button"
-                        className={picking?.index === one.index ? styles.reactButtonOpen : styles.reactButton}
-                        aria-label={t('Add a reaction')}
-                        title={t('Add a reaction')}
-                        aria-expanded={picking?.index === one.index}
-                        data-testid="group-chat-thread-react"
-                        onClick={() => {
-                          setMoreOn(null);
-                          setPicking(picking?.index === one.index ? null : { index: one.index, more: false });
-                        }}
-                      >
-                        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                          <circle cx="7" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
-                          <path d="M4.9 9.9c.5.8 1.2 1.2 2.1 1.2s1.6-.4 2.1-1.2" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                          <circle cx="5.2" cy="7" r=".8" fill="currentColor" />
-                          <circle cx="8.8" cy="7" r=".8" fill="currentColor" />
-                          <path d="M13 1.5v4M11 3.5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                        </svg>
-                      </button>
-                      {picking?.index === one.index && (
-                        <ReactionPicker
-                          more={picking.more}
-                          onMore={() => setPicking({ index: one.index, more: true })}
-                          onPick={(emoji) => {
-                            const held = one.reactions.some((r) => r.emoji === emoji && r.kind === 'PERSON' && r.username === me);
-                            void react(one.index, emoji, !held);
-                          }}
-                        />
-                      )}
-                    </span>
+                  {one.editedAt != null && !one.deleted && (
+                    <span className={styles.editedTag} data-testid="group-chat-edited">({t('edited')})</span>
                   )}
                 </div>
-                {one.quote != null && <QuoteCard quote={one.quote} me={me} onOpen={jumpTo} />}
-                {one.content !== '' && (
-                  <div className={`${styles.markdownText} ${styles.threadText}`}><Markdown mentions={marks}>{one.content}</Markdown></div>
-                )}
-                <MessageFiles files={one.attachments ?? []} side="assistant" onOpen={setPreviewId} />
-                {one.reactions.length > 0 && (
-                  <div className={styles.threadFooter}>
-                    <ReactionChips reactions={one.reactions} mine={one.username === me} me={me} onToggle={(emoji, on) => void react(one.index, emoji, on)} />
+                {one.deleted ? (
+                  <div className={styles.deletedMessage} data-testid="group-chat-deleted">{t('This message was deleted')}</div>
+                ) : editing?.index === one.index ? (
+                  <div className={styles.editBox} data-testid="group-chat-edit-box" onMouseDown={(event) => event.stopPropagation()}>
+                    <textarea
+                      className={styles.editInput}
+                      data-testid="group-chat-edit-input"
+                      aria-label={t('Edit message')}
+                      value={editing.text}
+                      autoFocus
+                      disabled={editing.saving}
+                      onChange={(event) => setEditing((held) => (held === null ? null : { ...held, text: event.target.value }))}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          event.preventDefault();
+                          setEditing(null);
+                        } else if (event.key === 'Enter' && !event.shiftKey) {
+                          event.preventDefault();
+                          void saveEdit();
+                        }
+                      }}
+                    />
+                    <div className={styles.editActions}>
+                      <button
+                        type="button"
+                        className={styles.editCancel}
+                        data-testid="group-chat-edit-cancel"
+                        disabled={editing.saving}
+                        onClick={() => setEditing(null)}
+                      >
+                        {t('Cancel')}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.editSave}
+                        data-testid="group-chat-edit-save"
+                        disabled={editing.saving || (editing.text.trim() === '' && (one.attachments?.length ?? 0) === 0)}
+                        onClick={() => void saveEdit()}
+                      >
+                        {editing.saving ? t('Saving…') : t('Save')}
+                      </button>
+                    </div>
                   </div>
+                ) : (
+                  <>
+                    {one.quote != null && <QuoteCard quote={one.quote} me={me} onOpen={jumpTo} />}
+                    {one.content !== '' && (
+                      <div className={`${styles.markdownText} ${styles.threadText}`}><Markdown mentions={marks}>{one.content}</Markdown></div>
+                    )}
+                    <MessageFiles files={one.attachments ?? []} side="assistant" onOpen={setPreviewId} />
+                    <div className={styles.threadFooter}>
+                      <ReactionChips reactions={one.reactions} mine={one.username === me} me={me} onToggle={(emoji, on) => void react(one.index, emoji, on)} />
+                      {one.username === me && (
+                        <span className={styles.threadReactAnchor}>
+                          <button
+                            type="button"
+                            className={styles.reactButton}
+                            aria-label={t('Edit message')}
+                            title={t('Edit')}
+                            data-testid="group-chat-thread-edit"
+                            onClick={() => setEditing({ id: ++editSessionRef.current, index: one.index, text: one.content, saving: false })}
+                          >
+                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                              <path d="M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.6 12.6 2.5 13.5l.9-3.1z" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.reactButton}
+                            aria-label={t('Delete message')}
+                            title={t('Delete')}
+                            data-testid="group-chat-thread-delete"
+                            onClick={() => setDeletingMessage(one.index)}
+                          >
+                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                              <path d="M3 4.5h10M6 4.5V3.2c0-.4.3-.7.7-.7h2.6c.4 0 .7.3.7.7v1.3M5 4.5l.5 8.2c0 .4.4.8.8.8h3.4c.4 0 .8-.4.8-.8L11 4.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          </button>
+                        </span>
+                      )}
+                      {one.username !== me && (
+                        <span className={styles.threadReactAnchor} data-reaction-picker="">
+                          <button
+                            type="button"
+                            className={picking?.index === one.index ? styles.reactButtonOpen : styles.reactButton}
+                            aria-label={t('Add a reaction')}
+                            title={t('Add a reaction')}
+                            aria-expanded={picking?.index === one.index}
+                            data-testid="group-chat-thread-react"
+                            onClick={() => {
+                              setMoreOn(null);
+                              setPicking(picking?.index === one.index ? null : { index: one.index, more: false });
+                            }}
+                          >
+                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                              <circle cx="7" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                              <path d="M4.9 9.9c.5.8 1.2 1.2 2.1 1.2s1.6-.4 2.1-1.2" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                              <circle cx="5.2" cy="7" r=".8" fill="currentColor" />
+                              <circle cx="8.8" cy="7" r=".8" fill="currentColor" />
+                              <path d="M13 1.5v4M11 3.5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                            </svg>
+                          </button>
+                          {group.mayModerate && (
+                            <button
+                              type="button"
+                              className={styles.reactButton}
+                              aria-label={t('Delete message')}
+                              title={t('Delete')}
+                              data-testid="group-chat-thread-delete"
+                              onClick={() => setDeletingMessage(one.index)}
+                            >
+                              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                                <path d="M3 4.5h10M6 4.5V3.2c0-.4.3-.7.7-.7h2.6c.4 0 .7.3.7.7v1.3M5 4.5l.5 8.2c0 .4.4.8.8.8h3.4c.4 0 .8-.4.8-.8L11 4.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            </button>
+                          )}
+                          {picking?.index === one.index && (
+                            <ReactionPicker
+                              more={picking.more}
+                              onMore={() => setPicking({ index: one.index, more: true })}
+                              onPick={(emoji) => {
+                                const held = one.reactions.some((r) => r.emoji === emoji && r.kind === 'PERSON' && r.username === me);
+                                void react(one.index, emoji, !held);
+                              }}
+                            />
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  </>
                 )}
               </div>
             );
