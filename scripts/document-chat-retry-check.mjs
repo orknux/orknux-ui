@@ -51,7 +51,8 @@ try {
   const error = page.getByTestId('document-chat-error');
   await error.waitFor({ timeout: 10_000 }).catch(() => undefined);
   const again = page.getByTestId('document-chat-error-retry');
-  record(await again.isVisible().catch(() => false), 'failed: the error has a Retry');
+  // The Retry comes once the asking has ended, which may be a drawing after the error itself.
+  record(await again.waitFor({ timeout: 5_000 }).then(() => true, () => false), 'failed: the error has a Retry');
   await again.click().catch(() => undefined);
   await page.getByText('Answer 2.').waitFor({ timeout: 10_000 }).catch(() => undefined);
   const afterFail = await turns.allTextContents();
