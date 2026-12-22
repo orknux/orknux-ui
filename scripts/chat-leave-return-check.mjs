@@ -18,7 +18,7 @@
  * 2. Close the tab mid-thinking and open the chat again after the model is done.
  *    The answer is in the history, read like any other.
  * 3. Come back mid-thinking and press Stop. Stopping on purpose still stops:
- *    the answer never arrives and the history keeps only the question.
+ *    the answer never arrives and the history holds none.
  *
  * The model is `scripts/suite/slow-chat-stub.py`, which thinks for twenty
  * seconds before answering. It has to be a model the *server* calls - what is
@@ -204,8 +204,9 @@ if (canStop) {
   await page.waitForTimeout(22_000);
   record(!(await answered(page)), 'and once stopped the answer never arrives');
   check(
-    JSON.stringify(await roles(third)) === JSON.stringify(['user']),
-    'and the history keeps only the question',
+    // What it had thought by then may be kept, as a stopped turn keeps what it said and looked up; an answer may not.
+    (await roles(third))[0] === 'user' && (await roles(third)).every((role) => role === 'user' || role === 'thought'),
+    'and the history keeps the question, and no answer',
     `the history holds ${JSON.stringify(await roles(third))} after Stop`,
   );
 }
