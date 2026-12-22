@@ -1851,3 +1851,88 @@ button.quoteBody:focus-visible {
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
 }
+
+/* Message editing and deletion (#126). */
+.editedTag {
+  margin-left: var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.deletedMessage {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  font-style: italic;
+  padding: var(--space-4) var(--space-8);
+}
+
+.editBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+  min-width: 240px;
+}
+
+.editInput {
+  width: 100%;
+  min-height: 54px;
+  max-height: 220px;
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.editInput:focus {
+  outline: none;
+  border-color: var(--color-accent-brand);
+}
+
+.editActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-6);
+}
+
+.editSave,
+.editCancel {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.editSave {
+  border: 1px solid var(--accent-brand-fill, var(--color-accent-brand));
+  background: var(--accent-brand-fill, var(--color-accent-brand));
+  color: #fff;
+}
+
+.editSave:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.editCancel {
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.editCancel:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong);
+}
+
+.menuItemDanger {
+  color: var(--color-danger, #e5484d);
+}

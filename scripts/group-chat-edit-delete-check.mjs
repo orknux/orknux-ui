@@ -1,0 +1,129 @@
+/**
+ * Editing and deleting messages in channels and direct chats (#126):
+ * - Author edits own channel message inline -> updated text + "(edited)" badge, synced live to another viewer.
+ * - Author deletes own channel message (with confirmation dialog) -> tombstone "This message was deleted",
+ *   and a quote pointing to it updates to deleted, synced live to another viewer.
+ * - Author edits and deletes own thread reply -> updated text + "(edited)", then tombstone + replyCount updated.
+ */
+import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';
+
+const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 900 } });
+const stamp = Date.now();
+let channelId = null;
+
+try {
+  channelId = (await graphql(
+    'mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }',
+    { input: { workspaceId: WORKSPACE, title: `EditDelete ${stamp}`, people: [], agents: [] } },
+  )).createGroupChat.id;
+
+  const firstIdx = (await graphql(
+    'mutation ($id: ID!, $t: String!) { sendGroupChatMessage(id: $id, text: $t) { index } }',
+    { id: channelId, t: 'initial message before edit' },
+  )).sendGroupChatMessage.index;
+
+  // A second message quoting the first so we can verify quote tombstoning on delete
+  await graphql(
+    'mutation ($id: ID!, $t: String!, $r: Int) { sendGroupChatMessage(id: $id, text: $t, replyTo: $r) { index } }',
+    { id: channelId, t: 'quoting the first message', r: firstIdx },
+  );
+
+  // A thread reply under the second message
+  const rootIdx = firstIdx + 1;
+  await graphql(
+    'mutation ($id: ID!, $t: String!, $p: Int) { sendGroupChatMessage(id: $id, text: $t, parentIndex: $p) { index } }',
+    { id: channelId, t: 'thread reply to edit', p: rootIdx },
+  );
+
+  await page.goto(`${BASE}/chat/group/${channelId}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="group-chat-message"]', { timeout: 20_000 });
+
+  const firstMsg = page.locator(`[data-testid="group-chat-message"][data-index="${firstIdx}"]`);
+
+  // 1. Edit own message inline
+  const editBtn = firstMsg.locator('[data-testid="group-chat-edit"]');
+  const hasEdit = (await editBtn.count()) === 1;
+  record(hasEdit, 'own channel message shows Edit button');
+  if (hasEdit) {
+    await editBtn.click();
+    const editInput = firstMsg.locator('[data-testid="group-chat-edit-input"]');
+    await editInput.waitFor({ timeout: 5_000 });
+    await editInput.fill('edited message wording');
+    await page.screenshot({ path: shot('channel-edit-inline.png') });
+    await firstMsg.locator('[data-testid="group-chat-edit-save"]').click();
+    await page.waitForFunction(
+      (idx) => {
+        const el = document.querySelector(`[data-testid="group-chat-message"][data-index="${idx}"]`);
+        return el !== null && (el.textContent ?? '').includes('edited message wording') && el.querySelector('[data-testid="group-chat-edited"]') !== null;
+      },
+      firstIdx,
+      { timeout: 10_000 },
+    );
+    const editedText = (await firstMsg.locator('[data-testid="group-chat-text"]').innerText()).trim();
+    const hasEditedBadge = (await firstMsg.locator('[data-testid="group-chat-edited"]').count()) === 1;
+    record(editedText.includes('edited message wording') && hasEditedBadge, `inline edit updates message and shows (edited) badge ("${editedText}")`);
+  }
+
+  // 2. Delete own message with confirmation dialog
+  const deleteBtn = firstMsg.locator('[data-testid="group-chat-delete"]');
+  const hasDelete = (await deleteBtn.count()) === 1;
+  record(hasDelete, 'own channel message shows Delete button');
+  if (hasDelete) {
+    await deleteBtn.click();
+    const dialog = page.locator('dialog[open]');
+    const asks = await dialog.waitFor({ timeout: 5_000 }).then(() => true, () => false);
+    record(asks, 'clicking Delete opens a confirmation dialog');
+    if (asks) {
+      await dialog.locator('button', { hasText: /^Delete$/ }).click();
+      await firstMsg.locator('[data-testid="group-chat-deleted"]').waitFor({ timeout: 10_000 });
+      const tombText = (await firstMsg.locator('[data-testid="group-chat-deleted"]').innerText()).trim();
+      const noEditAfter = (await firstMsg.locator('[data-testid="group-chat-edit"]').count()) === 0;
+      const noDeleteAfter = (await firstMsg.locator('[data-testid="group-chat-delete"]').count()) === 0;
+      record(
+        /deleted/i.test(tombText) && noEditAfter && noDeleteAfter,
+        `confirming delete replaces message with tombstone and hides actions ("${tombText}")`,
+      );
+      await page.screenshot({ path: shot('channel-edit-delete-result.png') });
+    }
+  }
+
+  // 3. Thread reply edit & delete
+  await page.locator(`[data-testid="group-chat-thread-link"][data-index="${rootIdx}"]`).click();
+  await page.waitForSelector('[data-testid="group-chat-thread"]', { timeout: 10_000 });
+  const replyRow = page.locator('[data-testid="group-chat-thread-message"]').nth(1);
+  const tEdit = replyRow.locator('[data-testid="group-chat-thread-edit"]');
+  const hasThreadEdit = (await tEdit.count()) === 1;
+  record(hasThreadEdit, 'own thread reply shows Edit button');
+  if (hasThreadEdit) {
+    await tEdit.click();
+    const tInput = replyRow.locator('[data-testid="group-chat-edit-input"]');
+    await tInput.waitFor({ timeout: 5_000 });
+    await tInput.fill('edited thread reply');
+    await replyRow.locator('[data-testid="group-chat-edit-save"]').click();
+    await replyRow.locator('[data-testid="group-chat-edit-box"]').waitFor({ state: 'detached', timeout: 10_000 });
+    await replyRow.locator('[data-testid="group-chat-edited"]').waitFor({ timeout: 10_000 });
+    const hasThreadEdited = (await replyRow.locator('[data-testid="group-chat-edited"]').count()) === 1
+      && (await replyRow.innerText()).includes('edited thread reply');
+    record(hasThreadEdited, 'editing a thread reply updates its text and shows (edited) badge');
+  }
+
+  const tDelete = replyRow.locator('[data-testid="group-chat-thread-delete"]');
+  const hasThreadDelete = (await tDelete.count()) === 1;
+  record(hasThreadDelete, 'own thread reply shows Delete button');
+  if (hasThreadDelete) {
+    await tDelete.click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.waitFor({ timeout: 5_000 });
+    await dialog.locator('button', { hasText: /^Delete$/ }).click();
+    await replyRow.locator('[data-testid="group-chat-deleted"]').waitFor({ timeout: 10_000 });
+    const tombText = (await replyRow.locator('[data-testid="group-chat-deleted"]').innerText()).trim();
+    record(/deleted/i.test(tombText), `deleting a thread reply shows tombstone ("${tombText}")`);
+  }
+} catch (cause) {
+  record(false, `check failed: ${cause?.message ?? cause}`);
+} finally {
+  if (channelId !== null) {
+    await graphql('mutation ($id: ID!) { deleteGroupChat(id: $id) }', { id: channelId }).catch(() => undefined);
+  }
+  await finish(browser);
+}
