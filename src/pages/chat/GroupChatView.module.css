@@ -1673,13 +1673,15 @@ button.quoteBody:focus-visible {
   flex-direction: column;
   gap: var(--space-8);
   min-height: 0;
-  padding: var(--space-12) var(--space-16);
+  /* Under the last message, room for its buttons. */
+  padding: var(--space-12) var(--space-16) var(--space-24);
   overflow-y: auto;
   /* The reaction chips under a message here sit under it, not tucked up into the log's gap. */
   --log-gap: var(--space-8);
 }
 
 .threadMessage {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -1709,6 +1711,8 @@ button.quoteBody:focus-visible {
   align-items: center;
   gap: var(--space-6);
   padding-left: calc(24px + var(--space-8));
+  /* The room the message's own buttons take at the end of this row. */
+  padding-right: 64px;
   padding-bottom: var(--space-4);
 }
 
@@ -1729,18 +1733,47 @@ button.quoteBody:focus-visible {
   padding-left: calc(24px + var(--space-8));
 }
 
+/*
+ * At the message's bottom right corner, as in the channel: at its top they were out of sight of whoever had just read
+ * a long one to its end (alice #1794). Hung just under the words, over the gap and the empty end of the next byline,
+ * so no row is kept for them; beside the chips where there are any.
+ */
 .threadReactAnchor {
-  position: relative;
+  position: absolute;
+  top: calc(100% - var(--space-4));
+  right: 0;
   display: inline-flex;
   align-items: center;
-  margin-left: auto;
-  flex: 0 0 auto;
+  gap: var(--space-4);
   z-index: 15;
+}
+
+.threadRoot .threadReactAnchor {
+  top: calc(100% - var(--space-12));
+}
+
+.threadMessage:has(.threadFooter) .threadReactAnchor {
+  top: calc(100% - 30px);
+}
+
+.threadRoot:has(.threadFooter) .threadReactAnchor {
+  top: calc(100% - 38px);
+}
+
+/* An open picker stands over the next message's own buttons. */
+.threadReactAnchor:has(.reactButtonOpen) {
+  z-index: 16;
+}
+
+/* Unseen, they lie over the next message's corner: the pointer there is that message's. */
+.threadReactAnchor .reactButton {
+  pointer-events: none;
 }
 
 .threadMessage:hover .reactButton,
 .threadMessage:focus-within .reactButton {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .threadAvatar {
