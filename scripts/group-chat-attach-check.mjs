@@ -293,7 +293,9 @@ try {
   });
   const chat = page.locator('[data-testid="group-chat"]');
   await chat.dispatchEvent('dragover', { dataTransfer: dropped });
-  record((await page.locator('[data-testid="group-chat-drop-zone"]').count()) === 1, 'dragging a file over the channel says it will take it');
+  // Drawn on the page's next render, not by the time the event returns.
+  const dropZone = await until(async () => (await page.locator('[data-testid="group-chat-drop-zone"]').count()) === 1, 5_000);
+  record(dropZone, 'dragging a file over the channel says it will take it');
   await chat.dispatchEvent('drop', { dataTransfer: dropped });
   const dropAttached = await until(async () => (await page.locator('[data-testid="group-chat-attached"]').count()) === 1, 10_000);
   record(dropAttached, 'a dropped file is attached');
