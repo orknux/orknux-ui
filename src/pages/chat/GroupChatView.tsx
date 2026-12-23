@@ -2263,7 +2263,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                     drawn over the gap under it, so it adds no row of its own to the log (alice, rc.18: padding).
                   */}
                   {!message.deleted && inlineEditor === null && (
-                    <div className={styles.ownThreadBelow} data-thread-for={message.index}>
+                    <div
+                      className={`${styles.ownThreadBelow} ${message.replyCount > 0 ? styles.ownThreadBelowWithReplies : ''}`}
+                      data-thread-for={message.index}
+                    >
                       {editButton}
                       {deleteButton}
                       {replyButton}
