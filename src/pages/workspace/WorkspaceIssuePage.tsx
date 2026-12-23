@@ -528,6 +528,30 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
     };
   }, [creating, workspaceId, number]);
 
+  // While an issue is open in a visible, focused tab, refresh its server snapshot periodically so new comments appear live without clobbering local drafts (#128).
+  useEffect(() => {
+    if (creating) return;
+    let active = true;
+    const poll = () => {
+      if (!active || !isPageActive()) return;
+      void fetchIssue(workspaceId, Number(number))
+        .then((found) => {
+          if (!active || found === null) return;
+          setIssue((prev) => {
+            if (prev === null) return found;
+            if (prev.comments.length === found.comments.length && prev.status === found.status && prev.title === found.title) return prev;
+            return found;
+          });
+        })
+        .catch(() => undefined);
+    };
+    const timer = window.setInterval(poll, 5_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [creating, workspaceId, number]);
+
   // Clear issue bell notifications whenever the issue (or new comments/updates on it) is displayed in a visible, focused tab (#128).
   const loadedIssueNumber = issue?.number ?? null;
   const issueUpdateSignal = issue === null

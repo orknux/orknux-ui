@@ -44,7 +44,8 @@ const mateUser = `zzmate${stamp.slice(-8)}`;
 const viewerPass = `V!${crypto.randomBytes(12).toString('hex')}`;
 const matePass = `M!${crypto.randomBytes(12).toString('hex')}`;
 let tempRoleId = null;
-let origWorkspaceRoleIds = null;
+let testWorkspaceId = null;
+let origWorkspaceSnapshot = null;
 let viewerId = null;
 let mateId = null;
 let ch1Id = null;
@@ -57,29 +58,31 @@ let page = null;
 let secondClientPage = null;
 
 try {
-  // Provision minimum non-admin workspace role for our isolated test users
-  const ws = (await adminGql(
-    'query ($id: ID!) { workspace(id: $id) { id name roles { id name scopes } } }',
+  // Snapshot the pre-existing WORKSPACE so we can prove this check never modifies it
+  origWorkspaceSnapshot = (await adminGql(
+    'query ($id: ID!) { workspace(id: $id) { id name description roles { id } } }',
     { id: WORKSPACE },
   )).workspace;
-  const nonAdminRole = (ws.roles ?? []).find((r) => !(r.scopes ?? []).includes('ADMIN'));
-  let memberRoleId = nonAdminRole?.id ?? null;
-  if (memberRoleId === null) {
-    origWorkspaceRoleIds = (ws.roles ?? []).map((r) => r.id);
-    tempRoleId = (await adminGql(
-      'mutation ($input: RoleInput!) { createRole(input: $input) { id } }',
-      { input: { name: `zz-notif-role-${stamp.slice(-6)}` } },
-    )).createRole.id;
-    await adminGql(
-      'mutation ($id: ID!, $input: UpdateWorkspaceInput!) { updateWorkspace(id: $id, input: $input) { id } }',
-      { id: WORKSPACE, input: { name: ws.name, roleIds: [...origWorkspaceRoleIds, tempRoleId] } },
-    );
-    memberRoleId = tempRoleId;
-  }
+
+  // Create a disposable non-admin role and disposable workspace so WORKSPACE is never touched
+  tempRoleId = (await adminGql(
+    'mutation ($input: RoleInput!) { createRole(input: $input) { id } }',
+    { input: { name: `zz-notif-role-${stamp.slice(-6)}`, scopes: ['USER'] } },
+  )).createRole.id;
+  const testWsName = `zzNotifWs ${stamp.slice(-6)}`;
+  const testWsDesc = 'Disposable notification test workspace';
+  testWorkspaceId = (await adminGql(
+    'mutation ($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { id } }',
+    { input: { name: testWsName, description: testWsDesc } },
+  )).createWorkspace.id;
+  await adminGql(
+    'mutation ($id: ID!, $input: UpdateWorkspaceInput!) { updateWorkspace(id: $id, input: $input) { id } }',
+    { id: testWorkspaceId, input: { name: testWsName, description: testWsDesc, roleIds: [tempRoleId] } },
+  );
 
   viewerId = (await adminGql(
     'mutation ($input: UserInput!) { createUser(input: $input) { id } }',
-    { input: { username: viewerUser, displayName: 'Notif Viewer', roleIds: [memberRoleId] } },
+    { input: { username: viewerUser, displayName: 'Notif Viewer', roleIds: [tempRoleId] } },
   )).createUser.id;
   await adminGql(
     'mutation ($id: ID!, $password: String!) { setUserPassword(id: $id, password: $password) { id } }',
@@ -88,7 +91,7 @@ try {
 
   mateId = (await adminGql(
     'mutation ($input: UserInput!) { createUser(input: $input) { id } }',
-    { input: { username: mateUser, displayName: 'Notif Mate', roleIds: [memberRoleId] } },
+    { input: { username: mateUser, displayName: 'Notif Mate', roleIds: [tempRoleId] } },
   )).createUser.id;
   await adminGql(
     'mutation ($id: ID!, $password: String!) { setUserPassword(id: $id, password: $password) { id } }',
@@ -98,7 +101,7 @@ try {
   // Sign in isolated viewer in its own context (never touching admin's notifications)
   viewerContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   page = await viewerContext.newPage();
-  await installDesktopBridge(page, WORKSPACE);
+  await installDesktopBridge(page, testWorkspaceId);
   const viewerLogin = await page.request.post(`${BASE}/api/session`, {
     data: { username: viewerUser, password: viewerPass },
   });
@@ -128,12 +131,12 @@ try {
 
   ch1Id = (await viewerGql(
     'mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }',
-    { input: { workspaceId: WORKSPACE, title: `NotifA ${stamp}`, people: [mateUser], agents: [] } },
+    { input: { workspaceId: testWorkspaceId, title: `NotifA ${stamp}`, people: [mateUser], agents: [] } },
   )).createGroupChat.id;
 
   ch2Id = (await viewerGql(
     'mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }',
-    { input: { workspaceId: WORKSPACE, title: `NotifB ${stamp}`, people: [mateUser], agents: [] } },
+    { input: { workspaceId: testWorkspaceId, title: `NotifB ${stamp}`, people: [mateUser], agents: [] } },
   )).createGroupChat.id;
 
   // Mate mentions viewer in both channels
@@ -160,7 +163,7 @@ try {
   record(beforeOpen === 2, `two mentions in two channels create 2 unread bell notifications (got ${beforeOpen})`);
 
   // Open channel A on Client 1 -> clears channel A's visible notification, leaves channel B's unread
-  await page.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/workspace/${testWorkspaceId}/issues`, { waitUntil: 'domcontentloaded' });
   await page.goto(`${BASE}/chat/group/${ch1Id}`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="group-chat-message"]', { timeout: 20_000 });
   await page.bringToFront();
@@ -173,17 +176,17 @@ try {
   // Client 2's blur/unmount must NOT cancel Client 1's active focus (#85).
   secondClientContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   secondClientPage = await secondClientContext.newPage();
-  await installDesktopBridge(secondClientPage, WORKSPACE);
+  await installDesktopBridge(secondClientPage, testWorkspaceId);
   const secondLogin = await secondClientPage.request.post(`${BASE}/api/session`, {
     data: { username: viewerUser, password: viewerPass },
   });
   record(secondLogin.ok(), `second client for viewer signs in (${secondLogin.status()})`);
-  await secondClientPage.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
+  await secondClientPage.goto(`${BASE}/workspace/${testWorkspaceId}/issues`, { waitUntil: 'domcontentloaded' });
   await secondClientPage.goto(`${BASE}/chat/group/${ch1Id}`, { waitUntil: 'domcontentloaded' });
   await secondClientPage.waitForSelector('[data-testid="group-chat-message"]', { timeout: 20_000 });
   await secondClientPage.bringToFront();
   await secondClientPage.waitForTimeout(300);
-  await secondClientPage.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
+  await secondClientPage.goto(`${BASE}/workspace/${testWorkspaceId}/issues`, { waitUntil: 'domcontentloaded' });
   await secondClientPage.waitForTimeout(600);
 
   await page.bringToFront();
@@ -269,7 +272,7 @@ try {
   record(afterOpenThread === 1, `opening the thread clears the thread mention notification (got ${afterOpenThread})`);
 
   // Now Client 1 leaves channel A so NEITHER client is viewing channel A -> a new mention delivers a desktop toast (#85)
-  await page.goto(`${BASE}/workspace/${WORKSPACE}/issues`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/workspace/${testWorkspaceId}/issues`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(600);
   await secondClientPage.evaluate(() => { window.__toasts.length = 0; });
   await mateGql(
@@ -288,15 +291,15 @@ try {
 
   // Clear the channel A unfocused mention for viewer so remaining issue check starts at 1 (channel B only)
   await viewerGql('mutation ($w: ID!, $g: ID!, $u: Int) { readMyNotificationsFor(workspaceId: $w, groupChatId: $g, upToIndex: $u) }', {
-    w: WORKSPACE,
+    w: testWorkspaceId,
     g: ch1Id,
     u: 999999,
   });
 
-  // Background/unfocused issue page (#128) + second comment clearing on live view
+  // Background/unfocused issue page (#128) + second comment clearing live without synthetic focus
   issue1 = (await viewerGql(
     'mutation ($w: ID!, $t: String!) { createIssue(input: { workspaceId: $w, title: $t }) { id number } }',
-    { w: WORKSPACE, t: `Notif Issue ${stamp}` },
+    { w: testWorkspaceId, t: `Notif Issue ${stamp}` },
   )).createIssue;
   await mateGql(
     'mutation ($id: ID!, $c: String!) { commentOnIssue(id: $id, content: $c) { id } }',
@@ -312,7 +315,7 @@ try {
     window.__setTestFocus = (v) => { focused = v; };
     document.hasFocus = () => focused;
   });
-  await bgPage.goto(`${BASE}/workspace/${WORKSPACE}/issues/${issue1.number}`, { waitUntil: 'domcontentloaded' });
+  await bgPage.goto(`${BASE}/workspace/${testWorkspaceId}/issues/${issue1.number}`, { waitUntil: 'domcontentloaded' });
   await bgPage.waitForSelector('[data-testid="issue-claim-button"]', { timeout: 20_000 });
   await bgPage.waitForTimeout(600);
   const whileBg = await countNow();
@@ -326,17 +329,28 @@ try {
   const afterFocusIssue = await waitForCount(1);
   record(afterFocusIssue === 1, `focusing the issue tab clears its bell notification while keeping channel B unread (got ${afterFocusIssue})`);
 
-  // Second comment arrives while already viewing the issue -> re-focusing/updating clears without navigation (#128)
+  // Second comment arrives while the issue tab stays focused -> appears live in DOM and auto-clears with NO synthetic focus event (#128)
   await mateGql(
     'mutation ($id: ID!, $c: String!) { commentOnIssue(id: $id, content: $c) { id } }',
     { id: issue1.id, c: 'second comment while open' },
   );
   const withSecondComment = await countNow();
   record(withSecondComment === 2, `second comment on issue adds a new unread notification (got ${withSecondComment})`);
-  await bgPage.evaluate(() => { window.dispatchEvent(new Event('focus')); });
-  const afterSecondClear = await waitForCount(1);
-  record(afterSecondClear === 1, `second comment clears on the already-open issue without navigating away (got ${afterSecondClear})`);
+  await bgPage.getByText('second comment while open').waitFor({ state: 'visible', timeout: 12_000 });
+  const afterSecondClear = await waitForCount(1, 10_000);
+  record(afterSecondClear === 1, `second comment renders live on the focused issue and auto-clears without a focus event (got ${afterSecondClear})`);
   await bgPage.close();
+
+  // Verify the original WORKSPACE was never modified
+  const wsAfter = (await adminGql(
+    'query ($id: ID!) { workspace(id: $id) { id name description roles { id } } }',
+    { id: WORKSPACE },
+  )).workspace;
+  const untouched =
+    wsAfter.name === origWorkspaceSnapshot.name &&
+    (wsAfter.description ?? null) === (origWorkspaceSnapshot.description ?? null) &&
+    JSON.stringify((wsAfter.roles ?? []).map((r) => r.id)) === JSON.stringify((origWorkspaceSnapshot.roles ?? []).map((r) => r.id));
+  record(untouched, 'original WORKSPACE metadata and roles remained untouched');
 } catch (cause) {
   const dbgUrl = page ? page.url() : 'none';
   const dbgBody = page ? await page.evaluate(() => (document.body.innerText ?? '').slice(0, 200)).catch(() => '') : '';
@@ -366,14 +380,10 @@ try {
       }).catch((e) => cleanupErrors.push(String(e)));
     }
   }
-  if (tempRoleId !== null && origWorkspaceRoleIds !== null) {
-    const wsNow = await adminGql('query ($id: ID!) { workspace(id: $id) { name } }', { id: WORKSPACE }).catch(() => null);
-    if (wsNow?.workspace?.name) {
-      await adminGql('mutation ($id: ID!, $input: UpdateWorkspaceInput!) { updateWorkspace(id: $id, input: $input) { id } }', {
-        id: WORKSPACE,
-        input: { name: wsNow.workspace.name, roleIds: origWorkspaceRoleIds },
-      }).catch((e) => cleanupErrors.push(String(e)));
-    }
+  if (testWorkspaceId !== null) {
+    await adminGql('mutation ($id: ID!) { deleteWorkspace(id: $id) }', { id: testWorkspaceId }).catch((e) => cleanupErrors.push(String(e)));
+  }
+  if (tempRoleId !== null) {
     await adminGql('mutation ($id: ID!) { deleteRole(id: $id) }', { id: tempRoleId }).catch((e) => cleanupErrors.push(String(e)));
   }
   record(cleanupErrors.length === 0, `all temporary test resources cleaned up (${cleanupErrors.join('; ') || 'clean'})`);
