@@ -2781,8 +2781,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         subject={inviting === null ? null : inviting.offer.name}
         kind="inviteToGroupChat"
         onClose={() => {
+          if (caretAfter.current === null) {
+            caretAfter.current = composer.current?.selectionStart ?? draft.length;
+            setTick((t) => t + 1);
+          }
           setInviting(null);
-          composer.current?.focus();
         }}
         onConfirm={async () => {
           if (inviting === null) return;

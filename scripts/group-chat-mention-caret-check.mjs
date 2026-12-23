@@ -149,7 +149,11 @@ try {
   await page.keyboard.type(' and');
   const cancelled = await inviteThroughMenu('again', MATE);
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await until(async () => (await page.locator('dialog[open]').count()) === 0, 5_000);
+  await until(async () => {
+    if ((await page.locator('dialog[open]').count()) !== 0) return false;
+    const now = await read();
+    return now?.focused === true && now?.caret === cancelled?.caret;
+  }, 5_000);
   record((await read())?.value === cancelled?.value, `cancelling keeps the typed @name in the box ("${(await read())?.value}")`);
   await page.keyboard.type('!');
   record((await read())?.value === `${cancelled?.value}!`, `and typing goes where the caret was left ("${(await read())?.value}")`);
@@ -178,6 +182,8 @@ try {
   );
   record(added === true && mention !== null, `confirming adds the member and writes the mention in ("${(await read())?.value}")`);
 
+  await until(async () => (await page.locator('dialog[open]').count()) === 0, 5_000);
+  await page.waitForTimeout(100);
   const placed = await read();
   // last, not first: the cancel section above left the typed name in the box, so the mention text
   // occurs earlier too, and the caret belongs after the one just inserted.
@@ -197,7 +203,7 @@ try {
   await page.waitForSelector('[data-testid="group-chat-mentions"]', { state: 'visible', timeout: 5_000 });
   await page.keyboard.type(MATE.slice(0, 6));
   await until(
-    async () => (await page.locator('[data-testid="group-chat-mention"]', { hasText: `@${MATE_NAME}` }).count()) === 1,
+    async () => (await page.locator('[data-testid="group-chat-mention"]', { hasText: `@${mention ?? MATE}` }).count()) === 1,
     8_000,
   );
   await page.keyboard.press('Enter');
