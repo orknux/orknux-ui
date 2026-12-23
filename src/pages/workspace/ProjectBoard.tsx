@@ -195,6 +195,10 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState<IssueCard | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkMoving, setBulkMoving] = useState(false);
+  const [bulkTarget, setBulkTarget] = useState<string>('');
+  const lastSelected = useRef<{ status: string; id: string } | null>(null);
   /** Where the dragged card will go: the column, the place among its other cards, and the line's height in the card list. */
   const [slot, setSlot] = useState<{ status: string; index: number; top: number } | null>(null);
   /** Where the dragged column will go: the gap between columns it is over (0 is before the first), and the line's left edge. */
@@ -369,6 +373,8 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
   useEffect(() => {
     setAddingIssue(null);
     setNotice(null);
+    setSelectedIds(new Set());
+    lastSelected.current = null;
     if (chosen !== null) void loadBoard(chosen);
     else setDrawn(null);
   }, [chosen, loadBoard]);
@@ -615,6 +621,96 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
     await placeCard(card, status, 0);
   }
 
+  const selectedCards: IssueCard[] = drawn === null
+    ? []
+    : drawn.columns.flatMap((column) => column.issues.filter((card) => selectedIds.has(card.id)));
+  const selectedSet = new Set(selectedCards.map((card) => card.id));
+  const bulkDragging = dragging !== null && selectedSet.size > 1 && selectedSet.has(dragging.id);
+
+  // Keep the bulk target selector pointed at a valid column on the active board.
+  useEffect(() => {
+    if (drawn === null || drawn.columns.length === 0) return;
+    if (drawn.columns.some((column) => column.status === bulkTarget)) return;
+    setBulkTarget(drawn.columns[0].status);
+  }, [drawn, bulkTarget]);
+
+  function toggleSelectCard(card: IssueCard, visibleInColumn: IssueCard[], range: boolean) {
+    setSelectedIds((was) => {
+      const next = new Set(was);
+      if (range && lastSelected.current !== null && lastSelected.current.status === card.status) {
+        const from = visibleInColumn.findIndex((one) => one.id === lastSelected.current?.id);
+        const to = visibleInColumn.findIndex((one) => one.id === card.id);
+        if (from !== -1 && to !== -1) {
+          const [lo, hi] = from <= to ? [from, to] : [to, from];
+          for (let i = lo; i <= hi; i += 1) next.add(visibleInColumn[i].id);
+          lastSelected.current = { status: card.status, id: card.id };
+          return next;
+        }
+      }
+      if (next.has(card.id)) next.delete(card.id);
+      else next.add(card.id);
+      lastSelected.current = { status: card.status, id: card.id };
+      return next;
+    });
+  }
+
+  function selectAllInColumn(cards: IssueCard[]) {
+    setMenuFor(null);
+    if (cards.length === 0) return;
+    setSelectedIds((was) => {
+      const next = new Set(was);
+      for (const card of cards) next.add(card.id);
+      return next;
+    });
+    const tail = cards[cards.length - 1];
+    lastSelected.current = { status: tail.status, id: tail.id };
+  }
+
+  function clearSelection() {
+    setSelectedIds(new Set());
+    lastSelected.current = null;
+  }
+
+  async function moveSelectedTo(targetStatus: string) {
+    if (drawn === null || bulkMoving) return;
+    const targetColumn = drawn.columns.find((column) => column.status === targetStatus);
+    if (targetColumn === undefined) return;
+    const toMove = selectedCards.filter((card) => card.status !== targetStatus);
+    if (toMove.length === 0) {
+      clearSelection();
+      return;
+    }
+    setBulkMoving(true);
+    setError(null);
+    const movedIds = new Set<string>();
+    let lastDrawn: IssueBoardDrawn | null = null;
+    let firstError: string | null = null;
+    try {
+      for (const card of toMove) {
+        try {
+          lastDrawn = await moveIssueOnBoard(drawn.board.id, card.id, { status: targetStatus });
+          movedIds.add(card.id);
+        } catch (cause) {
+          if (firstError === null) firstError = cause instanceof Error ? cause.message : t('The issue could not be moved.');
+        }
+      }
+      if (lastDrawn !== null) setDrawn(lastDrawn);
+      else await loadBoard(drawn.board.id);
+      if (movedIds.size > 0) {
+        setSelectedIds((was) => {
+          const next = new Set(was);
+          for (const id of movedIds) next.delete(id);
+          return next;
+        });
+        if (movedIds.size === toMove.length) lastSelected.current = null;
+        setAnnounced(tf('Moved {count} issue(s) to {column}.', { count: String(movedIds.size), column: targetColumn.label }));
+      }
+      if (firstError !== null) setError(firstError);
+    } finally {
+      setBulkMoving(false);
+    }
+  }
+
   function dragEnded() {
     setDragging(null);
     setOver(null);
@@ -623,9 +719,15 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
 
   function drop(column: HTMLElement, status: string, clientY: number) {
     const card = dragging;
+    const isBulk = card !== null && selectedSet.size > 1 && selectedSet.has(card.id) && card.status !== status;
     const where = card === null ? null : slotIn(column, clientY, card);
     dragEnded();
-    if (card === null || where === null) return;
+    if (card === null) return;
+    if (isBulk) {
+      void moveSelectedTo(status);
+      return;
+    }
+    if (where === null) return;
     void placeCard(card, status, where.index);
   }
 
@@ -752,32 +854,41 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
   }, [mayLeavePanel, setOpenIssue]);
 
   /** A plain click opens the card in the panel; a modified one, and the middle button, are the link's own. */
-  function openCard(event: ReactMouseEvent<HTMLAnchorElement>, number: number) {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  function openCard(event: ReactMouseEvent<HTMLAnchorElement>, card: IssueCard, visibleInColumn: IssueCard[]) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.shiftKey) {
+      event.preventDefault();
+      toggleSelectCard(card, visibleInColumn, true);
+      return;
+    }
     event.preventDefault();
-    if (number === openNumber || !mayLeavePanel()) return;
-    setOpenIssue(number);
+    if (card.number === openNumber || !mayLeavePanel()) return;
+    setOpenIssue(card.number);
   }
 
   /*
-   * Escape closes the panel - unless it was meant for something else. A list
+   * Escape clears an active multi-selection first, or closes the panel - unless it was meant for something else. A list
    * that is open (the assignee box, a type, a hint, the board's own column menu
    * or add box) takes the key first and says so by preventing it; a dialog and
    * the picture viewer are in front of the page and are theirs.
    */
-  const escapable = menuFor === null && renaming === null && adding === null && addingIssue === null && editing === null;
+  const escapable = menuFor === null && renaming === null && adding === null && addingIssue === null && editing === null && cardMenu === null;
   useEffect(() => {
-    if (openNumber === null || !escapable) return undefined;
+    if ((openNumber === null && selectedCards.length === 0) || !escapable) return undefined;
     const key = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (document.querySelector('dialog[open]') !== null) return;
       if (document.querySelector('[data-testid="board-issue-panel"] [aria-expanded="true"]') !== null) return;
       event.preventDefault();
+      if (selectedCards.length > 0) {
+        clearSelection();
+        return;
+      }
       closePanel();
     };
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
-  }, [openNumber, escapable, closePanel]);
+  }, [openNumber, selectedCards.length, escapable, closePanel]);
 
   /** What the panel reports: the card is what it says, at once. */
   const panelChanged = useCallback((issue: Issue) => {
@@ -882,8 +993,8 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
               {/* The board changes while it is open - agents move issues, people comment - so it reads
                   itself again every 5 seconds unless chosen otherwise, and by hand. Not while a card is in
                   the air: a reload under a drag would draw the card back where it came from. */}
-              <AutoRefresh onRefresh={() => { if (dragging === null) void loadBoard(board.id); }} defaultSeconds={5} />
-              <button type="button" className={styles.secondary} onClick={() => void loadBoard(board.id)} disabled={dragging !== null} data-testid="board-refresh"
+              <AutoRefresh onRefresh={() => { if (dragging === null && !bulkMoving) void loadBoard(board.id); }} defaultSeconds={5} />
+              <button type="button" className={styles.secondary} onClick={() => void loadBoard(board.id)} disabled={dragging !== null || bulkMoving} data-testid="board-refresh"
                 aria-label={t('Refresh')} title={t('Refresh')}>
                 <img src={refreshIcon} alt="" width={14} height={14} />
                 <span className={styles.wordy}>{t('Refresh')}</span>
@@ -914,6 +1025,44 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
         </header>
 
         {board !== null && <h2 className={styles.title} data-testid="board-title">{board.name}</h2>}
+        {drawn !== null && selectedCards.length > 0 && (
+          <div className={styles.bulkBar} data-testid="board-bulk-bar" role="region" aria-label={t('Bulk actions')}>
+            <span className={styles.bulkCount} data-testid="board-bulk-count">
+              {tf('{count} selected', { count: String(selectedCards.length) })}
+            </span>
+            <label className={styles.bulkLabel} htmlFor="board-bulk-target">{t('Move to')}</label>
+            <Select
+              id="board-bulk-target"
+              className={styles.bulkSelect}
+              value={bulkTarget}
+              disabled={bulkMoving}
+              onChange={(picked) => setBulkTarget(picked)}
+              data-testid="board-bulk-target"
+            >
+              {drawn.columns.map((column) => (
+                <option key={column.status} value={column.status}>{column.label}</option>
+              ))}
+            </Select>
+            <button
+              type="button"
+              className={styles.create}
+              disabled={bulkMoving || bulkTarget === '' || selectedCards.every((card) => card.status === bulkTarget)}
+              onClick={() => void moveSelectedTo(bulkTarget)}
+              data-testid="board-bulk-move"
+            >
+              {bulkMoving ? t('Moving…') : t('Move')}
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={bulkMoving}
+              onClick={clearSelection}
+              data-testid="board-bulk-clear"
+            >
+              {t('Clear')}
+            </button>
+          </div>
+        )}
         </div>
 
         {editing !== null && (
@@ -1059,6 +1208,9 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
                         <span className={styles.columnMenu} role="menu">
                           <button type="button" role="menuitem" data-column-menu-add-issue={column.status}
                             onClick={() => openAddIssue(column.status)}>{t('Add issue')}</button>
+                          <button type="button" role="menuitem" data-column-menu-select-all={column.status}
+                            disabled={column.issues.filter(matches).length === 0}
+                            onClick={() => selectAllInColumn(column.issues.filter(matches))}>{t('Select all')}</button>
                           <button type="button" role="menuitem" onClick={() => { setMenuFor(null); setRenaming({ status: column.status, label: column.label }); }}>{t('Rename')}</button>
                           <button type="button" role="menuitem" disabled={statuses.findIndex((one) => one.key === column.status) <= 0}
                             onClick={() => void moveColumn(column.status, statuses.findIndex((one) => one.key === column.status) - 1)}>{t('Move left')}</button>
@@ -1180,17 +1332,29 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
                     {slot !== null && slot.status === column.status && dragging !== null && (
                       <span className={styles.dropLine} style={{ top: slot.top }} data-drop-line={slot.index} aria-hidden="true" />
                     )}
-                    {column.issues.filter(matches).map((card) => (
+                    {(() => {
+                      const visibleCards = column.issues.filter(matches);
+                      return visibleCards.map((card) => {
+                        const isSelected = selectedSet.has(card.id);
+                        const isBeingDragged = dragging?.id === card.id || (bulkDragging && isSelected);
+                        return (
                       <Link key={card.id} to={`/workspace/${workspaceId}/issues/${card.number}`}
-                        className={[styles.cardItem, dragging?.id === card.id ? styles.cardDragging : '', openNumber === card.number ? styles.cardOpen : ''].filter(Boolean).join(' ')}
+                        className={[
+                          styles.cardItem,
+                          isBeingDragged ? styles.cardDragging : '',
+                          openNumber === card.number ? styles.cardOpen : '',
+                          isSelected ? styles.cardSelected : '',
+                          selectedSet.size > 0 ? styles.cardSelectable : '',
+                        ].filter(Boolean).join(' ')}
                         draggable data-board-card={card.number}
+                        data-board-card-selected={isSelected ? '' : undefined}
                         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                         data-board-card-open={openNumber === card.number ? '' : undefined}
                         aria-current={openNumber === card.number ? 'true' : undefined}
                         onClick={(event) => {
                           // The click that ends a long press opened the card's menu; it must not open the issue too.
                           if (pressedLong.current) { event.preventDefault(); pressedLong.current = false; return; }
-                          openCard(event, card.number);
+                          openCard(event, card, visibleCards);
                         }}
                         onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', card.id); setDragging(card); }}
                         onDragEnd={dragEnded}
@@ -1222,6 +1386,22 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
                         <span className={styles.cardTop}>
                           <span className={styles.number}>#{card.number}</span>
                           {card.type !== null && <IssueTypeBadge name={card.type} />}
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={isSelected}
+                            aria-label={tf('Select issue #{number}', { number: String(card.number) })}
+                            className={isSelected ? `${styles.cardCheck} ${styles.cardCheckOn}` : styles.cardCheck}
+                            data-board-card-select={card.number}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              toggleSelectCard(card, visibleCards, event.shiftKey);
+                            }}
+                          >
+                            {isSelected ? '✓' : ''}
+                          </button>
                         </span>
                         <span className={styles.cardTitle}>{card.title}</span>
                         {(card.labels.length > 0 || card.assignee !== null) && (
@@ -1240,7 +1420,9 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
                           </span>
                         )}
                       </Link>
-                    ))}
+                        );
+                      });
+                    })()}
                     {column.issues.length === 0 && addingIssue?.status !== column.status && <span className={styles.none}>{t('Nothing here')}</span>}
                     {column.issues.length > 0 && words.length > 0 && !column.issues.some(matches) && <span className={styles.none}>{t('Nothing matches')}</span>}
                   </div>
@@ -1263,13 +1445,26 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
               )}
             </div>
             {cardMenu !== null && drawn !== null && createPortal(
+              (() => {
+                const menuBulk = selectedSet.size > 1 && selectedSet.has(cardMenu.card.id);
+                const moveTargets = menuBulk
+                  ? drawn.columns.filter((column) => selectedCards.some((card) => card.status !== column.status))
+                  : drawn.columns.filter((column) => column.status !== cardMenu.card.status);
+                return (
               <div ref={cardMenuRef} className={styles.cardMenu} role="menu" data-testid="card-menu"
                 style={{ left: cardMenu.x, top: cardMenu.y }} onKeyDown={cardMenuKeys}>
-                <span className={styles.cardMenuHead}>{t('Move to')}</span>
-                {drawn.columns.filter((column) => column.status !== cardMenu.card.status).map((column) => (
+                <span className={styles.cardMenuHead}>
+                  {menuBulk ? tf('Move {count} selected to', { count: String(selectedSet.size) }) : t('Move to')}
+                </span>
+                {moveTargets.map((column) => (
                   <button key={column.status} type="button" role="menuitem" className={styles.cardMenuItem}
                     data-card-menu-move={column.status}
-                    onClick={() => { const card = cardMenu.card; setCardMenu(null); void moveCard(card, column.status); }}>
+                    onClick={() => {
+                      const card = cardMenu.card;
+                      setCardMenu(null);
+                      if (menuBulk) void moveSelectedTo(column.status);
+                      else void moveCard(card, column.status);
+                    }}>
                     <span className={styles.dot} style={column.color ? { background: column.color } : undefined} aria-hidden="true" />
                     {column.label}
                   </button>
@@ -1279,7 +1474,9 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
                   onClick={() => { const number = cardMenu.card.number; setCardMenu(null); navigate(`/workspace/${workspaceId}/issues/${number}`); }}>
                   {t('Open')}
                 </button>
-              </div>,
+              </div>
+                );
+              })(),
               document.body,
             )}
           </>
