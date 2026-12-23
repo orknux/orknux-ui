@@ -12,6 +12,7 @@ export type ConfirmKind =
   | 'discard'
   | 'deleteChat'
   | 'deleteGroupChat'
+  | 'deleteGroupChatMessage'
   | 'leaveGroupChat'
   | 'hideDirectChat'
   | 'clearChat'
@@ -70,6 +71,7 @@ const DESTRUCTIVE = new Set<ConfirmKind>([
   'remove',
   'deleteChat',
   'deleteGroupChat',
+  'deleteGroupChatMessage',
   'leaveGroupChat',
   'removeComment',
   'unloadPlugin',
@@ -223,6 +225,15 @@ export function ConfirmDialog({ subject, kind, detail, onClose, onConfirm }: Con
         </>
       ),
       button: submitting ? t('Bundling…') : t('Bundle them'),
+    },
+    deleteGroupChatMessage: {
+      title: t('Delete message'),
+      message: (
+        <>
+          {t('Delete this message? Its text, attachments, and reactions will be permanently removed.')}
+        </>
+      ),
+      button: submitting ? t('Deleting…') : t('Delete'),
     },
     removeComment: {
       title: t('Remove comment'),
