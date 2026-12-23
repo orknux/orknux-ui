@@ -213,14 +213,6 @@
 
 /* ---- Footer ---- */
 
-.footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-16);
-  width: 100%;
-}
-
 .status {
   display: flex;
   flex: 1 0 0;
@@ -228,6 +220,17 @@
   gap: var(--space-8);
   min-width: 0;
   font-size: var(--text-base);
+}
+
+/* In the save strip: as wide as what it says, up to a limit, and wrapping in it, so a long refusal never pushes the buttons to a row of their own. */
+.barStatus {
+  flex: 0 1 auto;
+  max-width: min(640px, 40vw);
+  justify-content: flex-end;
+  max-height: 20vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 
 .dot {
@@ -406,6 +409,10 @@
 }
 
 @media (max-width: 600px) {
+  .barStatus {
+    max-width: 100%;
+  }
+
   .fact {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
