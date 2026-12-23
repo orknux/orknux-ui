@@ -1,14 +1,8 @@
 /**
- * The model provider's, connection's and MCP server's editors have their Test
- * Connection in the save strip, immediately before Discard, and nowhere else on
+ * The model provider's, connection's, MCP server's and box's editors have their
+ * Test Connection in the save strip, immediately before Discard, and nowhere else on
  * the page - see [beside Discard] below. The MCP server's says Test Connection
  * too, where it said Check.
- *
- * A box's Test Connection is on the status line under the form -
- * the line that says what the last check found - at its end, beside that
- * status. Not in the save strip at the foot, which is for Save and Discard,
- * and not in the page's header. Before any check the line still stands, with a
- * neutral status, so the button has its place.
  *
  * And on Add Provider, Test leaves what was typed where it was. It saves the
  * provider to have something to check, and then filled the form from the
@@ -50,42 +44,6 @@ await page.route('**/graphql', async (route) => {
 
 const TEST = /^(Test Connection|Test connection|Check|Checking…|Testing…)$/;
 
-/**
- * Where Test is now: one in the page and none in the save strip; on the same
- * line as status text - a piece of text beside it, centred with it - and below
- * every field of the form before it.
- */
-const placed = async (what) => {
-  const button = page.locator('main').getByRole('button', { name: TEST });
-  await button.first().waitFor({ timeout: 20_000 }).catch(() => undefined);
-  const inPage = await button.count();
-  const inStrip = await page.getByTestId('save-bar').getByRole('button', { name: TEST }).count();
-  const line = inPage === 0 ? null : await button.first().evaluate((element) => {
-    const own = element.getBoundingClientRect();
-    const middle = own.top + own.height / 2;
-    // The nearest ancestor holding text besides the button: the status line.
-    let row = element.parentElement;
-    while (row !== null && (row.innerText ?? '').replace(element.innerText, '').trim() === '') row = row.parentElement;
-    const texts = row === null ? [] : [...row.querySelectorAll('span, p')]
-      .filter((one) => !element.contains(one) && one.children.length === 0 && (one.innerText ?? '').trim() !== '');
-    const beside = texts.find((one) => {
-      const box = one.getBoundingClientRect();
-      return Math.abs(box.top + box.height / 2 - middle) < 10;
-    });
-    const fields = [...document.querySelectorAll('main input:not([type=hidden]), main [data-select], main textarea')]
-      .filter((field) => field.getBoundingClientRect().height > 0
-        && (field.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
-    const below = fields.every((field) => field.getBoundingClientRect().bottom <= own.top + 1);
-    return { status: beside ? beside.innerText.trim().slice(0, 40) : null, below };
-  });
-  record(
-    inPage === 1 && inStrip === 0 && line !== null && line.status !== null && line.below,
-    `${what}: Test is on the status line under the form, beside "${line?.status ?? ''}", not in the save strip (${inPage} in the page, ${inStrip} in the strip${line?.below === false ? ', not below the form' : ''})`,
-  );
-  // Wherever it is, so the rest of the check still runs on a page that has it elsewhere.
-  return inPage > 0 ? button.first() : page.getByRole('button', { name: TEST }).first();
-};
-
 /** The provider editor's Test: one, in the save strip, right before Discard; none in the page above it. */
 const besideDiscard = async (what) => {
   const strip = page.getByTestId('save-bar');
@@ -93,7 +51,7 @@ const besideDiscard = async (what) => {
   await inStrip.first().waitFor({ timeout: 20_000 }).catch(() => undefined);
   const all = await page.getByRole('button', { name: TEST }).count();
   const order = await strip.getByRole('button').evaluateAll((buttons) => buttons.map((one) => (one.textContent ?? '').trim()));
-  const at = order.findIndex((label) => /^(Test Connection|Stop testing)$/.test(label));
+  const at = order.findIndex((label) => /^(Test connection|Stop testing)$/i.test(label));
   record(
     (await inStrip.count()) === 1 && all === 1 && at >= 0 && /Discard/.test(order[at + 1] ?? ''),
     `${what}: Test is in the save strip, right before Discard, and only there (${order.join(' | ')}; ${all} on the page)`,
@@ -101,7 +59,7 @@ const besideDiscard = async (what) => {
   // And what the last test found is beside it: the status line, in the strip, ending just left of the button and centred with it.
   const beside = await strip.evaluate((bar) => {
     const status = bar.querySelector('[data-test-status]');
-    const button = [...bar.querySelectorAll('button')].find((one) => /^(Test Connection|Stop testing)$/.test((one.textContent ?? '').trim()));
+    const button = [...bar.querySelectorAll('button')].find((one) => /^(Test connection|Stop testing)$/i.test((one.textContent ?? '').trim()));
     if (status === null || button === undefined) return null;
     const left = status.getBoundingClientRect();
     const right = button.getBoundingClientRect();
@@ -176,7 +134,15 @@ try {
   const remote = boxes.find((one) => one.kind === 'REMOTE');
   if (remote !== undefined) {
     await page.goto(`${BASE}/admin/boxes/${remote.id}`, { waitUntil: 'domcontentloaded' });
-    await pressed('a box', await placed('a box'), 'testBoxConnection');
+    await pressed('a box', await besideDiscard('a box'), 'testBoxConnection');
+    // One row at a laptop's width: the status once kept room it did not use, and pushed Discard and Save under Test.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(400);
+    const middles = await page.getByTestId('save-bar').getByRole('button').evaluateAll((all) => all.map((one) => {
+      const box = one.getBoundingClientRect();
+      return Math.round(box.top + box.height / 2);
+    }));
+    record(middles.length === 3 && Math.max(...middles) - Math.min(...middles) < 4, `a box: at 1280 Test, Discard and Save are in one row (${middles.join(', ')})`);
   }
   record(provider !== undefined && workspaceConnections.length > 0, 'the workspace had a provider and a connection to open');
 } finally {
