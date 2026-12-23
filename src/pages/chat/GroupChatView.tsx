@@ -876,6 +876,18 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [threadDraftVersion, setThreadDraftVersion] = useState(0);
   /** Where the caret goes once the text a mention was put into is drawn. */
   const caretAfter = useRef<number | null>(null);
+  /**
+   * The stop that looks again for a placement held back behind the invite's
+   * dialog, should its close never arrive.
+   */
+  const caretRetry = useRef<number | null>(null);
+  const [tick, setTick] = useState(0);
+  /**
+   * Longer than the invite's server call has ever taken, so a close that goes
+   * missing cannot leave a placement pending for good - the close is what
+   * re-arms the look, the stop is for a close that never arrives.
+   */
+  const RETRY_MS = 10_000;
 
   /*
    * A channel opened puts the cursor in its composer once it has drawn one, as a
@@ -1514,10 +1526,47 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   useLayoutEffect(() => {
     const place = caretAfter.current;
     if (place === null) return;
+    /*
+     * One placement, one effect run: the next draft change moves the caret its
+     * own way, and a second run here would drag it back under what is typed.
+     */
     caretAfter.current = null;
+    const box = composer.current;
+    if (box === null) return;
+    /*
+     * Adding a member through @ goes by the invite's confirm dialog, which is a
+     * native modal one: while it is up the composer is inert, focus() fails
+     * silently and setSelectionRange is refused - the run this takes part in is
+     * the same one that drew the mention, and the dialog closes only in the
+     * next. Held inert, the placement is kept for the run after the close, when
+     * the browser has given focus back: put there instead, it would land the
+     * caret at 0 (#119). A stop after the close makes a missed close harmless.
+     */
+    if (box.disabled) return;
+    const dialog = box.closest('dialog') ?? document.querySelector('dialog[open]');
+    if (dialog !== null && !dialog.contains(box)) {
+      caretAfter.current = place;
+      window.clearTimeout(caretRetry.current ?? undefined);
+      /* The dialog's own close is what gives focus back, so it is what re-arms the look - the native event, not the state around it. */
+      dialog.addEventListener('close', () => setTick((tick) => tick + 1), { once: true });
+      caretRetry.current = window.setTimeout(() => {
+        caretRetry.current = null;
+        setTick((tick) => tick + 1);
+      }, RETRY_MS);
+      return;
+    }
     composer.current?.focus();
     composer.current?.setSelectionRange(place, place);
-  }, [draft]);
+    /*
+     * The stop is taken down once the placement is placed; one left armed after
+     * a held placement was dropped another way would only wake an effect that
+     * then finds nothing to do, but it has no reason to keep running.
+     */
+    if (caretRetry.current !== null) {
+      window.clearTimeout(caretRetry.current);
+      caretRetry.current = null;
+    }
+  }, [draft, tick]);
 
   /*
    * The grey copy laid exactly over the box, so a suggestion starts where the typed text ends. After the
@@ -2732,8 +2781,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         subject={inviting === null ? null : inviting.offer.name}
         kind="inviteToGroupChat"
         onClose={() => {
+          if (caretAfter.current === null) {
+            caretAfter.current = composer.current?.selectionStart ?? draft.length;
+            setTick((t) => t + 1);
+          }
           setInviting(null);
-          composer.current?.focus();
         }}
         onConfirm={async () => {
           if (inviting === null) return;

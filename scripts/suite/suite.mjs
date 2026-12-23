@@ -4583,6 +4583,12 @@ export const TESTS = [
      */
   },
   {
+    name: 'group-chat-mention-caret-check',
+    what: "adding a member through @ in a channel keeps the caret where the mention went in (#119): the one not in yet is offered tagged invite, choosing them asks in the Add to channel dialog with nothing put in the box yet, confirming adds them and writes the name where @ was typed with the caret right after it and what is typed next continuing after them, cancelling leaves the box as it was, and a member already in is named directly with no dialog and the caret after them too",
+    needs: ['workspace'],
+    /* Makes its own channel and second person, as group-chat-group-mention-check does. No model. */
+  },
+  {
     name: 'group-chat-ack-check',
     what: "an agent asked for work in a channel answers in a thread on the asking message while it works: an agent that calls chat_say has its acknowledgement drawn under the message, quoting it, within seconds and while its working row is still up, for a second member too and after a reload; one that says nothing gets the server's own one-line acknowledgement, once; the answer lands in the same thread and the row clears",
     needs: ['workspace'],
