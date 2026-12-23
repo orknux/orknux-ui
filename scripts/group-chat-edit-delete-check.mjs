@@ -95,6 +95,8 @@ try {
   const hasThreadEdit = (await tEdit.count()) === 1;
   record(hasThreadEdit, 'own thread reply shows Edit button');
   if (hasThreadEdit) {
+    // Shown, and pressable, on the message the pointer is on.
+    await replyRow.hover();
     await tEdit.click();
     const tInput = replyRow.locator('[data-testid="group-chat-edit-input"]');
     await tInput.waitFor({ timeout: 5_000 });
@@ -111,6 +113,7 @@ try {
   const hasThreadDelete = (await tDelete.count()) === 1;
   record(hasThreadDelete, 'own thread reply shows Delete button');
   if (hasThreadDelete) {
+    await replyRow.hover();
     await tDelete.click();
     const dialog = page.locator('dialog[open]');
     await dialog.waitFor({ timeout: 5_000 });
