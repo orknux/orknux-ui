@@ -243,6 +243,33 @@ try {
       const all = [...document.querySelectorAll('[data-testid="group-chat-thread-messages"] [data-testid="group-chat-reaction-option"]')].map((one) => one.getBoundingClientRect());
       return { all: all.length, cut: all.filter((one) => one.left < list.left || one.right > list.right || one.top < list.top || one.bottom > list.bottom + 0.5).length };
     });
+    // Its buttons are at its bottom right corner, under the words, or beside the chips where it has some - not at its top (alice #1794).
+    const corner = async (index) => {
+      const row = page.locator(`[data-testid="group-chat-thread-message"][data-index="${index}"]`);
+      await row.scrollIntoViewIfNeeded();
+      await row.locator('p').last().hover();
+      await page.waitForTimeout(200);
+      return row.evaluate((el) => {
+        const list = el.parentElement.getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        const button = el.querySelector('[data-testid="group-chat-thread-react"]');
+        const at = button.parentElement.getBoundingClientRect();
+        const words = [...el.querySelectorAll('p')].at(-1).getBoundingClientRect();
+        const chips = [...el.querySelectorAll('[data-testid="group-chat-reaction"]')].map((one) => one.getBoundingClientRect());
+        const chip = chips.at(-1) ?? null;
+        return {
+          seen: getComputedStyle(button).opacity === '1' && document.elementFromPoint(at.left + 6, at.top + at.height / 2)?.closest('[data-testid="group-chat-thread-react"]') === button,
+          right: Math.round(box.right - at.right), under: Math.round(at.top - words.bottom), below: Math.round(at.top - box.bottom),
+          level: chip === null ? null : Math.round(at.top - chip.top), clear: chip === null || chip.right <= at.left, inside: at.bottom <= list.bottom + 0.5,
+        };
+      });
+    };
+    for (const [what, index] of [['the last message', lastWord.index], ['one with a reaction', fromMate.index]]) {
+      const c = await corner(index);
+      record(c.seen && c.right <= 1 && c.under >= -1 && c.below >= -34 && c.below <= 8 && c.clear && c.inside && (c.level === null || Math.abs(c.level) <= 2),
+        `${at} ${what} in a thread has its buttons at its bottom right corner (${JSON.stringify(c)})`);
+    }
+    await page.screenshot({ path: shot(`group-chat-thread-corner-${width}.png`) });
     await last.scrollIntoViewIfNeeded();
     await last.hover();
     await last.locator('[data-testid="group-chat-thread-react"]').click();
