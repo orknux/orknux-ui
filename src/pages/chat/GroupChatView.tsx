@@ -638,8 +638,32 @@ function skillWordAt(draft: string, caret: number, marker: string | null): { sta
   return { start, end: at + rest, prefix: prefix.toLowerCase() };
 }
 
-/** Follow the selected conversation or turn until the reader scrolls back. */
-function useFollowingLog(id: string | null) {
+/** Whether a turn's newest activity is drawn first; each person's choice, kept in the browser. Newest first until changed (#122). */
+const WORK_ORDER_KEY = 'orknux.groupChat.workOrder';
+
+function readNewestFirst(username: string): boolean {
+  try {
+    return window.localStorage.getItem(`${WORK_ORDER_KEY}.${username}`) !== 'oldest';
+  } catch {
+    return true;
+  }
+}
+
+function keepNewestFirst(username: string, newestFirst: boolean): void {
+  try {
+    window.localStorage.setItem(`${WORK_ORDER_KEY}.${username}`, newestFirst ? 'newest' : 'oldest');
+  } catch {
+    // Not kept: the order is this one until the page is reloaded.
+  }
+}
+
+/**
+ * Follow the selected conversation or turn until the reader scrolls back.
+ *
+ * [newest] is the end new lines arrive at: the bottom, as a conversation is read, or the top, for a list
+ * drawn newest first. A reader away from the top is kept on their line by the browser's own scroll anchoring.
+ */
+function useFollowingLog(id: string | null, newest: 'top' | 'bottom' = 'bottom') {
   /** Lets go of the end of the conversation so a scroll to an older message is not undone; set while it is drawn. */
   const unpinFromEnd = useRef<() => void>(() => undefined);
   const log = useRef<HTMLDivElement>(null);
@@ -665,7 +689,7 @@ function useFollowingLog(id: string | null) {
     let stuck = true;
     let gestureUntil = 0;
     const pin = () => {
-      if (stuck) scroller.scrollTop = scroller.scrollHeight;
+      if (stuck) scroller.scrollTop = newest === 'top' ? 0 : scroller.scrollHeight;
     };
     pinToEnd.current = () => {
       stuck = true;
@@ -683,7 +707,7 @@ function useFollowingLog(id: string | null) {
     };
     const onScroll = () => {
       if (performance.now() > gestureUntil) return;
-      stuck = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+      stuck = (newest === 'top' ? scroller.scrollTop : scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight) < 48;
     };
     const follow = new ResizeObserver(pin);
     follow.observe(scroller);
@@ -711,7 +735,7 @@ function useFollowingLog(id: string | null) {
       scroller.removeEventListener('pointerdown', gesture);
       window.removeEventListener('keydown', keyed);
     };
-  }, [id]);
+  }, [id, newest]);
   return { log, pinToEnd, stayAtEnd, unpinFromEnd };
 }
 
@@ -1833,8 +1857,16 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     }
   }
 
+  const [newestFirst, setNewestFirst] = useState(() => readNewestFirst(me));
+  const turnWorkOrder = () => {
+    keepNewestFirst(me, !newestFirst);
+    setNewestFirst(!newestFirst);
+  };
   const watched = working.find((one) => one.agentId === watching) ?? null;
-  const { log: workLog } = useFollowingLog(ready && watched !== null ? watched.agentId : null);
+  const { log: workLog } = useFollowingLog(ready && watched !== null ? watched.agentId : null, newestFirst ? 'top' : 'bottom');
+  // Each line keeps the number it has in the turn, whichever way they are drawn: a line is not made anew when one arrives above it.
+  const watchedLines = watched === null ? [] : workLines(watched.frames).map((line, at) => ({ line, at }));
+  if (newestFirst) watchedLines.reverse();
   const menuFor = menu === null ? null : (working.find((one) => one.agentId === menu.agentId) ?? null);
 
   if (error !== null && group === null) {
@@ -2416,11 +2448,22 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         <section className={styles.workPanel} data-testid="group-chat-work" aria-label={tf('What {name} is doing', { name: watched.name })}>
           <header className={styles.workHeader}>
             <span>{tf('What {name} is doing', { name: watched.name })}</span>
-            <button type="button" className={styles.linkButton} onClick={() => setWatching(null)}>{t('Close')}</button>
+            <span className={styles.workActions}>
+              <button
+                type="button"
+                className={styles.linkButton}
+                onClick={turnWorkOrder}
+                title={newestFirst ? t('Newest first - press for oldest first') : t('Oldest first - press for newest first')}
+                data-testid="group-chat-work-order"
+              >
+                {newestFirst ? t('Newest first') : t('Oldest first')}
+              </button>
+              <button type="button" className={styles.linkButton} onClick={() => setWatching(null)}>{t('Close')}</button>
+            </span>
           </header>
           <div ref={workLog} className={styles.workBody}>
-            {workLines(watched.frames).length === 0 && <p className={styles.empty}>{t('Reading the conversation…')}</p>}
-            {workLines(watched.frames).map((line, at) =>
+            {watchedLines.length === 0 && <p className={styles.empty}>{t('Reading the conversation…')}</p>}
+            {watchedLines.map(({ line, at }) =>
               line.kind === 'thinking' ? (
                 <Thinking key={at} text={line.text} live={line.live} millis={line.millis} startOpen />
               ) : line.kind === 'call' ? (

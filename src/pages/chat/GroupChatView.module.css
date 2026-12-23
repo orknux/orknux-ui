@@ -689,6 +689,12 @@
   color: var(--color-text-primary);
 }
 
+.workActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-16);
+}
+
 .workBody {
   overflow-y: auto;
   padding: var(--space-8) var(--space-12);

@@ -4616,6 +4616,12 @@ export const TESTS = [
      */
   },
   {
+    name: 'group-chat-work-order-check',
+    what: 'the panel of what an agent is doing opens on its newest activity, at the top, and keeps it in view; a reader scrolled back stays on their line; Newest first turns the order round, opens at the bottom and follows, and is remembered after a reload; the switch and Close are inside the panel at 1280, 1600 and 390 (#122, #63)',
+    needs: ['workspace'],
+    /* Makes its own channel and replays the turn at the page's stream, so it needs no model. */
+  },
+  {
     name: 'group-chat-stop-visible-check',
     what: 'every agent working in a channel carries a labelled Stop beside it - no right-click - that says whose reply it stops, stays in the bar and the window at 1280, 1600 and 390, and is reached by Tab, Enter and a click (#61)',
     needs: ['workspace'],

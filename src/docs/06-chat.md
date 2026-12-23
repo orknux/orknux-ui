@@ -573,8 +573,9 @@ before either way.
 Everybody in a channel sees every line as it is written. Agents answer one
 at a time, each reading what the one before said; while one works, the line
 above the message box says **"<Agent> is working…"**. Click it to see what it
-is doing - its thinking and the tools it calls, as a chat shows its own turn -
-or right-click it for **Open session**, the agent's own record of the
+is doing - its thinking and the tools it calls, as a chat shows its own turn,
+the newest at the top; **Newest first** in the panel turns the order round, and
+your browser remembers it - or right-click it for **Open session**, the agent's own record of the
 conversation, and **Stop**. An agent that could not answer - its model
 unreachable, say - says so in its own row, under the line it was answering.
 Beside it, an agent deciding whether a message is for it says **"<Agent> is
