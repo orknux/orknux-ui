@@ -4616,6 +4616,12 @@ export const TESTS = [
      */
   },
   {
+    name: 'group-chat-long-check',
+    what: 'a channel of 600 messages opens on its newest with only the newest drawn; scrolling up draws older ones and leaves the line being read where it is, down to the very first; a message arriving meanwhile moves nothing; a link to an old message draws it, in view and flashed (#136)',
+    needs: ['workspace'],
+    /* Makes its own channel and answers its messages at the page's boundary, so nothing is seeded. No model. */
+  },
+  {
     name: 'group-chat-work-order-check',
     what: 'the panel of what an agent is doing opens on its newest activity, at the top, and keeps it in view; a reader scrolled back stays on their line; Newest first turns the order round, opens at the bottom and follows, and is remembered after a reload; the switch and Close are inside the panel at 1280, 1600 and 390 (#122, #63)',
     needs: ['workspace'],
