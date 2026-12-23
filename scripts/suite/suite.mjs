@@ -4640,6 +4640,12 @@ export const TESTS = [
      */
   },
   {
+    name: 'group-chat-long-check',
+    what: 'a channel of 600 messages opens on its newest with only the newest drawn; scrolling up draws older ones and leaves the line being read where it is, down to the very first; a message arriving meanwhile moves nothing; a link to an old message draws it, in view and flashed (#136)',
+    needs: ['workspace'],
+    /* Makes its own channel and answers its messages at the page's boundary, so nothing is seeded. No model. */
+  },
+  {
     name: 'group-chat-stop-visible-check',
     what: 'every agent working in a channel carries a labelled Stop beside it - no right-click - that says whose reply it stops, stays in the bar and the window at 1280, 1600 and 390, and is reached by Tab, Enter and a click (#61)',
     needs: ['workspace'],
