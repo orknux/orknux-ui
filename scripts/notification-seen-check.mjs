@@ -342,10 +342,11 @@ try {
 
   // Refocusing after a background comment must NOT clear the notification until the delayed refresh renders the comment (#128)
   await bgPage.evaluate(() => { window.__setTestFocus(false); });
-  await mateGql(
-    'mutation ($id: ID!, $c: String!) { commentOnIssue(id: $id, content: $c) { id } }',
+  const afterThird = (await mateGql(
+    'mutation ($id: ID!, $c: String!) { commentOnIssue(id: $id, content: $c) { id comments { id content } } }',
     { id: issue1.id, c: 'third comment while backgrounded' },
-  );
+  )).commentOnIssue;
+  const thirdCommentId = afterThird.comments.find((c) => c.content === 'third comment while backgrounded')?.id;
   const withThirdComment = await countNow();
   record(withThirdComment === 2, `comment posted while issue tab is backgrounded adds an unread notification (got ${withThirdComment})`);
 
@@ -377,6 +378,23 @@ try {
   const afterThirdRendered = await waitForCount(1, 10_000);
   record(afterThirdRendered === 1, `once delayed refresh renders the comment, its notification clears (got ${afterThirdRendered})`);
   await bgPage.unroute('**/graphql');
+
+  // Replacing a comment while backgrounded (same comment count, new comment ID) must render and clear on refocus (#128)
+  await bgPage.evaluate(() => { window.__setTestFocus(false); });
+  await mateGql('mutation ($id: ID!) { removeIssueComment(id: $id) { id } }', { id: thirdCommentId });
+  await mateGql(
+    'mutation ($id: ID!, $c: String!) { commentOnIssue(id: $id, content: $c) { id } }',
+    { id: issue1.id, c: 'replacement comment with same count' },
+  );
+  const withReplacement = await countNow();
+  record(withReplacement === 2, `replacing a comment while backgrounded adds an unread notification (got ${withReplacement})`);
+  await bgPage.evaluate(() => {
+    window.__setTestFocus(true);
+    window.dispatchEvent(new Event('focus'));
+  });
+  await bgPage.getByText('replacement comment with same count').waitFor({ state: 'visible', timeout: 12_000 });
+  const afterReplacementClear = await waitForCount(1, 10_000);
+  record(afterReplacementClear === 1, `refocusing renders the replacement comment and clears its notification (got ${afterReplacementClear})`);
   await bgPage.close();
 
   // Verify the original WORKSPACE was never modified

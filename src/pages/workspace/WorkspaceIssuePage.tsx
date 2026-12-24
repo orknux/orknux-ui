@@ -540,7 +540,9 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
           if (!active || found === null) return;
           setIssue((prev) => {
             if (prev === null) return found;
-            if (prev.comments.length === found.comments.length && prev.status === found.status && prev.title === found.title) return prev;
+            const sameComments = prev.comments.length === found.comments.length
+              && prev.comments.every((c, idx) => c.id === found.comments[idx]?.id && c.editedAt === found.comments[idx]?.editedAt);
+            if (sameComments && prev.status === found.status && prev.title === found.title) return prev;
             return found;
           });
           setRefreshTick((tick) => tick + 1);
