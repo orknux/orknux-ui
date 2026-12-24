@@ -194,6 +194,37 @@ try {
   }, 10_000);
   record(persistedOrder, 'bulk drag insertion order persists after reload');
 
+  // 5b. Same-column drag with multiple cards selected moves only the dragged card to the exact gap.
+  await page.locator(`[data-board-card-select="${destTop}"]`).click();
+  await page.locator(`[data-board-card-select="${openOrder[0]}"]`).click();
+  const dragCard = page.locator(`[data-board-column="IN_PROGRESS"] [data-board-card="${destTop}"]`);
+  const bottomCard = page.locator(`[data-board-column="IN_PROGRESS"] [data-board-card="${destBottom}"]`);
+  const dragBox = await dragCard.boundingBox();
+  const bottomCardBox = await bottomCard.boundingBox();
+  await page.mouse.move(dragBox.x + dragBox.width / 2, dragBox.y + dragBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bottomCardBox.x + bottomCardBox.width / 2, bottomCardBox.y + bottomCardBox.height - 4, { steps: 10 });
+  await page.mouse.up();
+
+  const expectedSameColOrder = [openOrder[0], openOrder[1], destBottom, destTop];
+  const sameColMoved = await until(async () => {
+    const nums = await page.locator('[data-board-column="IN_PROGRESS"] [data-board-card]').evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-board-card')),
+    );
+    return JSON.stringify(nums) === JSON.stringify(expectedSameColOrder);
+  }, 10_000);
+  record(sameColMoved, `same-column drag with multi-selection places dragged card at bottom (${expectedSameColOrder.join(',')})`);
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-board-column="IN_PROGRESS"]', { state: 'visible', timeout: 25_000 });
+  const sameColPersisted = await until(async () => {
+    const nums = await page.locator('[data-board-column="IN_PROGRESS"] [data-board-card]').evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-board-card')),
+    );
+    return JSON.stringify(nums) === JSON.stringify(expectedSameColOrder);
+  }, 10_000);
+  record(sameColPersisted, 'same-column drag order persists after reload');
+
   // 6. Switching boards while a bulk move is in flight must never restore the old board.
   let moveCallCount = 0;
   let delayedDoneResolve;
@@ -230,6 +261,55 @@ try {
   await page.waitForTimeout(500);
   const stayedOnB = (await page.locator('[data-testid="board-title"]').textContent())?.trim() === `${PREFIX} B`;
   record(stayedOnB, 'completing board A bulk move does not overwrite board B');
+  await page.unroute('**/graphql');
+
+  // 7. Switching boards during a delayed fallback reload after all moves fail must not show board A's error on board B.
+  await page.locator(`[data-board-tab="${board.id}"]`).click();
+  await until(
+    async () => (await page.locator('[data-testid="board-title"]').textContent())?.trim() === `${PREFIX}`,
+    5_000,
+  );
+  let fallbackReloadDoneResolve;
+  const fallbackReloadDone = new Promise((resolve) => { fallbackReloadDoneResolve = resolve; });
+  let sawFailure = false;
+  await page.route('**/graphql', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (body.includes('moveIssueOnBoard')) {
+      sawFailure = true;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: null, errors: [{ message: 'Simulated board A bulk move failure' }] }),
+      });
+      return;
+    }
+    if (sawFailure && body.includes('issueBoard(') && body.includes(`"id":"${board.id}"`)) {
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+      fallbackReloadDoneResolve();
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.locator(`[data-board-card-select="${openOrder[0]}"]`).click();
+  await page.locator(`[data-board-card-select="${openOrder[1]}"]`).click();
+  await page.locator('[data-testid="board-bulk-target"]').click();
+  await page.locator('[role="option"]', { hasText: 'Open' }).click();
+  await page.locator('[data-testid="board-bulk-move"]').click();
+
+  await until(async () => sawFailure, 5_000);
+  await page.locator(`[data-board-tab="${boardB.id}"]`).click();
+  const switchedToBAfterFail = await until(
+    async () => (await page.locator('[data-testid="board-title"]').textContent())?.trim() === `${PREFIX} B`,
+    5_000,
+  );
+  record(switchedToBAfterFail, 'switched to board B while failed board A fallback reload is in flight');
+
+  await fallbackReloadDone;
+  await page.waitForTimeout(500);
+  const noLeakedError = (await page.locator('[role="alert"]', { hasText: 'Simulated board A bulk move failure' }).count()) === 0;
+  record(noLeakedError, 'failed board A bulk move does not display its error on board B');
   await page.unroute('**/graphql');
 } catch (cause) {
   record(false, `check failed: ${cause?.message ?? cause}`);

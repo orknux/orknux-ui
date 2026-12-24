@@ -547,6 +547,10 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
     }
   }
 
+  function isBulkDragInto(held: IssueCard | null, targetStatus: string) {
+    return held !== null && selectedSet.size > 1 && selectedSet.has(held.id) && held.status !== targetStatus;
+  }
+
   /**
    * Where in a column a card held at this height would go, counted among the
    * column's other cards, and where its line is drawn: just above the card it
@@ -555,7 +559,8 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
   function slotIn(column: HTMLElement, clientY: number, held: IssueCard | null) {
     const list = column.querySelector<HTMLElement>('[data-board-cards]');
     if (list === null) return null;
-    const excludeNumbers = held !== null && selectedSet.size > 1 && selectedSet.has(held.id)
+    const targetStatus = column.getAttribute('data-board-column') ?? '';
+    const excludeNumbers = isBulkDragInto(held, targetStatus)
       ? new Set(selectedCards.map((one) => String(one.number)))
       : new Set(held === null ? [] : [String(held.number)]);
     const others = [...list.querySelectorAll<HTMLElement>('[data-board-card]')].filter((one) => !excludeNumbers.has(one.getAttribute('data-board-card') ?? ''));
@@ -724,6 +729,8 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
       if (activeBoardIdRef.current !== sourceBoardId) return;
       if (lastDrawn !== null) setDrawn(lastDrawn);
       else await loadBoard(sourceBoardId);
+      // Recheck after awaiting the fallback reload so a failed move's error never leaks onto a newly selected board.
+      if (activeBoardIdRef.current !== sourceBoardId) return;
       if (movedIds.size > 0) {
         setSelectedIds((was) => {
           const next = new Set(was);
@@ -747,7 +754,7 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
 
   function drop(column: HTMLElement, status: string, clientY: number) {
     const card = dragging;
-    const isBulk = card !== null && selectedSet.size > 1 && selectedSet.has(card.id) && card.status !== status;
+    const isBulk = isBulkDragInto(card, status);
     const where = card === null ? null : slotIn(column, clientY, card);
     dragEnded();
     if (card === null) return;
