@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { fetchDirectChats, fetchGroupChats } from '../api/groupChats';
 import { readRelation } from '../api/issues';
 import { fetchNotificationCount, fetchNotifications, NOTIFICATIONS_READ, readNotifications } from '../api/notifications';
 import type { Notification } from '../api/notifications';
 import { timeAgo } from '../api/tools';
 import bellIcon from '../assets/bell.svg';
+import { useLastWorkspaceId } from '../session/lastWorkspace';
+import {
+  countBellNotifications,
+  isDefaultBadgePrefs,
+  NOTIFICATION_BADGE_PREFS_CHANGED,
+  readBadgePrefs,
+} from '../session/notificationBadgePrefs';
 import { FieldHint } from './FieldHint';
 import styles from './NotificationBell.module.css';
 import { t } from '../i18n';
@@ -43,41 +51,61 @@ export const SAYS: Record<Notification['kind'], string> = {
  * and reason about; a minute of staleness on a bell is not something anybody
  * notices, and coming back to the window asks again anyway.
  */
-export function NotificationBell() {
+export function NotificationBell({ username }: { username?: string } = {}) {
   const [waiting, setWaiting] = useState(0);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notification[] | null>(null);
   /** Whether the list could not be read - said as that, never as an empty list. */
   const [failed, setFailed] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const lastWorkspaceId = useLastWorkspaceId();
 
   useEffect(() => {
     let current = true;
-    function ask() {
-      fetchNotificationCount()
-        .then((count) => {
+    async function ask() {
+      const prefs = readBadgePrefs(username);
+      try {
+        if (isDefaultBadgePrefs(prefs)) {
+          const count = await fetchNotificationCount();
           if (current) setWaiting(count);
-        })
+          return;
+        }
+        const [notes, channelUnread] = await Promise.all([
+          prefs.mentions || prefs.issuesAndTasks ? fetchNotifications(50) : Promise.resolve<Notification[]>([]),
+          prefs.anyMessage && lastWorkspaceId
+            ? Promise.all([
+                fetchGroupChats(lastWorkspaceId).catch(() => []),
+                fetchDirectChats(lastWorkspaceId).catch(() => []),
+              ]).then(([groups, directs]) =>
+                groups.reduce((s, c) => s + (c.unreadCount || 0), 0) +
+                directs.reduce((s, c) => s + (c.unreadCount || 0), 0),
+              )
+            : Promise.resolve(0),
+        ]);
+        if (current) setWaiting(countBellNotifications(notes, prefs, channelUnread));
+      } catch {
         // A bell that cannot be counted is a bell that shows nothing, not an
         // error over the page: whatever is wrong, it is not this person's
         // problem to read about here. Nothing, too, rather than the last
         // number - a count kept from before the failure is a count of nothing.
-        .catch(() => {
-          if (current) setWaiting(0);
-        });
+        if (current) setWaiting(0);
+      }
     }
 
-    ask();
-    const timer = window.setInterval(ask, ASK_EVERY_MS);
-    window.addEventListener('focus', ask);
-    window.addEventListener(NOTIFICATIONS_READ, ask);
+    void ask();
+    const timer = window.setInterval(() => void ask(), ASK_EVERY_MS);
+    const onRefresh = () => void ask();
+    window.addEventListener('focus', onRefresh);
+    window.addEventListener(NOTIFICATIONS_READ, onRefresh);
+    window.addEventListener(NOTIFICATION_BADGE_PREFS_CHANGED, onRefresh);
     return () => {
       current = false;
       window.clearInterval(timer);
-      window.removeEventListener('focus', ask);
-      window.removeEventListener(NOTIFICATIONS_READ, ask);
+      window.removeEventListener('focus', onRefresh);
+      window.removeEventListener(NOTIFICATIONS_READ, onRefresh);
+      window.removeEventListener(NOTIFICATION_BADGE_PREFS_CHANGED, onRefresh);
     };
-  }, []);
+  }, [username, lastWorkspaceId]);
 
   /* Clicking anywhere else closes it, which is what a panel like this must do. */
   useEffect(() => {
@@ -112,8 +140,9 @@ export function NotificationBell() {
        * to nothing there and then rather than after the server answers -
        * somebody who has just read them should not watch a number linger.
        */
-      if (waiting > 0) {
-        setWaiting(0);
+      const prefs = readBadgePrefs(username);
+      if (found.some((item) => item.unread)) {
+        if (!prefs.anyMessage) setWaiting(0);
         await readNotifications();
       }
     } catch {
@@ -138,7 +167,7 @@ export function NotificationBell() {
         title={t('What has happened that concerns you')}
       >
         <img src={bellIcon} alt="" width={16} height={16} />
-        {waiting > 0 && <span className={styles.count}>{waiting > 9 ? '9+' : waiting}</span>}
+        {waiting > 0 && <span className={styles.count} data-testid="notification-bell-count">{waiting > 9 ? '9+' : waiting}</span>}
       </button>
 
       {open && (

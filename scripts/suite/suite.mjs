@@ -4450,6 +4450,12 @@ export const TESTS = [
     // Answers the page's own query for the news itself; writes nothing.
   },
   {
+    name: 'chat-notifications-badge-check',
+    what: "the Chat/Channels Notifications tab shows the unread count badge matching the bell, and Preferences -> Count in unread badge controls whether mentions, all channel messages, and issues/tasks count toward the badges",
+    needs: ['workspace'],
+    // Requires ORKNUX_DISPOSABLE_DB=1: creates two disposable users in a disposable workspace; disarms accounts and deletes channel/workspace/role in finally; user rows removed on disposable DB teardown.
+  },
+  {
     name: 'agent-skill-states-check',
     what: 'a skill is Hidden, Offered or Always on an agent, one row each, and the form sends the exceptions',
     needs: ['workspace'],
