@@ -196,6 +196,34 @@
   align-items: flex-start;
 }
 
+.columnsHiddenBar {
+  scrollbar-width: none;
+}
+
+.columnsHiddenBar::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * Always-visible synchronized horizontal scrollbar pinned to the bottom of the viewport
+ * whenever the board overflows horizontally (#132).
+ */
+.hScrollSticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: var(--space-4) 0;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+}
+
+.hScrollSpacer {
+  height: 1px;
+  pointer-events: none;
+}
+
 .column {
   display: flex;
   flex: 0 0 280px;
