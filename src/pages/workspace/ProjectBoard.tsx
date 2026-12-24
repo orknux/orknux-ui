@@ -199,6 +199,8 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
   const [bulkMoving, setBulkMoving] = useState(false);
   const [bulkTarget, setBulkTarget] = useState<string>('');
   const lastSelected = useRef<{ status: string; id: string } | null>(null);
+  const activeBoardIdRef = useRef<string | null>(chosen);
+  activeBoardIdRef.current = chosen;
   /** Where the dragged card will go: the column, the place among its other cards, and the line's height in the card list. */
   const [slot, setSlot] = useState<{ status: string; index: number; top: number } | null>(null);
   /** Where the dragged column will go: the gap between columns it is over (0 is before the first), and the line's left edge. */
@@ -343,9 +345,11 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
     setError(null);
     try {
       const next = await fetchIssueBoard(id);
+      if (activeBoardIdRef.current !== id) return null;
       setDrawn(next);
       return next;
     } catch (cause) {
+      if (activeBoardIdRef.current !== id) return null;
       setDrawn(null);
       setError(cause instanceof Error ? cause.message : t('The board could not be read.'));
       return null;
@@ -551,7 +555,10 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
   function slotIn(column: HTMLElement, clientY: number, held: IssueCard | null) {
     const list = column.querySelector<HTMLElement>('[data-board-cards]');
     if (list === null) return null;
-    const others = [...list.querySelectorAll<HTMLElement>('[data-board-card]')].filter((one) => one.getAttribute('data-board-card') !== String(held?.number));
+    const excludeNumbers = held !== null && selectedSet.size > 1 && selectedSet.has(held.id)
+      ? new Set(selectedCards.map((one) => String(one.number)))
+      : new Set(held === null ? [] : [String(held.number)]);
+    const others = [...list.querySelectorAll<HTMLElement>('[data-board-card]')].filter((one) => !excludeNumbers.has(one.getAttribute('data-board-card') ?? ''));
     const index = others.filter((one) => { const box = one.getBoundingClientRect(); return clientY > box.top + box.height / 2; }).length;
     const gap = parseFloat(getComputedStyle(list).rowGap) || 0;
     const listTop = list.getBoundingClientRect().top;
@@ -671,31 +678,52 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
     lastSelected.current = null;
   }
 
-  async function moveSelectedTo(targetStatus: string) {
+  async function moveSelectedTo(targetStatus: string, insertIndex?: number) {
     if (drawn === null || bulkMoving) return;
+    const sourceBoardId = drawn.board.id;
     const targetColumn = drawn.columns.find((column) => column.status === targetStatus);
     if (targetColumn === undefined) return;
-    const toMove = selectedCards.filter((card) => card.status !== targetStatus);
+    const toMove = insertIndex !== undefined
+      ? selectedCards
+      : selectedCards.filter((card) => card.status !== targetStatus);
     if (toMove.length === 0) {
       clearSelection();
       return;
     }
+    const others = targetColumn.issues.filter((one) => !selectedSet.has(one.id));
+    const at = insertIndex === undefined ? null : Math.max(0, Math.min(insertIndex, others.length));
+    const nextCard = at === null ? undefined : others[at];
+    const prevCard = at === null ? undefined : others[at - 1];
+
     setBulkMoving(true);
     setError(null);
     const movedIds = new Set<string>();
     let lastDrawn: IssueBoardDrawn | null = null;
     let firstError: string | null = null;
+    let anchorAfterId: string | undefined;
     try {
       for (const card of toMove) {
         try {
-          lastDrawn = await moveIssueOnBoard(drawn.board.id, card.id, { status: targetStatus });
+          const place = at === null
+            ? { status: targetStatus }
+            : anchorAfterId !== undefined
+              ? { status: card.status !== targetStatus ? targetStatus : undefined, afterIssueId: anchorAfterId }
+              : {
+                  status: card.status !== targetStatus ? targetStatus : undefined,
+                  beforeIssueId: nextCard?.id,
+                  afterIssueId: nextCard === undefined ? prevCard?.id : undefined,
+                };
+          lastDrawn = await moveIssueOnBoard(sourceBoardId, card.id, place);
           movedIds.add(card.id);
+          anchorAfterId = card.id;
         } catch (cause) {
           if (firstError === null) firstError = cause instanceof Error ? cause.message : t('The issue could not be moved.');
         }
       }
+      // If the user switched to another board while mutations were in flight, never overwrite the new board's state.
+      if (activeBoardIdRef.current !== sourceBoardId) return;
       if (lastDrawn !== null) setDrawn(lastDrawn);
-      else await loadBoard(drawn.board.id);
+      else await loadBoard(sourceBoardId);
       if (movedIds.size > 0) {
         setSelectedIds((was) => {
           const next = new Set(was);
@@ -724,7 +752,7 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
     dragEnded();
     if (card === null) return;
     if (isBulk) {
-      void moveSelectedTo(status);
+      void moveSelectedTo(status, where?.index);
       return;
     }
     if (where === null) return;

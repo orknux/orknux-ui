@@ -29,12 +29,12 @@ async function until(what, ms = 10_000) {
 }
 
 const createdIssueIds = [];
-let createdBoardId = null;
+const createdBoardIds = [];
 const cleanupErrors = [];
 
 try {
   // Create 4 issues in OPEN so we can test checkbox bulk move, Select all + context menu bulk move,
-  // and Shift+click range + Escape.
+  // Shift+click range + Escape, bulk drag-and-drop placement, and board-switch race guard.
   const issues = [];
   for (let i = 1; i <= 4; i += 1) {
     const made = (
@@ -53,7 +53,15 @@ try {
       { w: WORKSPACE, n: PREFIX, q: `title ~ "${PREFIX}"` },
     )
   ).createIssueBoard;
-  createdBoardId = board.id;
+  createdBoardIds.push(board.id);
+
+  const boardB = (
+    await graphql(
+      'mutation ($w: ID!, $n: String!, $q: String!) { createIssueBoard(workspaceId: $w, name: $n, query: $q) { id } }',
+      { w: WORKSPACE, n: `${PREFIX} B`, q: `title ~ "${PREFIX}-none"` },
+    )
+  ).createIssueBoard;
+  createdBoardIds.push(boardB.id);
 
   await page.goto(`${BASE}/workspace/${WORKSPACE}/issues/boards?board=${encodeURIComponent(board.id)}`, {
     waitUntil: 'domcontentloaded',
@@ -134,12 +142,101 @@ try {
     5_000,
   );
   record(clearedByEscape, 'Escape clears the multi-selection');
+
+  // 5. Bulk drag-and-drop between two existing destination cards preserves order and placement across reload.
+  // First move two cards back to OPEN so IN_PROGRESS has 2 destination cards [destTop, destBottom]
+  // and OPEN has 2 cards [drag1, drag2].
+  const inProgNums = await page.locator('[data-board-column="IN_PROGRESS"] [data-board-card]').evaluateAll((els) =>
+    els.map((el) => el.getAttribute('data-board-card')),
+  );
+  const [destTop, destBottom, drag1, drag2] = inProgNums;
+  await page.locator(`[data-board-card-select="${drag1}"]`).click();
+  await page.locator(`[data-board-card-select="${drag2}"]`).click();
+  await page.locator('[data-testid="board-bulk-target"]').click();
+  await page.locator('[role="option"]', { hasText: 'Open' }).click();
+  await page.locator('[data-testid="board-bulk-move"]').click();
+  await until(async () => (await page.locator('[data-board-column="OPEN"] [data-board-card]').count()) === 2, 10_000);
+
+  const openOrder = await page.locator('[data-board-column="OPEN"] [data-board-card]').evaluateAll((els) =>
+    els.map((el) => el.getAttribute('data-board-card')),
+  );
+  await page.locator(`[data-board-card-select="${openOrder[0]}"]`).click();
+  await page.locator(`[data-board-card-select="${openOrder[1]}"]`).click();
+
+  // Drag openOrder[0] (carrying both selected cards) into the gap between destTop and destBottom in IN_PROGRESS.
+  const sourceCard = page.locator(`[data-board-card="${openOrder[0]}"]`);
+  const topBox = await page.locator(`[data-board-card="${destTop}"]`).boundingBox();
+  const bottomBox = await page.locator(`[data-board-card="${destBottom}"]`).boundingBox();
+  const srcBox = await sourceCard.boundingBox();
+  const targetX = topBox.x + topBox.width / 2;
+  const targetY = (topBox.y + topBox.height + bottomBox.y) / 2;
+  await page.mouse.move(srcBox.x + srcBox.width / 2, srcBox.y + srcBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(targetX, targetY, { steps: 10 });
+  await page.mouse.up();
+
+  const expectedOrder = [destTop, openOrder[0], openOrder[1], destBottom];
+  const draggedBetween = await until(async () => {
+    const nums = await page.locator('[data-board-column="IN_PROGRESS"] [data-board-card]').evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-board-card')),
+    );
+    return JSON.stringify(nums) === JSON.stringify(expectedOrder);
+  }, 10_000);
+  record(draggedBetween, `bulk drag drops 2 selected cards between destination cards in order (${expectedOrder.join(',')})`);
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-board-column="IN_PROGRESS"]', { state: 'visible', timeout: 25_000 });
+  const persistedOrder = await until(async () => {
+    const nums = await page.locator('[data-board-column="IN_PROGRESS"] [data-board-card]').evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-board-card')),
+    );
+    return JSON.stringify(nums) === JSON.stringify(expectedOrder);
+  }, 10_000);
+  record(persistedOrder, 'bulk drag insertion order persists after reload');
+
+  // 6. Switching boards while a bulk move is in flight must never restore the old board.
+  let moveCallCount = 0;
+  let delayedDoneResolve;
+  const delayedDone = new Promise((resolve) => { delayedDoneResolve = resolve; });
+  await page.route('**/graphql', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (body.includes('moveIssueOnBoard')) {
+      moveCallCount += 1;
+      if (moveCallCount === 2) {
+        await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+        delayedDoneResolve();
+        return;
+      }
+    }
+    await route.continue();
+  });
+
+  await page.locator(`[data-board-card-select="${destTop}"]`).click();
+  await page.locator(`[data-board-card-select="${destBottom}"]`).click();
+  await page.locator('[data-testid="board-bulk-target"]').click();
+  await page.locator('[role="option"]', { hasText: 'Open' }).click();
+  await page.locator('[data-testid="board-bulk-move"]').click();
+
+  // Immediately switch to board B while board A's second moveIssueOnBoard is delayed
+  await page.locator(`[data-board-tab="${boardB.id}"]`).click();
+  const switchedToB = await until(
+    async () => (await page.locator('[data-testid="board-title"]').textContent())?.trim() === `${PREFIX} B`,
+    5_000,
+  );
+  record(switchedToB, 'switched to board B while board A bulk move is in flight');
+
+  await delayedDone;
+  await page.waitForTimeout(500);
+  const stayedOnB = (await page.locator('[data-testid="board-title"]').textContent())?.trim() === `${PREFIX} B`;
+  record(stayedOnB, 'completing board A bulk move does not overwrite board B');
+  await page.unroute('**/graphql');
 } catch (cause) {
   record(false, `check failed: ${cause?.message ?? cause}`);
 } finally {
-  if (createdBoardId !== null) {
-    await graphql('mutation ($id: ID!) { deleteIssueBoard(id: $id) }', { id: createdBoardId }).catch((e) =>
-      cleanupErrors.push(`deleteIssueBoard: ${e?.message ?? e}`),
+  for (const bid of createdBoardIds) {
+    await graphql('mutation ($id: ID!) { deleteIssueBoard(id: $id) }', { id: bid }).catch((e) =>
+      cleanupErrors.push(`deleteIssueBoard(${bid}): ${e?.message ?? e}`),
     );
   }
   for (const id of createdIssueIds) {
