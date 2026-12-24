@@ -4426,6 +4426,12 @@ export const TESTS = [
     /* Makes its own channel and, for the direct half, a second person; no model. */
   },
   {
+    name: 'group-chat-bubble-link-check',
+    what: "a long link in one's own channel message breaks inside its bubble, beside an open thread panel and on a phone; a link on the blue bubble is readable and underlined; the hover row under one's own message draws over no \"N replies\" link; somebody else's line and the thread panel's own words wrap inside the channel; a direct conversation's bubble the same",
+    needs: ['workspace'],
+    // Requires ORKNUX_DISPOSABLE_DB=1: creates a disposable workspace, channel, direct conversation and second user; deletes the workspace/channel/role and disarms the user in finally, while disposable DB teardown removes the user row. No model.
+  },
+  {
     name: 'group-chat-thread-mention-check',
     what: "a thread's box names people as the channel's does: @ offers the members and @all, Enter, Tab or a click puts the name in, Escape shuts only the menu, and a name typed is tinted in the box - at 1280 and on a phone",
     needs: ['workspace'],
