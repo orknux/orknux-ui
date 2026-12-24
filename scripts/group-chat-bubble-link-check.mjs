@@ -27,6 +27,13 @@
  */
 import { BASE, USER, open, record, finish, shot } from "./suite/harness.mjs";
 
+if (process.env.CI !== "true" && process.env.ORKNUX_DISPOSABLE_DB !== "1") {
+  console.error(
+    "Refusing to run against a persistent installation: this check creates a disposable user account (and Orknux has no deleteUser mutation). Re-run with ORKNUX_DISPOSABLE_DB=1 (or CI=true) against a disposable database.",
+  );
+  process.exit(1);
+}
+
 // Nothing of the shared fixture is touched: this run makes its own workspace, its own
 // role for it, and one person of its own - the harness's own account is the other author.
 const stamp = Date.now();
@@ -224,10 +231,11 @@ async function cleanUp() {
       { id: made.mateId, p: `zz-${crypto.randomUUID()}` },
     ).catch((cause) => cleanupErrors.push(cause?.message ?? String(cause)));
   }
-  for (const id of [made.channelId, made.directId]) {
-    if (id === null) continue;
+  if (made.channelId !== null) {
     try {
-      await graphql("mutation ($id: ID!) { deleteGroupChat(id: $id) }", { id });
+      await graphql("mutation ($id: ID!) { deleteGroupChat(id: $id) }", {
+        id: made.channelId,
+      });
     } catch (cause) {
       cleanupErrors.push(cause?.message ?? String(cause));
     }
@@ -241,6 +249,13 @@ async function cleanUp() {
       cleanupErrors.push(cause?.message ?? String(cause));
     }
   }
+  // The harness account held the run's role only for the run: restore its roles BEFORE deleting the role.
+  if (made.userRolesBefore !== null) {
+    await graphql(
+      "mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }",
+      { id: made.userId, input: { roleIds: made.userRolesBefore } },
+    ).catch((cause) => cleanupErrors.push(cause?.message ?? String(cause)));
+  }
   if (made.roleId !== null) {
     try {
       await graphql("mutation ($id: ID!) { deleteRole(id: $id) }", {
@@ -251,13 +266,6 @@ async function cleanUp() {
       if (!/not found|no such|does not exist/i.test(why))
         cleanupErrors.push(why);
     }
-  }
-  // The harness account held the run's role only for the run: back to what it held.
-  if (made.userRolesBefore !== null) {
-    await graphql(
-      "mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }",
-      { id: made.userId, input: { roleIds: made.userRolesBefore } },
-    ).catch((cause) => cleanupErrors.push(cause?.message ?? String(cause)));
   }
 }
 
@@ -360,6 +368,9 @@ const run = async () => {
       await say(b.graphql, made.channelId, `mine says the same: ${LONG_LINK}`)
     ).sendGroupChatMessage.index;
 
+    await page.goto(`${BASE}/workspace/${made.wsId}/issues`, {
+      waitUntil: "networkidle",
+    });
     await page.goto(`${BASE}/chat/group/${made.channelId}`, {
       waitUntil: "domcontentloaded",
     });
@@ -606,6 +617,9 @@ const run = async () => {
       });
     }
 
+    await page.goto(`${BASE}/workspace/${made.wsId}/issues`, {
+      waitUntil: "networkidle",
+    });
     await page.goto(`${BASE}/chat/group/${made.channelId}`, {
       waitUntil: "domcontentloaded",
     });
@@ -650,13 +664,14 @@ const run = async () => {
     }
   } catch (cause) {
     // finish() ends the process from the finally below, so a throw would otherwise go unsaid and count as a pass.
-    record(false, `check failed: ${cause?.message ?? cause}`);
+    const dbg = await page.evaluate(() => ({ url: location.href, body: (document.body.innerText ?? '').slice(0, 200) })).catch(() => ({}));
+    record(false, `check failed (${JSON.stringify(dbg)}): ${cause?.message ?? cause}`);
   } finally {
     await cleanUp();
     await b?.context.close().catch(() => undefined);
     record(
       cleanupErrors.length === 0,
-      `cleanup deleted the run's workspace, conversations and role, and nothing else (${cleanupErrors.length} errors)`,
+      `cleanup disarmed the temporary account, restored harness roles, and deleted the run's workspace, channel and role (${cleanupErrors.length} errors${cleanupErrors.length > 0 ? `: ${cleanupErrors.join("; ")}` : ""}; direct chat cascades with workspace, user row removed on disposable DB teardown)`,
     );
   }
 };

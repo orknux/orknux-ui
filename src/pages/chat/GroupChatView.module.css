@@ -1089,6 +1089,8 @@
  */
 .markdownText {
   white-space: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /*
