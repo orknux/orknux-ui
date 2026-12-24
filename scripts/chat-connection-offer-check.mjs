@@ -179,6 +179,14 @@ try {
     'with how to get the credential',
   );
 
+  const boxed = await card.locator('[data-connection-offer-form] input[id], [data-connection-offer-form] select').evaluateAll((all) =>
+    all.filter((one) => one.type !== 'checkbox').map((one) => {
+      const drawn = (node) => parseFloat(getComputedStyle(node).borderTopWidth) > 0 && node.getBoundingClientRect().height >= 30;
+      return [one.id, drawn(one) || drawn(one.parentElement)];
+    }),
+  );
+  record(boxed.length >= 4 && boxed.every(([, box]) => box), `every field is drawn as a box to type in (${boxed.filter(([, box]) => !box).map(([id]) => id).join(', ') || 'all'})`);
+
   const create = card.locator('[data-connection-offer-create]');
   record(await create.isDisabled().catch(() => false), 'Create waits for the credential');
 
@@ -224,7 +232,7 @@ try {
   const ankiCard = page.locator('[data-connection-offer]');
   const field = ankiCard.locator('[data-plugin-field="profile"] input');
   await field.waitFor({ timeout: 20_000 }).catch(() => undefined);
-  record(/AnkiConnect connection/.test(await ankiCard.locator('[data-connection-offer-why]').innerText().catch(() => '')), 'a plugin\'s kind is called what the plugin calls it');
+  record(/a connection \(AnkiConnect\)/.test(await ankiCard.locator('[data-connection-offer-why]').innerText().catch(() => '')), 'a plugin\'s kind is called what the plugin calls it');
   record((await field.inputValue({ timeout: 2_000 }).catch(() => '')) === 'Home', 'its own field is there, filled in with the proposal');
   const ankiCreate = ankiCard.locator('[data-connection-offer-create]');
   record(!(await ankiCreate.isDisabled({ timeout: 2_000 }).catch(() => true)), 'and it has an address of its own, so none has to be typed');

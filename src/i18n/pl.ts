@@ -50,7 +50,7 @@ export const PL: Record<string, string> = {
   "agent to ask": "agent, którego może pytać",
   // An agent's offer of a connection, filled in on a card in the chat.
   "The agent": "Agent",
-  "{agent} offers to set up a {type} connection: {why}": "{agent} proponuje skonfigurowanie połączenia {type}: {why}",
+  "{agent} offers to set up a connection ({type}): {why}": "{agent} proponuje skonfigurowanie połączenia ({type}): {why}",
   "No loaded plugin has the connection type {type} any more, so this one cannot be created.": "Żadna załadowana wtyczka nie ma już typu połączenia {type}, więc tego połączenia nie można utworzyć.",
   "Stored encrypted, and never shown to the agent.": "Przechowywane zaszyfrowane i nigdy nie pokazywane agentowi.",
   "You may not add connections to this workspace, so you cannot create this one here.": "Nie możesz dodawać połączeń w tym obszarze roboczym, więc nie utworzysz tutaj tego połączenia.",

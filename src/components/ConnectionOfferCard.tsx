@@ -33,6 +33,7 @@ import { ConnectionGuide } from './ConnectionGuide';
 import { Markdown } from './Markdown';
 import { PluginFieldsEditor, pluginFieldValues } from './PluginFieldsEditor';
 import own from './ConnectionOfferCard.module.css';
+import { Select } from './Select';
 import { SecretField, secretOptions, useSecretField } from './SecretField';
 import type { SecretFieldHandle, SecretSource } from './SecretField';
 import { useInterruptible } from './useInterruptible';
@@ -296,7 +297,7 @@ export function ConnectionOfferCard({ request, offer, onAnswered }: ConnectionOf
     >
       <span className={styles.badge}>{t('Connection')}</span>
       <p className={styles.question} data-connection-offer-why="">
-        {tf('{agent} offers to set up a {type} connection: {why}', { agent, type: kindName, why: offer.why })}
+        {tf('{agent} offers to set up a connection ({type}): {why}', { agent, type: kindName, why: offer.why })}
       </p>
       {!open ? (
         <p className={styles.outcome} data-interaction-outcome="">
@@ -334,114 +335,132 @@ export function ConnectionOfferCard({ request, offer, onAnswered }: ConnectionOf
           <div className={own.grid}>
             <div className={dialog.field}>
               <label className={dialog.label} htmlFor={`offer-${request.id}-name`}>{t('Name')}</label>
-              <input
-                id={`offer-${request.id}-name`}
-                className={dialog.input}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                data-connection-offer-name=""
-              />
+              <div className={dialog.inputWrapper}>
+                <input
+                  id={`offer-${request.id}-name`}
+                  className={dialog.input}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  data-connection-offer-name=""
+                />
+              </div>
             </div>
             {(http || mailServer) && (
               <div className={dialog.field}>
                 <label className={dialog.label} htmlFor={`offer-${request.id}-url`}>{http ? t('URL') : t('Host')}</label>
-                <input
-                  id={`offer-${request.id}-url`}
-                  className={dialog.input}
-                  value={url}
-                  placeholder={pluginKind?.defaultUrl ?? pluginKind?.urlPlaceholder ?? undefined}
-                  onChange={(event) => setUrl(event.target.value)}
-                  data-connection-offer-url=""
-                />
+                <div className={dialog.inputWrapper}>
+                  <input
+                    id={`offer-${request.id}-url`}
+                    className={dialog.input}
+                    value={url}
+                    placeholder={pluginKind?.defaultUrl ?? pluginKind?.urlPlaceholder ?? undefined}
+                    onChange={(event) => setUrl(event.target.value)}
+                    data-connection-offer-url=""
+                  />
+                </div>
               </div>
             )}
             <div className={`${dialog.field} ${own.wide}`}>
               <label className={dialog.label} htmlFor={`offer-${request.id}-description`}>{t('Description')}</label>
-              <input
-                id={`offer-${request.id}-description`}
-                className={dialog.input}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-              />
+              <div className={dialog.inputWrapper}>
+                <input
+                  id={`offer-${request.id}-description`}
+                  className={dialog.input}
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                />
+              </div>
             </div>
             {http && (
               <div className={dialog.field}>
                 <label className={dialog.label} htmlFor={`offer-${request.id}-auth`}>{t('Authentication')}</label>
-                <select
-                  id={`offer-${request.id}-auth`}
-                  className={dialog.select}
-                  value={authType}
-                  onChange={(event) => setAuthType(event.target.value as AuthType)}
-                  data-connection-offer-auth=""
-                >
-                  {AUTH_TYPES.map((one) => (
-                    <option key={one} value={one}>{authTypeLabel(one)}</option>
-                  ))}
-                </select>
+                <div className={dialog.inputWrapper}>
+                  <Select
+                    id={`offer-${request.id}-auth`}
+                    className={`${dialog.input} ${dialog.select}`}
+                    value={authType}
+                    onChange={(next) => setAuthType(next as AuthType)}
+                    data-connection-offer-auth=""
+                  >
+                    {AUTH_TYPES.map((one) => (
+                      <option key={one} value={one}>{authTypeLabel(one)}</option>
+                    ))}
+                  </Select>
+                </div>
               </div>
             )}
             {mailServer && (
               <>
                 <div className={dialog.field}>
                   <label className={dialog.label} htmlFor={`offer-${request.id}-security`}>{t('Security')}</label>
-                  <select
-                    id={`offer-${request.id}-security`}
-                    className={dialog.select}
-                    value={security}
-                    onChange={(event) => {
-                      const next = event.target.value as MailSecurity;
-                      if (port === String(defaultPort(type, security))) setPort(String(defaultPort(type, next)));
-                      setSecurity(next);
-                    }}
-                  >
-                    {SECURITIES.map((one) => (
-                      <option key={one} value={one}>{one === 'NONE' ? t('None') : one === 'TLS' ? t('TLS (implicit)') : one}</option>
-                    ))}
-                  </select>
+                  <div className={dialog.inputWrapper}>
+                    <Select
+                      id={`offer-${request.id}-security`}
+                      className={`${dialog.input} ${dialog.select}`}
+                      value={security}
+                      onChange={(chosen) => {
+                        const next = chosen as MailSecurity;
+                        if (port === String(defaultPort(type, security))) setPort(String(defaultPort(type, next)));
+                        setSecurity(next);
+                      }}
+                    >
+                      {SECURITIES.map((one) => (
+                        <option key={one} value={one}>{one === 'NONE' ? t('None') : one === 'TLS' ? t('TLS (implicit)') : one}</option>
+                      ))}
+                    </Select>
+                  </div>
                 </div>
                 <div className={dialog.field}>
                   <label className={dialog.label} htmlFor={`offer-${request.id}-port`}>{t('Port')}</label>
-                  <input
-                    id={`offer-${request.id}-port`}
-                    className={dialog.input}
-                    inputMode="numeric"
-                    value={port}
-                    onChange={(event) => setPort(event.target.value.replace(/[^0-9]/g, ''))}
-                  />
+                  <div className={dialog.inputWrapper}>
+                    <input
+                      id={`offer-${request.id}-port`}
+                      className={dialog.input}
+                      inputMode="numeric"
+                      value={port}
+                      onChange={(event) => setPort(event.target.value.replace(/[^0-9]/g, ''))}
+                    />
+                  </div>
                 </div>
                 <div className={dialog.field}>
                   <label className={dialog.label} htmlFor={`offer-${request.id}-username`}>
                     {type === 'SMPP' ? t('System ID') : t('Username')}
                   </label>
-                  <input
-                    id={`offer-${request.id}-username`}
-                    className={dialog.input}
-                    value={username}
-                    onChange={(event) => setUsername(event.target.value)}
-                  />
+                  <div className={dialog.inputWrapper}>
+                    <input
+                      id={`offer-${request.id}-username`}
+                      className={dialog.input}
+                      value={username}
+                      onChange={(event) => setUsername(event.target.value)}
+                    />
+                  </div>
                 </div>
                 {type === 'IMAP' ? (
                   <div className={dialog.field}>
                     <label className={dialog.label} htmlFor={`offer-${request.id}-folder`}>{t('Folder')}</label>
-                    <input
-                      id={`offer-${request.id}-folder`}
-                      className={dialog.input}
-                      value={folder}
-                      placeholder="INBOX"
-                      onChange={(event) => setFolder(event.target.value)}
-                    />
+                    <div className={dialog.inputWrapper}>
+                      <input
+                        id={`offer-${request.id}-folder`}
+                        className={dialog.input}
+                        value={folder}
+                        placeholder="INBOX"
+                        onChange={(event) => setFolder(event.target.value)}
+                      />
+                    </div>
                   </div>
                 ) : (
                   <div className={dialog.field}>
                     <label className={dialog.label} htmlFor={`offer-${request.id}-from`}>
                       {type === 'SMPP' ? t('Sender') : t('From')}
                     </label>
-                    <input
-                      id={`offer-${request.id}-from`}
-                      className={dialog.input}
-                      value={from}
-                      onChange={(event) => setFrom(event.target.value)}
-                    />
+                    <div className={dialog.inputWrapper}>
+                      <input
+                        id={`offer-${request.id}-from`}
+                        className={dialog.input}
+                        value={from}
+                        onChange={(event) => setFrom(event.target.value)}
+                      />
+                    </div>
                   </div>
                 )}
               </>
@@ -451,23 +470,27 @@ export function ConnectionOfferCard({ request, offer, onAnswered }: ConnectionOf
                 <label className={dialog.label} htmlFor={`offer-${request.id}-client`}>
                   {type === 'TEAMS' ? t("Bot's app ID") : t('Client ID')}
                 </label>
-                <input
-                  id={`offer-${request.id}-client`}
-                  className={dialog.input}
-                  value={clientId}
-                  onChange={(event) => setClientId(event.target.value)}
-                />
+                <div className={dialog.inputWrapper}>
+                  <input
+                    id={`offer-${request.id}-client`}
+                    className={dialog.input}
+                    value={clientId}
+                    onChange={(event) => setClientId(event.target.value)}
+                  />
+                </div>
               </div>
             )}
             {type === 'TEAMS' && (
               <div className={dialog.field}>
                 <label className={dialog.label} htmlFor={`offer-${request.id}-tenant`}>{t('Tenant ID')}</label>
-                <input
-                  id={`offer-${request.id}-tenant`}
-                  className={dialog.input}
-                  value={tenantId}
-                  onChange={(event) => setTenantId(event.target.value)}
-                />
+                <div className={dialog.inputWrapper}>
+                  <input
+                    id={`offer-${request.id}-tenant`}
+                    className={dialog.input}
+                    value={tenantId}
+                    onChange={(event) => setTenantId(event.target.value)}
+                  />
+                </div>
               </div>
             )}
           </div>
