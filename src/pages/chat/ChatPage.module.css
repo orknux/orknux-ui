@@ -1139,9 +1139,14 @@
   min-width: 0;
 }
 
+/*
+ * A long link in one's own words breaks inside the bubble, as a long word does (#105):
+ * the bubble is the thing that must not be run past, whatever the words in it are.
+ */
 .userBubble {
   max-width: 70%;
   padding: var(--space-12) var(--space-16);
+  overflow-wrap: anywhere;
   /* The person's accent, a shade down: at full strength it outshone the answers it was asking for. */
   background:
     linear-gradient(rgb(0 0 0 / 30%), rgb(0 0 0 / 30%)),
