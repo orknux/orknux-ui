@@ -695,7 +695,7 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
       clearSelection();
       return;
     }
-    const others = targetColumn.issues.filter((one) => !selectedSet.has(one.id));
+    const others = targetColumn.issues.filter((one) => matches(one) && !selectedSet.has(one.id));
     const at = insertIndex === undefined ? null : Math.max(0, Math.min(insertIndex, others.length));
     const nextCard = at === null ? undefined : others[at];
     const prevCard = at === null ? undefined : others[at - 1];

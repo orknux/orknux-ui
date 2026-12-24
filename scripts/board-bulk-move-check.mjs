@@ -225,6 +225,69 @@ try {
   }, 10_000);
   record(sameColPersisted, 'same-column drag order persists after reload');
 
+  // 5c. Filtered-board bulk drag resolves its insertion anchor from visible unselected cards, not hidden ones.
+  const byNumber = new Map(issues.map((one) => [String(one.number), one]));
+  await graphql('mutation ($b: ID!, $i: ID!, $s: String) { moveIssueOnBoard(boardId: $b, issueId: $i, status: $s) { board { id } } }', {
+    b: board.id, i: byNumber.get(openOrder[0]).id, s: 'OPEN',
+  });
+  await graphql('mutation ($b: ID!, $i: ID!, $s: String) { moveIssueOnBoard(boardId: $b, issueId: $i, status: $s) { board { id } } }', {
+    b: board.id, i: byNumber.get(openOrder[1]).id, s: 'OPEN',
+  });
+  const hiddenIssue = (
+    await graphql(
+      'mutation ($input: IssueInput!) { createIssue(input: $input) { id number status } }',
+      { input: { workspaceId: WORKSPACE, title: `${PREFIX} HIDDEN`, status: 'IN_PROGRESS' } },
+    )
+  ).createIssue;
+  createdIssueIds.push(hiddenIssue.id);
+  await graphql(
+    'mutation ($b: ID!, $i: ID!, $before: ID) { moveIssueOnBoard(boardId: $b, issueId: $i, beforeIssueId: $before) { board { id } } }',
+    { b: board.id, i: hiddenIssue.id, before: byNumber.get(destBottom).id },
+  );
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-board-column="IN_PROGRESS"]', { state: 'visible', timeout: 25_000 });
+  await page.locator('[data-testid="board-search"]').fill('item');
+  const filteredReady = await until(async () => {
+    const inProg = await page.locator('[data-board-column="IN_PROGRESS"] [data-board-card]').evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-board-card')),
+    );
+    const openVis = await page.locator('[data-board-column="OPEN"] [data-board-card]').evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-board-card')),
+    );
+    return JSON.stringify(inProg) === JSON.stringify([destBottom, destTop]) && openVis.length === 2;
+  }, 10_000);
+  record(filteredReady, 'board search filter hides non-matching top card in destination column');
+
+  const openFilteredOrder = await page.locator('[data-board-column="OPEN"] [data-board-card]').evaluateAll((els) =>
+    els.map((el) => el.getAttribute('data-board-card')),
+  );
+  await page.locator(`[data-board-card-select="${openFilteredOrder[0]}"]`).click();
+  await page.locator(`[data-board-card-select="${openFilteredOrder[1]}"]`).click();
+  const filtTopBox = await page.locator(`[data-board-column="IN_PROGRESS"] [data-board-card="${destBottom}"]`).boundingBox();
+  const filtBotBox = await page.locator(`[data-board-column="IN_PROGRESS"] [data-board-card="${destTop}"]`).boundingBox();
+  const filtSrcBox = await page.locator(`[data-board-column="OPEN"] [data-board-card="${openFilteredOrder[0]}"]`).boundingBox();
+  await page.mouse.move(filtSrcBox.x + filtSrcBox.width / 2, filtSrcBox.y + filtSrcBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(filtTopBox.x + filtTopBox.width / 2, (filtTopBox.y + filtTopBox.height + filtBotBox.y) / 2, { steps: 10 });
+  await page.mouse.up();
+
+  await until(async () => (await page.locator('[data-board-column="OPEN"] [data-board-card]').count()) === 0, 10_000);
+  await page.locator('[data-testid="board-search"]').fill('');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-board-column="IN_PROGRESS"]', { state: 'visible', timeout: 25_000 });
+  const expectedFilteredFull = [String(hiddenIssue.number), destBottom, openFilteredOrder[0], openFilteredOrder[1], destTop];
+  const filteredPlacementPersisted = await until(async () => {
+    const nums = await page.locator('[data-board-column="IN_PROGRESS"] [data-board-card]').evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-board-card')),
+    );
+    return JSON.stringify(nums) === JSON.stringify(expectedFilteredFull);
+  }, 10_000);
+  record(
+    filteredPlacementPersisted,
+    `filtered-board bulk drag lands between visible cards after clearing filter and reloading (${expectedFilteredFull.join(',')})`,
+  );
+
   // 6. Switching boards while a bulk move is in flight must never restore the old board.
   let moveCallCount = 0;
   let delayedDoneResolve;
