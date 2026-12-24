@@ -108,6 +108,8 @@ for (const kind of ['dragenter', 'dragover', 'drop']) await page.locator('#chat-
 await until(() => page.evaluate(() => document.body.innerText.includes('image.png')), 10_000);
 // With a file and no words the button says Send: it said Waiting… until a word was typed, and read as no way to send.
 const button = page.locator('form:has(#chat-composer) button[type=submit]');
+// Once it is uploaded: until then there is nothing to send yet, and its name is already drawn.
+await until(async () => (await button.innerText()).trim() === 'Send', 10_000);
 const label = (await button.innerText()).trim();
 record(label === 'Send', `a file dropped mid-turn turns the button to Send (${label})`);
 await button.click();

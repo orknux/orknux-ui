@@ -61,6 +61,9 @@ export interface ConnectionOffer {
   /** Where it would be made. */
   workspaceId: string;
   type: ConnectionType;
+  /** The plugin's kind it is made as, `pluginKey/name`, and what the plugin calls it; null for a built-in kind. */
+  pluginType: string | null;
+  pluginLabel: string | null;
   name: string;
   /** An HTTP connection's base URL, or a mail or SMS server's host. */
   address: string | null;
@@ -94,7 +97,7 @@ export interface InteractionItem {
 
 const FIELDS =
   'id kind askedBy question options { id label style description } items { name kind description } chosen chosenBy chosenAt outcome createdAt multiple allowsText text dismissible ' +
-  'connectionOffer { workspaceId type name address description settings { name value } headers { name value } credentials why how agentId agentName mayCreate mayGrant integrationsUrl connectionId }';
+  'connectionOffer { workspaceId type pluginType pluginLabel name address description settings { name value } headers { name value } credentials why how agentId agentName mayCreate mayGrant integrationsUrl connectionId }';
 
 export async function fetchSessionRequests(sessionId: string): Promise<InteractionRequest[]> {
   const data = await graphql<{ sessionRequests: InteractionRequest[] }>(
