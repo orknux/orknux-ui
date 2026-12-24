@@ -27,9 +27,9 @@
  */
 import { BASE, USER, open, record, finish, shot } from "./suite/harness.mjs";
 
-if (process.env.CI !== "true" && process.env.ORKNUX_DISPOSABLE_DB !== "1") {
+if (process.env.ORKNUX_DISPOSABLE_DB !== "1") {
   console.error(
-    "Refusing to run against a persistent installation: this check creates a disposable user account (and Orknux has no deleteUser mutation). Re-run with ORKNUX_DISPOSABLE_DB=1 (or CI=true) against a disposable database.",
+    "Refusing to run against a persistent installation: this check creates a disposable user account (and Orknux has no deleteUser mutation). Re-run with ORKNUX_DISPOSABLE_DB=1 against a disposable database.",
   );
   process.exit(1);
 }
