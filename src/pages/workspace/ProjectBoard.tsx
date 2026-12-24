@@ -201,6 +201,10 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
   const lastSelected = useRef<{ status: string; id: string } | null>(null);
   const activeBoardIdRef = useRef<string | null>(chosen);
   activeBoardIdRef.current = chosen;
+  const columnsRef = useRef<HTMLDivElement | null>(null);
+  const hScrollRef = useRef<HTMLDivElement | null>(null);
+  const syncingScrollRef = useRef<'columns' | 'bar' | null>(null);
+  const [hScrollWidth, setHScrollWidth] = useState(0);
   /** Where the dragged card will go: the column, the place among its other cards, and the line's height in the card list. */
   const [slot, setSlot] = useState<{ status: string; index: number; top: number } | null>(null);
   /** Where the dragged column will go: the gap between columns it is over (0 is before the first), and the line's left edge. */
@@ -676,6 +680,56 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
     });
     const tail = cards[cards.length - 1];
     lastSelected.current = { status: tail.status, id: tail.id };
+  }
+
+  // Keep a synchronized horizontal scrollbar pinned to the bottom of the viewport whenever the board overflows horizontally (#132).
+  useEffect(() => {
+    const cols = columnsRef.current;
+    if (cols === null) {
+      setHScrollWidth(0);
+      return;
+    }
+    const measure = () => {
+      const overflowing = cols.scrollWidth > cols.clientWidth + 1;
+      setHScrollWidth(overflowing ? cols.scrollWidth : 0);
+      if (overflowing && hScrollRef.current !== null && syncingScrollRef.current !== 'bar') {
+        hScrollRef.current.scrollLeft = cols.scrollLeft;
+      }
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(cols);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [drawn, adding, openNumber]);
+
+  useEffect(() => {
+    if (hScrollWidth > 0 && columnsRef.current !== null && hScrollRef.current !== null) {
+      hScrollRef.current.scrollLeft = columnsRef.current.scrollLeft;
+    }
+  }, [hScrollWidth]);
+
+  function onColumnsScroll(event: React.UIEvent<HTMLDivElement>) {
+    const bar = hScrollRef.current;
+    if (bar === null || syncingScrollRef.current === 'bar') return;
+    syncingScrollRef.current = 'columns';
+    bar.scrollLeft = event.currentTarget.scrollLeft;
+    window.requestAnimationFrame(() => {
+      if (syncingScrollRef.current === 'columns') syncingScrollRef.current = null;
+    });
+  }
+
+  function onHScrollBarScroll(event: React.UIEvent<HTMLDivElement>) {
+    const cols = columnsRef.current;
+    if (cols === null || syncingScrollRef.current === 'columns') return;
+    syncingScrollRef.current = 'bar';
+    cols.scrollLeft = event.currentTarget.scrollLeft;
+    window.requestAnimationFrame(() => {
+      if (syncingScrollRef.current === 'bar') syncingScrollRef.current = null;
+    });
   }
 
   function clearSelection() {
@@ -1172,7 +1226,11 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
           <p className={styles.empty}>{t('No boards in this project yet. A board is a query over its issues - make one with + New board.')}</p>
         ) : board !== null && drawn !== null ? (
           <>
-            <div className={styles.columns} data-testid="board-columns"
+            <div
+              ref={columnsRef}
+              className={hScrollWidth > 0 ? `${styles.columns} ${styles.columnsHiddenBar}` : styles.columns}
+              data-testid="board-columns"
+              onScroll={onColumnsScroll}
               onDragOver={(event) => {
                 if (movingColumn === null) return;
                 event.preventDefault();
@@ -1479,6 +1537,17 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
                 </div>
               )}
             </div>
+            {hScrollWidth > 0 && (
+              <div
+                ref={hScrollRef}
+                className={styles.hScrollSticky}
+                data-testid="board-hscroll"
+                aria-label={t('Board horizontal scroll')}
+                onScroll={onHScrollBarScroll}
+              >
+                <div className={styles.hScrollSpacer} style={{ width: hScrollWidth }} />
+              </div>
+            )}
             {cardMenu !== null && drawn !== null && createPortal(
               (() => {
                 const menuBulk = selectedSet.size > 1 && selectedSet.has(cardMenu.card.id);

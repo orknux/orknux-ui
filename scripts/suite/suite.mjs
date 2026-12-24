@@ -1590,6 +1590,12 @@ export const TESTS = [
     /* Four issues and a board are made for the check and removed at the end. */
   },
   {
+    name: 'board-floating-scrollbar-check',
+    what: 'when a tall board overflows horizontally, a synchronized sticky horizontal scrollbar stays visible at the bottom of the viewport, scrolls bidirectionally with the board columns, and hides when the board fits without horizontal overflow',
+    needs: ['workspace'],
+    /* Fourteen issues and a board are made for the check and removed at the end. */
+  },
+  {
     name: 'issue-board-order-check',
     what: 'a dragged card shows where it will land - a line between the two cards, at the column\'s end below the last - and the drop puts it there and keeps it after a reload, within a column and into another; Alt+Up/Down moves a focused card and says so; a dragged column header draws a vertical line in the gap it will go into, or at either end, and the drop puts it there',
     needs: ['workspace'],
