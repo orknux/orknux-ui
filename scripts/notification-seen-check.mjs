@@ -339,6 +339,44 @@ try {
   await bgPage.getByText('second comment while open').waitFor({ state: 'visible', timeout: 12_000 });
   const afterSecondClear = await waitForCount(1, 10_000);
   record(afterSecondClear === 1, `second comment renders live on the focused issue and auto-clears without a focus event (got ${afterSecondClear})`);
+
+  // Refocusing after a background comment must NOT clear the notification until the delayed refresh renders the comment (#128)
+  await bgPage.evaluate(() => { window.__setTestFocus(false); });
+  await mateGql(
+    'mutation ($id: ID!, $c: String!) { commentOnIssue(id: $id, content: $c) { id } }',
+    { id: issue1.id, c: 'third comment while backgrounded' },
+  );
+  const withThirdComment = await countNow();
+  record(withThirdComment === 2, `comment posted while issue tab is backgrounded adds an unread notification (got ${withThirdComment})`);
+
+  let releaseRefresh;
+  const refreshBlocked = new Promise((resolve) => { releaseRefresh = resolve; });
+  let refreshIntercepted = false;
+  await bgPage.route('**/graphql', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (!refreshIntercepted && body.includes('workspaceIssue(workspaceId:')) {
+      refreshIntercepted = true;
+      await refreshBlocked;
+    }
+    await route.continue();
+  });
+
+  await bgPage.evaluate(() => {
+    window.__setTestFocus(true);
+    window.dispatchEvent(new Event('focus'));
+  });
+  await bgPage.waitForTimeout(700);
+  const whileRefreshDelayed = await countNow();
+  record(
+    refreshIntercepted && whileRefreshDelayed === 2,
+    `refocusing while issue refresh is delayed keeps the unseen comment notification unread (intercepted=${refreshIntercepted}, got ${whileRefreshDelayed})`,
+  );
+
+  releaseRefresh();
+  await bgPage.getByText('third comment while backgrounded').waitFor({ state: 'visible', timeout: 12_000 });
+  const afterThirdRendered = await waitForCount(1, 10_000);
+  record(afterThirdRendered === 1, `once delayed refresh renders the comment, its notification clears (got ${afterThirdRendered})`);
+  await bgPage.unroute('**/graphql');
   await bgPage.close();
 
   // Verify the original WORKSPACE was never modified

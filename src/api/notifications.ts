@@ -92,9 +92,10 @@ export async function readNotificationsFor(params: {
   groupChatId?: string;
   upToIndex?: number;
   messageIndices?: number[];
+  seenCommentIds?: string[];
 }): Promise<number> {
   const data = await graphql<{ readMyNotificationsFor: number }>(
-    `mutation ($workspaceId: ID!, $issueNumber: Int, $taskId: ID, $groupChatId: ID, $upToIndex: Int, $messageIndices: [Int!]) {
+    `mutation ($workspaceId: ID!, $issueNumber: Int, $taskId: ID, $groupChatId: ID, $upToIndex: Int, $messageIndices: [Int!], $seenCommentIds: [ID!]) {
        readMyNotificationsFor(
          workspaceId: $workspaceId
          issueNumber: $issueNumber
@@ -102,6 +103,7 @@ export async function readNotificationsFor(params: {
          groupChatId: $groupChatId
          upToIndex: $upToIndex
          messageIndices: $messageIndices
+         seenCommentIds: $seenCommentIds
        )
      }`,
     {
@@ -111,6 +113,7 @@ export async function readNotificationsFor(params: {
       groupChatId: params.groupChatId ?? null,
       upToIndex: params.upToIndex ?? null,
       messageIndices: params.messageIndices ?? null,
+      seenCommentIds: params.seenCommentIds ?? null,
     },
   );
   if (data.readMyNotificationsFor > 0) {
