@@ -13,52 +13,36 @@
  *   authors' bubbles are measured.
  * - Both people send from their own signed-in accounts, and both authors' bubbles are
  *   measured in the channel and in a direct conversation, at a desktop width and at a
- *   390 phone; the thread panel is exercised at both widths too.
+ *   390 phone; the thread panel is exercised at both widths too, and the hover row is
+ *   read against the "N replies" link where the view really draws it - a sibling of the
+ *   message row, not a word inside it.
  *
  * No model: nothing here asks an agent. Nothing of the shared fixture is touched: the run
- * makes its own workspace (plus a USER-scoped role for it and two accounts holding it),
- * and the finally takes the workspace, its conversations and the role away.
+ * makes its own workspace (plus a USER-scoped role for it, granted to the account the
+ * harness signs in as and to the one person the run creates), and the finally disarms the
+ * person it made and takes the workspace, its conversations and the role away. Orknux has
+ * no deleteUser mutation (UserAPI.kt has no such route, and deleteWorkspace does not touch
+ * installation-wide users), so the person the run made is left holding no role and a
+ * password nobody stored - the same disarm group-chat-check.mjs does.
  */
-import {
-  BASE,
-  PASSWORD,
-  USER,
-  chromium,
-  record,
-  finish,
-  shot,
-} from "./suite/harness.mjs";
+import { BASE, USER, open, record, finish, shot } from "./suite/harness.mjs";
 
 // Nothing of the shared fixture is touched: this run makes its own workspace, its own
-// role for it, its own two accounts, and takes all four away in the finally.
+// role for it, and one person of its own - the harness's own account is the other author.
 const stamp = Date.now();
 const WS_NAME = `zzBubbleLink ws ${stamp}`;
 const WS_DESC = `made by scripts/group-chat-bubble-link-check.mjs at ${new Date(stamp).toISOString()}`;
 const ROLE_NAME = `zzBubbleLink role ${stamp}`;
-const ALICE = `zzbubblealice${stamp}`;
 const MATE = `zzbubblemate${stamp}`;
-const RUN_PASSWORD = `zz-${crypto.randomUUID()}`;
+const MATE_PASSWORD = `zz-${crypto.randomUUID()}`;
+const MATE_NAME = "Bubble Mate";
 const CHANNEL = `zzBubbleLinkCheck ${stamp}`;
 const LONG_LINK = `http://192.168.0.190:8070/workspace/1/issues/${stamp}and-a-long-tail-that-must-not-run-past-the-bubble-edge-xxxx`;
 
-// One administrative session to build the fixture with, then thrown away.
-const adminBrowser = await chromium.launch();
-const adminContext = await adminBrowser.newContext();
-const adminGraphql = async (query, variables = {}) => {
-  const answer = await adminContext.request.post(`${BASE}/graphql`, {
-    data: { query, variables },
-  });
-  const body = await answer.json();
-  if (body.errors !== undefined) throw new Error(JSON.stringify(body.errors));
-  return body.data;
-};
-const signedIn = await adminContext.request.post(`${BASE}/api/session`, {
-  data: { username: USER, password: PASSWORD },
-});
-if (!signedIn.ok())
-  throw new Error(
-    `the check could not sign in as ${USER} at ${BASE}: ${signedIn.status()}`,
-  );
+// The run's own signed-in session, from the harness: this account is author 1, and its
+// GraphQL call builds the fixture with. Nothing here signs in a second time as somebody
+// the run did not make.
+const { browser, context, page, graphql } = await open();
 
 /**
  * How a bubble holds its link, read off the page.
@@ -179,12 +163,20 @@ async function painted(page, index) {
 
 /* ------------------------------------------------- the run's own workspace, role, accounts */
 
-const made = { roleId: null, wsId: null, channelId: null, directId: null };
+const made = {
+  roleId: null,
+  wsId: null,
+  channelId: null,
+  directId: null,
+  mateId: null,
+  userId: null,
+  userRolesBefore: null,
+};
 const cleanupErrors = [];
 
-/** The two people, each signed in to the run's workspace on their own context. */
+/** The second person, signed in to the run's workspace on a context of their own. */
 async function signInAs(username) {
-  const context = await adminContext.browser().newContext({
+  const held = await context.browser().newContext({
     viewport: { width: 1440, height: 900 },
     storageState: {
       cookies: [],
@@ -196,42 +188,53 @@ async function signInAs(username) {
       ],
     },
   });
-  const there = await context.request.post(`${BASE}/api/session`, {
-    data: { username, password: RUN_PASSWORD },
+  const there = await held.request.post(`${BASE}/api/session`, {
+    data: { username, password: MATE_PASSWORD },
   });
   if (!there.ok())
     throw new Error(`${username} could not sign in (${there.status()})`);
   const graphql = async (query, variables = {}) => {
-    const answer = await context.request.post(`${BASE}/graphql`, {
+    const answer = await held.request.post(`${BASE}/graphql`, {
       data: { query, variables },
     });
     const body = await answer.json();
     if (body.errors !== undefined) throw new Error(JSON.stringify(body.errors));
     return body.data;
   };
-  return { context, page: await context.newPage(), graphql };
+  return { context: held, page: await held.newPage(), graphql };
 }
 
 /**
- * What the finally takes away, only of this run's: the conversations made in the run's
- * workspace, then the workspace - which takes the accounts made inside it with it - then
- * the role. The workspace deletion already removed the role from it, so a role that is
- * already gone is not a cleanup failure; anything else is collected and recorded.
+ * What the finally takes away, only of this run's: the person the run made is disarmed
+ * first (stripped of its role, its password rotated to a fresh random value nobody
+ * stored), then the conversations made in the run's workspace, then the workspace -
+ * which does NOT take the person with it, because deleteWorkspace deletes no
+ * installation-wide user (UserAPI.kt:68-83) and there is no deleteUser mutation to ask
+ * for one - and finally the role. A role already gone with its workspace is not a
+ * cleanup failure; anything else is collected and recorded.
  */
 async function cleanUp() {
+  if (made.mateId !== null) {
+    await graphql(
+      "mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }",
+      { id: made.mateId, input: { displayName: MATE_NAME, roleIds: [] } },
+    ).catch((cause) => cleanupErrors.push(cause?.message ?? String(cause)));
+    await graphql(
+      "mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }",
+      { id: made.mateId, p: `zz-${crypto.randomUUID()}` },
+    ).catch((cause) => cleanupErrors.push(cause?.message ?? String(cause)));
+  }
   for (const id of [made.channelId, made.directId]) {
     if (id === null) continue;
     try {
-      await adminGraphql("mutation ($id: ID!) { deleteGroupChat(id: $id) }", {
-        id,
-      });
+      await graphql("mutation ($id: ID!) { deleteGroupChat(id: $id) }", { id });
     } catch (cause) {
       cleanupErrors.push(cause?.message ?? String(cause));
     }
   }
   if (made.wsId !== null) {
     try {
-      await adminGraphql("mutation ($id: ID!) { deleteWorkspace(id: $id) }", {
+      await graphql("mutation ($id: ID!) { deleteWorkspace(id: $id) }", {
         id: made.wsId,
       });
     } catch (cause) {
@@ -240,7 +243,7 @@ async function cleanUp() {
   }
   if (made.roleId !== null) {
     try {
-      await adminGraphql("mutation ($id: ID!) { deleteRole(id: $id) }", {
+      await graphql("mutation ($id: ID!) { deleteRole(id: $id) }", {
         id: made.roleId,
       });
     } catch (cause) {
@@ -249,80 +252,89 @@ async function cleanUp() {
         cleanupErrors.push(why);
     }
   }
+  // The harness account held the run's role only for the run: back to what it held.
+  if (made.userRolesBefore !== null) {
+    await graphql(
+      "mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }",
+      { id: made.userId, input: { roleIds: made.userRolesBefore } },
+    ).catch((cause) => cleanupErrors.push(cause?.message ?? String(cause)));
+  }
 }
 
 const run = async () => {
-  const role = (
-    await adminGraphql(
-      "mutation ($input: RoleInput!) { createRole(input: $input) { id } }",
-      {
-        input: { name: ROLE_NAME, scopes: ["USER"] },
-      },
-    )
-  ).createRole;
-  made.roleId = role.id;
-  const wsName = WS_NAME;
-  const wsDesc = WS_DESC;
-  const createdWs = (
-    await adminGraphql(
-      "mutation ($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { id } }",
-      {
-        input: { name: wsName, description: wsDesc },
-      },
-    )
-  ).createWorkspace;
-  made.wsId = createdWs.id;
-  await adminGraphql(
-    "mutation ($id: ID!, $input: UpdateWorkspaceInput!) { updateWorkspace(id: $id, input: $input) { id } }",
-    {
-      id: createdWs.id,
-      input: { name: wsName, description: wsDesc, roleIds: [role.id] },
-    },
-  );
-  const aliceUser = (
-    await adminGraphql(
-      "mutation ($input: UserInput!) { createUser(input: $input) { id } }",
-      {
-        input: {
-          username: ALICE,
-          displayName: "Bubble Alice",
-          roleIds: [role.id],
-        },
-      },
-    )
-  ).createUser;
-  await adminGraphql(
-    "mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }",
-    {
-      id: aliceUser.id,
-      p: RUN_PASSWORD,
-    },
-  );
-  const mateUser = (
-    await adminGraphql(
-      "mutation ($input: UserInput!) { createUser(input: $input) { id } }",
-      {
-        input: {
-          username: MATE,
-          displayName: "Bubble Mate",
-          roleIds: [role.id],
-        },
-      },
-    )
-  ).createUser;
-  await adminGraphql(
-    "mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }",
-    {
-      id: mateUser.id,
-      p: RUN_PASSWORD,
-    },
-  );
-
-  const a = await signInAs(ALICE);
-  const b = await signInAs(MATE);
+  // Every step of the run - the fixture's setup included - sits inside this try, so a
+  // setup that fails halfway still lands in the finally and everything made so far is
+  // taken away, with the failure recorded rather than lost.
+  let b = null;
   try {
+    const role = (
+      await graphql(
+        "mutation ($input: RoleInput!) { createRole(input: $input) { id } }",
+        {
+          input: { name: ROLE_NAME, scopes: ["USER"] },
+        },
+      )
+    ).createRole;
+    made.roleId = role.id;
+    const createdWs = (
+      await graphql(
+        "mutation ($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { id } }",
+        {
+          input: { name: WS_NAME, description: WS_DESC },
+        },
+      )
+    ).createWorkspace;
+    made.wsId = createdWs.id;
+    await graphql(
+      "mutation ($id: ID!, $input: UpdateWorkspaceInput!) { updateWorkspace(id: $id, input: $input) { id } }",
+      {
+        id: createdWs.id,
+        input: { name: WS_NAME, description: WS_DESC, roleIds: [role.id] },
+      },
+    );
+    // Author 1 is the account the harness signed in as. It holds the run's role only to
+    // see the run's workspace, and the finally gives it its own roles back; the user query
+    // is the read that found what those were before anything was changed.
+    const me = (
+      await graphql(
+        "query ($s: String) { users(search: $s) { id username roles { id } } }",
+        { s: USER },
+      )
+    ).users.find((one) => one.username === USER);
+    if (me === undefined)
+      throw new Error(`the signed-in account ${USER} was not found`);
+    made.userId = me.id;
+    made.userRolesBefore = me.roles.map((one) => one.id);
+    await graphql(
+      "mutation ($id: ID!, $input: UserInput!) { updateUser(id: $id, input: $input) { id } }",
+      { id: me.id, input: { roleIds: [...made.userRolesBefore, role.id] } },
+    );
+    // The one person the run makes. Its id is recorded the moment createUser answers, so
+    // the finally can disarm it even where the password never got set.
+    const mateUser = (
+      await graphql(
+        "mutation ($input: UserInput!) { createUser(input: $input) { id } }",
+        {
+          input: {
+            username: MATE,
+            displayName: MATE_NAME,
+            roleIds: [role.id],
+          },
+        },
+      )
+    ).createUser;
+    made.mateId = mateUser.id;
+    await graphql(
+      "mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }",
+      {
+        id: mateUser.id,
+        p: MATE_PASSWORD,
+      },
+    );
+
+    b = await signInAs(MATE);
     const channel = (
-      await a.graphql(
+      await graphql(
         "mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }",
         {
           input: { workspaceId: made.wsId, title: CHANNEL, people: [MATE] },
@@ -342,27 +354,27 @@ const run = async () => {
       );
 
     const mine = (
-      await say(a.graphql, made.channelId, `the plan is here: ${LONG_LINK}`)
+      await say(graphql, made.channelId, `the plan is here: ${LONG_LINK}`)
     ).sendGroupChatMessage.index;
     const theirs = (
       await say(b.graphql, made.channelId, `mine says the same: ${LONG_LINK}`)
     ).sendGroupChatMessage.index;
 
-    await a.page.goto(`${BASE}/chat/group/${made.channelId}`, {
+    await page.goto(`${BASE}/chat/group/${made.channelId}`, {
       waitUntil: "domcontentloaded",
     });
-    await a.page.waitForSelector('[data-testid="group-chat-input"]', {
+    await page.waitForSelector('[data-testid="group-chat-input"]', {
       state: "visible",
       timeout: 25_000,
     });
-    await a.page.waitForSelector(
+    await page.waitForSelector(
       `[data-testid="group-chat-message"][data-index="${theirs}"]`,
       { timeout: 15_000 },
     );
 
     /* ------------------------------- one's own bubble and somebody else's, channel at full width */
     {
-      const own = await measure(a.page, mine);
+      const own = await measure(page, mine);
       record(
         own !== null,
         "one's own bubble and its link are both on the page",
@@ -371,7 +383,7 @@ const run = async () => {
         own !== null && own.linkInside,
         `alice's link sits inside her bubble at full width (link right ${own?.linkRightPastBubble ?? "?"}px past its edge)`,
       );
-      const other = await measure(a.page, theirs);
+      const other = await measure(page, theirs);
       record(
         other !== null && other.linkInside,
         `the second account's message, read as alice sees it, holds its link inside too (link right ${other?.linkRightPastBubble ?? "?"}px past its edge)`,
@@ -380,26 +392,27 @@ const run = async () => {
         other !== null && other.rowScroll <= 0,
         `somebody else's message does not run past the channel (${other?.rowScroll ?? "?"}px over)`,
       );
-      await a.page.screenshot({
+      await page.screenshot({
         path: shot("group-chat-bubble-link-channel.png"),
       });
     }
 
     /* ------------------------------- beside an open thread panel, the channel at its narrowest */
-    await a.page
+    await page
       .locator(`[data-testid="group-chat-message"][data-index="${mine}"]`)
       .hover();
-    await a.page
+    // No replies yet, so the reply-in-thread button is drawn and is the way in.
+    await page
       .locator(
         `[data-thread-for="${mine}"] [data-testid="group-chat-thread-reply"]`,
       )
       .click();
-    await a.page.waitForSelector('[data-testid="group-chat-thread"]', {
+    await page.waitForSelector('[data-testid="group-chat-thread"]', {
       state: "visible",
       timeout: 10_000,
     });
     {
-      const own = await measure(a.page, mine);
+      const own = await measure(page, mine);
       record(
         own !== null && own.linkInside,
         `with the thread panel open the link still sits inside the bubble (link right ${own?.linkRightPastBubble ?? "?"}px past its edge)`,
@@ -408,14 +421,14 @@ const run = async () => {
         own !== null && own.rowScroll <= 0,
         `the message row does not scroll sideways beside the panel (${own?.rowScroll ?? "?"}px over)`,
       );
-      await a.page.screenshot({
+      await page.screenshot({
         path: shot("group-chat-bubble-link-thread-open.png"),
       });
     }
 
     /* ------------------------------- the hover row keeps clear of the "N replies" link */
-    await say(a.graphql, made.channelId, "a reply in the thread", mine);
-    await a.page.waitForFunction(
+    await say(graphql, made.channelId, "a reply in the thread", mine);
+    await page.waitForFunction(
       (at) =>
         /1 reply$/.test(
           (
@@ -428,15 +441,20 @@ const run = async () => {
       { timeout: 10_000 },
     );
     {
-      const read = await a.page.evaluate((at) => {
+      const read = await page.evaluate((at) => {
+        // The "N replies" link is drawn as a sibling of the message row, not inside it
+        // (GroupChatView draws it after the row's own div), so it is picked by its
+        // message index, the way the wait above already does.
         const row = document.querySelector(
           `[data-testid="group-chat-message"][data-index="${at}"]`,
         );
-        const link = row
-          ?.querySelector('[data-testid="group-chat-thread-link"]')
+        const link = document
+          .querySelector(
+            `[data-testid="group-chat-thread-link"][data-index="${at}"]`,
+          )
           ?.getBoundingClientRect();
         const buttons = [
-          ...row.querySelectorAll("[data-thread-for] button"),
+          ...document.querySelectorAll(`[data-thread-for="${at}"] button`),
         ].map((one) => one.getBoundingClientRect());
         if (!link || buttons.length === 0) return null;
         const over = (x, y) =>
@@ -466,7 +484,7 @@ const run = async () => {
         ["alice", mine],
         ["mate", theirs],
       ]) {
-        const styles = await painted(a.page, index);
+        const styles = await painted(page, index);
         const over = compositedBackground(styles.background);
         const foreground = asRgba(styles.foreground).slice(0, 3);
         const ratio = contrastRatio(foreground, over);
@@ -474,7 +492,7 @@ const run = async () => {
           ratio >= 4.5,
           `a link on ${who}'s bubble reads at ${ratio.toFixed(2)}:1 against what the bubble is painted with, composited over its alpha (4.5:1 asked; ${styles.foreground} on ${over.join(",")})`,
         );
-        const own = await measure(a.page, index);
+        const own = await measure(page, index);
         record(
           own !== null && own.linkUnderlined,
           `${who}'s link keeps its underline, so it still reads as a link`,
@@ -489,7 +507,7 @@ const run = async () => {
       `in the thread too: ${LONG_LINK}`,
       mine,
     );
-    await a.page.waitForFunction(
+    await page.waitForFunction(
       () =>
         document.querySelectorAll('[data-testid="group-chat-thread-message"]')
           .length === 3,
@@ -497,7 +515,7 @@ const run = async () => {
       { timeout: 10_000 },
     );
     {
-      const spilled = await a.page.evaluate(() =>
+      const spilled = await page.evaluate(() =>
         [
           ...document.querySelectorAll(
             '[data-testid="group-chat-thread-message"]',
@@ -510,7 +528,7 @@ const run = async () => {
         spilled.length === 0,
         `no message in the thread panel runs past its edge (${JSON.stringify(spilled)})`,
       );
-      const linkInside = await a.page.evaluate(() => {
+      const linkInside = await page.evaluate(() => {
         const words = [
           ...document.querySelectorAll(
             '[data-testid="group-chat-thread-message"] a',
@@ -526,18 +544,18 @@ const run = async () => {
       });
       record(linkInside, "and the thread's links sit inside the panel");
     }
-    await a.page.screenshot({
+    await page.screenshot({
       path: shot("group-chat-bubble-link-thread-replies.png"),
     });
 
     /* ------------------------------- a direct conversation: both authors, desktop then phone */
-    const direct = await a.graphql(
+    const direct = await graphql(
       "mutation ($w: ID!, $u: String!) { startDirectChat(workspaceId: $w, username: $u) { id } }",
       { w: made.wsId, u: MATE },
     );
     made.directId = direct.startDirectChat.id;
     const mineDirect = (
-      await say(a.graphql, made.directId, `a direct line: ${LONG_LINK}`)
+      await say(graphql, made.directId, `a direct line: ${LONG_LINK}`)
     ).sendGroupChatMessage.index;
     const theirsDirect = (
       await say(
@@ -546,74 +564,74 @@ const run = async () => {
         `a direct line from the other side: ${LONG_LINK}`,
       )
     ).sendGroupChatMessage.index;
-    await a.page.goto(`${BASE}/chat/group/${made.directId}`, {
+    await page.goto(`${BASE}/chat/group/${made.directId}`, {
       waitUntil: "domcontentloaded",
     });
-    await a.page.waitForSelector(
+    await page.waitForSelector(
       `[data-testid="group-chat-message"][data-index="${theirsDirect}"]`,
       { timeout: 25_000 },
     );
     {
-      const own = await measure(a.page, mineDirect);
+      const own = await measure(page, mineDirect);
       record(
         own !== null && own.linkInside,
         `in a direct conversation alice's link sits inside the bubble (link right ${own?.linkRightPastBubble ?? "?"}px past its edge)`,
       );
-      const other = await measure(a.page, theirsDirect);
+      const other = await measure(page, theirsDirect);
       record(
         other !== null && other.linkInside,
         `and so does the second account's, on the same screen (link right ${other?.linkRightPastBubble ?? "?"}px past its edge)`,
       );
-      await a.page.screenshot({
+      await page.screenshot({
         path: shot("group-chat-bubble-link-direct.png"),
       });
     }
 
     // On a phone: the direct conversation first, then the channel with its thread panel open.
-    await a.page.setViewportSize({ width: 390, height: 844 });
-    await a.page.waitForTimeout(400);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(400);
     {
-      const own = await measure(a.page, mineDirect);
+      const own = await measure(page, mineDirect);
       record(
         own !== null && own.linkInside,
         `on a phone the direct conversation's alice link sits inside the bubble (link right ${own?.linkRightPastBubble ?? "?"}px past its edge)`,
       );
-      const other = await measure(a.page, theirsDirect);
+      const other = await measure(page, theirsDirect);
       record(
         other !== null && other.linkInside,
         `on a phone the second account's direct link sits inside the bubble too (link right ${other?.linkRightPastBubble ?? "?"}px past its edge)`,
       );
-      await a.page.screenshot({
+      await page.screenshot({
         path: shot("group-chat-bubble-link-phone-direct.png"),
       });
     }
 
-    await a.page.goto(`${BASE}/chat/group/${made.channelId}`, {
+    await page.goto(`${BASE}/chat/group/${made.channelId}`, {
       waitUntil: "domcontentloaded",
     });
-    await a.page.waitForSelector(
+    await page.waitForSelector(
       `[data-testid="group-chat-message"][data-index="${theirs}"]`,
       { timeout: 25_000 },
     );
-    await a.page
+    await page
       .locator(`[data-testid="group-chat-message"][data-index="${mine}"]`)
       .hover();
-    await a.page
-      .locator(
-        `[data-thread-for="${mine}"] [data-testid="group-chat-thread-reply"]`,
-      )
+    // The message has replies by now, and GroupChatView draws the reply-in-thread
+    // button only where a thread does not exist yet - the link is the way in.
+    await page
+      .locator(`[data-testid="group-chat-thread-link"][data-index="${mine}"]`)
       .click();
-    await a.page.waitForSelector('[data-testid="group-chat-thread"]', {
+    await page.waitForSelector('[data-testid="group-chat-thread"]', {
       state: "visible",
       timeout: 10_000,
     });
     {
-      const own = await measure(a.page, mine);
+      const own = await measure(page, mine);
       record(
         own !== null && own.linkInside,
         `on a phone, beside the open thread panel, the link sits inside the bubble (link right ${own?.linkRightPastBubble ?? "?"}px past its edge)`,
       );
-      const spilled = await a.page.evaluate(() =>
+      const spilled = await page.evaluate(() =>
         [
           ...document.querySelectorAll(
             '[data-testid="group-chat-thread-message"]',
@@ -626,7 +644,7 @@ const run = async () => {
         spilled.length === 0,
         `on a phone no message in the thread panel runs past its edge (${JSON.stringify(spilled)})`,
       );
-      await a.page.screenshot({
+      await page.screenshot({
         path: shot("group-chat-bubble-link-phone-channel-thread.png"),
       });
     }
@@ -635,7 +653,6 @@ const run = async () => {
     record(false, `check failed: ${cause?.message ?? cause}`);
   } finally {
     await cleanUp();
-    await a?.context.close().catch(() => undefined);
     await b?.context.close().catch(() => undefined);
     record(
       cleanupErrors.length === 0,
@@ -654,6 +671,6 @@ try {
     );
   });
 } finally {
-  await adminContext.close().catch(() => undefined);
-  await finish(adminBrowser);
+  await context.close().catch(() => undefined);
+  await finish(browser);
 }
