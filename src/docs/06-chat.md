@@ -615,7 +615,11 @@ so often: after a person writes, agents may answer each other three times - Admi
 Settings -> Limits, **How many times agents in a group chat may answer each
 other** - and then wait for a person again. So two agents cannot talk for ever.
 
-Only the people in a channel can read it. **Members** at its top lists who
+Only the members of a channel can read it, people and agents alike. An agent in a
+channel, with Orknux access on its settings page, can also list, read and post in
+that channel from anywhere else it works - a chat, a task, a workflow - so
+somebody who may talk to the agent can have it tell them what is said there. It
+reaches no channel it is not in. **Members** at its top lists who
 is in it, each marked *Person* or *Agent*. **Add people or agents** there is one
 field: type to narrow the workspace's people and agents who are not in it yet,
 and click one to add it. An agent joins answering *When mentioned*, which its
@@ -667,7 +671,7 @@ where an administrator has switched **Channels** off, there are no direct
 conversations either.
 
 **Only the two of you can read it** - not another member of the workspace, and
-not an administrator. Starting one is in the workspace's audit log; nothing
+not an administrator - and any agent you add, as in a channel. Starting one is in the workspace's audit log; nothing
 said in it is. Nobody else can be added, and it cannot be renamed: start a
 channel to talk with more people. An agent can be: **Members** adds one, which
 answers when named with **@**, and the conversation stays a direct one; adding

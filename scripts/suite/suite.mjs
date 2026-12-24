@@ -4871,6 +4871,12 @@ export const TESTS = [
     /* The server's answers canned; nothing is written. */
   },
   {
+    name: 'chat-one-reader-check',
+    what: 'one running turn is drawn once: what is said by voice over an answer being followed, or sent as the server starts a turn, joins it without the page drawing the message and the calls twice',
+    needs: ['workspace'],
+    /* The turn and the voice are stubbed; two models and a chat are made and removed, and the workspace's voice models put back. */
+  },
+  {
     name: 'voice-queue-check',
     what: 'what is said or typed while voice mode is busy: held, shown, and sent when the turn comes round',
     needs: ['workspace'],

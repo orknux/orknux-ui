@@ -710,6 +710,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     if (turnEnded) refreshCounts();
     // Nothing is waiting for a step once there is no turn to take it.
     queued.current = [];
+    sendJoined.current = false;
     setClaudeUnread(false);
     const claudeCodeChat = current?.answeredBy === 'CLAUDE_CODE';
     let settled: Promise<unknown> = stopping.current;
@@ -789,6 +790,38 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
         readingBack.current -= 1;
       });
   };
+  /**
+   * One turn is drawn by one reader. #141.
+   *
+   * A send that finds a turn running joins it, and its stream is that turn from its first frame - so whatever was
+   * already reading the turn has to stop, or both draw every line from then on: a message the agent read, and each
+   * of its calls, stood there twice until a reload. The composer never sends beside a running turn, but the voice
+   * panel does: opened over an answer being written, it takes what is said as a turn of its own.
+   *
+   * `sendCarries` is the send being read now and the turn it said it carries, null until it has said; `takenOver`
+   * is the readers whose turn a send took over, which end without touching what is drawn.
+   */
+  const sendCarries = useRef<{ turn: string | null } | null>(null);
+  const takenOver = useRef(new WeakSet<AbortController>());
+  /** The send being read joined a turn already running, so what it sent is read *in* that turn rather than opening it. */
+  const sendJoined = useRef(false);
+  /** Stops whatever is reading an answer here, for a spoken turn about to draw it, and takes its half-drawn answer away. */
+  function takeOverReading() {
+    const reading = asking.current;
+    if (reading === null) return;
+    asking.current = null;
+    takenOver.current.add(reading);
+    sendJoined.current = true;
+    reading.abort();
+    // Drawn again from the turn's start by the send that joins it. An answer read back or finished has its time; one being written has none.
+    setMessages((present) => {
+      let end = present.length;
+      while (end > 0 && present[end - 1].role === 'assistant' && present[end - 1].at === null) end -= 1;
+      return end === present.length ? present : present.slice(0, end);
+    });
+    // Had the turn just ended instead, what it said comes back with the history when this one is over.
+    wroteDuringTurn.current = true;
+  }
   /** How many read-backs are on their way; a turn the server starts meanwhile keeps what is on screen. */
   const readingBack = useRef(0);
   /**
@@ -2949,6 +2982,9 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     const going = carries ? held.ids : [];
     if (carries) voiceFiles.current = null;
 
+    takeOverReading();
+    const carrying: { turn: string | null } = { turn: null };
+    sendCarries.current = carrying;
     setMessages((present) => [
       ...present,
       { role: 'user', content: text, actor: null, takes: [], thinking: null, thinkingMillis: null, at: new Date().toISOString() },
@@ -2991,6 +3027,9 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
             voiced.answered(answer);
           },
           ...watchWorking(voiced),
+          onTurn: (id) => {
+            carrying.turn = id;
+          },
           // A sound the agent plays goes into the panel's speaker queue, ahead of the answer it reads.
           onPlay: (sound) => voiceControls.current?.play(sound.url),
           onAnswered: () => voiced.over(),
@@ -3019,6 +3058,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       pickUpLeftVoiceTurn(currentId, signal);
       throw cause;
     } finally {
+      if (sendCarries.current === carrying) sendCarries.current = null;
       // A turn cut short for the next one ends after that one began, and the next one is still going.
       voiceTurns.current -= 1;
       if (voiceTurns.current === 0) setSending(false);
@@ -3254,7 +3294,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
           });
           // After the last answer, the first person's message opened this turn; what came after it was read in it.
           const asked = present.map((message, index) => ({ message, index })).filter(({ message, index }) => index > answered && message.role === 'user');
-          const drawnAbove = asked.slice(1).find(({ message }) => message.content === text);
+          // Unless a send joined a turn already running: then it opened nothing, and the newest with these words is the one read.
+          const drawnAbove = (sendJoined.current ? asked : asked.slice(1)).reverse().find(({ message }) => message.content === text);
           return drawnAbove === undefined ? present : present.filter((_, index) => index !== drawnAbove.index);
         });
       },
@@ -3626,6 +3667,8 @@ ${named}`;
     setMessages((present) => [...present, { role: 'assistant', content: '', actor: null, takes: [], thinking: null, thinkingMillis: null, at: null }]);
     const asked = new AbortController();
     asking.current = asked;
+    const carrying: { turn: string | null } = { turn: null };
+    sendCarries.current = carrying;
     const sentTo = currentId;
     try {
       let failure: string | null = null;
@@ -3641,6 +3684,9 @@ ${named}`;
               return grown;
             }),
           ...watchWorking(),
+          onTurn: (id) => {
+            carrying.turn = id;
+          },
           onDone: (spend) => keepThinkingOnAnswer(spend),
           onError: (reason) => {
             failure = reason;
@@ -3661,15 +3707,16 @@ ${named}`;
       // answer it was told to abandon - so the half sentence on screen is not
       // what this chat says, and leaving it there would be the screen inventing
       // a turn.
-      if (openChat.current !== sentTo) return;
+      if (openChat.current !== sentTo || takenOver.current.has(asked)) return;
       if (!givenUp(cause)) setError(cause instanceof Error ? cause.message : t('The model did not answer.'));
       // What the server kept is the truth about what was said.
       readBack(sentTo).then(setMessages).catch(() => undefined);
     } finally {
       if (asking.current === asked) asking.current = null;
+      if (sendCarries.current === carrying) sendCarries.current = null;
       // A chat left part way has already let this go, and the one open now
       // may be following a turn of its own.
-      if (openChat.current === sentTo) setSending(false);
+      if (openChat.current === sentTo && !takenOver.current.has(asked)) setSending(false);
     }
   }
 
@@ -3744,14 +3791,14 @@ ${named}`;
       if (!heard && openChat.current === sentTo) readBack(sentTo).then(setMessages).catch(() => undefined);
       await loadSessions(currentId);
     } catch (cause) {
-      if (openChat.current !== sentTo) return;
+      if (openChat.current !== sentTo || takenOver.current.has(asked)) return;
       if (!givenUp(cause)) setError(cause instanceof Error ? cause.message : t('The model did not answer.'));
       // The server puts the answer back when it could not give another, so what
       // it holds is the truth about what this chat says.
       readBack(sentTo).then(setMessages).catch(() => undefined);
     } finally {
       if (asking.current === asked) asking.current = null;
-      if (openChat.current === sentTo) setSending(false);
+      if (openChat.current === sentTo && !takenOver.current.has(asked)) setSending(false);
     }
   }
 
@@ -3917,9 +3964,17 @@ ${named}`;
       await followChat(
         id,
         {
-          onFollowing: (seq) => {
+          onFollowing: (seq, turn) => {
             if (woken !== undefined && seq !== undefined) woken.after = seq;
-            if (!open()) return;
+            if (!open()) return false;
+            // The send being read joined this turn, or has yet to say which it carries: it draws it, and this does not.
+            const sent = sendCarries.current;
+            if (sent !== null && (sent.turn === null || sent.turn === turn)) {
+              wroteDuringTurn.current = true;
+              sendJoined.current = true;
+              followed.abort();
+              return false;
+            }
             picked = true;
             asking.current = followed;
             setSending(true);
@@ -3961,7 +4016,8 @@ ${named}`;
     } catch (cause) {
       if (!givenUp(cause)) failure = cause instanceof Error ? cause.message : t('The model did not answer.');
     }
-    if (!picked || !open()) return picked;
+    // A spoken turn took it over and is drawing it; what is on the screen is that one's.
+    if (!picked || !open() || takenOver.current.has(followed)) return picked;
     if (asking.current === followed) {
       asking.current = null;
       setSending(false);

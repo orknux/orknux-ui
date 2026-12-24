@@ -21,10 +21,19 @@ const PREFIX = 'zzConnectionOffer';
 const stamp = Date.now();
 const TYPED = 'github_pat_typed_in_the_card_only';
 
+/** The kinds of connection the loaded plugins bring, as this check says they are. */
+const KINDS = [
+  {
+    id: 'cards/ankiconnect', name: 'ankiconnect', label: 'AnkiConnect', description: null, urlPlaceholder: 'http://localhost:8765',
+    defaultUrl: 'http://localhost:8765', guide: '# Setting it up', checks: true, clientCertificate: false,
+    fields: [{ name: 'profile', label: 'Profile', description: null, placeholder: null }], pluginKey: 'cards', pluginName: 'Cards',
+  },
+];
+
 const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 1000 } });
 
 /** The offer as the server would draw it, open, or answered by [chosen]. */
-function offerRequest(id, { mayCreate = true, chosen = null, outcome = null, connectionId = null } = {}) {
+function offerRequest(id, { mayCreate = true, chosen = null, outcome = null, connectionId = null, offer = {} } = {}) {
   return {
     id,
     kind: 'connection.offer',
@@ -44,6 +53,8 @@ function offerRequest(id, { mayCreate = true, chosen = null, outcome = null, con
     connectionOffer: {
       workspaceId: String(WORKSPACE),
       type: 'HTTP',
+      pluginType: null,
+      pluginLabel: null,
       name: 'GitHub',
       address: 'https://api.github.com',
       description: 'The repositories this team works in',
@@ -62,6 +73,7 @@ function offerRequest(id, { mayCreate = true, chosen = null, outcome = null, con
       mayGrant: true,
       integrationsUrl: `/workspace/${WORKSPACE}/integrations?connection=new&type=HTTP&name=GitHub&url=https%3A%2F%2Fapi.github.com`,
       connectionId,
+      ...offer,
     },
   };
 }
@@ -119,6 +131,7 @@ try {
     const body = route.request().postDataJSON() ?? {};
     const query = body.query ?? '';
     if (query.includes('sessionRequests')) return route.fulfill({ json: { data: { sessionRequests: requests } } });
+    if (query.includes('pluginConnectionTypes')) return route.fulfill({ json: { data: { pluginConnectionTypes: KINDS } } });
     if (query.includes('testNewWorkspaceConnection')) {
       tested = body.variables?.input ?? null;
       return route.fulfill({ json: { data: { testNewWorkspaceConnection: { status: 'CONNECTED', message: 'GitHub answered 200' } } } });
@@ -199,6 +212,35 @@ try {
   const said = await outcome.innerText().catch(() => '');
   record(answered && /Created GitHub/.test(said) && (await card.locator('[data-connection-offer-made]').count()) === 1, `then the card says what became of it (${said})`);
   record((await card.locator('[data-connection-offer-form]').count()) === 0, 'and the form is gone');
+
+  // A plugin's own kind: named as the plugin names it, with its fields, and created as that kind rather than as plain HTTP.
+  created = null;
+  const plugin = {
+    pluginType: 'cards/ankiconnect', pluginLabel: 'AnkiConnect', name: 'Anki', address: null, headers: [], credentials: [],
+    settings: [{ name: 'authType', value: 'NONE' }, { name: 'profile', value: 'Home' }], how: null,
+  };
+  requests = [offerRequest('998003', { offer: plugin })];
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const ankiCard = page.locator('[data-connection-offer]');
+  const field = ankiCard.locator('[data-plugin-field="profile"] input');
+  await field.waitFor({ timeout: 20_000 }).catch(() => undefined);
+  record(/AnkiConnect connection/.test(await ankiCard.locator('[data-connection-offer-why]').innerText().catch(() => '')), 'a plugin\'s kind is called what the plugin calls it');
+  record((await field.inputValue({ timeout: 2_000 }).catch(() => '')) === 'Home', 'its own field is there, filled in with the proposal');
+  const ankiCreate = ankiCard.locator('[data-connection-offer-create]');
+  record(!(await ankiCreate.isDisabled({ timeout: 2_000 }).catch(() => true)), 'and it has an address of its own, so none has to be typed');
+  await ankiCreate.click({ timeout: 2_000 }).catch(() => undefined);
+  await ankiCard.locator('[data-interaction-outcome]').waitFor({ timeout: 10_000 }).catch(() => undefined);
+  record(
+    created?.input?.pluginType === 'cards/ankiconnect' && created?.input?.pluginFields?.[0]?.value === 'Home',
+    `Create sends the plugin's kind and its field (${created?.input?.pluginType}, ${JSON.stringify(created?.input?.pluginFields)})`,
+  );
+  requests = [offerRequest('998004', { offer: { ...plugin, pluginType: 'gone/kind', pluginLabel: 'Gone' } })];
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await ankiCard.locator('[data-connection-offer-kind-gone]').waitFor({ timeout: 20_000 }).catch(() => undefined);
+  record(
+    (await ankiCard.locator('[data-connection-offer-kind-gone]').count()) === 1 && (await ankiCreate.isDisabled({ timeout: 2_000 }).catch(() => false)),
+    'a kind no plugin has any more is said, and cannot be created',
+  );
 
   // Somebody who may not add connections: told so, sent to the Integrations page, and offered Dismiss alone.
   requests = [offerRequest('998002', { mayCreate: false })];

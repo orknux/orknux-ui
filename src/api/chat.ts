@@ -711,7 +711,9 @@ export interface ChatStreamHandlers {
    * the server started by itself, for the next wait to start after; an older
    * server says nothing.
    */
-  onFollowing?: (woken?: number) => void;
+  onFollowing?: (woken?: number, turn?: string) => boolean | void;
+  /** Which turn this stream carries: the server's id for it, before anything of it is drawn. Older servers never say. */
+  onTurn?: (id: string) => void;
 }
 
 /**
@@ -841,9 +843,9 @@ export async function followChat(
   let following = false;
   await readToTheEnd(id, response, {
     ...handlers,
-    onFollowing: (woken) => {
+    onFollowing: (woken, turn) => {
       following = true;
-      handlers.onFollowing?.(woken);
+      return handlers.onFollowing?.(woken, turn);
     },
   }, signal, () => following);
   return following;
@@ -1066,7 +1068,10 @@ async function read(
     if (frame.event === 'turn') {
       const turn = payloadOf<{ id?: string }>(frame)?.id;
       if (turn === undefined) return;
-      if (heard.turn === undefined) heard.turn = turn;
+      if (heard.turn === undefined) {
+        heard.turn = turn;
+        handlers.onTurn?.(turn);
+      }
       else if (heard.turn !== turn) heard.other = true;
       return;
     }
@@ -1121,6 +1126,8 @@ async function read(
       unread?: boolean;
       /** A `following` frame for a turn the server started by itself: its number. */
       woken?: number;
+      /** A `following` frame: which turn it is, by the id its own `turn` frame says. */
+      turn?: string;
     }>(frame);
     if (payload === null) return;
 
@@ -1139,8 +1146,10 @@ async function read(
       handlers.onWaiting?.(null);
     }
 
-    if (frame.event === 'following') handlers.onFollowing?.(payload.woken);
-    else if (frame.event === 'chunk' && payload.text !== undefined) {
+    if (frame.event === 'following') {
+      // Turned down: not one more frame of it is handed on, whatever came with this one.
+      if (handlers.onFollowing?.(payload.woken, payload.turn) === false) heard.other = true;
+    } else if (frame.event === 'chunk' && payload.text !== undefined) {
       handlers.onProduced?.(payload.text.length);
       handlers.onChunk(payload.text);
     } else if (frame.event === 'thinking' && payload.text !== undefined) {

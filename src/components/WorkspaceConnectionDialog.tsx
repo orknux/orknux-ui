@@ -193,7 +193,7 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
     if (open && !dialog.open) {
       setName(initial?.name ?? '');
       setDescription(initial?.description ?? '');
-      // Only a core kind: anything else is a link somebody edited, and the menu starts unchosen.
+      // Only a core kind here: a plugin's waits for the kinds to be read, below. Anything else starts unchosen.
       setChoice((TYPES as string[]).includes(initial?.type ?? '') ? (initial?.type ?? '') : '');
       setUrl(initial?.url ?? '');
       setAuthType('BEARER_TOKEN');
@@ -232,7 +232,11 @@ export function WorkspaceConnectionDialog({ open, workspaceId, onClose, onCreate
     let current = true;
     fetchPluginConnectionTypes()
       .then((found) => {
-        if (current) setKinds(found);
+        if (!current) return;
+        setKinds(found);
+        // A link may name a plugin's kind, which is known only now; whatever was chosen meanwhile stands.
+        const linked = found.find((kind) => kind.id === initial?.type);
+        if (linked !== undefined) setChoice((chosen) => (chosen === '' ? linked.id : chosen));
       })
       .catch(() => {
         if (current) setKinds([]);
