@@ -1024,3 +1024,73 @@
   background: var(--color-surface-raised);
   border-color: var(--color-border);
 }
+
+.bulkBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  background: color-mix(in srgb, var(--color-accent-brand) 10%, var(--color-surface-raised));
+  border: 1px solid color-mix(in srgb, var(--color-accent-brand) 40%, var(--color-border));
+  border-radius: var(--radius-6);
+}
+
+.bulkCount {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.bulkLabel {
+  margin-left: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.bulkSelect {
+  min-width: 150px;
+}
+
+.cardSelected {
+  border-color: var(--color-accent-brand);
+  background: color-mix(in srgb, var(--color-accent-brand) 8%, var(--color-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent-brand) 45%, transparent);
+}
+
+.cardCheck {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: transparent;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.cardItem:hover .cardCheck,
+.cardItem:focus-within .cardCheck,
+.cardSelectable .cardCheck,
+.cardSelected .cardCheck {
+  opacity: 1;
+}
+
+.cardCheck:hover {
+  border-color: var(--color-accent-brand);
+}
+
+.cardCheckOn {
+  background: var(--accent-brand-fill, var(--color-accent-brand));
+  border-color: var(--accent-brand-fill, var(--color-accent-brand));
+  color: var(--color-text-primary);
+}
