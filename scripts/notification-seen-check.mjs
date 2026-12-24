@@ -14,10 +14,19 @@
  * - Once Client 1 also leaves channel A (neither client viewing A), a new mention delivers a desktop toast.
  * - Background/unfocused issue page (#128): opening an issue while unfocused keeps its notification unread
  *   until focused, and a second comment arriving while already viewing the issue clears when displayed.
- * - Verified cleanup of all created test resources.
+ * - Requires a disposable database (ORKNUX_DISPOSABLE_DB=1): Orknux has no deleteUser mutation,
+ *   so finally strips roles and rotates passwords on the temporary accounts while deleting the workspace,
+ *   channels, issue, and role; user rows are removed on disposable DB teardown.
  */
 import crypto from 'node:crypto';
 import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
+
+if (process.env.ORKNUX_DISPOSABLE_DB !== '1') {
+  console.error(
+    'Refusing to run against a persistent installation: this check creates disposable user accounts (and Orknux has no deleteUser mutation). Re-run with ORKNUX_DISPOSABLE_DB=1 against a disposable database.',
+  );
+  process.exit(1);
+}
 
 const installDesktopBridge = async (targetPage, workspaceId) => {
   await targetPage.addInitScript((wsId) => {
@@ -434,6 +443,10 @@ try {
         id: uid,
         input: { displayName: 'Removed', roleIds: [] },
       }).catch((e) => cleanupErrors.push(String(e)));
+      await adminGql('mutation ($id: ID!, $password: String!) { setUserPassword(id: $id, password: $password) { id } }', {
+        id: uid,
+        password: `zz-${crypto.randomUUID()}`,
+      }).catch((e) => cleanupErrors.push(String(e)));
     }
   }
   if (testWorkspaceId !== null) {
@@ -442,6 +455,9 @@ try {
   if (tempRoleId !== null) {
     await adminGql('mutation ($id: ID!) { deleteRole(id: $id) }', { id: tempRoleId }).catch((e) => cleanupErrors.push(String(e)));
   }
-  record(cleanupErrors.length === 0, `all temporary test resources cleaned up (${cleanupErrors.join('; ') || 'clean'})`);
+  record(
+    cleanupErrors.length === 0,
+    `temporary accounts disarmed and workspace/channels/issue/role deleted (${cleanupErrors.join('; ') || 'clean'}; user rows removed on disposable DB teardown)`,
+  );
   await finish(browser);
 }
