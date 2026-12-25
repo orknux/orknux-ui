@@ -882,6 +882,19 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const composerRef = useRef<HTMLTextAreaElement>(null);
   /** The code blocks of the message being written; the message box holds what comes after them. Issue #9. */
   const codeBoxes = useCodeBoxes(draft, setDraft, composerRef);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const codePartsRef = useRef(codeBoxes.parts);
+  codePartsRef.current = codeBoxes.parts;
+  const attachedRef = useRef(attached);
+  attachedRef.current = attached;
+  /** Unsent draft held aside when a failed send recovers while the composer already has newer input (#116). */
+  const [failedDraft, setFailedDraft] = useState<{
+    chatId: string;
+    draft: string;
+    parts: typeof codeBoxes.parts;
+    attached: Attachment[];
+  } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   /** Set when the collapsed search icon was the thing that opened the column. */
   const wantsSearch = useRef(false);
@@ -1504,6 +1517,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     setWorking(NOTHING_YET);
     thinkingSoFar.current = '';
     setTakeAt({});
+    setFailedDraft(null);
     openChat.current = currentId;
     if (currentId === null) return;
 
@@ -3670,28 +3684,45 @@ ${named}`;
       if (!stopped) setError(cause instanceof Error ? cause.message : t('The model did not answer.'));
       const restoreComposer = () => {
         if (openChat.current !== sentTo) return;
-        setDraft((now) => (now.trim() === '' ? savedDraft : now));
-        if (savedParts.length > 0) codeBoxes.replace(savedParts);
-        if (going.length > 0) setAttached((now) => (now.length === 0 ? going : now));
+        const hasSaved = savedDraft.trim() !== '' || savedParts.length > 0 || going.length > 0;
+        if (!hasSaved) return;
+        const composerEmpty =
+          draftRef.current.trim() === '' && codePartsRef.current.length === 0 && attachedRef.current.length === 0;
+        if (composerEmpty) {
+          setDraft(savedDraft);
+          if (savedParts.length > 0) codeBoxes.replace(savedParts);
+          if (going.length > 0) setAttached(going);
+          setFailedDraft(null);
+        } else {
+          setFailedDraft({ chatId: sentTo, draft: savedDraft, parts: savedParts, attached: going });
+        }
       };
-      // What the server kept is the truth about what was said. If the server never stored the
-      // message, put the text, code blocks, and files back in the composer so nothing is lost (#116).
-      readBack(sentTo)
-        .then((history) => {
-          if (openChat.current !== sentTo) return;
-          setMessages(history);
-          if (!stopped) {
-            const serverHasMessage = history.filter((one) => one.role === 'user').length > userMessagesBeforeSend;
-            if (!serverHasMessage) restoreComposer();
-          }
-        })
-        .catch(() => {
-          if (openChat.current !== sentTo) return;
-          if (!stopped) {
-            setMessages((present) => present.slice(0, Math.max(0, present.length - 2)));
-            restoreComposer();
-          }
-        });
+      // What the server kept is the truth about what was said. Await recovery before releasing `sending`
+      // so a delayed readBack can never race with or erase a subsequent turn. If the server never stored
+      // this specific message, restore the text, code blocks, and files (or hold them aside if newer input
+      // is already in the composer) so nothing is lost (#116).
+      try {
+        const history = await readBack(sentTo);
+        if (openChat.current !== sentTo) return;
+        setMessages(history);
+        if (!stopped) {
+          const newUserMessages = history.filter((one) => one.role === 'user').slice(userMessagesBeforeSend);
+          const goingIds = going.map((file) => file.id);
+          const serverHasMessage = newUserMessages.some((one) => {
+            if (one.content !== said) return false;
+            if (goingIds.length === 0) return true;
+            const storedIds = new Set((one.attachments ?? []).map((file) => file.id));
+            return goingIds.every((id) => storedIds.has(id));
+          });
+          if (!serverHasMessage) restoreComposer();
+        }
+      } catch {
+        if (openChat.current !== sentTo) return;
+        if (!stopped) {
+          setMessages((present) => present.slice(0, Math.max(0, present.length - 2)));
+          restoreComposer();
+        }
+      }
     } finally {
       if (asking.current === asked) asking.current = null;
       // A chat left part way has already let this go, and the one open now
@@ -4572,6 +4603,35 @@ ${named}`;
       </p>
     );
 
+  const failedDraftBanner =
+    failedDraft === null || failedDraft.chatId !== current?.id ? null : (
+      <div className={styles.failedDraftBanner} role="status" data-testid="restore-failed-draft-banner">
+        <span>{t('Your previous message was not sent.')}</span>
+        <button
+          type="button"
+          className={styles.failedDraftAction}
+          data-testid="restore-failed-draft-button"
+          onClick={() => {
+            setDraft(failedDraft.draft);
+            codeBoxes.replace(failedDraft.parts);
+            setAttached(failedDraft.attached);
+            setFailedDraft(null);
+            composerRef.current?.focus();
+          }}
+        >
+          {t('Restore unsent message')}
+        </button>
+        <button
+          type="button"
+          className={styles.failedDraftDismiss}
+          data-testid="dismiss-failed-draft-button"
+          onClick={() => setFailedDraft(null)}
+        >
+          {t('Dismiss')}
+        </button>
+      </div>
+    );
+
   /*
    * Collapsed, the chat menu is two things: start one, or find one. A list of
    * titles squeezed into 64px is unreadable, and a search box with nowhere to
@@ -5099,6 +5159,7 @@ ${named}`;
       ) : current === null ? (
         <div className={styles.empty}>
           {errorBanner}
+          {failedDraftBanner}
           {passingBanner}
           <p className={styles.emptyTitle}>{noAgents ? t('No agent to chat with') : t('No chat open')}</p>
           {/*
@@ -6304,6 +6365,7 @@ ${named}`;
           </div>
 
           {errorBanner}
+          {failedDraftBanner}
           {passingBanner}
 
           {(spent !== null || speedShown !== null || evalShown !== null) && (

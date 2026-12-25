@@ -2234,6 +2234,32 @@ button.attachmentName {
   color: var(--color-danger);
 }
 
+.failedDraftBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-24);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.failedDraftAction,
+.failedDraftDismiss {
+  padding: 2px var(--space-8);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.failedDraftAction {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
 /* ---- Nothing open ---- */
 
 .empty {
@@ -2971,6 +2997,10 @@ button.attachmentName {
 
   .error {
     padding: 0 var(--space-12);
+  }
+
+  .failedDraftBanner {
+    padding: var(--space-4) var(--space-12);
   }
 
   .titleRight,
