@@ -1,6 +1,7 @@
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { formatAt, moment } from '../../session/timeZone';
+import { useLookedAt } from '../../session/visibility';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
@@ -775,6 +776,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [threadAttached, setThreadAttached] = useState<Attachment[]>([]);
   const [threadUploading, setThreadUploading] = useState<UploadingFile[]>([]);
   const threadFilesRef = useRef<HTMLInputElement>(null);
+  /** The message the next thread reply answers by quoting it: shown above the thread's box, and sent with it - its own, beside the channel's (alice #905). */
+  const [threadReplyingTo, setThreadReplyingTo] = useState<GroupChatMessage | null>(null);
+  /** Read in sendThreadReply so its callback keeps to [groupId] and the memo'd composer does not re-render on a quote. */
+  const threadReplyingToRef = useRef<GroupChatMessage | null>(null);
+  useEffect(() => {
+    threadReplyingToRef.current = threadReplyingTo;
+  }, [threadReplyingTo]);
   /** What happened in it - who was added, who left, a rename - drawn between the messages where it happened. */
   const [happened, setHappened] = useState<GroupChatNotice[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -982,6 +990,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setUploading([]);
     setThreadAttached([]);
     setThreadUploading([]);
+    setThreadReplyingTo(null);
     setPreviewId(null);
   }, [groupId]);
 
@@ -1012,6 +1021,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setPicking(null);
     setMoreOn(null);
     setReplyingTo(null);
+    setThreadReplyingTo(null);
     setEditing(null);
     setDeletingMessage(null);
     setFlashing(null);
@@ -1023,6 +1033,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     threadSendingRef.current = false;
     setThreadSending(false);
     let live = true;
+    syncedEpochRef.current = 0;
+    const snapEpoch = 0;
     Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
       .then(([held, said, notices]) => {
         if (!live) return;
@@ -1032,13 +1044,19 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         }
         setGroup(held);
         setDrawnFrom(drawnBack(said, DRAWN_AT_FIRST));
-        // A message the stream brought before this answer did is kept, not lost.
-        setMessages((early) => {
-          const extra = (early ?? []).filter((one) => !said.some((had) => had.index === one.index));
-          return extra.length === 0 ? said : [...said, ...extra].sort((a, b) => a.index - b.index);
-        });
+        // A message the stream brought before this answer did is kept, not lost —
+        // unless a newer reconnect catch-up has already completed, which is authoritative
+        // over this initial snapshot so edits/deletions are never overwritten (#89).
+        if (syncedEpochRef.current === snapEpoch) {
+          setMessages((early) => {
+            const extra = (early ?? []).filter((one) => !said.some((had) => had.index === one.index));
+            return extra.length === 0 ? said : [...said, ...extra].sort((a, b) => a.index - b.index);
+          });
+        }
         setHappened((early) => inOrder([...notices, ...early.filter((one) => !notices.some((had) => had.id === one.id))]));
-        void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+        if (document.visibilityState === 'visible' && lookedRef.current && !pendingCatchupRef.current) {
+          void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+        }
         // A receipt the stream brought before this answer did is kept where it is further on.
         void fetchGroupChatReads(groupId)
           .then((held) => {
@@ -1054,42 +1072,114 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     };
   }, [groupId]);
 
-  // Followed for as long as it is open, and followed again whenever the stream ends.
+  // Out of sight, the channel lets go of its live stream so background tabs do not
+  // exhaust the browser's six HTTP/1.1 connections to this server, and catches up
+  // when looked at again (see session/visibility, #89).
+  const looked = useLookedAt();
+  const lookedRef = useRef(looked);
+  lookedRef.current = looked;
+  const hadFollow = useRef(false);
+  /** Incremented whenever a reconnect catch-up succeeds so a delayed initial snapshot cannot overwrite it (#89). */
+  const syncedEpochRef = useRef(0);
+  /** True while a catch-up fetch is owed or in flight/retrying; suppresses premature markGroupChatRead (#89). */
+  const pendingCatchupRef = useRef(false);
   useEffect(() => {
+    hadFollow.current = false;
+    pendingCatchupRef.current = false;
+  }, [groupId]);
+
+  // Followed while looked at, and followed again whenever the stream ends.
+  useEffect(() => {
+    if (!looked) {
+      // Opened hidden (or went away before following): force a catch-up fetch on first focus
+      // so messages sent between the initial snapshot and first focus are never missed (#89).
+      hadFollow.current = true;
+      pendingCatchupRef.current = true;
+      return;
+    }
     const stop = new AbortController();
-    let first = true;
+    let first = !hadFollow.current;
+    hadFollow.current = true;
+    if (!first) pendingCatchupRef.current = true;
     let failures = 0;
     const follow = async () => {
       while (!stop.signal.aborted) {
         let gone = false;
+        let catchupFailed = false;
+        const attempt = new AbortController();
+        const abortAttempt = () => attempt.abort();
+        stop.signal.addEventListener('abort', abortAttempt, { once: true });
         try {
-          if (!first) {
-            // What was said while this page was not listening.
-            const [said, notices] = await Promise.all([fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)]);
-            if (stop.signal.aborted) return;
-            setMessages(said);
-            setHappened(inOrder(notices));
-            void fetchGroupChatReads(groupId).then((held) => setReads((early) => early.reduce(withRead, held))).catch(() => undefined);
-          }
+          const needsCatchup = !first;
           first = false;
+          let catchupStarted = false;
+          const liveDuringCatchup: GroupChatMessage[] = [];
+          const editedDuringCatchup: GroupChatMessage[] = [];
+          const deletedDuringCatchup: GroupChatMessage[] = [];
+          const reactionsDuringCatchup: GroupChatReactionChange[] = [];
+          if (needsCatchup) pendingCatchupRef.current = true;
+
+          const startCatchup = () => {
+            if (!needsCatchup || catchupStarted) return;
+            catchupStarted = true;
+            void Promise.all([fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
+              .then(([said, notices]) => {
+                if (attempt.signal.aborted || stop.signal.aborted) return;
+                // Merge any live events that arrived after subscription was established
+                // while this snapshot was in flight so no message or reaction can fall in the gap (#89).
+                let merged: GroupChatMessage[] | null = liveDuringCatchup.reduce(withMessage, said);
+                merged = editedDuringCatchup.reduce(applyEditedMessage, merged);
+                merged = deletedDuringCatchup.reduce(applyDeletedMessage, merged);
+                merged = reactionsDuringCatchup.reduce(withReaction, merged);
+                syncedEpochRef.current += 1;
+                setMessages(merged ?? said);
+                setHappened((early) =>
+                  inOrder([...notices, ...early.filter((one) => !notices.some((had) => had.id === one.id))]),
+                );
+                pendingCatchupRef.current = false;
+                if (document.visibilityState === 'visible') {
+                  void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+                }
+                void fetchGroupChatReads(groupId).then((held) => setReads((early) => early.reduce(withRead, held))).catch(() => undefined);
+                void loadGroup().catch(() => undefined);
+              })
+              .catch(() => {
+                // Keep pendingCatchupRef true and abort this attempt so the loop retries with backoff.
+                catchupFailed = true;
+                attempt.abort();
+              });
+          };
+
           await followGroupChat(
             groupId,
             {
-              onState: (now) => setWorking(now),
+              onState: (now) => {
+                setWorking(now);
+                // The server emits `state` right after registering this subscription; start catch-up now
+                // so every message sent after the snapshot is guaranteed to arrive on this stream (#89).
+                startCatchup();
+              },
               onMessage: (message) => {
+                if (pendingCatchupRef.current) liveDuringCatchup.push(message);
                 setMessages((held) => withMessage(held, message));
-                if (document.visibilityState === 'visible') void markGroupChatRead(groupId).catch(() => undefined);
+                if (document.visibilityState === 'visible' && !pendingCatchupRef.current) {
+                  void markGroupChatRead(groupId).catch(() => undefined);
+                }
                 // A person writing fills the agents' allowance again: what was held back is not any more.
                 if (message.username !== null) setHeld([]);
                 onChangedRef.current();
               },
               onMessageEdited: (updated) => {
+                if (pendingCatchupRef.current) editedDuringCatchup.push(updated);
                 setMessages((held) => applyEditedMessage(held, updated));
                 setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
+                setThreadReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
               },
               onMessageDeleted: (removed) => {
+                if (pendingCatchupRef.current) deletedDuringCatchup.push(removed);
                 setMessages((held) => applyDeletedMessage(held, removed));
                 setReplyingTo((held) => (held?.index === removed.index ? null : held));
+                setThreadReplyingTo((held) => (held?.index === removed.index ? null : held));
                 setEditing((held) => (held?.index === removed.index ? null : held));
               },
               onHeld: (one) => setHeld((now) => [...now.filter((other) => other.agentId !== one.agentId), one]),
@@ -1101,7 +1191,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               onReading: setReading,
               onQueued: setQueued,
               onRead: (one) => setReads((held) => withRead(held, one)),
-              onReaction: (change) => setMessages((held) => withReaction(held, change)),
+              onReaction: (change) => {
+                if (pendingCatchupRef.current) reactionsDuringCatchup.push(change);
+                setMessages((held) => withReaction(held, change));
+              },
               onWork: (frame) =>
                 setWorking((held) =>
                   held.map((one) =>
@@ -1141,18 +1234,28 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 onGoneRef.current();
               },
             },
-            stop.signal,
+            attempt.signal,
           );
-          failures = 0;
+          failures = catchupFailed ? failures + 1 : 0;
         } catch (cause) {
-          if (givenUp(cause) || stop.signal.aborted) return;
-          if (cause instanceof FollowRefused) {
+          if (stop.signal.aborted) return;
+          if (catchupFailed) {
+            failures += 1;
+          } else if (givenUp(cause)) {
+            return;
+          } else if (cause instanceof FollowRefused) {
             setError(cause.message);
             return;
+          } else {
+            failures += 1;
           }
-          failures += 1;
+        } finally {
+          attempt.abort();
+          stop.signal.removeEventListener('abort', abortAttempt);
         }
         if (gone) return;
+        // Stream disconnected: suppress visibility read receipts until the next catch-up fetch succeeds (#89).
+        pendingCatchupRef.current = true;
         // Longer each time it fails in a row, so a server that is down is not asked twice a second.
         const wait = Math.min(FOLLOW_AGAIN_MS * 2 ** failures, FOLLOW_MOST_MS);
         await new Promise((resolve) => window.setTimeout(resolve, wait));
@@ -1160,12 +1263,14 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     };
     void follow();
     return () => stop.abort();
-  }, [groupId, loadGroup, note]);
+  }, [groupId, loadGroup, note, looked]);
 
-  // What arrived while the tab was hidden is read once it is looked at.
+  // What arrived while the tab was hidden is read once it is looked at — only when the
+  // live stream stayed connected and no catch-up is pending; otherwise catch-up marks read
+  // after fetching messages (#89).
   useEffect(() => {
     const seen = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible' || !lookedRef.current || pendingCatchupRef.current) return;
       void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
     };
     document.addEventListener('visibilitychange', seen);
@@ -1333,6 +1438,23 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     [],
   );
 
+  /** A quote inside the open thread: the quoted message is looked for in the thread first, then in the channel. */
+  const jumpInThread = useCallback(
+    (index: number) => {
+      const inPanel = threadLog.current?.querySelector<HTMLElement>(`[data-testid="group-chat-thread-message"][data-index="${index}"]`);
+      if (inPanel !== null && inPanel !== undefined) {
+        unpinThread.current();
+        inPanel.scrollIntoView({ block: 'nearest' });
+        if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+        setFlashing(index);
+        flashTimer.current = window.setTimeout(() => setFlashing(null), FLASH_MS);
+        return;
+      }
+      jumpTo(index);
+    },
+    [jumpTo],
+  );
+
   // Opened at a message - from the bell, or a link - it is scrolled to once, as soon as it is drawn.
   useEffect(() => {
     if (!ready) return;
@@ -1345,12 +1467,26 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     return () => window.clearTimeout(timer);
   }, [ready, groupId, jumpTo, place.search, place.key]);
 
+  // Clear any pending thread quote whenever the open thread changes or closes (including via jumpTo).
+  useEffect(() => {
+    setThreadReplyingTo(null);
+  }, [thread]);
+
   /** Opens the thread of the message at [index] beside the channel, with the caret in its box. */
   function openThread(index: number) {
     setThread(index);
+    setThreadReplyingTo(null);
     setMoreOn(null);
     setPicking(null);
     window.setTimeout(() => threadInput.current?.focus(), 0);
+  }
+
+  /** Makes the next reply in the open thread an answer to [message]: it is quoted above the thread's box, and the caret goes there. */
+  function startThreadReply(message: GroupChatMessage) {
+    setThreadReplyingTo(message);
+    setMoreOn(null);
+    setPicking(null);
+    threadInput.current?.focus();
   }
 
   /** Makes the next message an answer to [message]: it is quoted above the box, and the caret goes there. */
@@ -1760,12 +1896,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     async (text: string, typed: string, sentParts: CodePart[], going: Attachment[], targetThread: number) => {
       if (threadSendingRef.current) return;
       const targetGroupId = groupId;
+      const answered = threadReplyingToRef.current;
       threadSendingRef.current = true;
       setThreadSending(true);
       setError(null);
       try {
         const sentIds = going.map((one) => one.id);
-        const said = await sendGroupChatMessage(targetGroupId, text, null, sentIds, targetThread);
+        const said = await sendGroupChatMessage(targetGroupId, text, answered?.index ?? null, sentIds, targetThread);
         const cached = threadDraftCache.current;
         if (cached.groupId === targetGroupId) {
           const nextDraft = cached.draft.trim() === typed ? '' : cached.draft;
@@ -1778,6 +1915,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         if (sentIds.length > 0) {
           setThreadAttached((now) => now.filter((one) => !sentIds.includes(one.id)));
         }
+        setThreadReplyingTo((now) => (now === answered ? null : now));
         pinThreadToEnd.current();
         setMessages((held) => withMessage(held, said));
         onChangedRef.current();
@@ -2387,7 +2525,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                     drawn over the gap under it, so it adds no row of its own to the log (alice, rc.18: padding).
                   */}
                   {!message.deleted && inlineEditor === null && (
-                    <div className={styles.ownThreadBelow} data-thread-for={message.index}>
+                    <div
+                      className={`${styles.ownThreadBelow} ${message.replyCount > 0 ? styles.ownThreadBelowWithReplies : ''}`}
+                      data-thread-for={message.index}
+                    >
                       {editButton}
                       {deleteButton}
                       {replyButton}
@@ -2935,6 +3076,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 key={one.index}
                 className={`${styles.threadMessage} ${one.index === thread ? styles.threadRoot : ''} ${forMe ? styles.forMe : ''} ${flashing === one.index ? styles.flash : ''}`}
                 data-testid="group-chat-thread-message"
+                data-flash={flashing === one.index ? 'true' : undefined}
                 data-index={one.index}
                 data-root={one.index === thread ? 'true' : undefined}
               >
@@ -2948,6 +3090,21 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   {one.at !== null && <span className={styles.threadTime}>{formatAt(new Date(one.at), { hour: '2-digit', minute: '2-digit' })}</span>}
                   {one.editedAt != null && !one.deleted && (
                     <span className={styles.editedTag} data-testid="group-chat-edited">({t('edited')})</span>
+                  )}
+                  {!one.deleted && editing?.index !== one.index && (
+                    <button
+                      type="button"
+                      className={styles.reactButton}
+                      aria-label={t('Reply')}
+                      title={t('Reply')}
+                      data-testid="group-chat-thread-quote"
+                      onClick={() => startThreadReply(one)}
+                    >
+                      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                        <path d="M6.5 3.2 2.2 7.2l4.3 4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                        <path d="M2.5 7.2h6.2c2.6 0 4.8 1.9 4.8 4.6v1" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                      </svg>
+                    </button>
                   )}
                   {!one.deleted && editing?.index !== one.index && one.username === me && (
                     <span className={styles.threadReactAnchor}>
@@ -3071,7 +3228,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   </div>
                 ) : (
                   <>
-                    {one.quote != null && <QuoteCard quote={one.quote} me={me} onOpen={jumpTo} />}
+                    {one.quote != null && <QuoteCard quote={one.quote} me={me} onOpen={jumpInThread} />}
                     {one.content !== '' && (
                       <div className={`${styles.markdownText} ${styles.threadText}`}><Markdown mentions={marks}>{one.content}</Markdown></div>
                     )}
@@ -3108,6 +3265,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           onRemoveAttachment={unattach}
           onFiles={(files) => void handleFiles(files, true)}
           onSend={sendThreadReply}
+          replyingTo={threadReplyingTo}
+          onCancelReply={() => {
+            setThreadReplyingTo(null);
+            threadInput.current?.focus();
+          }}
           onClose={() => setThread(null)}
         />
       </aside>
@@ -3668,6 +3830,8 @@ const ThreadComposer = memo(function ThreadComposer({
   onRemoveAttachment,
   onFiles,
   onSend,
+  replyingTo,
+  onCancelReply,
   onClose,
 }: {
   groupId: string;
@@ -3688,6 +3852,9 @@ const ThreadComposer = memo(function ThreadComposer({
   onRemoveAttachment: (file: Attachment) => void;
   onFiles: (files: FileList | File[] | null) => void;
   onSend: (text: string, typed: string, sentParts: CodePart[], going: Attachment[], targetThread: number) => Promise<void>;
+  /** The message the next reply answers by quoting it, or null. */
+  replyingTo: GroupChatMessage | null;
+  onCancelReply: () => void;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState(() => (draftCache.current.groupId === groupId ? draftCache.current.draft : ''));
@@ -3858,6 +4025,24 @@ const ThreadComposer = memo(function ThreadComposer({
       }}
     >
       <PendingFiles name="group-chat-thread" attached={attached} uploading={uploading} onOpen={onPreview} onRemove={onRemoveAttachment} />
+      {/* What the next reply answers: its author, time and first lines, with a cross to leave it unquoted - the channel composer's bar, in the thread. */}
+      {replyingTo !== null && (
+        <div className={styles.replyingTo} role="group" aria-label={tf('Replying to {name}', { name: replyingTo.authorName })} data-testid="group-chat-thread-replying">
+          <QuoteCard
+            quote={{
+              index: replyingTo.index,
+              username: replyingTo.username,
+              agentId: replyingTo.agentId,
+              authorName: replyingTo.authorName,
+              text: replyingTo.content,
+              at: replyingTo.at,
+              deleted: false,
+            }}
+            me={me}
+            onCancel={onCancelReply}
+          />
+        </div>
+      )}
       <div className={chat.composerBox} data-composer-box="">
         <CodeBoxes boxes={boxes} />
         {attachmentsAllowed && (
@@ -3992,6 +4177,11 @@ const ThreadComposer = memo(function ThreadComposer({
             }
             if (event.key === 'Escape') {
               event.preventDefault();
+              // With a quote up, Escape puts the quote away first, and only then the thread (as the channel's box puts a reply away).
+              if (replyingTo !== null) {
+                onCancelReply();
+                return;
+              }
               onClose();
             } else if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault();

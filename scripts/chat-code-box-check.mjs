@@ -11,6 +11,10 @@ import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs
 const marker = `zzCodeBox${Date.now()}`;
 const { browser, page, graphql } = await open({ viewport: { width: 1280, height: 900 } });
 let channel = null;
+let shapedChat = null;
+let shapedProvider = null;
+let shapedModel = null;
+let shapedAgent = null;
 
 /** The box, against the message box under it. */
 const drawn = (box) => page.evaluate((input) => {
@@ -132,6 +136,35 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
 
   /* ---- a chat ---- */
+  // Provision an isolated provider/model/agent/chat so the chat sections are self-contained even on a fresh
+  // workspace and so the #110 shaped-message assertions can send real messages over GraphQL without asking a
+  // real model (the endpoint refuses every connection, while the person's own words are still stored).
+  const long = 'x'.repeat(400);
+  const shaped = [
+    { name: 'a message that is a fenced block from its first line, no prose before it', needle: 'alpha', text: '```\nalpha\n```' },
+    { name: 'two fenced blocks back to back, nothing between them', needle: 'second', text: '```\nfirst\n```\n```\nsecond\n```' },
+    { name: 'one long line in a fenced block', needle: 'SELECT', text: `\`\`\`sql\nSELECT ${long}\n\`\`\`` },
+  ];
+  shapedProvider = (await graphql(
+    'mutation ($input: CreateModelProviderInput!) { createModelProvider(input: $input) { id } }',
+    { input: { workspaceId: WORKSPACE, name: `${marker} provider`, endpoint: 'http://127.0.0.1:1', type: 'OPENAI', secret: 'unused', checkEnabled: false } },
+  )).createModelProvider.id;
+  shapedModel = (await graphql(
+    'mutation ($input: CreateModelInput!) { createModel(input: $input) { id } }',
+    { input: { providerId: shapedProvider, name: `${marker} model`, modelId: 'no-model', kind: 'CHAT' } },
+  )).createModel.id;
+  shapedAgent = (await graphql(
+    'mutation ($m: ID!) { createAgentForModel(modelId: $m) { id } }',
+    { m: shapedModel },
+  )).createAgentForModel.id;
+  shapedChat = (await graphql(
+    'mutation ($input: StartChatInput!) { startChat(input: $input) { id } }',
+    { input: { workspaceId: WORKSPACE, title: `${marker} shaped`, agentId: shapedAgent } },
+  )).startChat.id;
+  for (const one of shaped) {
+    await graphql('mutation ($id: ID!, $text: String!) { sendChatMessage(id: $id, text: $text) { __typename } }', { id: shapedChat, text: one.text }).catch(() => undefined);
+  }
+
   let asked = null;
   // Held until the message has been looked at. Cut off at once, the page takes back what the server never had, and
   // whether the message was still there to see depended on how fast the machine was.
@@ -163,9 +196,9 @@ try {
   looked();
 
   /* And the ways it can be written: two blocks, words that look like Markdown, a fence never closed, a long line. */
-  const long = 'x'.repeat(400);
   const written = [`# ${marker} not a heading`, '* nor a list', '```', 'foo', '```', '', 'hi', '```sql', long, '```', '``` never closed'].join('\n');
   const { chatSessions } = await graphql('query ($w: ID!) { chatSessions(workspaceId: $w) { id } }', { w: WORKSPACE });
+  const writtenChatId = chatSessions.find((one) => one.id === shapedChat)?.id ?? chatSessions[0].id;
   let given = false;
   await page.unroute('**/*');
   await page.route('**/graphql', async (route) => {
@@ -185,7 +218,7 @@ try {
   });
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto(`${BASE}/chat/${chatSessions[0].id}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/chat/${writtenChatId}`, { waitUntil: 'domcontentloaded' });
     await bubble.waitFor({ timeout: 20_000 }).catch(() => undefined);
     const drawnAs = await bubble.evaluate((one) => ({
       blocks: one.querySelectorAll('pre').length, headings: one.querySelectorAll('h1, li').length, text: one.innerText,
@@ -196,9 +229,58 @@ try {
     record(drawnAs !== null && drawnAs.left >= 0 && drawnAs.right <= width && drawnAs.page <= 0, `chat, ${width}: a long line scrolls inside its block`);
     await page.screenshot({ path: shot(`code-box-chat-said-${width}.png`) });
   }
+
+  /* And the shapes #110 asks to see as they were really sent and drawn: a message that is a block
+   * from its first line, two blocks back to back, and one long line that scrolls inside its block.
+   * Each was sent for real over GraphQL into shapedChat above; let go of the route interception first,
+   * so what is read back is what the server really held and what anybody sending the message sees.
+   */
+  await page.unroute('**/graphql');
+  const stored = (await graphql('query ($id: ID!) { chatMessages(id: $id) { role content } }', { id: shapedChat })).chatMessages.filter((one) => /^user$/i.test(String(one.role)));
+  record(shaped.every((one, at) => stored[at]?.content === one.text), `the three shaped messages are stored as sent (${JSON.stringify(stored.map((one) => one.content))})`);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`${BASE}/chat/${shapedChat}`, { waitUntil: 'domcontentloaded' });
+    // Each shape's own bubble, found by a word only it holds.
+    const own = [];
+    for (const one of shaped) {
+      const mine = page.locator('[class*="userBubble"]').filter({ hasText: one.needle }).last();
+      await mine.waitFor({ timeout: 20_000 }).catch(() => undefined);
+      own.push(mine);
+    }
+    const read = (locator, fn) => locator.evaluate(fn).catch(() => null);
+    const first = await read(own[0], (el) => {
+      const said = el.querySelector('[data-said-code]');
+      return { pre: el.querySelectorAll('pre').length, atTop: said !== null && said.parentElement.firstElementChild === said, text: el.innerText };
+    });
+    record(first !== null && first.pre === 1 && first.atTop && !first.text.includes('`') && first.text.includes('alpha'),
+      `chat, ${width}: ${shaped[0].name} — one block, the first thing in the bubble, and no backticks (${JSON.stringify(first)})`);
+    const pair = await read(own[1], (el) => {
+      const blocks = [...el.querySelectorAll('[data-said-code]')];
+      return { pre: el.querySelectorAll('pre').length, two: blocks.length === 2, beside: blocks.length === 2 && blocks[0].nextElementSibling === blocks[1], text: el.innerText };
+    });
+    record(pair !== null && pair.pre === 2 && pair.two && pair.beside && pair.text.includes('first') && pair.text.includes('second') && !pair.text.includes('`'),
+      `chat, ${width}: ${shaped[1].name} — two blocks, one under the other, no prose and no fences between (${JSON.stringify(pair)})`);
+    const line = await read(own[2], (el) => {
+      const pre = el.querySelector('pre');
+      const box = pre.getBoundingClientRect();
+      const bubbleBox = el.getBoundingClientRect();
+      return { scroll: pre.scrollWidth, client: pre.clientWidth, over: getComputedStyle(pre).overflowX,
+        preLeft: Math.round(box.left), preRight: Math.round(box.right),
+        left: Math.round(bubbleBox.left), right: Math.round(bubbleBox.right),
+        page: document.documentElement.scrollWidth - window.innerWidth };
+    });
+    record(line !== null && line.scroll > line.client && ['auto', 'scroll'].includes(line.over) && line.preLeft >= line.left - 1 && line.preRight <= line.right + 1 && line.left >= 0 && line.right <= width && line.page <= 0,
+      `chat, ${width}: ${shaped[2].name} — the block scrolls sideways under the bar and nothing runs past the bubble or the page (${JSON.stringify(line)})`);
+    await page.screenshot({ path: shot(`code-box-chat-shaped-${width}.png`) });
+  }
 } catch (cause) {
   record(false, `the check stopped: ${cause?.message ?? cause}`);
 } finally {
   if (channel !== null) await graphql('mutation ($id: ID!) { deleteGroupChat(id: $id) }', { id: channel }).catch(() => undefined);
+  if (shapedChat !== null) await graphql('mutation ($id: ID!) { deleteChat(id: $id) }', { id: shapedChat }).catch(() => undefined);
+  if (shapedAgent !== null) await graphql('mutation ($id: ID!) { deleteAgent(id: $id) }', { id: shapedAgent }).catch(() => undefined);
+  if (shapedModel !== null) await graphql('mutation ($id: ID!) { removeModel(id: $id) }', { id: shapedModel }).catch(() => undefined);
+  if (shapedProvider !== null) await graphql('mutation ($id: ID!) { removeModelProvider(id: $id) }', { id: shapedProvider }).catch(() => undefined);
   await finish(browser);
 }

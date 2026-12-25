@@ -1,4 +1,4 @@
-import { useLookedAt } from '../../session/visibility';
+import { useLookedAt, whileLookedAt } from '../../session/visibility';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { cachedWorkspaces } from '../../session/workspaces';
@@ -158,7 +158,14 @@ import { NewGroupChatDialog } from './NewGroupChatDialog';
 import { ImportClaudeChatDialog } from './ImportClaudeChatDialog';
 import { fetchDirectChats, fetchGroupChat, fetchGroupChatCandidates, fetchGroupChats, startDirectChat } from '../../api/groupChats';
 import type { GroupChat } from '../../api/groupChats';
-import { fetchNotifications, NOTIFICATIONS_READ, readNotification, readNotifications, type Notification as AppNotification } from '../../api/notifications';
+import { fetchNotificationCounts, fetchNotifications, NOTIFICATIONS_READ, readNotification, readNotifications, type Notification as AppNotification, type NotificationCounts } from '../../api/notifications';
+import {
+  countBadgeNotifications,
+  isChatNotification,
+  NOTIFICATION_BADGE_PREFS_CHANGED,
+  readBadgePrefs,
+  type NotificationBadgePrefs,
+} from '../../session/notificationBadgePrefs';
 import { formatAt } from '../../session/timeZone';
 import { matches, useSendNowShortcut } from '../../session/shortcut';
 
@@ -381,9 +388,19 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [searchInMessages, setSearchInMessages] = useState(false);
   const [sidebarView, setSidebarView] = useState<'chats' | 'notifications'>('chats');
   const [chatNotifications, setChatNotifications] = useState<AppNotification[] | null>(null);
+  const [notifCounts, setNotifCounts] = useState<NotificationCounts>({ total: 0, chatMentions: 0, chatMessages: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
+  const [badgePrefs, setBadgePrefs] = useState<NotificationBadgePrefs>(() => readBadgePrefs(session.username));
   /** All of them or only the unread, as this browser last chose. */
   const [unreadOnly, setUnreadOnly] = useState(rememberedUnreadOnly);
   const [markFailed, setMarkFailed] = useState(false);
+
+  useEffect(() => {
+    const syncPrefs = () => setBadgePrefs(readBadgePrefs(session.username));
+    syncPrefs();
+    window.addEventListener(NOTIFICATION_BADGE_PREFS_CHANGED, syncPrefs);
+    return () => window.removeEventListener(NOTIFICATION_BADGE_PREFS_CHANGED, syncPrefs);
+  }, [session.username]);
+
   // Read here or from the bell: either way none of these is unread any more.
   useEffect(() => {
     const read = (event: Event) => {
@@ -395,13 +412,37 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   }, []);
   const shownNotifications = chatNotifications?.filter((note) => !unreadOnly || note.unread) ?? null;
 
+  // Keep authoritative unread counts fresh for the Notifications tab badge even while on Chats (#96).
+  useEffect(() => {
+    let cancelled = false;
+    const loadCounts = () => {
+      fetchNotificationCounts()
+        .then((counts) => {
+          if (!cancelled) setNotifCounts(counts);
+        })
+        .catch(() => {
+          if (!cancelled) setNotifCounts({ total: 0, chatMentions: 0, chatMessages: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
+        });
+    };
+    loadCounts();
+    const timer = window.setInterval(loadCounts, ASK_EVERY_MS);
+    window.addEventListener('focus', loadCounts);
+    window.addEventListener(NOTIFICATIONS_READ, loadCounts);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', loadCounts);
+      window.removeEventListener(NOTIFICATIONS_READ, loadCounts);
+    };
+  }, [sidebarView]);
+
   useEffect(() => {
     if (sidebarView !== 'notifications') return;
     let cancelled = false;
     fetchNotifications(50)
       .then((all) => {
         if (!cancelled) {
-          setChatNotifications(all.filter((n) => (n.link?.startsWith('/chat') ?? false) || n.kind === 'NOTE'));
+          setChatNotifications(all.filter((n) => isChatNotification(n)));
         }
       })
       .catch(() => {
@@ -409,6 +450,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       });
     return () => { cancelled = true; };
   }, [sidebarView]);
+
+  const chatTabUnread = countBadgeNotifications(notifCounts, badgePrefs);
   /** The recorder while something is being said, and null the rest of the time. */
   const recorder = useRef<MediaRecorder | null>(null);
   const [recording, setRecording] = useState(false);
@@ -915,6 +958,23 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const composerRef = useRef<HTMLTextAreaElement>(null);
   /** The code blocks of the message being written; the message box holds what comes after them. Issue #9. */
   const codeBoxes = useCodeBoxes(draft, setDraft, composerRef);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const codePartsRef = useRef(codeBoxes.parts);
+  codePartsRef.current = codeBoxes.parts;
+  const attachedRef = useRef(attached);
+  attachedRef.current = attached;
+  /** Unsent drafts held aside when failed sends recover while the composer already has newer input (#116). */
+  const nextFailedDraftId = useRef(1);
+  const [failedDrafts, setFailedDrafts] = useState<
+    Array<{
+      id: number;
+      chatId: string;
+      draft: string;
+      parts: typeof codeBoxes.parts;
+      attached: Attachment[];
+    }>
+  >([]);
   const searchRef = useRef<HTMLInputElement>(null);
   /** Set when the collapsed search icon was the thing that opened the column. */
   const wantsSearch = useRef(false);
@@ -1537,6 +1597,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     setWorking(NOTHING_YET);
     thinkingSoFar.current = '';
     setTakeAt({});
+    setFailedDrafts((held) => held.filter((item) => item.chatId === currentId));
     openChat.current = currentId;
     if (currentId === null) return;
 
@@ -1615,10 +1676,17 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    * there showed its count only at the list's next once-a-minute read - so
    * somebody waiting in the window saw nothing come.
    */
+  /** At most one background-left chat stream at a time so leaving several unfinished chats never multiplies SSE connections (#89). */
+  const watchingLeft = useRef<AbortController | null>(null);
+  useEffect(() => () => watchingLeft.current?.abort(), []);
+
   function watchLeft(id: string) {
+    watchingLeft.current?.abort();
     const quiet = () => undefined;
     const watching = new AbortController();
+    watchingLeft.current = watching;
     const unmounting = () => watching.abort();
+    const stopLooking = whileLookedAt(() => watching.abort(), quiet);
     window.addEventListener('pagehide', unmounting, { once: true });
     followChat(
       id,
@@ -1627,6 +1695,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     )
       .catch(() => undefined)
       .finally(() => {
+        if (watchingLeft.current === watching) watchingLeft.current = null;
+        stopLooking();
         window.removeEventListener('pagehide', unmounting);
         if (!watching.signal.aborted) refreshCounts();
       });
@@ -3555,6 +3625,10 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
      * conversation that mentions "the log I attached" and shows nothing is worse
      * than one that lists what came with it.
      */
+    // Snapshot composer state before clearing so a failed send that never reached the server can restore it (#116).
+    const savedDraft = chosen === undefined ? draft : chosen;
+    const savedParts = chosen === undefined ? codeBoxes.parts : [];
+    const userMessagesBeforeSend = messages.filter((one) => one.role === 'user').length;
     // Going now, whichever way below - except where nothing can take it while a turn runs, and it stays as written.
     if (chosen === undefined && (!sending || voice || current?.agentId != null || current?.modelId != null || current?.answeredBy === 'CLAUDE_CODE')) codeBoxes.clear();
     const going = attached;
@@ -3708,9 +3782,52 @@ ${named}`;
       // what this chat says, and leaving it there would be the screen inventing
       // a turn.
       if (openChat.current !== sentTo || takenOver.current.has(asked)) return;
-      if (!givenUp(cause)) setError(cause instanceof Error ? cause.message : t('The model did not answer.'));
-      // What the server kept is the truth about what was said.
-      readBack(sentTo).then(setMessages).catch(() => undefined);
+      const stopped = givenUp(cause);
+      if (!stopped) setError(cause instanceof Error ? cause.message : t('The model did not answer.'));
+      const restoreComposer = () => {
+        if (openChat.current !== sentTo) return;
+        const hasSaved = savedDraft.trim() !== '' || savedParts.length > 0 || going.length > 0;
+        if (!hasSaved) return;
+        const composerEmpty =
+          draftRef.current.trim() === '' && codePartsRef.current.length === 0 && attachedRef.current.length === 0;
+        if (composerEmpty) {
+          setDraft(savedDraft);
+          if (savedParts.length > 0) codeBoxes.replace(savedParts);
+          if (going.length > 0) setAttached(going);
+        } else {
+          const draftId = nextFailedDraftId.current++;
+          setFailedDrafts((held) => [
+            { id: draftId, chatId: sentTo, draft: savedDraft, parts: savedParts, attached: going },
+            ...held,
+          ]);
+        }
+      };
+      // What the server kept is the truth about what was said. Await recovery before releasing `sending`
+      // so a delayed readBack can never race with or erase a subsequent turn. If the server never stored
+      // this specific message, restore the text, code blocks, and files (or hold them aside if newer input
+      // is already in the composer) so nothing is lost (#116).
+      try {
+        const history = await readBack(sentTo);
+        // Another reader took the turn over while this waited: what is drawn is that reader's.
+        if (openChat.current !== sentTo || takenOver.current.has(asked)) return;
+        setMessages(history);
+        if (!stopped) {
+          const newUserMessages = history.filter((one) => one.role === 'user').slice(userMessagesBeforeSend);
+          const goingIds = going.map((file) => file.id).sort();
+          const serverHasMessage = newUserMessages.some((one) => {
+            if (one.content !== said) return false;
+            const storedIds = (one.attachments ?? []).map((file) => file.id).sort();
+            return storedIds.length === goingIds.length && storedIds.every((id, index) => id === goingIds[index]);
+          });
+          if (!serverHasMessage) restoreComposer();
+        }
+      } catch {
+        if (openChat.current !== sentTo || takenOver.current.has(asked)) return;
+        if (!stopped) {
+          setMessages((present) => present.slice(0, Math.max(0, present.length - 2)));
+          restoreComposer();
+        }
+      }
     } finally {
       if (asking.current === asked) asking.current = null;
       if (sendCarries.current === carrying) sendCarries.current = null;
@@ -4601,6 +4718,48 @@ ${named}`;
       </p>
     );
 
+  const chatFailedDrafts = current === null ? [] : failedDrafts.filter((item) => item.chatId === current.id);
+  const failedDraftBanner =
+    chatFailedDrafts.length === 0 ? null : (
+      <div className={styles.failedDraftList} role="status" data-testid="restore-failed-draft-banner">
+        {chatFailedDrafts.map((entry) => (
+          <div key={entry.id} className={styles.failedDraftBanner} data-testid="restore-failed-draft-item">
+            <span>{t('Your previous message was not sent.')}</span>
+            <button
+              type="button"
+              className={styles.failedDraftAction}
+              data-testid="restore-failed-draft-button"
+              onClick={() => {
+                const currentHasInput =
+                  draft.trim() !== '' || codeBoxes.parts.length > 0 || attached.length > 0;
+                const swapped = currentHasInput
+                  ? { id: nextFailedDraftId.current++, chatId: entry.chatId, draft, parts: codeBoxes.parts, attached }
+                  : null;
+                setDraft(entry.draft);
+                codeBoxes.replace(entry.parts);
+                setAttached(entry.attached);
+                setFailedDrafts((held) => {
+                  const rest = held.filter((item) => item.id !== entry.id);
+                  return swapped !== null ? [swapped, ...rest] : rest;
+                });
+                composerRef.current?.focus();
+              }}
+            >
+              {t('Restore unsent message')}
+            </button>
+            <button
+              type="button"
+              className={styles.failedDraftDismiss}
+              data-testid="dismiss-failed-draft-button"
+              onClick={() => setFailedDrafts((held) => held.filter((item) => item.id !== entry.id))}
+            >
+              {t('Dismiss')}
+            </button>
+          </div>
+        ))}
+      </div>
+    );
+
   /*
    * Collapsed, the chat menu is two things: start one, or find one. A list of
    * titles squeezed into 64px is unreadable, and a search box with nowhere to
@@ -4720,7 +4879,12 @@ ${named}`;
             data-testid="chat-sidebar-tab-notifications"
             onClick={() => setSidebarView('notifications')}
           >
-            {t('Notifications')}
+            <span>{t('Notifications')}</span>
+            {chatTabUnread > 0 && (
+              <span className={styles.sidebarTabBadge} data-testid="chat-sidebar-notifications-count">
+                {chatTabUnread > 99 ? '99+' : chatTabUnread}
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -5128,6 +5292,7 @@ ${named}`;
       ) : current === null ? (
         <div className={styles.empty}>
           {errorBanner}
+          {failedDraftBanner}
           {passingBanner}
           <p className={styles.emptyTitle}>{noAgents ? t('No agent to chat with') : t('No chat open')}</p>
           {/*
@@ -6333,6 +6498,7 @@ ${named}`;
           </div>
 
           {errorBanner}
+          {failedDraftBanner}
           {passingBanner}
 
           {(spent !== null || speedShown !== null || evalShown !== null) && (

@@ -1584,6 +1584,18 @@ export const TESTS = [
     /* An issue and a board are made for the check and removed at the end. */
   },
   {
+    name: 'board-bulk-move-check',
+    what: 'multi-selecting cards on a board via checkboxes, Shift+click, or column Select all moves them in bulk through the bulk bar or context menu, and Escape clears the selection',
+    needs: ['workspace'],
+    /* Four issues and a board are made for the check and removed at the end. */
+  },
+  {
+    name: 'board-floating-scrollbar-check',
+    what: 'when a tall board overflows horizontally, a synchronized sticky horizontal scrollbar stays visible at the bottom of the viewport, scrolls bidirectionally with the board columns, and hides when the board fits without horizontal overflow',
+    needs: ['workspace'],
+    /* Fourteen issues and a board are made for the check and removed at the end. */
+  },
+  {
     name: 'issue-board-order-check',
     what: 'a dragged card shows where it will land - a line between the two cards, at the column\'s end below the last - and the drop puts it there and keeps it after a reload, within a column and into another; Alt+Up/Down moves a focused card and says so; a dragged column header draws a vertical line in the gap it will go into, or at either end, and the drop puts it there',
     needs: ['workspace'],
@@ -4420,6 +4432,12 @@ export const TESTS = [
     /* Makes its own channel and, for the direct half, a second person; no model. */
   },
   {
+    name: 'group-chat-bubble-link-check',
+    what: "a long link in one's own channel message breaks inside its bubble, beside an open thread panel and on a phone; a link on the blue bubble is readable and underlined; the hover row under one's own message draws over no \"N replies\" link; somebody else's line and the thread panel's own words wrap inside the channel; a direct conversation's bubble the same",
+    needs: ['workspace'],
+    // Requires ORKNUX_DISPOSABLE_DB=1: creates a disposable workspace, channel, direct conversation and second user; deletes the workspace/channel/role and disarms the user in finally, while disposable DB teardown removes the user row. No model.
+  },
+  {
     name: 'group-chat-thread-mention-check',
     what: "a thread's box names people as the channel's does: @ offers the members and @all, Enter, Tab or a click puts the name in, Escape shuts only the menu, and a name typed is tinted in the box - at 1280 and on a phone",
     needs: ['workspace'],
@@ -4436,6 +4454,12 @@ export const TESTS = [
     what: "the chat page's Notifications tab shows all of them or only the unread, and opens on the one chosen last",
     needs: ['workspace'],
     // Answers the page's own query for the news itself; writes nothing.
+  },
+  {
+    name: 'chat-notifications-badge-check',
+    what: "the Chat/Channels Notifications tab shows the unread count badge matching the bell, and Preferences -> Count in unread badge controls whether mentions, all channel messages, and issues/tasks count toward the badges",
+    needs: ['workspace'],
+    // Requires ORKNUX_DISPOSABLE_DB=1: creates two disposable users in a disposable workspace; disarms accounts and deletes channel/workspace/role in finally; user rows removed on disposable DB teardown.
   },
   {
     name: 'agent-skill-states-check',
@@ -4464,6 +4488,12 @@ export const TESTS = [
     what: 'code in a message being written is a box with no backticks to be seen, in a chat, a channel and a thread, and is sent as Markdown',
     needs: ['workspace'],
     // Makes a channel and deletes it; the chat message is stopped as it leaves, so no model is asked.
+  },
+  {
+    name: 'chat-lost-message-check',
+    what: 'when a chat send disconnects before the server stores the message, typed text and code blocks return to the composer with an error; when the server already stored it, it stays in history and the composer stays empty',
+    needs: ['workspace'],
+    // Makes one chat session and deletes it in finally; stream requests are aborted, so no model is asked.
   },
   {
     name: 'group-chat-scroll-hold-check',
@@ -4559,6 +4589,12 @@ export const TESTS = [
     what: "replying to somebody else's channel message by quoting it (the reader's own has no Reply): hover shows Reply beside the reaction button (and the menu, and R on a focused message), the composer shows the quoted message above the box with a cross, the sent message draws the card above its words - a bar on the left, author, time, three lines - clicking it scrolls to the original and flashes it, live on the other page, Escape and the cross put a reply away",
     needs: ['workspace'],
     /* Makes its own channel and second person, as group-chat-reactions-check does. No model. */
+  },
+  {
+    name: 'group-chat-thread-quote-check',
+    what: "quoting a message in a thread panel (issue #102): Quote on the root and on a live reply - a deleted message has none - shows the quoted message above the thread's box with the channel's own quote bar untouched, Escape puts the quote away first and the thread second, the cross puts it away without closing anything, the sent reply carries the card in the panel and keeps it over a reload, and clicking the card scrolls the quoted reply into view and flashes it",
+    needs: ['workspace'],
+    /* Makes its own Date.now()-stamped channel, deleted in finally; the signed-in person says everything. No model. */
   },
   {
     name: 'group-chat-attach-check',
@@ -8015,6 +8051,12 @@ export const TESTS = [
      * members: one exists because a model called a box tool. The contract is
      * asked of the running server. Makes nothing and removes nothing.
      */
+  },
+  {
+    name: 'tab-connection-limit-check',
+    what: 'opening ten channel tabs in one browser context still lets an eleventh page load promptly, and returning to an earlier channel tab catches up and resumes live delivery',
+    needs: ['workspace'],
+    /* Issue #89. Creates ten scratch channels in the workspace and deletes all ten in finally. */
   },
 ];
 

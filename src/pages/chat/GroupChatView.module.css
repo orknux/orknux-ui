@@ -1095,20 +1095,33 @@
  */
 .markdownText {
   white-space: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /*
  * The reader's own words in their bubble: the same Markdown, so the bubble's pre-wrap goes for the reason
  * above, and the text keeps the bubble's colour and line rather than the answer's quieter body text.
+ * A long link the Markdown made breaks inside the bubble rather than running past its right edge (#105).
  */
 .ownMarkdown {
   white-space: normal;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .ownMarkdown > * {
   color: inherit;
   line-height: inherit;
+}
+
+/*
+ * A link on one's own bubble: the brand blue the answer's links wear is the bubble's own colour there,
+ * and the words in it vanished into it (#105). White on the blue, underlined, keeps them readable.
+ */
+.ownMarkdown a {
+  color: inherit;
+  text-decoration: underline;
 }
 
 /* ---- @Name in a message, set apart as Slack sets a mention apart; the reader's own name more strongly ---- */
@@ -1799,9 +1812,11 @@ button.quoteBody:focus-visible {
   font-size: var(--text-xs);
 }
 
-/* The words line up under the author's name, past the face. */
+/* The words line up under the author's name, past the face. A long link breaks inside the panel, not past its edge (#105). */
 .threadText {
   padding-left: calc(24px + var(--space-8));
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 /* The channel's composer, with the panel's narrower sides. */
@@ -1855,6 +1870,15 @@ button.quoteBody:focus-visible {
   top: calc(100% + 2px);
   right: 44px;
   z-index: 2;
+}
+
+/*
+ * Where the "N replies" link also sits, the hover row keeps left of it: at the link's own right edge the
+ * Reply button drew over the link's first word on hover (#105). 44px for the eye the row already kept
+ * clear of, then the link's own room beside it.
+ */
+.ownThreadBelowWithReplies {
+  right: calc(44px + 60px);
 }
 
 .threadLink:hover,
