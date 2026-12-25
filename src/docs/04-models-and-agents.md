@@ -1954,7 +1954,8 @@ time**.
 Those last two are the ceilings, and they bound different things. A turn is one
 round of the agent's own tool loop: it is asked, it may call its tools, and it
 answers. Working time is the sum of those turns — a task parked for two days
-waiting for you has spent none of it. **Turns Per Task** is on the workspace's
+waiting for you has spent none of it. A task asked to carry on after it ended starts its turns and its
+working time again, and says beside them how long it worked in all and how often it was carried on. **Turns Per Task** is on the workspace's
 settings page under Agents; left empty it means the installation's own number.
 Both are copied onto a task when it starts, so raising one gives the next task
 more and leaves the ones already running as they were.

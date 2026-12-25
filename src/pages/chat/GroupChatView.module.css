@@ -1890,7 +1890,8 @@ button.quoteBody:focus-visible {
 .newReplies {
   display: inline-block;
   min-width: 16px;
-  margin-left: var(--space-6);
+  /* Taller than the words by three pixels, taken back so that the line keeps its height. */
+  margin: -1.5px 0 -1.5px var(--space-6);
   padding: 0 5px;
   box-sizing: border-box;
   border-radius: 999px;

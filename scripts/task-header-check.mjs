@@ -161,6 +161,9 @@ await page.screenshot({ path: shot('task-header.png') });
 /* ------------------------------------------- an unpriced, finished task carries on */
 
 task.status = 'DONE';
+// Ended, and asked to carry on three times: the days in between are not work (#147).
+task.workedSecondsInAll = 4_350;
+task.timesCarriedOn = 3;
 task.finishedAt = new Date().toISOString();
 task.requests = [];
 task.waitingUntil = null;
@@ -173,6 +176,11 @@ await button.waitFor({ state: 'visible', timeout: 20_000 }).catch(() => undefine
 
 const unpriced = (await spent.count()) > 0 ? (await spent.innerText()).trim() : '';
 record(unpriced === '1,620 tokens', `an unpriced run says its tokens and no money (it reads "${unpriced}")`);
+
+const carried = page.getByTestId('task-carried-on');
+const inAll = (await carried.count()) > 0 ? (await carried.innerText()).trim() : '';
+record(inAll === '· 1h 12m in all, carried on 3 times', `a task carried on says how long it worked in all, and how often it was ("${inAll}")`);
+record((await page.getByTestId('task-worked').innerText()).startsWith('40s of 2h'), 'beside the time of its last run');
 
 record(await button.isEnabled().catch(() => false), 'a finished task offers Continue in chat');
 await button.click();

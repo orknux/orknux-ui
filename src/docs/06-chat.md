@@ -648,8 +648,8 @@ when something else has it answer - that is how it knows who is there.
 
 **Reply in a thread.** Point at a message in a channel and choose **Reply in thread**: a panel opens beside
 the channel with that message, its replies and a box to answer in. A reply stays out of the channel's own
-messages; under the message that opened the thread the channel says how many replies it has, and clicking that
-opens the thread again. A thread is one level: replying to a reply adds to the same thread. An agent named
+messages; under the message that opened the thread the channel says how many replies it has, and beside it, in a
+coloured pill, how many of them you have not read yet; clicking that opens the thread again and reads them. A thread is one level: replying to a reply adds to the same thread. An agent named
 with **@** in a thread answers in it, and reads only that thread with the last few messages of the channel
 before it, so it knows what the thread is about; an agent set to reply *When it judges it should* judges a
 thread's replies the same way. An agent asked in the channel itself reads the channel's own messages, not
