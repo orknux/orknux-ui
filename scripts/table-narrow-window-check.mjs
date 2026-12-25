@@ -16,6 +16,8 @@ const PAGES = [
   ...['agents', 'models', 'triggers', 'actions', 'conditions', 'functions', 'tools', 'objects', 'executions', 'tasks', 'integrations', 'variables', 'sessions', 'boxes', 'plugins', 'schedules', 'recycle-bin'].map(
     (one) => `/workspace/${WORKSPACE}/${one}`,
   ),
+  // The workspace's own page, which is its workflows.
+  `/workspace/${WORKSPACE}`,
 ];
 
 try {
@@ -24,7 +26,7 @@ try {
     await page.waitForSelector('[class*="tableHeader" i]', { timeout: 20_000 }).catch(() => undefined);
     await page.waitForTimeout(800);
     const wrong = [];
-    let tables = 0;
+    let tables = Infinity;
     for (const width of [390, 910, 1000, 1100, 1200, 1280, 1600]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(120);
@@ -48,10 +50,11 @@ try {
         if (doc > 1) bad.push(`the page scrolls sideways by ${doc}px`);
         return { tables: heads.length, bad };
       });
-      tables = Math.max(tables, found.tables);
+      // The fewest at any width: a table that goes away in a narrow window is a failure too.
+      tables = Math.min(tables, found.tables);
       if (found.bad.length > 0) wrong.push(`${width}px: ${found.bad.join(', ')}`);
     }
-    record(tables > 0 && wrong.length === 0, `${at}: ${tables === 0 ? 'no table was drawn' : wrong.length === 0 ? 'every column can be reached' : wrong.join(' | ')}`);
+    record(tables > 0 && wrong.length === 0, `${at}: ${tables === 0 ? 'at some width no table was drawn' : wrong.length === 0 ? 'every column can be reached' : wrong.join(' | ')}`);
   }
 
   await page.setViewportSize({ width: 1000, height: 800 });
