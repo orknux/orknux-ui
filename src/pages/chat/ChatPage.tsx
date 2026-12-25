@@ -6701,6 +6701,7 @@ ${named}`;
                   workspaceId={workspaceId}
                   value={draft}
                   onChange={setDraft}
+                  inputRef={composerRef}
                   onError={setError}
                   testId="chat-dictate"
                 />

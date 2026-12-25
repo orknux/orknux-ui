@@ -2769,6 +2769,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             workspaceId={group.workspaceId}
             value={draft}
             onChange={setDraft}
+            inputRef={composer}
             onDone={() => composer.current?.focus()}
             onError={setError}
             testId="group-chat-dictate"
@@ -3896,6 +3897,7 @@ const ThreadComposer = memo(function ThreadComposer({
             workspaceId={group.workspaceId}
             value={draft}
             onChange={setDraft}
+            inputRef={inputRef}
             onDone={() => inputRef.current?.focus()}
             onError={onError}
             testId="group-chat-thread-dictate"
