@@ -1483,7 +1483,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    * background tab held one of the six connections a browser keeps to a host,
    * and six of them froze every other tab.
    */
-  const looked = useLookedAt();
+  const looked = useLookedAt(currentId !== null);
   /** Set while the effect below is let go of for being out of sight, not for leaving the chat. */
   const hiding = useRef(false);
   /*
