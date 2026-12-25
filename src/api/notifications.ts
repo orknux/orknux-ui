@@ -96,3 +96,65 @@ export async function readNotifications(): Promise<number> {
   window.dispatchEvent(new Event(NOTIFICATIONS_READ));
   return data.readMyNotifications;
 }
+
+/** True only when this tab is visible and focused so background tabs do not silently clear unread notifications (#85, #128). */
+export function isPageActive(): boolean {
+  return document.visibilityState === 'visible' && document.hasFocus();
+}
+
+/** Clears unread bell notifications for a viewed issue, task, or seen channel messages (#85, #128). */
+export async function readNotificationsFor(params: {
+  workspaceId: string;
+  issueNumber?: number;
+  taskId?: string;
+  groupChatId?: string;
+  upToIndex?: number;
+  messageIndices?: number[];
+  seenCommentIds?: string[];
+}): Promise<number> {
+  const data = await graphql<{ readMyNotificationsFor: number }>(
+    `mutation ($workspaceId: ID!, $issueNumber: Int, $taskId: ID, $groupChatId: ID, $upToIndex: Int, $messageIndices: [Int!], $seenCommentIds: [ID!]) {
+       readMyNotificationsFor(
+         workspaceId: $workspaceId
+         issueNumber: $issueNumber
+         taskId: $taskId
+         groupChatId: $groupChatId
+         upToIndex: $upToIndex
+         messageIndices: $messageIndices
+         seenCommentIds: $seenCommentIds
+       )
+     }`,
+    {
+      workspaceId: params.workspaceId,
+      issueNumber: params.issueNumber ?? null,
+      taskId: params.taskId ?? null,
+      groupChatId: params.groupChatId ?? null,
+      upToIndex: params.upToIndex ?? null,
+      messageIndices: params.messageIndices ?? null,
+      seenCommentIds: params.seenCommentIds ?? null,
+    },
+  );
+  if (data.readMyNotificationsFor > 0) {
+    window.dispatchEvent(new Event(NOTIFICATIONS_READ));
+  }
+  return data.readMyNotificationsFor;
+}
+
+const CLIENT_ID = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+  ? crypto.randomUUID()
+  : `client-${Math.random().toString(36).slice(2)}-${Date.now()}`;
+
+/** Reports whether this client instance currently has [groupChatId] actively focused so other clients of the same user suppress duplicate desktop toasts (#85). */
+export async function reportChannelFocus(groupChatId: string, focused: boolean): Promise<boolean> {
+  const data = await graphql<{ setMyChannelFocus: boolean }>(
+    `mutation ($groupChatId: ID!, $focused: Boolean!, $clientId: String!) { setMyChannelFocus(groupChatId: $groupChatId, focused: $focused, clientId: $clientId) }`,
+    { groupChatId, focused, clientId: CLIENT_ID },
+  );
+  return data.setMyChannelFocus;
+}
+
+/** Channel IDs currently focused on any of the signed-in user's clients (#85). */
+export async function fetchFocusedChannels(): Promise<string[]> {
+  const data = await graphql<{ myFocusedChannels: string[] }>(`query { myFocusedChannels }`);
+  return data.myFocusedChannels ?? [];
+}

@@ -1,6 +1,6 @@
 import { graphql } from '../api/client';
 import { currentSession } from '../api/session';
-import { fetchNotifications } from '../api/notifications';
+import { fetchFocusedChannels, fetchNotifications } from '../api/notifications';
 import type { Notification } from '../api/notifications';
 import { readRelation } from '../api/issues';
 import { SAYS } from '../components/NotificationBell';
@@ -60,10 +60,15 @@ export function setDesktopNotifications(username: string, on: boolean): void {
   }
 }
 
-/** The page a path names, so a trailing slash or the host is no difference. */
+/** The page a path names, normalized so a channel message anchor (`?message=N`) still matches that channel (#85). */
 function pageOf(url: string): string {
   const parsed = new URL(url, window.location.origin);
-  return `${parsed.pathname.replace(/\/+$/, '') || '/'}${parsed.search}`;
+  const path = parsed.pathname.replace(/\/+$/, '') || '/';
+  // A channel/DM notification links to `/chat/group/:id?message=N`, while the open channel URL is `/chat/group/:id`.
+  if (/^\/chat\/group\/\d+$/.test(path)) return path;
+  // Issue and task pages match regardless of anchor/tab query parameters.
+  if (/^\/workspace\/\d+\/(issues|tasks)\/\d+$/.test(path)) return path;
+  return `${path}${parsed.search}`;
 }
 
 /** Whether `url` is the page in front of somebody right now: this window focused, and on it. */
@@ -187,11 +192,21 @@ export function watchDesktopNews(): () => void {
   };
 
   async function lookAtNews() {
-    const items = await fetchNotifications(10);
+    const [items, focusedIds] = await Promise.all([
+      fetchNotifications(10),
+      fetchFocusedChannels().catch(() => [] as string[]),
+    ]);
+    const focusedPaths = new Set(focusedIds.map((id) => `/chat/group/${id}`));
     const known = news;
     news = new Set([...(known ?? []), ...items.map((item) => item.id)]);
     if (known === null) return;
-    items.filter((item) => item.unread && !known.has(item.id)).forEach((item) => say(noticeOfNews(item)));
+    items
+      .filter((item) => item.unread && !known.has(item.id))
+      .forEach((item) => {
+        const notice = noticeOfNews(item);
+        if (notice.url !== null && focusedPaths.has(pageOf(notice.url))) return;
+        say(notice);
+      });
   }
 
   async function lookAtChats() {

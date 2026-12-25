@@ -4603,6 +4603,12 @@ export const TESTS = [
     /* Reads only. No model. */
   },
   {
+    name: 'notification-seen-check',
+    what: 'a notification is cleared once its person has seen what caused it - the message in view, the reply in its open thread, the issue or its comment - and only then; and a channel in front of somebody on one client sends no desktop notice to another',
+    needs: ['workspace'],
+    /* People, a role and a workspace of its own; it runs only with ORKNUX_DISPOSABLE_DB=1, since nobody can be deleted. */
+  },
+  {
     name: 'group-chat-thread-new-check',
     what: "how many replies in a channel's thread are new, beside \"5 replies\" (issue #148): only other people's count, looking at the channel does not read them and opening the thread does, here and in another window; a reply to a closed thread raises the number without a reload and one to an open thread does not; it is kept over a reload, and drawn as a pill in the theme's colour level with the words at 1440 and 390 px, moving nothing when it goes",
     needs: ['workspace'],

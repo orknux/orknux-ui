@@ -51,6 +51,7 @@ import type { Task } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
 import { initialsOf } from '../../api/users';
 import { colourOf } from '../../api/workflowLive';
+import { isPageActive, readNotificationsFor } from '../../api/notifications';
 import { AppShell } from '../../components/AppShell';
 import { IssueAuthorFace, issueMentionMarks, useIssueFaces } from '../../components/IssueFaces';
 import type { IssueFaces } from '../../components/IssueFaces';
@@ -526,6 +527,51 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
       current = false;
     };
   }, [creating, workspaceId, number]);
+
+  // While an issue is open in a visible, focused tab, refresh its server snapshot periodically and on focus so new comments appear live without clobbering local drafts (#128).
+  const [refreshTick, setRefreshTick] = useState(0);
+  useEffect(() => {
+    if (creating) return;
+    let active = true;
+    const refresh = () => {
+      if (!active || !isPageActive()) return;
+      void fetchIssue(workspaceId, Number(number))
+        .then((found) => {
+          if (!active || found === null) return;
+          setIssue((prev) => {
+            if (prev === null) return found;
+            const sameComments = prev.comments.length === found.comments.length
+              && prev.comments.every((c, idx) => c.id === found.comments[idx]?.id && c.editedAt === found.comments[idx]?.editedAt);
+            if (sameComments && prev.status === found.status && prev.title === found.title) return prev;
+            return found;
+          });
+          setRefreshTick((tick) => tick + 1);
+        })
+        .catch(() => undefined);
+    };
+    const timer = window.setInterval(refresh, 5_000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [creating, workspaceId, number]);
+
+  // Clear issue bell notifications only for comments actually rendered in the current snapshot once the tab is focused (#128).
+  const loadedIssueNumber = issue?.number ?? null;
+  const seenCommentIds = issue === null ? [] : issue.comments.map((comment) => comment.id);
+  const seenCommentKey = seenCommentIds.join(',');
+  useEffect(() => {
+    if (loadedIssueNumber === null || !isPageActive()) return;
+    void readNotificationsFor({
+      workspaceId,
+      issueNumber: loadedIssueNumber,
+      seenCommentIds,
+    }).catch(() => undefined);
+  }, [workspaceId, loadedIssueNumber, seenCommentKey, refreshTick]);
 
   /*
    * The history, once somebody asks for it and again whenever the issue moves.
