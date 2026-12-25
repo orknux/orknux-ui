@@ -1584,6 +1584,18 @@ export const TESTS = [
     /* An issue and a board are made for the check and removed at the end. */
   },
   {
+    name: 'board-bulk-move-check',
+    what: 'multi-selecting cards on a board via checkboxes, Shift+click, or column Select all moves them in bulk through the bulk bar or context menu, and Escape clears the selection',
+    needs: ['workspace'],
+    /* Four issues and a board are made for the check and removed at the end. */
+  },
+  {
+    name: 'board-floating-scrollbar-check',
+    what: 'when a tall board overflows horizontally, a synchronized sticky horizontal scrollbar stays visible at the bottom of the viewport, scrolls bidirectionally with the board columns, and hides when the board fits without horizontal overflow',
+    needs: ['workspace'],
+    /* Fourteen issues and a board are made for the check and removed at the end. */
+  },
+  {
     name: 'issue-board-order-check',
     what: 'a dragged card shows where it will land - a line between the two cards, at the column\'s end below the last - and the drop puts it there and keeps it after a reload, within a column and into another; Alt+Up/Down moves a focused card and says so; a dragged column header draws a vertical line in the gap it will go into, or at either end, and the drop puts it there',
     needs: ['workspace'],
@@ -4420,6 +4432,12 @@ export const TESTS = [
     /* Makes its own channel and, for the direct half, a second person; no model. */
   },
   {
+    name: 'group-chat-bubble-link-check',
+    what: "a long link in one's own channel message breaks inside its bubble, beside an open thread panel and on a phone; a link on the blue bubble is readable and underlined; the hover row under one's own message draws over no \"N replies\" link; somebody else's line and the thread panel's own words wrap inside the channel; a direct conversation's bubble the same",
+    needs: ['workspace'],
+    // Requires ORKNUX_DISPOSABLE_DB=1: creates a disposable workspace, channel, direct conversation and second user; deletes the workspace/channel/role and disarms the user in finally, while disposable DB teardown removes the user row. No model.
+  },
+  {
     name: 'group-chat-thread-mention-check',
     what: "a thread's box names people as the channel's does: @ offers the members and @all, Enter, Tab or a click puts the name in, Escape shuts only the menu, and a name typed is tinted in the box - at 1280 and on a phone",
     needs: ['workspace'],
@@ -4436,6 +4454,12 @@ export const TESTS = [
     what: "the chat page's Notifications tab shows all of them or only the unread, and opens on the one chosen last",
     needs: ['workspace'],
     // Answers the page's own query for the news itself; writes nothing.
+  },
+  {
+    name: 'chat-notifications-badge-check',
+    what: "the Chat/Channels Notifications tab shows the unread count badge matching the bell, and Preferences -> Count in unread badge controls whether mentions, all channel messages, and issues/tasks count toward the badges",
+    needs: ['workspace'],
+    // Requires ORKNUX_DISPOSABLE_DB=1: creates two disposable users in a disposable workspace; disarms accounts and deletes channel/workspace/role in finally; user rows removed on disposable DB teardown.
   },
   {
     name: 'agent-skill-states-check',
@@ -4464,6 +4488,12 @@ export const TESTS = [
     what: 'code in a message being written is a box with no backticks to be seen, in a chat, a channel and a thread, and is sent as Markdown',
     needs: ['workspace'],
     // Makes a channel and deletes it; the chat message is stopped as it leaves, so no model is asked.
+  },
+  {
+    name: 'chat-lost-message-check',
+    what: 'when a chat send disconnects before the server stores the message, typed text and code blocks return to the composer with an error; when the server already stored it, it stays in history and the composer stays empty',
+    needs: ['workspace'],
+    // Makes one chat session and deletes it in finally; stream requests are aborted, so no model is asked.
   },
   {
     name: 'group-chat-scroll-hold-check',
@@ -4561,6 +4591,12 @@ export const TESTS = [
     /* Makes its own channel and second person, as group-chat-reactions-check does. No model. */
   },
   {
+    name: 'group-chat-thread-quote-check',
+    what: "quoting a message in a thread panel (issue #102): Quote on the root and on a live reply - a deleted message has none - shows the quoted message above the thread's box with the channel's own quote bar untouched, Escape puts the quote away first and the thread second, the cross puts it away without closing anything, the sent reply carries the card in the panel and keeps it over a reload, and clicking the card scrolls the quoted reply into view and flashes it",
+    needs: ['workspace'],
+    /* Makes its own Date.now()-stamped channel, deleted in finally; the signed-in person says everything. No model. */
+  },
+  {
     name: 'group-chat-attach-check',
     what: "pictures and files on a channel message: the composer's + button uploads and its menu closes on Escape and a click outside, a pasted picture (Ctrl+V) and a dropped file attach, a row above the box previews each with a cross that takes it off, the sent picture is drawn in the message (loaded, a thumbnail inside its column) and opens in the viewer at full size, the sender sees a caption above its picture at 1440 and 390 px, a file is a chip that downloads, another member sees it live and fetches it, and somebody not signed in is refused",
     needs: ['workspace'],
@@ -4581,6 +4617,12 @@ export const TESTS = [
      * nothing calls. The completion half is skipped where the workspace has
      * no Completion model.
      */
+  },
+  {
+    name: 'group-chat-mention-caret-check',
+    what: "adding a member through @ in a channel keeps the caret where the mention went in (#119): the one not in yet is offered tagged invite, choosing them asks in the Add to channel dialog with nothing put in the box yet, confirming adds them and writes the name where @ was typed with the caret right after it and what is typed next continuing after them, cancelling leaves the box as it was, and a member already in is named directly with no dialog and the caret after them too",
+    needs: ['workspace'],
+    /* Makes its own channel and second person, as group-chat-group-mention-check does. No model. */
   },
   {
     name: 'group-chat-ack-check',
@@ -4608,6 +4650,18 @@ export const TESTS = [
      *
      * with ORKNUX_GROUP_STUB set to it as the server reaches it.
      */
+  },
+  {
+    name: 'group-chat-long-check',
+    what: 'a channel of 600 messages opens on its newest with only the newest drawn; scrolling up draws older ones and leaves the line being read where it is, down to the very first; a message arriving meanwhile moves nothing; a link to an old message draws it, in view and flashed (#136)',
+    needs: ['workspace'],
+    /* Makes its own channel and answers its messages at the page's boundary, so nothing is seeded. No model. */
+  },
+  {
+    name: 'group-chat-work-order-check',
+    what: 'the panel of what an agent is doing opens on its newest activity, at the top, and keeps it in view; a reader scrolled back stays on their line; Newest first turns the order round, opens at the bottom and follows, and is remembered after a reload; the switch and Close are inside the panel at 1280, 1600 and 390 (#122, #63)',
+    needs: ['workspace'],
+    /* Makes its own channel and replays the turn at the page's stream, so it needs no model. */
   },
   {
     name: 'group-chat-stop-visible-check',
@@ -4851,6 +4905,12 @@ export const TESTS = [
     what: 'Explore -> Feeds: Add a source offers PieFed, the eight kinds four to a row (two on a narrow window) - a community suggested, previewed and added as PIEFED, its posts listed with score and comments; a bare # typed in the Pixelfed hashtag field is no error, hashtags are suggested as typed with one from another server saying where, and a PeerTube tag field suggests tags with their videos and says nothing found only once it is left; Lemmy and PieFed read a whole listing of the server, PieFed a feed or a topic, with more orders and Include posts marked sensitive, whose entries open with their pictures blurred until asked',
     needs: ['workspace'],
     /* The server's answers canned; nothing is written. */
+  },
+  {
+    name: 'chat-one-reader-check',
+    what: 'one running turn is drawn once: what is said by voice over an answer being followed, or sent as the server starts a turn, joins it without the page drawing the message and the calls twice',
+    needs: ['workspace'],
+    /* The turn and the voice are stubbed; two models and a chat are made and removed, and the workspace's voice models put back. */
   },
   {
     name: 'voice-queue-check',
@@ -7991,6 +8051,12 @@ export const TESTS = [
      * members: one exists because a model called a box tool. The contract is
      * asked of the running server. Makes nothing and removes nothing.
      */
+  },
+  {
+    name: 'tab-connection-limit-check',
+    what: 'opening ten channel tabs in one browser context still lets an eleventh page load promptly, and returning to an earlier channel tab catches up and resumes live delivery',
+    needs: ['workspace'],
+    /* Issue #89. Creates ten scratch channels in the workspace and deletes all ten in finally. */
   },
 ];
 

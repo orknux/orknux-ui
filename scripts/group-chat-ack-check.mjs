@@ -16,7 +16,8 @@
  *
  *   python3 scripts/suite/ack-stub.py 8234
  *
- * with ORKNUX_ACK_STUB set to its address as the server reaches it. Makes its own channel, agents, model provider
+ * with ORKNUX_ACK_STUB set to its address as the server reaches it, and a server started with
+ * ORKNUX_TUNING_GROUP_CHAT_ACK_SECONDS=8: that line is off unless it is asked for (#120). Makes its own channel, agents, model provider
  * and second person, and removes them. Takes about a minute.
  */
 import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';

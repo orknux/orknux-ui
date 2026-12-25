@@ -235,6 +235,8 @@ try {
   record(up > 200 && (await away()) <= 2, `sent while scrolled up, the thread goes down to it (${up}px up, then ${await away()}px)`);
   await page.screenshot({ path: 'scripts/suite/shots/thread-attached-sent.png' });
   await page.locator('[data-testid="group-chat-thread-close"]').click();
+  const threadClosed = await until(async () => (await page.locator('[data-testid="group-chat-thread"]').count()) === 0, 5_000);
+  record(threadClosed, 'closing the thread removes the thread panel');
 
   /*
    * The words above the picture, both against the right edge, as the other member is shown them: side by side
@@ -264,7 +266,10 @@ try {
   const phoneStack = await stacked();
   record(isStacked(phoneStack) && phoneStack.bubbleWidth >= 150, `and at 390 px too, the caption given the row's width rather than what the picture left (${JSON.stringify(phoneStack)})`);
   await page.screenshot({ path: shot('group-chat-attach-caption-390.png') });
-  if (desk) await page.setViewportSize(desk);
+  if (desk) {
+    await page.setViewportSize(desk);
+    await until(async () => (await page.evaluate(() => window.innerWidth)) >= 900, 5_000);
+  }
   await page.waitForTimeout(400);
 
   /* ------------------------------------------------- opens in the viewer */
@@ -293,7 +298,9 @@ try {
   });
   const chat = page.locator('[data-testid="group-chat"]');
   await chat.dispatchEvent('dragover', { dataTransfer: dropped });
-  record((await page.locator('[data-testid="group-chat-drop-zone"]').count()) === 1, 'dragging a file over the channel says it will take it');
+  // Drawn on the page's next render, not by the time the event returns.
+  const dropZone = await until(async () => (await page.locator('[data-testid="group-chat-drop-zone"]').count()) === 1, 5_000);
+  record(dropZone, 'dragging a file over the channel says it will take it');
   await chat.dispatchEvent('drop', { dataTransfer: dropped });
   const dropAttached = await until(async () => (await page.locator('[data-testid="group-chat-attached"]').count()) === 1, 10_000);
   record(dropAttached, 'a dropped file is attached');

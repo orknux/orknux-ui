@@ -52,7 +52,14 @@
  * purpose, and they are of no use anywhere else.
  */
 import { chromium } from 'playwright';
-import { mkdir, readdir } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
+import {
+  MODEL_FALLBACK_TEXT,
+  finalizeCaptures,
+  makeStagingDir,
+  pageShowsModelFallback,
+  runGuardedCapture,
+} from './screens-staging.mjs';
 
 /*
  * localhost, because this runs inside the container that serves the interface.
@@ -124,8 +131,13 @@ const INVENTED_WORKSPACES = [
  * as the documentation's own route. A static file wins that race today; a
  * change to how the built app is served could quietly turn every picture into
  * the docs page rendered as an image request.
+ *
+ * Nothing is written here until the whole run has succeeded: the captures go
+ * to a staging folder of their own first, and only a complete, verified set is
+ * copied over this one - see `screens-staging.mjs`. A run that dies halfway
+ * must not leave the manual half of last year and half of now.
  */
-const OUT = new URL('../public/screens/', import.meta.url).pathname;
+const TARGET = new URL('../public/screens/', import.meta.url).pathname;
 
 const browser = await chromium.launch();
 const context = await browser.newContext({
@@ -136,7 +148,13 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 
-await mkdir(OUT, { recursive: true });
+/*
+ * Every picture lands here first, and the folder is copied over
+ * `public/screens/` at the end only if every expected one is present and
+ * non-empty. Fresh and empty by construction, so a picture of a previous run
+ * cannot survive into this one and pass for new.
+ */
+const STAGING = await makeStagingDir();
 
 // Signing in through the API rather than the form: this is a screenshot script,
 // and driving a login screen is one more thing that can break for reasons that
@@ -1335,14 +1353,40 @@ if (only.length > 0 && CHOSEN.length === 0 && !only.some((name) => APART.include
 // The sign-in screen itself, before the session is used — the one page a reader
 // meets before they are anybody.
 let taken = 0;
+let failures = 0;
+/**
+ * What did not make it, as pairs the staging gate can name at the end:
+ * the picture, and why the capture refused it. The names are what the run
+ * prints when it stops, so a half-worked run can be fixed without re-reading
+ * the whole of its log.
+ */
+const failedShots = [];
 if (only.length === 0 || only.includes('sign-in')) {
-  const anonymous = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-  const loginPage = await anonymous.newPage();
-  await loginPage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
-  await loginPage.screenshot({ path: `${OUT}sign-in.png` });
-  console.log('sign-in');
-  await anonymous.close();
-  taken += 1;
+  let anonymous = null;
+  let loginPage = null;
+  try {
+    const ok = await runGuardedCapture({
+      name: 'sign-in',
+      stagingDir: STAGING,
+      failedShots,
+      readText: async () => {
+        anonymous = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+        loginPage = await anonymous.newPage();
+        await loginPage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+        return loginPage.evaluate(() => document.body?.innerText ?? '');
+      },
+      capture: (path) => loginPage.screenshot({ path }),
+    });
+    if (ok) {
+      console.log('sign-in');
+      taken += 1;
+    } else {
+      failures += 1;
+      console.warn(`  sign-in: ${failedShots[failedShots.length - 1]?.[1]}`);
+    }
+  } finally {
+    await anonymous?.close().catch(() => undefined);
+  }
 }
 
 /*
@@ -1354,7 +1398,6 @@ if (only.length === 0 || only.includes('sign-in')) {
  * page that was ready in one. What the picture actually needs is the content,
  * and the selector is what says the content arrived.
  */
-let failures = 0;
 const FRAME = { width: 1440, height: 900 };
 for (const shot of CHOSEN) {
   try {
@@ -1416,13 +1459,28 @@ for (const shot of CHOSEN) {
     await page.evaluate(hideEverywhere, { real: REAL_DRAW_ENDPOINT, shown: SHOWN_DRAW_ENDPOINT });
     await page.evaluate(hideEverywhere, { real: REAL_EMAIL, shown: SHOWN_EMAIL });
     await page.evaluate(hideOtherWorkspaces, { keep: WORKSPACE_NAME, invented: INVENTED_WORKSPACES });
-    await page.screenshot({ path: `${OUT}${shot.name}.png` });
+    /*
+     * The shutter itself is gated: a page showing the stand-in model's
+     * "There is nothing here I can draw" is a picture of a model apologising,
+     * not of the feature, so it is refused here rather than filed and noticed
+     * later. Every other page is checked too, because the sentence turns up in
+     * places nobody would go looking for it - a quick chat's panel, a task's
+     * log, a failed run's transcript.
+     */
+    const pageText = await page.evaluate(() => document.body?.innerText ?? '');
+    if (pageShowsModelFallback(pageText)) {
+      throw new Error(`the page shows the scripted model's fallback (${MODEL_FALLBACK_TEXT})`);
+    }
+    await page.screenshot({ path: `${STAGING}/${shot.name}.png` });
     taken += 1;
     console.log(shot.name);
   } catch (failure) {
     // One page that will not settle should not cost the others. It is reported
     // and counted, so a run that half worked cannot look like one that worked.
+    // Nothing of it is kept: the staging folder holds only what a complete run
+    // verified, so a half-written picture is not waiting here for the next one.
     failures += 1;
+    failedShots.push([shot.name, failure.message.split('\n')[0]]);
     console.warn(`  ${shot.name}: ${failure.message.split('\n')[0]}`);
   }
 }
@@ -1438,87 +1496,116 @@ for (const shot of CHOSEN) {
  * makes that guard pass honestly instead of by emptying somebody's bell.
  */
 if (only.length === 0 || only.includes('notifications')) {
-  const colleagueContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-  const signedInAs = await colleagueContext.request.post(`${BASE}/api/session`, {
-    data: { username: COLLEAGUE, password: process.env.ORKNUX_DEMO_COLLEAGUE_PASSWORD ?? 'demo-password' },
-  });
-  if (!signedInAs.ok()) {
-    console.warn(`  notifications: could not sign in as ${COLLEAGUE}, so the bell was not photographed`);
-    failures += 1;
-  } else {
-    const bell = await colleagueContext.newPage();
-    await bell.goto(`${BASE}/workspace/${ws}/issues`, { waitUntil: 'domcontentloaded' });
-    await bell.waitForSelector('main', { timeout: 15_000 });
-    await bell.waitForTimeout(600);
-    try {
-      await bell.route('**/graphql', async (route) => {
-        if ((route.request().postData() ?? '').includes('readMyNotifications')) {
-          await route.fulfill({
+  let colleagueContext = null;
+  let bell = null;
+  try {
+    const ok = await runGuardedCapture({
+      name: 'notifications',
+      stagingDir: STAGING,
+      failedShots,
+      readText: async () => {
+        colleagueContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+        const signedInAs = await colleagueContext.request.post(`${BASE}/api/session`, {
+          data: { username: COLLEAGUE, password: process.env.ORKNUX_DEMO_COLLEAGUE_PASSWORD ?? 'demo-password' },
+        });
+        if (!signedInAs.ok()) {
+          throw new Error(`could not sign in as ${COLLEAGUE}`);
+        }
+        bell = await colleagueContext.newPage();
+        await bell.goto(`${BASE}/workspace/${ws}/issues`, { waitUntil: 'domcontentloaded' });
+        await bell.waitForSelector('main', { timeout: 15_000 });
+        await bell.waitForTimeout(600);
+        await bell.route('**/graphql', async (route) => {
+          if ((route.request().postData() ?? '').includes('readMyNotifications')) {
+            await route.fulfill({
               status: 200,
               contentType: 'application/json',
               body: JSON.stringify({ data: { readMyNotifications: 0 } }),
-          });
-          return;
+            });
+            return;
+          }
+          await route.continue();
+        });
+        await bell.click('button[aria-label^="Notifications"]');
+        // The panel appears before its contents do, so the wait is for a row.
+        const rows = 'div[role="dialog"][aria-label="Notifications"] a';
+        try {
+          await bell.waitForSelector(rows, { timeout: 10_000 });
+        } catch {
+          /*
+           * Nothing waiting. Not a failure - the panel is still the panel - but
+           * it is a picture of an empty box, so it is said out loud rather than
+           * quietly shipped as documentation of the feature.
+           */
+          console.warn('  notifications: nothing is waiting, so the panel is empty');
         }
-        await route.continue();
-      });
-      await bell.click('button[aria-label^="Notifications"]');
-      // The panel appears before its contents do, so the wait is for a row.
-      const rows = 'div[role="dialog"][aria-label="Notifications"] a';
-      try {
-        await bell.waitForSelector(rows, { timeout: 10_000 });
-      } catch {
-        /*
-         * Nothing waiting. Not a failure - the panel is still the panel - but
-         * it is a picture of an empty box, so it is said out loud rather than
-         * quietly shipped as documentation of the feature.
-         */
-        console.warn('  notifications: nothing is waiting, so the panel is empty');
-      }
-      await bell.waitForTimeout(400);
+        await bell.waitForTimeout(400);
 
-      /*
-       * And the one check in this file that stops a picture being taken.
-       *
-       * The bell is not a workspace's. It lists what is waiting for whoever is
-       * signed in, across every workspace they can see - so on the machine that
-       * takes these pictures it can hold the titles of somebody's real issues,
-       * from a tracker that has nothing to do with the demonstration. Every
-       * other page here is reached by a path with the demo workspace's id in
-       * it; this one is the exception, and it is the exception on the page most
-       * likely to be full of sentences somebody wrote about their own work.
-       *
-       * Each row links to the issue it is about, so the workspace it belongs to
-       * is in the link. If any of them is from somewhere else the shot fails
-       * and is reported, rather than being written and looked at later.
-       */
-      const strays = await bell.evaluate((prefix) => {
-        const links = [...document.querySelectorAll('div[role="dialog"][aria-label="Notifications"] a')];
-        return links.map((link) => link.getAttribute('href') ?? '').filter((href) => !href.startsWith(prefix));
-      }, `/workspace/${ws}/`);
-      if (strays.length > 0) {
-        throw new Error(
-          `the bell is holding ${strays.length} notification(s) from outside ${WORKSPACE_NAME} — ` +
+        /*
+         * And the one check in this file that stops a picture being taken.
+         *
+         * The bell is not a workspace's. It lists what is waiting for whoever is
+         * signed in, across every workspace they can see - so on the machine that
+         * takes these pictures it can hold the titles of somebody's real issues,
+         * from a tracker that has nothing to do with the demonstration. Every
+         * other page here is reached by a path with the demo workspace's id in
+         * it; this one is the exception, and it is the exception on the page most
+         * likely to be full of sentences somebody wrote about their own work.
+         *
+         * Each row links to the issue it is about, so the workspace it belongs to
+         * is in the link. If any of them is from somewhere else the shot fails
+         * and is reported, rather than being written and looked at later.
+         */
+        const strays = await bell.evaluate((prefix) => {
+          const links = [...document.querySelectorAll('div[role="dialog"][aria-label="Notifications"] a')];
+          return links.map((link) => link.getAttribute('href') ?? '').filter((href) => !href.startsWith(prefix));
+        }, `/workspace/${ws}/`);
+        if (strays.length > 0) {
+          throw new Error(
+            `the bell is holding ${strays.length} notification(s) from outside ${WORKSPACE_NAME} — ` +
               'they belong to whoever uses this installation, so this is not a picture that can be published',
-        );
-      }
-      await bell.evaluate(hideEverywhere, { real: REAL_ENDPOINT, shown: SHOWN_ENDPOINT });
-      await bell.evaluate(hideEverywhere, { real: REAL_EMAIL, shown: SHOWN_EMAIL });
-      await bell.screenshot({ path: `${OUT}notifications.png` });
+          );
+        }
+        await bell.evaluate(hideEverywhere, { real: REAL_ENDPOINT, shown: SHOWN_ENDPOINT });
+        await bell.evaluate(hideEverywhere, { real: REAL_EMAIL, shown: SHOWN_EMAIL });
+        return bell.evaluate(() => document.body?.innerText ?? '');
+      },
+      capture: (path) => bell.screenshot({ path }),
+    });
+    if (ok) {
       console.log('notifications');
       taken += 1;
-    } catch (refused) {
-      console.warn(`  notifications: ${refused.message}`);
+    } else {
       failures += 1;
+      console.warn(`  notifications: ${failedShots[failedShots.length - 1]?.[1]}`);
     }
+  } finally {
+    await colleagueContext?.close().catch(() => undefined);
   }
-  await colleagueContext.close();
 }
 
 await browser.close();
 
-if (failures > 0) {
-  console.error(`\n${failures} could not be taken; ${taken} written.`);
-  process.exit(1);
-}
+/*
+ * The gate, at the end rather than at each shutter.
+ *
+ * Everything the run was asked for is checked against what the staging folder
+ * actually holds — every failed shot named with why, every silent miss named
+ * too — and only a complete set is copied over `public/screens/`, in one pass.
+ * A run that half worked therefore cannot half publish: the folder the manual
+ * serves is left byte for byte as it was, and the run leaves with the exact
+ * names it could not take.
+ */
+const expected = [
+  ...(only.length === 0 || only.includes('sign-in') ? ['sign-in'] : []),
+  ...CHOSEN.map((shot) => shot.name),
+  ...(only.length === 0 || only.includes('notifications') ? ['notifications'] : []),
+];
+const verdict = await finalizeCaptures({
+  stagingDir: STAGING,
+  target: TARGET,
+  expected,
+  failed: failedShots,
+});
+if (!verdict.ok) process.exit(1);
 console.log(`\n${taken} written to public/screens/`);

@@ -564,48 +564,12 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
             )}
           </section>
 
-          <div className={styles.footer}>
-            {/* What a save said or a test found, with Test at the end of the line; Save is in the strip at the foot. */}
-            <div className={styles.status} data-box-test-result={tested === null ? undefined : tested.ok ? 'ok' : 'failed'}>
-              {error !== null ? (
-                <span className={styles.statusFailed} role="alert">
-                  {error}
-                </span>
-              ) : testError !== null ? (
-                <span className={styles.statusFailed} role="alert">
-                  {testError}
-                </span>
-              ) : tested !== null ? (
-                <>
-                  <span className={`${styles.dot} ${tested.ok ? styles.dotUp : styles.dotDown}`} aria-hidden="true" />
-                  <span className={tested.ok ? styles.statusOk : styles.statusFailed}>
-                    {tested.ok && tested.version !== null
-                      ? tf('{message} (version {version})', { message: tested.message, version: tested.version })
-                      : tested.message}
-                  </span>
-                </>
-              ) : saved ? (
-                <span className={styles.statusOk}>{t('Saved.')}</span>
-              ) : (
-                !local && <span className={styles.statusIdle}>{t('Not checked')}</span>
-              )}
-            </div>
-            <div className={styles.buttons}>
-              {!local && (
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  onClick={() => void handleTest()}
-                  disabled={!testing && address.trim() === ''}
-                  aria-busy={testing}
-                  data-box-test=""
-                  data-status-action=""
-                >
-                  {testing ? t('Stop testing') : t('Test connection')}
-                </button>
-              )}
-            </div>
-          </div>
+          {/* The local box has no strip and no Test: what went wrong with it is said under its form. */}
+          {local && error !== null && (
+            <span className={styles.statusFailed} role="alert">
+              {error}
+            </span>
+          )}
         </form>
       )}
 
@@ -813,6 +777,46 @@ export function AdminBoxPage({ session, onSignOut }: AdminBoxPageProps) {
       {/* Save floats at the foot of the window, in view wherever the reader has scrolled to - and above the AI button. */}
       {loadError === null && !local && (adding || box !== null) && (
         <SaveBar>
+          {/* What a save said or the last test found, right before the button that tests again - as on a model provider, a connection and an MCP server. */}
+          <div
+            className={`${styles.status} ${styles.barStatus}`}
+            data-test-status=""
+            data-box-test-result={tested === null ? undefined : tested.ok ? 'ok' : 'failed'}
+          >
+            {error !== null ? (
+              <span className={styles.statusFailed} role="alert">
+                {error}
+              </span>
+            ) : testError !== null ? (
+              <span className={styles.statusFailed} role="alert">
+                {testError}
+              </span>
+            ) : tested !== null ? (
+              <>
+                <span className={`${styles.dot} ${tested.ok ? styles.dotUp : styles.dotDown}`} aria-hidden="true" />
+                <span className={tested.ok ? styles.statusOk : styles.statusFailed}>
+                  {tested.ok && tested.version !== null
+                    ? tf('{message} (version {version})', { message: tested.message, version: tested.version })
+                    : tested.message}
+                </span>
+              </>
+            ) : saved ? (
+              <span className={styles.statusOk}>{t('Saved.')}</span>
+            ) : (
+              <span className={styles.statusIdle}>{t('Not checked')}</span>
+            )}
+          </div>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() => void handleTest()}
+            disabled={!testing && address.trim() === ''}
+            aria-busy={testing}
+            data-box-test=""
+            data-status-action=""
+          >
+            {testing ? t('Stop testing') : t('Test connection')}
+          </button>
           <DiscardButton onDiscard={discard} disabled={saving || !changed} />
           {/*
             The title is on a wrapper, and the disabled button lets the

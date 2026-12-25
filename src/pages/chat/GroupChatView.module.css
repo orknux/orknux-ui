@@ -689,6 +689,12 @@
   color: var(--color-text-primary);
 }
 
+.workActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-16);
+}
+
 .workBody {
   overflow-y: auto;
   padding: var(--space-8) var(--space-12);
@@ -1089,20 +1095,33 @@
  */
 .markdownText {
   white-space: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /*
  * The reader's own words in their bubble: the same Markdown, so the bubble's pre-wrap goes for the reason
  * above, and the text keeps the bubble's colour and line rather than the answer's quieter body text.
+ * A long link the Markdown made breaks inside the bubble rather than running past its right edge (#105).
  */
 .ownMarkdown {
   white-space: normal;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .ownMarkdown > * {
   color: inherit;
   line-height: inherit;
+}
+
+/*
+ * A link on one's own bubble: the brand blue the answer's links wear is the bubble's own colour there,
+ * and the words in it vanished into it (#105). White on the blue, underlined, keeps them readable.
+ */
+.ownMarkdown a {
+  color: inherit;
+  text-decoration: underline;
 }
 
 /* ---- @Name in a message, set apart as Slack sets a mention apart; the reader's own name more strongly ---- */
@@ -1660,13 +1679,15 @@ button.quoteBody:focus-visible {
   flex-direction: column;
   gap: var(--space-8);
   min-height: 0;
-  padding: var(--space-12) var(--space-16);
+  /* Under the last message, room for its buttons. */
+  padding: var(--space-12) var(--space-16) var(--space-24);
   overflow-y: auto;
   /* The reaction chips under a message here sit under it, not tucked up into the log's gap. */
   --log-gap: var(--space-8);
 }
 
 .threadMessage {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -1696,6 +1717,8 @@ button.quoteBody:focus-visible {
   align-items: center;
   gap: var(--space-6);
   padding-left: calc(24px + var(--space-8));
+  /* The room the message's own buttons take at the end of this row. */
+  padding-right: 64px;
   padding-bottom: var(--space-4);
 }
 
@@ -1716,18 +1739,47 @@ button.quoteBody:focus-visible {
   padding-left: calc(24px + var(--space-8));
 }
 
+/*
+ * At the message's bottom right corner, as in the channel: at its top they were out of sight of whoever had just read
+ * a long one to its end (alice #1794). Hung just under the words, over the gap and the empty end of the next byline,
+ * so no row is kept for them; beside the chips where there are any.
+ */
 .threadReactAnchor {
-  position: relative;
+  position: absolute;
+  top: calc(100% - var(--space-4));
+  right: 0;
   display: inline-flex;
   align-items: center;
-  margin-left: auto;
-  flex: 0 0 auto;
+  gap: var(--space-4);
   z-index: 15;
+}
+
+.threadRoot .threadReactAnchor {
+  top: calc(100% - var(--space-12));
+}
+
+.threadMessage:has(.threadFooter) .threadReactAnchor {
+  top: calc(100% - 30px);
+}
+
+.threadRoot:has(.threadFooter) .threadReactAnchor {
+  top: calc(100% - 38px);
+}
+
+/* An open picker stands over the next message's own buttons. */
+.threadReactAnchor:has(.reactButtonOpen) {
+  z-index: 16;
+}
+
+/* Unseen, they lie over the next message's corner: the pointer there is that message's. */
+.threadReactAnchor .reactButton {
+  pointer-events: none;
 }
 
 .threadMessage:hover .reactButton,
 .threadMessage:focus-within .reactButton {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .threadAvatar {
@@ -1760,9 +1812,11 @@ button.quoteBody:focus-visible {
   font-size: var(--text-xs);
 }
 
-/* The words line up under the author's name, past the face. */
+/* The words line up under the author's name, past the face. A long link breaks inside the panel, not past its edge (#105). */
 .threadText {
   padding-left: calc(24px + var(--space-8));
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 /* The channel's composer, with the panel's narrower sides. */
@@ -1816,6 +1870,15 @@ button.quoteBody:focus-visible {
   top: calc(100% + 2px);
   right: 44px;
   z-index: 2;
+}
+
+/*
+ * Where the "N replies" link also sits, the hover row keeps left of it: at the link's own right edge the
+ * Reply button drew over the link's first word on hover (#105). 44px for the eye the row already kept
+ * clear of, then the link's own room beside it.
+ */
+.ownThreadBelowWithReplies {
+  right: calc(44px + 60px);
 }
 
 .threadLink:hover,
