@@ -3707,12 +3707,11 @@ ${named}`;
         setMessages(history);
         if (!stopped) {
           const newUserMessages = history.filter((one) => one.role === 'user').slice(userMessagesBeforeSend);
-          const goingIds = going.map((file) => file.id);
+          const goingIds = going.map((file) => file.id).sort();
           const serverHasMessage = newUserMessages.some((one) => {
             if (one.content !== said) return false;
-            if (goingIds.length === 0) return true;
-            const storedIds = new Set((one.attachments ?? []).map((file) => file.id));
-            return goingIds.every((id) => storedIds.has(id));
+            const storedIds = (one.attachments ?? []).map((file) => file.id).sort();
+            return storedIds.length === goingIds.length && storedIds.every((id, index) => id === goingIds[index]);
           });
           if (!serverHasMessage) restoreComposer();
         }
@@ -4612,10 +4611,15 @@ ${named}`;
           className={styles.failedDraftAction}
           data-testid="restore-failed-draft-button"
           onClick={() => {
+            const currentHasInput =
+              draft.trim() !== '' || codeBoxes.parts.length > 0 || attached.length > 0;
+            const swapped = currentHasInput
+              ? { chatId: failedDraft.chatId, draft, parts: codeBoxes.parts, attached }
+              : null;
             setDraft(failedDraft.draft);
             codeBoxes.replace(failedDraft.parts);
             setAttached(failedDraft.attached);
-            setFailedDraft(null);
+            setFailedDraft(swapped);
             composerRef.current?.focus();
           }}
         >

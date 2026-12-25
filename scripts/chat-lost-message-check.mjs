@@ -177,15 +177,33 @@ try {
   record(newerIntact, 'newer text, newer code box, and newer attachment remain untouched when recovery completes');
 
   await page.getByTestId('restore-failed-draft-button').click();
-  const restoredFromBanner = await until(async () => {
+  const swappedToOriginal = await until(async () => {
     const val = await page.locator('#chat-composer').inputValue();
     const boxes = await page.getByTestId('code-box').count();
     const codeText = boxes === 1 ? await page.getByTestId('code-box-text').inputValue() : '';
     const hasOrigFile = (await page.getByText(`orig-${stamp}.txt`).count()) > 0;
-    const bannerGone = (await page.getByTestId('restore-failed-draft-banner').count()) === 0;
-    return val.includes(`after ${marker}`) && boxes === 1 && codeText.includes('val x = 42') && hasOrigFile && bannerGone;
+    const bannerStillPresent = (await page.getByTestId('restore-failed-draft-banner').count()) === 1;
+    return val.includes(`after ${marker}`) && boxes === 1 && codeText.includes('val x = 42') && hasOrigFile && bannerStillPresent;
   });
-  record(restoredFromBanner, 'clicking Restore unsent message restores the complete failed text, code box, and attachment');
+  record(swappedToOriginal, 'clicking Restore unsent message swaps the failed draft into composer while keeping newer draft in banner');
+
+  // Clicking Restore a second time swaps the newer draft back into the composer (both drafts remain recoverable).
+  await page.getByTestId('restore-failed-draft-button').click();
+  const swappedBackToNewer = await until(async () => {
+    const val = await page.locator('#chat-composer').inputValue();
+    const boxes = await page.getByTestId('code-box').count();
+    const codeText = boxes === 1 ? await page.getByTestId('code-box-text').inputValue() : '';
+    const hasNewerFile = (await page.getByText(`newer-${stamp}.txt`).count()) > 0;
+    const bannerStillPresent = (await page.getByTestId('restore-failed-draft-banner').count()) === 1;
+    return val.includes(`newer draft ${stamp}`) && boxes === 1 && codeText.includes('const newer = true') && hasNewerFile && bannerStillPresent;
+  });
+  record(swappedBackToNewer, 'clicking Restore again swaps the newer draft back into composer so neither draft is lost');
+
+  // Swap back to the original draft and dismiss the newer draft for the remaining scenarios.
+  await page.getByTestId('restore-failed-draft-button').click();
+  await until(async () => (await page.locator('#chat-composer').inputValue()).includes(`after ${marker}`));
+  await page.getByTestId('dismiss-failed-draft-button').click();
+  await until(async () => (await page.getByTestId('restore-failed-draft-banner').count()) === 0);
 
   // 3. Recovery readBack itself fails (network fully down) -> optimistic bubbles removed, draft restored.
   await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -217,6 +235,70 @@ try {
   });
   record(downRecovered, 'when readBack also fails, optimistic bubbles are cleared and unsent draft is restored');
 
+  // 3b. Identical text in history with an EXTRA attachment must NOT suppress recovery (exact attachment ID set equality).
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  let abortedExtraAtt = false;
+  let extraAttReadBackDone = false;
+  let extraAttPayload = null;
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    const body = req.method() === 'POST' ? (req.postData() ?? '') : '';
+    if (req.url().includes('/api/chats/') && body.includes(marker)) {
+      abortedExtraAtt = true;
+      try {
+        extraAttPayload = JSON.parse(body);
+      } catch {
+        extraAttPayload = null;
+      }
+      return route.abort('failed');
+    }
+    if (abortedExtraAtt && req.url().includes('/graphql') && body.includes('chatMessages')) {
+      const answered = await route.fetch();
+      const parsed = JSON.parse(await answered.text());
+      if (parsed?.data?.chatMessages) {
+        const attachmentIds = Array.isArray(extraAttPayload?.attachmentIds) ? extraAttPayload.attachmentIds : [];
+        parsed.data.chatMessages = [
+          {
+            role: 'user',
+            content: extraAttPayload?.text ?? '',
+            actor: null,
+            takes: [],
+            thinking: null,
+            thinkingMillis: null,
+            at: new Date().toISOString(),
+            attachments: [
+              ...attachmentIds.map((id) => ({
+                id: String(id),
+                filename: `orig-${stamp}.txt`,
+                contentType: 'text/plain',
+                sizeBytes: 27,
+              })),
+              {
+                id: '999999',
+                filename: 'extra-image.png',
+                contentType: 'image/png',
+                sizeBytes: 128,
+              },
+            ],
+          },
+        ];
+      }
+      extraAttReadBackDone = true;
+      return route.fulfill({ response: answered, body: JSON.stringify(parsed) }).catch(() => undefined);
+    }
+    return route.continue().catch(() => undefined);
+  });
+
+  await page.locator('#chat-composer').click();
+  await page.keyboard.press('Enter');
+  const extraAttRestored = await until(async () => {
+    if (!abortedExtraAtt || !extraAttReadBackDone) return false;
+    const val = await page.locator('#chat-composer').inputValue();
+    const boxes = await page.getByTestId('code-box').count();
+    return val.includes(`after ${marker}`) && boxes === 1;
+  });
+  record(extraAttRestored, 'same text with an extra attachment in history does not suppress draft recovery');
+
   // 4. Connection breaks AFTER the server stored the message (delayed readBack) ->
   //    wait for mocked readBack to complete, verify exactly 1 stored bubble and empty composer.
   await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -244,7 +326,17 @@ try {
         parsed.data.chatMessages = [
           {
             role: 'user',
-            content: sentPayload?.message ?? `before ${marker}\n\`\`\`kotlin\nval x = 42\n\`\`\`\nafter ${marker}\n\nAttached: orig-${stamp}.txt`,
+            content: 'earlier unrelated message',
+            actor: null,
+            takes: [],
+            thinking: null,
+            thinkingMillis: null,
+            at: new Date().toISOString(),
+            attachments: [],
+          },
+          {
+            role: 'user',
+            content: sentPayload?.text ?? `before ${marker}\n\`\`\`kotlin\nval x = 42\n\`\`\`\nafter ${marker}\n\nAttached: orig-${stamp}.txt`,
             actor: null,
             takes: [],
             thinking: null,
