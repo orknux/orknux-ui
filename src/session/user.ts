@@ -15,6 +15,7 @@ export function shellUser(session: SessionUser): AppShellUser {
   const name = session.displayName?.trim() || session.username;
   return {
     name,
+    username: session.username,
     role: roleLabel(session.roles),
     initials: name.slice(0, 2).toUpperCase(),
     email: session.email ?? undefined,

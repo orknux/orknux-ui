@@ -43,6 +43,7 @@ import { t } from '../i18n';
 
 export interface AppShellUser {
   name: string;
+  username?: string;
   role: string;
   initials: string;
   /** From the directory's mail attribute; the menu drops the line when absent. */
@@ -538,7 +539,7 @@ export function AppShell({
             {canAdmin && (
               <TopIconLink to="/admin" icon={shieldIcon} label={t('Admin')} current={where === 'Admin'} />
             )}
-            <NotificationBell />
+            <NotificationBell username={user.username} />
           </div>
           {/*
             No Logout where there is nothing to log out of. Signing out of an

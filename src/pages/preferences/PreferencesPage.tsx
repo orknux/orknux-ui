@@ -166,6 +166,7 @@ import {
 import type { ImageEditorShortcut, SheetEditorShortcut } from '../../session/shortcut';
 import { desktopCanNotify, inDesktopApp, recordingKeys } from '../../session/desktop';
 import { desktopNotificationsOn, setDesktopNotifications } from '../../session/desktopNews';
+import { readBadgePrefs, saveBadgePrefs, type NotificationBadgePrefs } from '../../session/notificationBadgePrefs';
 import styles from './PreferencesPage.module.css';
 import { t, tf } from '../../i18n';
 import { Select } from '../../components/Select';
@@ -597,6 +598,8 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
    */
   const [desktopNotify, setDesktopNotify] = useState(() => desktopNotificationsOn(session.username));
   const [savedDesktopNotify, setSavedDesktopNotify] = useState(() => desktopNotificationsOn(session.username));
+  const [badgePrefs, setBadgePrefs] = useState<NotificationBadgePrefs>(() => readBadgePrefs(session.username));
+  const [savedBadgePrefs, setSavedBadgePrefs] = useState<NotificationBadgePrefs>(() => readBadgePrefs(session.username));
 
   /**
    * Whether a chat prints what an answer cost beside how long it took.
@@ -639,6 +642,9 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
     email.trim() !== savedEmail,
     notify !== savedNotify,
     desktopNotify !== savedDesktopNotify,
+    badgePrefs.mentions !== savedBadgePrefs.mentions ||
+      badgePrefs.anyMessage !== savedBadgePrefs.anyMessage ||
+      badgePrefs.issuesAndTasks !== savedBadgePrefs.issuesAndTasks,
     costShown !== savedCost,
     avatarShown !== savedAvatar,
     speedShown !== savedSpeed,
@@ -676,6 +682,14 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
     if (desktopNotify !== savedDesktopNotify) {
       setDesktopNotifications(session.username, desktopNotify);
       setSavedDesktopNotify(desktopNotify);
+    }
+    if (
+      badgePrefs.mentions !== savedBadgePrefs.mentions ||
+      badgePrefs.anyMessage !== savedBadgePrefs.anyMessage ||
+      badgePrefs.issuesAndTasks !== savedBadgePrefs.issuesAndTasks
+    ) {
+      saveBadgePrefs(session.username, badgePrefs);
+      setSavedBadgePrefs(badgePrefs);
     }
     if (costShown !== savedCost) {
       setCostError(null);
@@ -951,6 +965,44 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
                 </div>
               </div>
             )}
+
+            <div className={styles.setting} data-testid="notification-badge-prefs">
+              <span className={styles.labelWithHint}>
+                <span className={styles.settingLabel} id="notification-badge-prefs">{t('Count in unread badge')}</span>
+                <FieldHint label={t('Count in unread badge')}>
+                  {t('Choose which unread items are counted in the top-bar bell and the Chat Notifications tab badge.')}
+                </FieldHint>
+              </span>
+              <div className={styles.options} role="group" aria-labelledby="notification-badge-prefs">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={badgePrefs.mentions}
+                  disabled={saving}
+                  className={badgePrefs.mentions ? styles.optionCurrent : styles.option}
+                  data-testid="badge-pref-mentions"
+                  onClick={() => setBadgePrefs((prev) => ({ ...prev, mentions: !prev.mentions }))}
+                >{t('Mentions & replies')}</button>
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={badgePrefs.anyMessage}
+                  disabled={saving}
+                  className={badgePrefs.anyMessage ? styles.optionCurrent : styles.option}
+                  data-testid="badge-pref-any-message"
+                  onClick={() => setBadgePrefs((prev) => ({ ...prev, anyMessage: !prev.anyMessage }))}
+                >{t('All channel messages')}</button>
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={badgePrefs.issuesAndTasks}
+                  disabled={saving}
+                  className={badgePrefs.issuesAndTasks ? styles.optionCurrent : styles.option}
+                  data-testid="badge-pref-issues-tasks"
+                  onClick={() => setBadgePrefs((prev) => ({ ...prev, issuesAndTasks: !prev.issuesAndTasks }))}
+                >{t('Issues & tasks')}</button>
+              </div>
+            </div>
 
             <PushSettings />
           </section>

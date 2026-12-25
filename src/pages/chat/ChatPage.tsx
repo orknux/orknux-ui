@@ -158,7 +158,14 @@ import { NewGroupChatDialog } from './NewGroupChatDialog';
 import { ImportClaudeChatDialog } from './ImportClaudeChatDialog';
 import { fetchDirectChats, fetchGroupChat, fetchGroupChatCandidates, fetchGroupChats, startDirectChat } from '../../api/groupChats';
 import type { GroupChat } from '../../api/groupChats';
-import { fetchNotifications, NOTIFICATIONS_READ, readNotification, readNotifications, type Notification as AppNotification } from '../../api/notifications';
+import { fetchNotificationCounts, fetchNotifications, NOTIFICATIONS_READ, readNotification, readNotifications, type Notification as AppNotification, type NotificationCounts } from '../../api/notifications';
+import {
+  countBadgeNotifications,
+  isChatNotification,
+  NOTIFICATION_BADGE_PREFS_CHANGED,
+  readBadgePrefs,
+  type NotificationBadgePrefs,
+} from '../../session/notificationBadgePrefs';
 import { formatAt } from '../../session/timeZone';
 import { matches, useSendNowShortcut } from '../../session/shortcut';
 
@@ -381,9 +388,19 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [searchInMessages, setSearchInMessages] = useState(false);
   const [sidebarView, setSidebarView] = useState<'chats' | 'notifications'>('chats');
   const [chatNotifications, setChatNotifications] = useState<AppNotification[] | null>(null);
+  const [notifCounts, setNotifCounts] = useState<NotificationCounts>({ total: 0, chatMentions: 0, chatMessages: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
+  const [badgePrefs, setBadgePrefs] = useState<NotificationBadgePrefs>(() => readBadgePrefs(session.username));
   /** All of them or only the unread, as this browser last chose. */
   const [unreadOnly, setUnreadOnly] = useState(rememberedUnreadOnly);
   const [markFailed, setMarkFailed] = useState(false);
+
+  useEffect(() => {
+    const syncPrefs = () => setBadgePrefs(readBadgePrefs(session.username));
+    syncPrefs();
+    window.addEventListener(NOTIFICATION_BADGE_PREFS_CHANGED, syncPrefs);
+    return () => window.removeEventListener(NOTIFICATION_BADGE_PREFS_CHANGED, syncPrefs);
+  }, [session.username]);
+
   // Read here or from the bell: either way none of these is unread any more.
   useEffect(() => {
     const read = (event: Event) => {
@@ -395,13 +412,37 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   }, []);
   const shownNotifications = chatNotifications?.filter((note) => !unreadOnly || note.unread) ?? null;
 
+  // Keep authoritative unread counts fresh for the Notifications tab badge even while on Chats (#96).
+  useEffect(() => {
+    let cancelled = false;
+    const loadCounts = () => {
+      fetchNotificationCounts()
+        .then((counts) => {
+          if (!cancelled) setNotifCounts(counts);
+        })
+        .catch(() => {
+          if (!cancelled) setNotifCounts({ total: 0, chatMentions: 0, chatMessages: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
+        });
+    };
+    loadCounts();
+    const timer = window.setInterval(loadCounts, ASK_EVERY_MS);
+    window.addEventListener('focus', loadCounts);
+    window.addEventListener(NOTIFICATIONS_READ, loadCounts);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', loadCounts);
+      window.removeEventListener(NOTIFICATIONS_READ, loadCounts);
+    };
+  }, [sidebarView]);
+
   useEffect(() => {
     if (sidebarView !== 'notifications') return;
     let cancelled = false;
     fetchNotifications(50)
       .then((all) => {
         if (!cancelled) {
-          setChatNotifications(all.filter((n) => (n.link?.startsWith('/chat') ?? false) || n.kind === 'NOTE'));
+          setChatNotifications(all.filter((n) => isChatNotification(n)));
         }
       })
       .catch(() => {
@@ -409,6 +450,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       });
     return () => { cancelled = true; };
   }, [sidebarView]);
+
+  const chatTabUnread = countBadgeNotifications(notifCounts, badgePrefs);
   /** The recorder while something is being said, and null the rest of the time. */
   const recorder = useRef<MediaRecorder | null>(null);
   const [recording, setRecording] = useState(false);
@@ -4770,7 +4813,12 @@ ${named}`;
             data-testid="chat-sidebar-tab-notifications"
             onClick={() => setSidebarView('notifications')}
           >
-            {t('Notifications')}
+            <span>{t('Notifications')}</span>
+            {chatTabUnread > 0 && (
+              <span className={styles.sidebarTabBadge} data-testid="chat-sidebar-notifications-count">
+                {chatTabUnread > 99 ? '99+' : chatTabUnread}
+              </span>
+            )}
           </button>
         </div>
       </div>
