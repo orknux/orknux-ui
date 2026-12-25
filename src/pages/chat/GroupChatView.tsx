@@ -985,6 +985,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     threadSendingRef.current = false;
     setThreadSending(false);
     let live = true;
+    syncedEpochRef.current = 0;
+    const snapEpoch = 0;
     Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
       .then(([held, said, notices]) => {
         if (!live) return;
@@ -993,11 +995,15 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           return;
         }
         setGroup(held);
-        // A message the stream brought before this answer did is kept, not lost.
-        setMessages((early) => {
-          const extra = (early ?? []).filter((one) => !said.some((had) => had.index === one.index));
-          return extra.length === 0 ? said : [...said, ...extra].sort((a, b) => a.index - b.index);
-        });
+        // A message the stream brought before this answer did is kept, not lost —
+        // unless a newer reconnect catch-up has already completed, which is authoritative
+        // over this initial snapshot so edits/deletions are never overwritten (#89).
+        if (syncedEpochRef.current === snapEpoch) {
+          setMessages((early) => {
+            const extra = (early ?? []).filter((one) => !said.some((had) => had.index === one.index));
+            return extra.length === 0 ? said : [...said, ...extra].sort((a, b) => a.index - b.index);
+          });
+        }
         setHappened((early) => inOrder([...notices, ...early.filter((one) => !notices.some((had) => had.id === one.id))]));
         if (document.visibilityState === 'visible' && lookedRef.current && !pendingCatchupRef.current) {
           void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
@@ -1024,6 +1030,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const lookedRef = useRef(looked);
   lookedRef.current = looked;
   const hadFollow = useRef(false);
+  /** Incremented whenever a reconnect catch-up succeeds so a delayed initial snapshot cannot overwrite it (#89). */
+  const syncedEpochRef = useRef(0);
   /** True while a catch-up fetch is owed or in flight/retrying; suppresses premature markGroupChatRead (#89). */
   const pendingCatchupRef = useRef(false);
   useEffect(() => {
@@ -1059,6 +1067,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           const liveDuringCatchup: GroupChatMessage[] = [];
           const editedDuringCatchup: GroupChatMessage[] = [];
           const deletedDuringCatchup: GroupChatMessage[] = [];
+          const reactionsDuringCatchup: GroupChatReactionChange[] = [];
           if (needsCatchup) pendingCatchupRef.current = true;
 
           const startCatchup = () => {
@@ -1068,10 +1077,12 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               .then(([said, notices]) => {
                 if (attempt.signal.aborted || stop.signal.aborted) return;
                 // Merge any live events that arrived after subscription was established
-                // while this snapshot was in flight so no message can fall in the gap (#89).
+                // while this snapshot was in flight so no message or reaction can fall in the gap (#89).
                 let merged: GroupChatMessage[] | null = liveDuringCatchup.reduce(withMessage, said);
                 merged = editedDuringCatchup.reduce(applyEditedMessage, merged);
                 merged = deletedDuringCatchup.reduce(applyDeletedMessage, merged);
+                merged = reactionsDuringCatchup.reduce(withReaction, merged);
+                syncedEpochRef.current += 1;
                 setMessages(merged ?? said);
                 setHappened((early) =>
                   inOrder([...notices, ...early.filter((one) => !notices.some((had) => had.id === one.id))]),
@@ -1131,7 +1142,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               onReading: setReading,
               onQueued: setQueued,
               onRead: (one) => setReads((held) => withRead(held, one)),
-              onReaction: (change) => setMessages((held) => withReaction(held, change)),
+              onReaction: (change) => {
+                if (pendingCatchupRef.current) reactionsDuringCatchup.push(change);
+                setMessages((held) => withReaction(held, change));
+              },
               onWork: (frame) =>
                 setWorking((held) =>
                   held.map((one) =>

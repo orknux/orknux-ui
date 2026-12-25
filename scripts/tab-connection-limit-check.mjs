@@ -388,16 +388,21 @@ try {
   await gapTab.evaluate(() => window.__setVisibility('visible'));
   const gapHeld = await until(() => gapCatchupHeld, 8_000);
   const inGapMsg = `during-held-snapshot-${stamp}`;
-  await graphql(
+  const inGapSent = await graphql(
     'mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }',
     { id: channelIds[5], text: inGapMsg },
+  );
+  // Also add a reaction while the catch-up snapshot response is still held (#1907).
+  await graphql(
+    'mutation ($id: ID!, $index: Int!, $emoji: String!) { reactToGroupChatMessage(groupChatId: $id, messageIndex: $index, emoji: $emoji, on: true) { emoji } }',
+    { id: channelIds[5], index: inGapSent.sendGroupChatMessage.index, emoji: '👍' },
   );
   releaseGapCatchup();
   const bothDelivered = await until(async () => {
     const text = (await gapTab.locator('main').textContent()) ?? '';
-    return text.includes(beforeFocusMsg) && text.includes(inGapMsg);
+    return text.includes(beforeFocusMsg) && text.includes(inGapMsg) && text.includes('👍');
   }, 10_000);
-  record(gapHeld && bothDelivered, 'message sent while catch-up snapshot response is held is delivered without another focus change');
+  record(gapHeld && bothDelivered, 'message and reaction sent while catch-up snapshot response is held survive release');
 
   // 11. Regression (#1905): a stale catch-up response from a disconnected attempt must not
   //     overwrite messages delivered by a newer reconnect attempt.
@@ -466,6 +471,71 @@ try {
   await staleTab.waitForTimeout(300);
   const newerSurvived = await staleTab.locator('main').textContent().then((t) => (t ?? '').includes(newerMsg));
   record(staleHeld && secondAttemptSynced && newerSurvived, 'stale catch-up from a disconnected attempt does not overwrite newer messages');
+
+  // 12. Regression (#1907): a delayed initial snapshot resolving AFTER catch-up already
+  //     synced a deletion must not resurrect the deleted message.
+  const doomedText = `doomed-before-catchup-${stamp}`;
+  const doomed = await graphql(
+    'mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }',
+    { id: channelIds[7], text: doomedText },
+  );
+  const delSnapTab = await context.newPage();
+  extraPages.push(delSnapTab);
+  await delSnapTab.addInitScript(() => {
+    let state = 'hidden';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' });
+    window.__setVisibility = (next) => {
+      state = next;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  let delSnapMsgCalls = 0;
+  let delInitialHeld = false;
+  let releaseDelInitial = () => undefined;
+  const delInitialGate = new Promise((resolve) => {
+    releaseDelInitial = resolve;
+  });
+  await delSnapTab.route('**/graphql', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (body.includes('groupChatMessages')) {
+      delSnapMsgCalls += 1;
+      if (delSnapMsgCalls === 1) {
+        // Fetch the initial snapshot BEFORE deletion, then hold it past focus + catch-up.
+        const response = await route.fetch();
+        delInitialHeld = true;
+        await delInitialGate;
+        await route.fulfill({ response });
+        return;
+      }
+    }
+    await route.continue();
+  });
+  await delSnapTab.goto(`${BASE}/chat/group/${channelIds[7]}`, { waitUntil: 'domcontentloaded', timeout: 10_000 });
+  const delHeld = await until(() => delInitialHeld, 8_000);
+  // Delete the message and send a survivor marker, then focus so catch-up syncs the tombstone.
+  await graphql(
+    'mutation ($id: ID!, $index: Int!) { deleteGroupChatMessage(id: $id, index: $index) { index } }',
+    { id: channelIds[7], index: doomed.sendGroupChatMessage.index },
+  );
+  const survivorMarker = `after-delete-marker-${stamp}`;
+  await graphql(
+    'mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }',
+    { id: channelIds[7], text: survivorMarker },
+  );
+  await delSnapTab.evaluate(() => window.__setVisibility('visible'));
+  const catchupSyncedDelete = await until(async () => {
+    const text = (await delSnapTab.locator('main').textContent()) ?? '';
+    return text.includes(survivorMarker) && !text.includes(doomedText);
+  }, 10_000);
+  // Now release the stale pre-deletion initial snapshot; the tombstone must survive.
+  releaseDelInitial();
+  await delSnapTab.waitForTimeout(300);
+  const tombstoneSurvived = await delSnapTab.locator('main').textContent().then((t) => {
+    const text = t ?? '';
+    return text.includes(survivorMarker) && !text.includes(doomedText);
+  });
+  record(delHeld && catchupSyncedDelete && tombstoneSurvived, 'delayed initial snapshot does not resurrect a message deleted before catch-up');
 } finally {
   for (const p of extraPages) {
     await p.close().catch(() => undefined);
