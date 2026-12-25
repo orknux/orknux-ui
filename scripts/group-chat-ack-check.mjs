@@ -1,18 +1,21 @@
 /**
- * An agent asked for work in a channel says so in a thread on the message, while it works (issue #59).
+ * An agent asked for work in a channel answers in the thread on the asking message, not in the channel
+ * stream (issues #59 and #111): since threads, an @-mention of a top-level message is acknowledged and
+ * answered in the thread on it, and the channel itself carries only the asking message.
  *
  * Two agents, each asked with @ by a person (a top-level mention), against a stand-in model that holds its turn
  * open for sixteen seconds (scripts/suite/ack-stub.py):
  *
  * - "Says" calls chat_say first. Within a few seconds - long before the turn ends - a reply that quotes the asking
- *   message is in the channel, under it, for the asker AND for a second member on another page; the "is working"
- *   row is still up. Reloading keeps it. When the turn ends its answer lands in the same thread (it quotes the
- *   asking message too), and the row is gone.
+ *   message is in the thread on it, for the asker AND for a second member on another page; the "is working" row is
+ *   still up. Reloading keeps it. When the turn ends its answer lands in the same thread (it quotes the asking
+ *   message too), and the row is gone.
  * - "Silent" says nothing: the server's own one-line acknowledgement arrives after group.chat.ack.seconds, once,
- *   in the same place, and the answer follows in the thread.
+ *   in the same thread, and the answer follows there.
  *
- * The reply is measured, not just found: it is drawn after the asking message, its quote card names the asker and
- * holds the asking message's words, and it is drawn once however many times the page reloads or reconnects.
+ * The reply is measured, not just found: it is a reply of the thread and not a message of the channel, its quote
+ * card names the asker and holds the asking message's words, and it is drawn once however many times the page
+ * reloads or reconnects.
  *
  *   python3 scripts/suite/ack-stub.py 8234
  *
@@ -29,6 +32,7 @@ const MATE_NAME = 'Ack Mate';
 const MATE_PASSWORD = `zz-${crypto.randomUUID()}`;
 const stamp = Date.now();
 const SAYS = 'On it - doing the rebase myself, in this turn.';
+const SERVER_SAYS = 'On it - I am working on this';
 const ANSWER = 'Rebased onto the release branch and pushed.';
 
 const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 1000 } });
@@ -89,7 +93,7 @@ async function until(on, what, ms) {
   return false;
 }
 
-/** The messages as drawn: text, and the quote each carries, in the order they are on the page, with their tops. */
+/** The messages as drawn in the channel: text, and the quote each carries, in the order they are on the page. */
 const drawn = (on) =>
   on.evaluate(() =>
     [...document.querySelectorAll('[data-testid="group-chat-message"]')].map((one) => {
@@ -103,7 +107,49 @@ const drawn = (on) =>
     }),
   );
 
+/**
+ * The messages as drawn in the open thread panel: text, the quote each carries, and whether the row is the
+ * thread's root - the asking message - rather than a reply. The panel is the only place replies are drawn,
+ * so what is measured here is what a member of the channel is actually shown.
+ */
+const threadDrawn = (on) =>
+  on.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="group-chat-thread-message"]')].map((one) => {
+      const quote = one.querySelector('[data-testid="group-chat-quote"]');
+      return {
+        text: one.innerText,
+        root: one.dataset.root === 'true',
+        top: Math.round(one.getBoundingClientRect().top),
+        quoteName: quote?.querySelector('[data-testid="group-chat-quote-name"]')?.textContent ?? null,
+        quoteText: quote?.querySelector('[data-testid="group-chat-quote-text"]')?.textContent ?? null,
+      };
+    }),
+  );
+
 const count = async (on, text) => (await drawn(on)).filter((one) => one.text.includes(text)).length;
+const threadCount = async (on, text) => (await threadDrawn(on)).filter((one) => one.text.includes(text)).length;
+
+/**
+ * Open the thread on the channel message holding `text` and wait for the panel to show that message as its
+ * root. The panel never opens by itself: the message's "N replies" link is there once a reply is, so waiting
+ * for it to be clickable is also how the check waits for the reply to have landed.
+ */
+async function openThreadOf(on, text) {
+  const row = on.locator('[data-testid="group-chat-message"]', { hasText: text }).last();
+  await row.waitFor({ state: 'visible', timeout: 20_000 });
+  const index = await row.getAttribute('data-index');
+  if (!index) throw new Error(`the channel message had no data-index: ${text}`);
+  const link = on.locator(`[data-testid="group-chat-thread-link"][data-index="${index}"]`);
+  await link.waitFor({ state: 'visible', timeout: 30_000 });
+  await link.click();
+  await on.waitForSelector('[data-testid="group-chat-thread"]', { state: 'visible', timeout: 10_000 });
+  const shown = await until(
+    on,
+    async () => (await threadDrawn(on)).some((one) => one.root && one.text.includes(text)),
+    10_000,
+  );
+  if (!shown) throw new Error(`the thread panel never showed the message it was opened from: ${text}`);
+}
 
 await sweep();
 let other;
@@ -155,38 +201,39 @@ try {
   const working = page.locator('[data-testid="group-chat-working-agent"]');
   record(await until(page, async () => (await working.count()) === 1, 10_000), 'the working row is up while the turn runs');
 
-  const acknowledged = await until(page, async () => (await count(page, SAYS)) === 1, 12_000);
-  const took = Date.now() - sentAt;
-  record(acknowledged, `the acknowledgement is in the channel within a few seconds (${took} ms), while the turn still runs`);
+  await openThreadOf(page, request);
+  const acknowledged = await until(page, async () => (await threadCount(page, SAYS)) === 1, 12_000);
+  record(acknowledged, `the acknowledgement is in the thread on the asking message within a few seconds (${Date.now() - sentAt} ms), while the turn still runs`);
   record((await working.count()) === 1, 'and the working row is still up: the work is not over');
 
-  const seen = await drawn(page);
-  const ask = seen.findIndex((one) => one.text.includes(request));
-  const ack = seen.findIndex((one) => one.text.includes(SAYS));
-  record(ask >= 0 && ack > ask && seen[ack].top > seen[ask].top, 'it is drawn after the message it answers, below it');
-  record(seen[ack]?.quoteText?.includes(`rebase the branch ${stamp}`) === true && seen[ack]?.quoteName !== null, `and its quote card holds the asking message (${seen[ack]?.quoteName})`);
+  const seen = await threadDrawn(page);
+  const ack = seen.find((one) => one.text.includes(SAYS));
+  record(seen[0]?.root === true && seen.findIndex((one) => one.text.includes(SAYS)) > 0, 'it is a reply of that thread, below the asking message, and not a message of the channel');
+  record(ack?.quoteText?.includes(`rebase the branch ${stamp}`) === true && ack?.quoteName !== null, `and its quote card holds the asking message (${ack?.quoteName})`);
 
-  const mateSees = await until(matePage, async () => (await count(matePage, SAYS)) === 1, 8_000);
-  record(mateSees, 'a second member, on another page, sees the acknowledgement while the work is still running');
-  const mateRows = await drawn(matePage);
-  const mateAck = mateRows.find((one) => one.text.includes(SAYS));
-  record(mateAck?.quoteText?.includes(`rebase the branch ${stamp}`) === true, "and in the thread of the asking message: its quote card holds it");
+  await openThreadOf(matePage, request);
+  const mateAck = (await threadDrawn(matePage)).find((one) => one.text.includes(SAYS));
+  record(mateAck !== undefined, 'a second member, on another page, sees the acknowledgement in the thread while the work is still running');
+  record(mateAck?.quoteText?.includes(`rebase the branch ${stamp}`) === true, 'and its quote card holds the asking message there too');
   await page.screenshot({ path: shot('group-chat-ack-working.png') });
 
   await matePage.reload({ waitUntil: 'domcontentloaded' });
   await matePage.waitForSelector('[data-testid="group-chat-message"]', { state: 'visible', timeout: 25_000 });
-  record(await until(matePage, async () => (await count(matePage, SAYS)) === 1, 8_000), 'after a reload the acknowledgement is still there - once');
+  await openThreadOf(matePage, request);
+  record(await until(matePage, async () => (await threadCount(matePage, SAYS)) === 1, 8_000), 'after a reload the acknowledgement is still in the thread - once');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="group-chat-message"]', { state: 'visible', timeout: 25_000 });
-  record(await until(page, async () => (await count(page, SAYS)) === 1, 8_000), "and on the asker's page, reloaded in the middle of the work");
+  await openThreadOf(page, request);
+  record(await until(page, async () => (await threadCount(page, SAYS)) === 1, 8_000), "and on the asker's page, reloaded in the middle of the work");
 
-  record(await until(page, async () => (await count(page, ANSWER)) === 1, 30_000), 'the answer lands when the work is done');
-  const done = await drawn(page);
+  record(await until(page, async () => (await threadCount(page, ANSWER)) === 1, 30_000), 'the answer lands in the same thread when the work is done');
+  const done = await threadDrawn(page);
   const finalRow = done.find((one) => one.text.includes(ANSWER));
-  record(finalRow?.quoteText?.includes(`rebase the branch ${stamp}`) === true, 'in the same thread: it quotes the asking message too');
+  record(finalRow?.root === false, 'as a reply of the thread, not a message of the channel');
+  record(finalRow?.quoteText?.includes(`rebase the branch ${stamp}`) === true, 'and it quotes the asking message too');
   record(done.findIndex((one) => one.text.includes(ANSWER)) > done.findIndex((one) => one.text.includes(SAYS)), 'after the acknowledgement');
   record(await until(page, async () => (await working.count()) === 0, 8_000), 'the working row clears when the turn ends');
-  record((await count(matePage, ANSWER)) === 1 || (await until(matePage, async () => (await count(matePage, ANSWER)) === 1, 8_000)), 'and the second member has the answer, once');
+  record(await until(matePage, async () => (await threadCount(matePage, ANSWER)) === 1, 8_000), 'and the second member has the answer in the thread too, once');
 
   /* ------------------------------------------------------ an agent that says nothing: the server does */
   const silentName = `${PREFIX}Silent${stamp}`;
@@ -195,17 +242,25 @@ try {
   await page.keyboard.press('Escape');
   await page.click('[data-testid="group-chat-send"]');
   const secondAt = Date.now();
-  const serverAck = await until(page, async () => (await drawn(page)).some((one) => one.text.includes('On it - I am working on this')), 20_000);
+
+  // The first thread is still open; the server's word goes to the second message's thread, so close and open that.
+  await page.locator('[data-testid="group-chat-thread-close"]').click();
+  await openThreadOf(page, second);
+  const serverAck = await until(page, async () => (await threadCount(page, SERVER_SAYS)) === 1, 20_000);
   record(serverAck, `an agent that says nothing is acknowledged by the server in the thread (${Date.now() - secondAt} ms), while it works`);
   record((await working.count()) === 1, 'and the working row is still up');
-  const rows = await drawn(page);
-  const serverRow = rows.find((one) => one.text.includes('On it - I am working on this'));
+  const serverRow = (await threadDrawn(page)).find((one) => one.text.includes(SERVER_SAYS));
+  record(serverRow?.root === false, 'as a reply of that thread, not a message of the channel');
   record(serverRow?.quoteText?.includes(`check the build ${stamp}`) === true, 'with its quote card holding the message it answers');
-  record(await until(matePage, async () => (await drawn(matePage)).some((one) => one.text.includes('On it - I am working on this')), 8_000), 'the second member sees it too');
-  record(await until(page, async () => (await count(page, ANSWER)) === 2, 30_000), 'its answer follows in the thread');
+
+  await matePage.locator('[data-testid="group-chat-thread-close"]').click();
+  await openThreadOf(matePage, second);
+  record(await until(matePage, async () => (await threadCount(matePage, SERVER_SAYS)) === 1, 8_000), 'the second member sees it in the thread too');
+
+  record(await until(page, async () => (await threadCount(page, ANSWER)) === 1, 30_000), 'its answer follows in the thread');
   record(await until(page, async () => (await working.count()) === 0, 8_000), 'and the row clears');
   await page.waitForTimeout(3_000);
-  record((await drawn(page)).filter((one) => one.text.includes('On it - I am working on this')).length === 1, 'the server says it once, not again');
+  record((await threadDrawn(page)).filter((one) => one.text.includes(SERVER_SAYS)).length === 1, 'the server says it once, not again');
   await page.screenshot({ path: shot('group-chat-ack-done.png') });
 } finally {
   await other?.close().catch(() => undefined);
