@@ -76,6 +76,8 @@ export async function fetchNotificationCounts(): Promise<NotificationCounts> {
   const data = await graphql<{ myNotificationCounts: NotificationCounts }>(
     `query { myNotificationCounts { total chatMentions chatMessages chatMessagesOrMentions issuesAndTasks } }`,
   );
+  // An answer without them is a failed count, which every caller has words or zeros for; drawn as it came, it blanked the page.
+  if (!data.myNotificationCounts) throw new Error('The server answered without the notification counts.');
   return data.myNotificationCounts;
 }
 

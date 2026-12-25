@@ -27,6 +27,11 @@ try {
       opened = JSON.parse(asked).variables.id;
       return answer({ readMyNotification: true });
     }
+    // The bell and the tab's badge count by category; the one number is what the page asked for before that.
+    if (asked.includes('myNotificationCounts')) {
+      const waiting = read || opened !== null ? 0 : 1;
+      return answer({ myNotificationCounts: { total: waiting, chatMentions: waiting, chatMessages: 0, chatMessagesOrMentions: waiting, issuesAndTasks: 0 } });
+    }
     if (asked.includes('myNotificationCount')) return answer({ myNotificationCount: read || opened !== null ? 0 : 1 });
     if (asked.includes('myNotifications(')) return answer({ myNotifications: [note('901', !read && opened === null), note('902', false)] });
     return route.continue();
