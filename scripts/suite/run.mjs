@@ -67,6 +67,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TESTS, inCi } from './suite.mjs';
+import { readLastPassed, recordPasses, leftOutEntries, describeLeftOut } from './last-passed.mjs';
 import { fixtureTrouble } from './fixture-check.mjs';
 import { fixtureEnv } from './fixture.mjs';
 import { workflowKeeper } from './workflow-keeper.mjs';
@@ -111,6 +112,16 @@ const RESULTS = process.env.ORKNUX_SUITE_RESULTS ?? resolve(SCRIPTS, 'suite/resu
  * up the first answer, which is the whole point of the ordering.
  */
 const TIMINGS = resolve(RESULTS, 'timings.json');
+
+/**
+ * When each check last passed, read before the run and written after it.
+ *
+ * It is what the left-out report below has to be honest with: a check the run
+ * did not choose - a `ci: false` one under `--ci`, one another `--only` did
+ * not ask for - is not thereby a check that has never passed, and "never
+ * recorded" printed for one that passed yesterday would be the report lying.
+ */
+const LAST_PASSED = resolve(RESULTS, 'last-passed.json');
 
 /* ------------------------------------------------------------------ choosing */
 
@@ -176,6 +187,14 @@ try {
 } catch {
   // No file yet, which is a first run and not a problem.
 }
+
+/*
+ * And when each check last passed, as the run found it - the report at the end
+ * answers from this, so a check that fails today is still listed with the last
+ * time it actually passed, and one the run never chose is not made out to have
+ * never run at all. Same courtesy as `timings`: an absent file is a first run.
+ */
+const lastPassed = readLastPassed(LAST_PASSED);
 
 const inOrder = argv.includes('--in-order');
 if (!inOrder) {
@@ -572,6 +591,36 @@ if (skipped > 0) {
   console.log(`Stopped at ${stoppedAt}: ${skipped} not run. Drop --fail-fast for the whole list.`);
 }
 if (failed.length > 0) console.log(`Failed: ${failed.map((result) => result.test.name).join(', ')}`);
+
+/*
+ * What this run did not look at.
+ *
+ * The checks in `suite.mjs` that no flag chose: a `ci: false` one left behind
+ * by `--ci`, the many an `--only` did not name. They are not failures and they
+ * are not run, but a green line is only worth what it covers - so the run says
+ * plainly what it did not cover, with the reason it did not (the runner's own
+ * flags are the only witness to that) and when each one last passed, which is
+ * what turns "not chosen today" from a worry into a fact. A check with no
+ * entry says so rather than pretending to an age.
+ */
+if (chosen.length < TESTS.length) {
+  const leftOut = leftOutEntries(TESTS, chosen.map((test) => test.name), lastPassed, (test) =>
+    !inCi(test) ? 'not in CI (ci: false)' : 'not asked for by this run’s flags',
+  );
+  if (leftOut.length > 0) {
+    console.log(`\n${describeLeftOut(leftOut).join('\n')}`);
+  }
+}
+
+/*
+ * When what passed, passed. Only the passing names go in, and they are merged
+ * into what was already there: a failing check keeps the date of the last time
+ * it actually passed, and a run that knew about a handful of checks says
+ * nothing about the rest. `--list` exits long before here, so it writes nothing.
+ */
+const passedNames = done.filter((result) => result.code === 0).map((result) => result.test.name);
+if (passedNames.length > 0) recordPasses(LAST_PASSED, passedNames);
+
 console.log(`Report: ${resolve(RESULTS, 'junit.xml')}`);
 
 process.exit(failed.length > 0 ? 1 : 0);
