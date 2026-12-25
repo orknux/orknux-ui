@@ -999,7 +999,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           return extra.length === 0 ? said : [...said, ...extra].sort((a, b) => a.index - b.index);
         });
         setHappened((early) => inOrder([...notices, ...early.filter((one) => !notices.some((had) => had.id === one.id))]));
-        if (document.visibilityState === 'visible') {
+        if (document.visibilityState === 'visible' && lookedRef.current && !pendingCatchupRef.current) {
           void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
         }
         // A receipt the stream brought before this answer did is kept where it is further on.

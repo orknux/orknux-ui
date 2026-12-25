@@ -207,52 +207,142 @@ try {
       document.dispatchEvent(new Event('visibilitychange'));
     };
   });
+  let dropInitialDone = false;
+  let releaseDropInitial = () => undefined;
+  const dropInitialGate = new Promise((resolve) => {
+    releaseDropInitial = resolve;
+  });
   let followCount = 0;
   let droppedFirstFollow = false;
-  let dropCatchupSeen = false;
+  let dropCatchupHeld = false;
+  let dropCatchupReleased = false;
+  let releaseDropCatchup = () => undefined;
+  const dropCatchupGate = new Promise((resolve) => {
+    releaseDropCatchup = resolve;
+  });
   let dropMarkReadDuringBackoff = 0;
   let dropMarkReadAfterCatchup = 0;
   await dropTab.route(`**/api/group-chats/${channelIds[3]}/follow`, async (route) => {
     followCount += 1;
-    if (followCount === 1) {
+    if (!dropInitialDone) {
+      await dropInitialGate;
       droppedFirstFollow = true;
-      // Immediately terminate the first live stream to trigger reconnect backoff.
-      await route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' });
+      // Terminate the active initial live stream(s) after load to trigger reconnect backoff.
+      await route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }).catch(() => undefined);
       return;
     }
     await route.continue();
   });
   await dropTab.route('**/graphql', async (route) => {
     const body = route.request().postData() ?? '';
-    if (droppedFirstFollow && body.includes('markGroupChatRead')) {
-      if (!dropCatchupSeen) dropMarkReadDuringBackoff += 1;
+    if (dropInitialDone && droppedFirstFollow && body.includes('markGroupChatRead')) {
+      if (!dropCatchupReleased) dropMarkReadDuringBackoff += 1;
       else dropMarkReadAfterCatchup += 1;
     }
-    if (droppedFirstFollow && body.includes('groupChatMessages')) {
-      dropCatchupSeen = true;
+    if (dropInitialDone && droppedFirstFollow && !dropCatchupHeld && body.includes('groupChatMessages')) {
+      dropCatchupHeld = true;
+      await dropCatchupGate;
+      dropCatchupReleased = true;
     }
     await route.continue();
   });
   await dropTab.goto(`${BASE}/chat/group/${channelIds[3]}`, { waitUntil: 'domcontentloaded', timeout: 10_000 });
   await dropTab.locator('[data-testid="group-chat-title"]').waitFor({ state: 'visible', timeout: 10_000 });
+  await dropTab.waitForTimeout(300);
+  dropInitialDone = true;
+  releaseDropInitial();
   const followDropped = await until(() => droppedFirstFollow, 5_000);
-  // Hide/show during reconnect backoff before the catch-up fetch runs.
-  await dropTab.evaluate(() => {
-    window.__setVisibility('hidden');
-    window.__setVisibility('visible');
-  });
-  await dropTab.waitForTimeout(200);
   const backoffMsg = `sent-during-backoff-${stamp}`;
   await graphql(
     'mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }',
     { id: channelIds[3], text: backoffMsg },
   );
-  record(followDropped && dropMarkReadDuringBackoff === 0, 'hide/show during disconnect backoff does not prematurely call markGroupChatRead');
+  const catchupHeld = await until(() => dropCatchupHeld, 8_000);
+  // Hide/show while disconnect catch-up is still held (before response resolves).
+  await dropTab.evaluate(() => {
+    window.__setVisibility('hidden');
+    window.__setVisibility('visible');
+  });
+  await dropTab.waitForTimeout(300);
+  record(
+    followDropped && catchupHeld && dropMarkReadDuringBackoff === 0,
+    `hide/show during disconnect backoff/catch-up does not prematurely call markGroupChatRead (dropped=${followDropped}, held=${catchupHeld}, before=${dropMarkReadDuringBackoff}, followCount=${followCount})`,
+  );
+  releaseDropCatchup();
   const recoveredAfterDrop = await until(async () => {
     const text = (await dropTab.locator('main').textContent()) ?? '';
     return text.includes(backoffMsg) && dropMarkReadAfterCatchup > 0;
   }, 10_000);
-  record(recoveredAfterDrop, 'channel catches up after disconnect backoff and marks read only after messages arrive');
+  record(
+    recoveredAfterDrop,
+    `channel catches up after disconnect backoff and marks read only after messages arrive (after=${dropMarkReadAfterCatchup})`,
+  );
+
+  // 9. Regression (#1897): a delayed initial snapshot resolving after focus while catch-up
+  //    is pending/failing must not prematurely call markGroupChatRead.
+  const delayedSnapTab = await context.newPage();
+  extraPages.push(delayedSnapTab);
+  await delayedSnapTab.addInitScript(() => {
+    let state = 'hidden';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' });
+    window.__setVisibility = (next) => {
+      state = next;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  let snapMsgCalls = 0;
+  let snapHeld = false;
+  let snapCatchupFailed = false;
+  let snapRetryDone = false;
+  let releaseInitialSnap = () => undefined;
+  const initialSnapGate = new Promise((resolve) => {
+    releaseInitialSnap = resolve;
+  });
+  let snapMarkReadBeforeRetry = 0;
+  let snapMarkReadAfterRetry = 0;
+  await delayedSnapTab.route('**/graphql', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (body.includes('markGroupChatRead')) {
+      if (!snapRetryDone) snapMarkReadBeforeRetry += 1;
+      else snapMarkReadAfterRetry += 1;
+    }
+    if (body.includes('groupChatMessages')) {
+      snapMsgCalls += 1;
+      if (snapMsgCalls === 1) {
+        snapHeld = true;
+        await initialSnapGate;
+        await route.continue();
+        return;
+      }
+      if (snapMsgCalls === 2) {
+        snapCatchupFailed = true;
+        await route.fulfill({ status: 500, contentType: 'application/json', body: '{"errors":[{"message":"injected catch-up failure"}]}' });
+        return;
+      }
+      snapRetryDone = true;
+    }
+    await route.continue();
+  });
+  await delayedSnapTab.goto(`${BASE}/chat/group/${channelIds[4]}`, { waitUntil: 'domcontentloaded', timeout: 10_000 });
+  const initialHeld = await until(() => snapHeld, 8_000);
+  const delayedMsg = `sent-before-delayed-snap-${stamp}`;
+  await graphql(
+    'mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }',
+    { id: channelIds[4], text: delayedMsg },
+  );
+  // Focus the tab before the initial snapshot resolves; first catch-up fails with 500.
+  await delayedSnapTab.evaluate(() => window.__setVisibility('visible'));
+  const firstCatchupRejected = await until(() => snapCatchupFailed, 8_000);
+  // Now let the delayed initial snapshot resolve while catch-up is still retrying.
+  releaseInitialSnap();
+  await delayedSnapTab.waitForTimeout(300);
+  record(initialHeld && firstCatchupRejected && snapMarkReadBeforeRetry === 0, 'delayed initial snapshot resolving while catch-up is pending/failing does not mark read');
+  const delayedRecovered = await until(async () => {
+    const text = (await delayedSnapTab.locator('main').textContent()) ?? '';
+    return text.includes(delayedMsg) && snapMarkReadAfterRetry > 0;
+  }, 10_000);
+  record(delayedRecovered, 'channel with delayed initial snapshot catches up on retry and marks read only after delivery');
 } finally {
   for (const p of extraPages) {
     await p.close().catch(() => undefined);
