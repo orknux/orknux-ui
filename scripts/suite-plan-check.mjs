@@ -448,6 +448,43 @@ console.log('\n# run.mjs --list under --shard');
     allDone.status === 0 && allDone.stdout.includes('nothing left to run'),
     'run.mjs exits 0 when --skip-passed skips every selected check',
   );
+
+  /* Combined flags: a check that passed on the previous commit but whose script just changed MUST still run first ahead of unseen checks. */
+  const changedListFile = join(scratch, 'changed-list.txt');
+  writeFileSync(changedListFile, `scripts/${firstTwo[0]}.mjs\n`, 'utf8');
+  const combined = names(
+    list([
+      '--progress',
+      book,
+      '--progress-key',
+      'sha-new',
+      '--unseen-first',
+      '--changed-files',
+      changedListFile,
+      '--in-order',
+    ]),
+  );
+  check(
+    combined.indexOf(firstTwo[0]) >= 0 &&
+      combined.indexOf('login-look-check') > combined.indexOf(firstTwo[0]) &&
+      combined[combined.length - 1] === firstTwo[1],
+    'combined --unseen-first + --changed-files: newly changed check runs ahead of unrelated unseen checks even if it passed on previous commit, while unchanged passed check stays last',
+  );
+
+  /* Partial timings: untimed checks must spread across shards rather than piling into the lightest measured shard. */
+  const mixedTests = [
+    { name: 'm1' },
+    { name: 'm2' },
+    { name: 'm3' },
+    { name: 'm4' },
+    ...Array.from({ length: 12 }, (_, i) => ({ name: `u${i + 1}` })),
+  ];
+  const partialTimings = { m1: 10_000, m2: 9_000, m3: 8_000, m4: 7_000 };
+  const mixedCounts = [1, 2, 3, 4].map((i) => partitionShard(mixedTests, partialTimings, i, 4).length);
+  check(
+    Math.max(...mixedCounts) - Math.min(...mixedCounts) <= 1,
+    `partial timings: untimed checks spread across all shards instead of piling into one (${mixedCounts.join(', ')})`,
+  );
 }
 
 console.log(`\n${run - failed} of ${run} checks passed.${failed === 0 ? '' : ` FAILED: ${failed}.`}`);

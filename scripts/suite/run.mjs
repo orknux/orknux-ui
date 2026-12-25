@@ -199,11 +199,11 @@ if (!inOrder) {
  * 1. `--shard` decides *membership* - which checks this run owns at all -
  *    and is taken from the cheapest-first list, so every lane inherits the
  *    cheap-first order and starts answering fast questions first.
- * 2. `--prioritize-changed` / `--changed-files` move whole checks ahead of
- *    the rest without re-sorting inside either bucket, so a changed check
- *    that is also a cheap one is still ahead of a changed expensive one.
- * 3. `--skip-passed` / `--unseen-first` filter and reorder around what a
- *    previous run of the same key already finished.
+ * 2. `--skip-passed` / `--unseen-first` filter and reorder around what a
+ *    previous run already finished.
+ * 3. `--prioritize-changed` / `--changed-files` run LAST, moving checks
+ *    touched by the diff ahead of everything else (including unrelated unseen
+ *    checks) without re-sorting inside either bucket.
  *
  * `--list` sits below all three, on purpose: what it prints is the plan this
  * run will actually carry out, which is what an operator typing a shard into
@@ -217,27 +217,6 @@ if (shardSpec !== null) {
   const { index, total } = parseShard(shardSpec);
   chosen = partitionShard(chosen, timings, index, total);
 }
-
-const changedPaths = [];
-const changedFilesPath = flag('--changed-files');
-if (changedFilesPath !== null && changedFilesPath !== '') {
-  try {
-    changedPaths.push(
-      ...readFileSync(changedFilesPath, 'utf8')
-        .split('\n')
-        .map((line) => line.trim())
-        .filter((line) => line !== ''),
-    );
-  } catch (unreadable) {
-    console.error(`Could not read --changed-files ${changedFilesPath}: ${unreadable.message}`);
-    process.exit(2);
-  }
-}
-const baseRef = flag('--prioritize-changed');
-if (baseRef !== null && baseRef !== '') {
-  changedPaths.push(...changedPathsFromGit(baseRef, ROOT));
-}
-if (changedPaths.length > 0) chosen = prioritizeChanged(chosen, changedPaths);
 
 /*
  * The book this run writes to, and reads back what a previous run of the
@@ -300,6 +279,27 @@ if (unseenFirstSpec !== null) {
     progressKey,
   });
 }
+
+const changedPaths = [];
+const changedFilesPath = flag('--changed-files');
+if (changedFilesPath !== null && changedFilesPath !== '') {
+  try {
+    changedPaths.push(
+      ...readFileSync(changedFilesPath, 'utf8')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line !== ''),
+    );
+  } catch (unreadable) {
+    console.error(`Could not read --changed-files ${changedFilesPath}: ${unreadable.message}`);
+    process.exit(2);
+  }
+}
+const baseRef = flag('--prioritize-changed');
+if (baseRef !== null && baseRef !== '') {
+  changedPaths.push(...changedPathsFromGit(baseRef, ROOT));
+}
+if (changedPaths.length > 0) chosen = prioritizeChanged(chosen, changedPaths);
 
 if (argv.includes('--list')) {
   for (const test of chosen) {

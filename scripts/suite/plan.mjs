@@ -72,11 +72,24 @@ export function parseShard(spec) {
 export function partitionShard(tests, timings, index, total) {
   const list = Array.isArray(tests) ? tests : [];
   const lanes = Array.from({ length: total }, () => ({ cost: 0, items: [] }));
-  const timed = list.map((test, at) => ({
-    test,
-    at,
-    cost: Number(timings?.[test.name] ?? 0) || 0,
-  }));
+  const measured = [];
+  for (const test of list) {
+    const raw = Number(timings?.[test.name] ?? 0);
+    if (Number.isFinite(raw) && raw > 0) measured.push(raw);
+  }
+  measured.sort((a, b) => a - b);
+  const fallbackCost =
+    measured.length > 0
+      ? measured[Math.floor(measured.length / 2)]
+      : 1;
+  const timed = list.map((test, at) => {
+    const raw = Number(timings?.[test.name] ?? 0);
+    return {
+      test,
+      at,
+      cost: Number.isFinite(raw) && raw > 0 ? raw : fallbackCost,
+    };
+  });
   const order = [...timed].sort((one, two) => two.cost - one.cost || one.at - two.at);
   for (const item of order) {
     let least = 0;
