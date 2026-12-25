@@ -374,7 +374,6 @@ export const TESTS = [
     name: 'flags-report-check',
     what: 'Admin > Reports > Flags: a row per flag an agent raised, a chart above by type and by severity, a filter that narrows the rows, a column press that reorders them, and Clear flag',
     needs: ['workspace'],
-    ci: false,
     /*
      * `ci: false` for the reason the task checks give: a flag is raised by an
      * agent calling flag_session, so there has to be a model the server calls,
@@ -393,7 +392,6 @@ export const TESTS = [
     name: 'flag-hidden-check',
     what: "a chat drawn for somebody who does not administer the installation has no flag call in it, live or after a reload, and their session page none; an administrator's has both",
     needs: ['workspace'],
-    ci: false,
     /*
      * The same stub and the same reason as flags-report-check. It makes a user
      * who sees the workspace through a role made for the run, and puts the
@@ -4375,7 +4373,6 @@ export const TESTS = [
     name: 'chat-leave-return-check',
     what: 'a chat left while the agent is thinking: the answer arrives live on return, is kept, and Stop still stops it',
     needs: ['workspace'],
-    ci: false,
     /*
      * Issue #201. The server finished a text turn whose reader left (#335), but
      * a page that came back while the answer was still being written read the
@@ -4403,7 +4400,6 @@ export const TESTS = [
     name: 'chat-midturn-picture-check',
     what: 'a picture sent while the agent works reaches it and is kept under the message, not refused as nothing',
     needs: ['workspace'],
-    ci: false,
     /*
      * A message written mid-turn carried its text alone, so a picture with no
      * text was refused. Needs the same stub as chat-stop-keeps-check:
@@ -4628,7 +4624,6 @@ export const TESTS = [
     name: 'group-chat-ack-check',
     what: "an agent asked for work in a channel answers in a thread on the asking message while it works: an agent that calls chat_say has its acknowledgement drawn under the message, quoting it, within seconds and while its working row is still up, for a second member too and after a reload; one that says nothing gets the server's own one-line acknowledgement, once; the answer lands in the same thread and the row clears",
     needs: ['workspace'],
-    ci: false,
     /*
      * Needs a model the server calls, which holds its turn open for sixteen seconds:
      *
@@ -4641,7 +4636,6 @@ export const TESTS = [
     name: 'group-chat-working-check',
     what: 'a group chat says "<Agent> is working…"; clicked it shows the lookup and the thinking, right-clicked it offers Open session and Stop, and Stop ends the turn',
     needs: ['workspace'],
-    ci: false,
     /*
      * Needs a model the server calls, which looks something up and thinks
      * long enough to be watched and stopped:
@@ -4664,7 +4658,6 @@ export const TESTS = [
     name: 'chat-stop-keeps-check',
     what: 'Stop pressed while the agent thinks: what it said and looked up stays drawn, without a reload',
     needs: ['workspace'],
-    ci: false,
     /*
      * Stop cancelled the stream and read the chat back before the server had
      * heard the interrupt, so the read found the turn still running and held
@@ -4679,7 +4672,6 @@ export const TESTS = [
     name: 'chat-send-now-check',
     what: 'a message written while the agent thinks waits for its next step; Send now beside it stops the turn and sends it as a turn of its own, answered, with the stopped turn kept and the message said once; Ctrl+Enter does the same for what is typed',
     needs: ['workspace'],
-    ci: false,
     /*
      * The same stub and the same reason as chat-stop-keeps-check: a model the
      * server calls, which thinks long enough to queue a message in, and then
@@ -4767,7 +4759,6 @@ export const TESTS = [
     name: 'feeds-check',
     what: 'Explore -> Feeds: a source added through +, one tight line an entry, the article read beside it, a summary folded and opened, Refresh',
     needs: ['workspace'],
-    ci: false,
     /*
      * Needs a news site and a model the server fetches from and calls, which
      * CI's server cannot reach on its own:
@@ -4794,7 +4785,6 @@ export const TESTS = [
     name: 'feeds-auto-update-check',
     what: 'Explore -> Feeds catching up by itself: a new entry shown without Refresh, the one being read left in place, a pill when scrolled down, Off, and a source\'s own update interval',
     needs: ['workspace'],
-    ci: false,
     /*
      * The feeds stub, as feeds-check:
      *
@@ -4809,7 +4799,6 @@ export const TESTS = [
     name: 'feeds-quick-chat-check',
     what: 'Explore -> Feeds: Quick Chat asked about the article open in the reading pane is told that article - its id and title sent, its text handed to the model - and nothing once the pane is closed',
     needs: ['workspace'],
-    ci: false,
     /*
      * The feeds stub, as feeds-check, which also stands in for the quick chat
      * model and answers only when the article's text reached it:
@@ -4823,7 +4812,6 @@ export const TESTS = [
     name: 'feeds-resize-check',
     what: 'Explore -> Feeds: the sources rail and the article dragged to a width by their inner edges, the list giving way, kept after a reload, never over the list, and a double-click putting the rail back',
     needs: ['workspace'],
-    ci: false,
     /*
      * The feeds stub, as feeds-check:
      *
@@ -4834,7 +4822,6 @@ export const TESTS = [
     name: 'feeds-find-check',
     what: 'Explore -> Feeds: the list searched - every word, in any case, in a title or a summary, bounded by the chosen source, nothing found said in words, Escape bringing the list back',
     needs: ['workspace'],
-    ci: false,
     /*
      * The feeds stub, as feeds-check:
      *
@@ -5006,7 +4993,6 @@ export const TESTS = [
     name: 'decision-run-check',
     what: 'a keyless decision provider checked on its form, and a run taking the option the model picked',
     needs: ['workspace'],
-    ci: false,
     /*
      * Issue #577, the half that asks a model. The server half is
      * `DecisionNodeTest`, on both engines over a stub on the loopback. Not in CI
@@ -5562,7 +5548,6 @@ export const TESTS = [
     name: 'chat-goal-check',
     what: '/goal in a chat: Tab completes it and its keywords, the line starts a goal, and the line under the conversation follows it to met',
     needs: ['workspace'],
-    ci: false,
     /*
      * `ci: false` because the goal's turns and its reviews are calls the
      * *server* makes to a model, and CI has none; a model on `.invalid` fails
@@ -7227,7 +7212,6 @@ export const TESTS = [
     name: 'connection-imap-check',
     what: 'an email inbox (IMAP) connection: offered in Add Connection with the Gmail line and port 993, and its Test signing in to a real mailbox and counting it',
     needs: ['workspace'],
-    ci: false,
     /*
      * `ci: false` because Test signs in to a real IMAP server the Orknux server
      * can reach, and CI runs none. GreenMail standalone is one command - the
@@ -7461,7 +7445,6 @@ export const TESTS = [
     name: 'task-progress-check',
     what: 'a task publishes progress and its list row and live header show the estimate',
     needs: ['workspace'],
-    ci: false,
     /* The server must reach the model stub: python3 scripts/suite/task-progress-stub.py 8201. */
   },
   {
@@ -7572,7 +7555,6 @@ export const TESTS = [
     name: 'task-live-check',
     what: 'a task watched while it runs and thinks, lines arriving on a page nobody reloaded, and the same account afterwards',
     needs: ['workspace'],
-    ci: false,
     /*
      * The live half of #229's page, and the thinking half that came after it.
      * `task-check` next door proves the machinery around a task; this one
@@ -7704,7 +7686,6 @@ export const TESTS = [
     name: 'task-message-check',
     what: 'a message typed at a task while it works, read on the next turn, and the work finishing in the shape it asked for',
     needs: ['workspace'],
-    ci: false,
     /*
      * Issue #280. The third thing a person can do to a task, after answering
      * what it asked and stopping it: change what is wanted while the work is
@@ -7750,7 +7731,6 @@ export const TESTS = [
      *   python scripts/suite/reasoning-stub.py 8198
      *   node scripts/suite/run.mjs --only issue-tasks-check
      */
-    ci: false,
   },
   {
     name: 'issue-start-by-ai-check',
