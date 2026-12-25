@@ -59,8 +59,10 @@ const measure = () =>
 try {
   for (const pin of kept) await graphql('mutation ($id: ID!) { unpinPage(id: $id) { id } }', { id: pin.id });
   for (let n = 1; n <= 4; n += 1) {
-    const made = await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id } }', { a: `/admin/workspaces?room-check=${n}`, t: `Room check pinned page ${n}` });
-    mine.push(made.pinPage.id);
+    const address = `/admin/workspaces?room-check=${n}`;
+    const made = await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id address } }', { a: address, t: `Room check pinned page ${n}` });
+    const pin = made.pinPage.find((one) => one.address === address);
+    if (pin?.id) mine.push(pin.id);
   }
   for (const width of [1411, 1280, 1100, 1600]) {
     await page.setViewportSize({ width, height: 900 });
@@ -76,7 +78,9 @@ try {
   /* ---- a pin that arrives during the run, for the cleanup below to leave alone (issue #110) ---- */
   // Made after the top-of-run read, through the same GraphQL a person or another check would
   // use, so it stands for a pin the check never created and must not erase.
-  concurrent = (await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id } }', { a: `/admin/workspaces?room-check-concurrent=${Date.now()}`, t: 'Room check concurrent pin' })).pinPage.id;
+  const concurrentAddress = `/admin/workspaces?room-check-concurrent=${Date.now()}`;
+  const madeConcurrent = await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id address } }', { a: concurrentAddress, t: 'Room check concurrent pin' });
+  concurrent = madeConcurrent.pinPage.find((one) => one.address === concurrentAddress)?.id ?? null;
   record(mine.length === 4 && concurrent !== null && !mine.includes(concurrent), `a pin made during the run is on the account and is not one of this check's (${mine.length} made, concurrent ${concurrent})`);
 } finally {
   // Only this run's own pins come off: the list was read once at the top, and unpinning every
