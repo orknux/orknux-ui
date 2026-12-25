@@ -18,15 +18,14 @@
 import crypto from 'node:crypto';
 import { BASE, open, record, finish, shot } from './suite/harness.mjs';
 
-const TESTER = 'zz-footer-pins-check';
+const runId = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+const TESTER = `zz-footer-pins-${runId}`;
 const TESTER_PASSWORD = `ZzPins-${crypto.randomUUID()}`;
 
 const { browser, graphql } = await open({ viewport: { width: 1411, height: 900 } });
 
 // Snapshot the signed-in admin account's pins: this check must never modify them.
 const adminBefore = (await graphql('{ pagePins { id address title } }')).pagePins;
-
-const runId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 /** The ids of the pins this run created, removed from the set only after unpinPage succeeds. */
 const mine = new Set();
 /** A synthetic concurrent pin made during the run: cleanup must leave it alone, then remove it. */
@@ -70,20 +69,19 @@ const pinOne = async (address, title) => {
 const unpinOne = (id) => testerGraphql('mutation ($id: ID!) { unpinPage(id: $id) { id } }', { id });
 
 try {
-  // Provision (or reuse) a dedicated test user with the ADMIN role so /admin/workspaces loads
-  // without touching the primary account's pins.
+  // Create a fresh per-run dedicated test user with the ADMIN role so /admin/workspaces loads
+  // without touching the primary account's pins or colliding with any pre-existing user / parallel run.
   const roles = (await graphql('{ roles { id name builtin } }')).roles;
   const adminRole = roles.find((one) => one.builtin && /admin/i.test(one.name)) ?? roles.find((one) => one.builtin) ?? roles.find((one) => /admin/i.test(one.name));
   if (!adminRole) throw new Error(`Admin role not found in ${JSON.stringify(roles)}`);
 
   const existing = (await graphql('query ($s: String) { users(search: $s) { id username } }', { s: TESTER })).users.find((one) => one.username === TESTER);
-  testerId =
-    existing?.id ??
-    (await graphql('mutation ($i: UserInput!) { createUser(input: $i) { id } }', { i: { username: TESTER, displayName: 'Footer Pins Check', roleIds: [adminRole.id] } })).createUser.id;
-  await graphql('mutation ($id: ID!, $i: UserInput!) { updateUser(id: $id, input: $i) { id } }', {
-    id: testerId,
-    i: { displayName: 'Footer Pins Check', roleIds: [adminRole.id] },
-  });
+  if (existing) throw new Error(`Refusing to overwrite pre-existing user ${TESTER}`);
+  testerId = (
+    await graphql('mutation ($i: UserInput!) { createUser(input: $i) { id } }', {
+      i: { username: TESTER, displayName: `Footer Pins Check ${runId}`, roleIds: [adminRole.id] },
+    })
+  ).createUser.id;
   await graphql('mutation ($id: ID!, $p: String!) { setUserPassword(id: $id, password: $p) { id } }', { id: testerId, p: TESTER_PASSWORD });
 
   testerCtx = await browser.newContext({ viewport: { width: 1411, height: 900 } });
@@ -142,11 +140,14 @@ try {
     concurrent = null;
   }
 
-  // Verify the original signed-in admin account's pins were never touched.
+  // Verify every original pin on the primary account remains intact (while allowing legitimate
+  // concurrent pins to be added) and none of this run's pins leaked onto the primary account.
   const adminAfter = (await graphql('{ pagePins { id address title } }')).pagePins;
+  const allKept = adminBefore.every((before) => adminAfter.some((after) => after.id === before.id && after.address === before.address && after.title === before.title));
+  const noLeaked = !adminAfter.some((pin) => pin.address.includes(`room-check=${runId}`) || pin.address.includes(`room-check-concurrent=${runId}`));
   record(
-    JSON.stringify(adminAfter) === JSON.stringify(adminBefore),
-    `the primary account's pins are completely unchanged (${adminBefore.length} before, ${adminAfter.length} after)`,
+    allKept && noLeaked,
+    `the primary account's original pins are all intact with no leaked check pins (${adminBefore.length} before, ${adminAfter.length} after)`,
   );
 } catch (cause) {
   record(false, `the check stopped: ${cause?.message ?? cause}`);
