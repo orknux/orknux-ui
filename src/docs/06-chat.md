@@ -334,9 +334,11 @@ identical otherwise.
 Recording is converted to 16 kHz mono WAV in the browser before it is sent,
 because that is what transcription servers actually decode.
 
-What you said is written into the message box and not sent: read it, mend a word,
-then press Send. Speaking again adds to what is there. The same microphone is in
-a channel's message box and in a thread's.
+The words appear in the message box while you speak, and are put right as more of
+the sentence is heard. Pause as long as you like: the microphone stays open until
+you press it again. Nothing is sent by itself - read it, mend a word, then press
+Send, which also closes the microphone. The same microphone is in a channel's
+message box and in a thread's.
 
 The microphone appears only once the workspace has a transcription model. A
 browser opens it only on an https address or on the computer Orknux runs on; the

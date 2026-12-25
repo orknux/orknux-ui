@@ -1,10 +1,14 @@
 /**
- * The microphone in a message box writes what was said into the box, and sends nothing (#92): in a chat, in a
- * channel and in a channel's thread. It adds to what is there, says why where nothing came of it, closes the
- * microphone when stopped and when the conversation is left, and is not drawn without a transcription model.
+ * The microphone in a message box writes what is said into the box while it is being said, and sends nothing (#92):
+ * in a chat, in a channel and in a channel's thread. The words grow and are put right as more is heard, a pause
+ * settles a phrase and the next goes on after it, what the person changes by hand stays, and what was typed before
+ * is kept. Send works with the microphone open and closes it, with nothing written afterwards; leaving the
+ * conversation closes it too. A failure is said once, and without a transcription model there is no microphone.
  *
- * The microphone is a tone made in the page and the transcription is answered here, so no model is asked and no
- * sound card is needed; the recording, its conversion to WAV and the upload are the page's own.
+ * The voice is a tone made in the page, switched on and off as somebody speaks and pauses, one pitch to a sentence.
+ * The transcription is answered here, from the recording itself: which sentence by its pitch, and as many of its
+ * words as there was time to say. So no model is asked and no sound card is needed, and the recording, its phrases,
+ * its conversion to WAV and the upload are the page's own.
  * Makes one chat and two channels and deletes them.
  */
 import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';
@@ -12,27 +16,65 @@ import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs
 const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 900 } });
 const stamp = Date.now();
 let hears = true;
-let answer = { status: 200, body: { text: 'hello from the microphone' } };
+let failing = false;
 const uploads = [];
+/** Four words a second; a sentence is as long as its words. The first word is misheard until the second is there. */
+const SENTENCES = { 300: 'we ship the parser on Friday if the tests pass', 600: 'and then the notes', 1200: 'thank you all' };
 
 await page.addInitScript(() => {
   window.__tracks = [];
+  window.__say = () => undefined;
   const media = {
     getUserMedia: async () => {
       const context = new AudioContext();
       const tone = context.createOscillator();
+      const loud = context.createGain();
+      loud.gain.value = 0;
       const out = context.createMediaStreamDestination();
-      tone.connect(out);
+      tone.connect(loud).connect(out);
       tone.start();
+      window.__say = (pitch) => {
+        if (pitch > 0) tone.frequency.value = pitch;
+        loud.gain.value = pitch > 0 ? 0.4 : 0;
+      };
       window.__tracks.push(...out.stream.getTracks());
       return out.stream;
     },
   };
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, get: () => media });
 });
+
+/** What a model would hear in this WAV: the sentence its pitch names, as far as it had been said. */
+function heard(body) {
+  const at = body.indexOf('RIFF');
+  if (at < 0) return null;
+  const size = body.readUInt32LE(at + 40);
+  let voiced = 0;
+  let crossings = 0;
+  let last = 0;
+  for (let i = 0; i + 1 < size && at + 45 + i < body.length; i += 2) {
+    const sample = body.readInt16LE(at + 44 + i);
+    if (Math.abs(sample) > 1500) {
+      voiced += 1;
+      if (last !== 0 && Math.sign(sample) !== last) crossings += 1;
+      last = Math.sign(sample);
+    }
+  }
+  const pitch = Object.keys(SENTENCES).map(Number).find((one) => {
+    // A sine spends most of its time over the line, so the pitch reads a little high; the three are far apart.
+    const read = (crossings / 2 / (voiced / 16000)) || 0;
+    return read > one * 0.7 && read < one * 1.4;
+  });
+  if (pitch === undefined) return '[BLANK_AUDIO]';
+  const words = SENTENCES[pitch].split(' ');
+  const said = words.slice(0, Math.max(1, Math.min(words.length, Math.round((voiced / 16000) * 4))));
+  return said.length === 1 ? `${said[0]}r` : said.join(' ').replace(' the ', '\n the ');
+}
 await page.route('**/api/workspaces/*/transcription', async (route) => {
-  uploads.push((route.request().postDataBuffer() ?? Buffer.alloc(0)).includes('RIFF'));
-  await route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.body) });
+  const text = heard(route.request().postDataBuffer() ?? Buffer.alloc(0));
+  uploads.push(text);
+  if (failing) return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'The transcription model did not answer' }) });
+  return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text }) });
 });
 // The workspace's own answer, with a transcription model said to be set or not.
 await page.route('**/graphql', async (route) => {
@@ -45,16 +87,18 @@ await page.route('**/graphql', async (route) => {
 
 const open_ = () => page.evaluate(() => window.__tracks.filter((one) => one.readyState === 'live').length);
 const button = (id) => page.getByTestId(id);
-
-/** Presses, speaks for a moment, presses again; the box's words once they are there. */
-async function dictate(id, box, wanted) {
+const say = (pitch) => page.evaluate((one) => window.__say(one), pitch);
+const words = (box) => page.locator(box).inputValue();
+const until = async (what, wait = 8_000) => {
+  for (const end = Date.now() + wait; Date.now() < end; ) {
+    if (await what()) return true;
+    await page.waitForTimeout(40);
+  }
+  return false;
+};
+async function listen(id) {
   await button(id).click();
   await page.waitForFunction((at) => document.querySelector(`[data-testid="${at}"]`)?.getAttribute('aria-pressed') === 'true', id, { timeout: 5_000 });
-  const live = await open_();
-  await page.waitForTimeout(500);
-  await button(id).click();
-  await page.waitForFunction(([at, want]) => document.querySelector(at)?.value === want, [box, wanted], { timeout: 10_000 }).catch(() => undefined);
-  return { live, after: await open_(), words: await page.locator(box).inputValue() };
 }
 
 let chat = null;
@@ -65,27 +109,54 @@ try {
     channels.push((await graphql('mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }', { input: { workspaceId: WORKSPACE, title: `zz-dictation-${stamp}-${n}`, people: [], agents: [] } })).createGroupChat.id);
   }
   const root = (await graphql('mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }', { id: channels[0], text: 'What do we ship?' })).sendGroupChatMessage.index;
-  const said = async () => (await graphql('query ($id: ID!) { groupChatMessages(id: $id) { index } }', { id: channels[0] })).groupChatMessages.length;
+  const said = async () => (await graphql('query ($id: ID!) { groupChatMessages(id: $id) { index content } }', { id: channels[0] })).groupChatMessages;
 
   /* ------------------------------------------------ a one-to-one chat */
   await page.goto(`${BASE}/chat/${chat}`, { waitUntil: 'domcontentloaded' });
   await button('chat-dictate').waitFor({ timeout: 25_000 });
-  const inChat = await dictate('chat-dictate', '#chat-composer', 'hello from the microphone');
-  record(inChat.words === 'hello from the microphone', `in a chat, what was said is in the box ("${inChat.words}")`);
+  await listen('chat-dictate');
+  await say(300);
+  const chatLive = await until(async () => (await words('#chat-composer')).startsWith('we ship'));
+  record(chatLive && (await button('chat-dictate').getAttribute('aria-pressed')) === 'true', `in a chat the words are in the box while they are being said ("${await words('#chat-composer')}")`);
+  await page.waitForTimeout(2_400);
+  await say(0);
+  await button('chat-dictate').click();
+  record(await until(async () => (await words('#chat-composer')) === SENTENCES[300]), `and after the second press the sentence is whole ("${await words('#chat-composer')}")`);
 
   /* ------------------------------------------------ a channel */
   await page.goto(`${BASE}/chat/group/${channels[0]}`, { waitUntil: 'domcontentloaded' });
   await button('group-chat-dictate').waitFor({ timeout: 25_000 });
   const box = '[data-testid="group-chat-input"]';
-  const first = await dictate('group-chat-dictate', box, 'hello from the microphone');
-  record(first.words === 'hello from the microphone', `in a channel, what was said is in the box ("${first.words}")`);
-  record(first.live === 1 && first.after === 0, `the microphone is open while recording and closed after (${first.live}, ${first.after})`);
-  record(uploads.length === 2 && uploads.every(Boolean), `the recording goes up as WAV (${JSON.stringify(uploads)})`);
-  answer = { status: 200, body: { text: ' and again ' } };
-  const second = await dictate('group-chat-dictate', box, 'hello from the microphone and again');
-  record(second.words === 'hello from the microphone and again', `speaking again adds to it ("${second.words}")`);
-  record((await said()) === 1, 'and nothing was sent');
-  record(await page.evaluate((at) => document.activeElement === document.querySelector(at), box), 'the caret is in the box, to mend a word or press Enter');
+  await page.fill(box, 'Plan:');
+  await listen('group-chat-dictate');
+  await page.waitForTimeout(700);
+  record((await words(box)) === 'Plan:' , 'an open microphone nobody speaks into writes nothing');
+  const grew = new Set();
+  const watching = setInterval(() => void words(box).then((one) => grew.add(one)).catch(() => undefined), 60);
+  await say(300);
+  const first = await until(async () => (await words(box)) === `Plan: ${SENTENCES[300]}`);
+  record(first, `the sentence grows after what was typed ("${await words(box)}")`);
+  const steps = [...grew].filter((one) => one !== 'Plan:');
+  steps.push(await words(box));
+  record(new Set(steps).size >= 3 && steps.every((one) => one.startsWith('Plan: we')), `word by word, each in place of the one before (${JSON.stringify(steps)})`);
+  await page.screenshot({ path: shot('message-dictation-channel.png') });
+  await say(0);
+  await page.waitForTimeout(1_300);
+  record((await open_()) === 1 && (await words(box)) === `Plan: ${SENTENCES[300]}`, 'a pause leaves the microphone open and the words as they are');
+  const asked = uploads.length;
+  await page.waitForTimeout(1_500);
+  record(uploads.length === asked, `and nobody is asked about a silence (${uploads.length - asked})`);
+  await say(600);
+  const both = await until(async () => (await words(box)) === `Plan: ${SENTENCES[300]} ${SENTENCES[600]}`);
+  clearInterval(watching);
+  record(both, `the next sentence goes on after it ("${await words(box)}")`);
+  // Put right by hand while the sentence is still open.
+  await page.fill(box, `Plan: ${SENTENCES[300]} and the NOTES`);
+  await page.waitForTimeout(1_300);
+  await say(0);
+  await page.waitForTimeout(1_200);
+  record((await words(box)) === `Plan: ${SENTENCES[300]} and the NOTES`, `what the person put right stays (${JSON.stringify(await words(box))})`);
+  record((await said()).length === 1, 'and nothing was sent');
   const row = await page.evaluate(() => {
     const at = (id) => document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
     const mic = at('group-chat-dictate');
@@ -93,22 +164,32 @@ try {
     return { beside: Math.round(send.left - mic.right), level: Math.abs(mic.top + mic.height / 2 - send.top - send.height / 2) };
   });
   record(row.beside >= 4 && row.beside <= 20 && row.level <= 2, `the microphone is beside Send, on its line (${JSON.stringify(row)})`);
-  await button('group-chat-dictate').click();
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: shot('message-dictation-channel.png') });
-  await button('group-chat-dictate').click();
-  await page.waitForFunction((at) => document.querySelector(at).value.endsWith('again and again'), box, { timeout: 10_000 });
-  await page.getByTestId('group-chat-send').click();
+
+  // Sent with the microphone open and somebody still speaking.
+  await say(1200);
+  await until(async () => (await words(box)).includes('thank'));
+  const sending = await words(box);
+  await button('group-chat-send').click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="group-chat-message"]').length === 2, null, { timeout: 10_000 });
-  record((await said()) === 2, 'pressing Send sends it');
+  await page.waitForTimeout(1_800);
+  const sent = await said();
+  record(sent.length === 2 && sent[1].content === sending, `Send sends what is in the box ("${sent[1]?.content}")`);
+  record((await open_()) === 0 && (await words(box)) === '', `and closes the microphone, with nothing written afterwards ("${await words(box)}")`);
+  record(uploads.length > 3 && uploads.every((one) => one !== null), `every recording goes up as WAV (${uploads.length})`);
 
   /* ------------------------------------------------ its thread */
   await page.locator(`[data-testid="group-chat-message"][data-index="${root}"]`).hover();
   await page.locator(`[data-testid="group-chat-message"][data-index="${root}"]`).getByRole('button', { name: 'Reply in thread' }).first().click();
   await button('group-chat-thread-dictate').waitFor({ timeout: 10_000 });
-  answer = { status: 200, body: { text: 'the parser' } };
-  const inThread = await dictate('group-chat-thread-dictate', '[data-testid="group-chat-thread-input"]', 'the parser');
-  record(inThread.words === 'the parser' && (await page.locator(box).inputValue()) === '', `in a thread it is in the thread's box and not the channel's ("${inThread.words}")`);
+  const inThread = '[data-testid="group-chat-thread-input"]';
+  await listen('group-chat-thread-dictate');
+  await say(600);
+  record(await until(async () => (await words(inThread)).startsWith('and then')), `in a thread the words are in the thread's box while they are being said ("${await words(inThread)}")`);
+  await page.waitForTimeout(700);
+  await button('group-chat-thread-dictate').click();
+  await until(async () => (await words(inThread)) === SENTENCES[600] && (await button('group-chat-thread-dictate').isEnabled()));
+  record((await words(inThread)) === SENTENCES[600] && (await words(box)) === '', `whole after the second press, and not in the channel's ("${await words(inThread)}")`);
+  record(await until(() => page.evaluate((at) => document.activeElement === document.querySelector(at), inThread), 2_000), 'the caret is in the box, to mend a word or press Enter');
   for (const [width, height] of [[1280, 800], [1600, 900], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(300);
@@ -124,19 +205,24 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
 
   /* ------------------------------------------------ what can go wrong */
-  answer = { status: 502, body: { error: 'The transcription model did not answer' } };
-  await dictate('group-chat-dictate', box, 'nothing');
+  failing = true;
+  await listen('group-chat-dictate');
+  await say(300);
+  await page.waitForTimeout(1_500);
+  record((await page.getByText('The transcription model did not answer').count()) === 0 && (await open_()) === 1, 'one answer missing while somebody speaks is not worth a word: it is asked again');
+  await button('group-chat-dictate').click();
   await page.getByText('The transcription model did not answer').first().waitFor({ timeout: 5_000 }).catch(() => undefined);
   record((await page.getByText('The transcription model did not answer').count()) === 1, 'a transcription that failed says why, once');
-  record(await button('group-chat-dictate').isEnabled(), 'and the microphone can be pressed again');
+  record((await button('group-chat-dictate').isEnabled()) && (await open_()) === 0, 'the microphone is closed, and can be pressed again');
+  failing = false;
 
-  answer = { status: 200, body: { text: 'meant for the first channel' } };
-  await button('group-chat-dictate').click();
-  await page.waitForFunction(() => window.__tracks.some((one) => one.readyState === 'live'), null, { timeout: 5_000 });
+  await listen('group-chat-dictate');
+  await say(300);
+  await until(async () => (await words(box)).startsWith('we ship'));
   await page.evaluate((to) => { window.history.pushState({}, '', to); window.dispatchEvent(new PopStateEvent('popstate')); }, `/chat/group/${channels[1]}`);
   await page.waitForFunction((title) => document.querySelector('[data-testid="group-chat-title"]')?.textContent?.includes(title), `zz-dictation-${stamp}-2`, { timeout: 10_000 });
-  await page.waitForTimeout(1_000);
-  record((await open_()) === 0 && (await page.locator(box).inputValue()) === '', 'leaving for another channel closes the microphone, and what was said does not land there');
+  await page.waitForTimeout(1_500);
+  record((await open_()) === 0 && (await words(box)) === '', 'leaving for another channel closes the microphone, and what was said does not land there');
 
   hears = false;
   await page.reload({ waitUntil: 'domcontentloaded' });

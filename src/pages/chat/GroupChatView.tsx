@@ -74,7 +74,7 @@ import { Markdown } from '../../components/Markdown';
 import { keepComposerFocus } from '../../components/keepComposerFocus';
 import { splitMentions } from '../../components/mentionMarks';
 import type { MentionMarks } from '../../components/mentionMarks';
-import { Dictation, dictatedAfter } from '../../components/Dictation';
+import { Dictation } from '../../components/Dictation';
 import { CodeBoxes, useCodeBoxes } from '../../components/CodeBoxes';
 import type { CodePart } from '../../components/codeParts';
 import { commandAnswer } from './commandAnswer';
@@ -3002,10 +3002,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           <Dictation
             key={groupId}
             workspaceId={group.workspaceId}
-            onText={(said) => {
-              setDraft((held) => dictatedAfter(held, said));
-              composer.current?.focus();
-            }}
+            value={draft}
+            onChange={setDraft}
+            onDone={() => composer.current?.focus()}
             onError={setError}
             testId="group-chat-dictate"
           />
@@ -4221,10 +4220,9 @@ const ThreadComposer = memo(function ThreadComposer({
           <Dictation
             key={thread}
             workspaceId={group.workspaceId}
-            onText={(said) => {
-              setDraft((held) => dictatedAfter(held, said));
-              inputRef.current?.focus();
-            }}
+            value={draft}
+            onChange={setDraft}
+            onDone={() => inputRef.current?.focus()}
             onError={onError}
             testId="group-chat-thread-dictate"
           />
