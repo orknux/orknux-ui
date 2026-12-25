@@ -3514,6 +3514,10 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
      * conversation that mentions "the log I attached" and shows nothing is worse
      * than one that lists what came with it.
      */
+    // Snapshot composer state before clearing so a failed send that never reached the server can restore it (#116).
+    const savedDraft = chosen === undefined ? draft : chosen;
+    const savedParts = chosen === undefined ? codeBoxes.parts : [];
+    const userMessagesBeforeSend = messages.filter((one) => one.role === 'user').length;
     // Going now, whichever way below - except where nothing can take it while a turn runs, and it stays as written.
     if (chosen === undefined && (!sending || voice || current?.agentId != null || current?.modelId != null || current?.answeredBy === 'CLAUDE_CODE')) codeBoxes.clear();
     const going = attached;
@@ -3662,9 +3666,32 @@ ${named}`;
       // what this chat says, and leaving it there would be the screen inventing
       // a turn.
       if (openChat.current !== sentTo) return;
-      if (!givenUp(cause)) setError(cause instanceof Error ? cause.message : t('The model did not answer.'));
-      // What the server kept is the truth about what was said.
-      readBack(sentTo).then(setMessages).catch(() => undefined);
+      const stopped = givenUp(cause);
+      if (!stopped) setError(cause instanceof Error ? cause.message : t('The model did not answer.'));
+      const restoreComposer = () => {
+        if (openChat.current !== sentTo) return;
+        setDraft((now) => (now.trim() === '' ? savedDraft : now));
+        if (savedParts.length > 0) codeBoxes.replace(savedParts);
+        if (going.length > 0) setAttached((now) => (now.length === 0 ? going : now));
+      };
+      // What the server kept is the truth about what was said. If the server never stored the
+      // message, put the text, code blocks, and files back in the composer so nothing is lost (#116).
+      readBack(sentTo)
+        .then((history) => {
+          if (openChat.current !== sentTo) return;
+          setMessages(history);
+          if (!stopped) {
+            const serverHasMessage = history.filter((one) => one.role === 'user').length > userMessagesBeforeSend;
+            if (!serverHasMessage) restoreComposer();
+          }
+        })
+        .catch(() => {
+          if (openChat.current !== sentTo) return;
+          if (!stopped) {
+            setMessages((present) => present.slice(0, Math.max(0, present.length - 2)));
+            restoreComposer();
+          }
+        });
     } finally {
       if (asking.current === asked) asking.current = null;
       // A chat left part way has already let this go, and the one open now
