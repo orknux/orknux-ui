@@ -115,7 +115,15 @@ export async function runGuardedCapture({ name, stagingDir, failedShots, capture
  * to its previous contents (or removes newly added files). The staging folder
  * is always removed afterwards.
  */
-export async function commitStaging({ stagingDir, target, names, copy = copyFile }) {
+export async function commitStaging({
+  stagingDir,
+  target,
+  names,
+  copy = copyFile,
+  read = readFile,
+  restore = writeFile,
+  out = console,
+}) {
   await mkdir(target, { recursive: true });
   const backups = new Map();
   const touched = [];
@@ -123,9 +131,14 @@ export async function commitStaging({ stagingDir, target, names, copy = copyFile
     for (const name of names) {
       const dest = join(target, `${name}.png`);
       try {
-        backups.set(dest, await readFile(dest));
-      } catch {
-        backups.set(dest, null);
+        backups.set(dest, await read(dest));
+      } catch (err) {
+        if (err && typeof err === 'object' && err.code === 'ENOENT') {
+          backups.set(dest, null);
+        } else {
+          // Do not mistake EACCES/EIO for absence; abort before touching this destination.
+          throw err;
+        }
       }
       touched.push(dest);
       await copy(join(stagingDir, `${name}.png`), dest);
@@ -133,10 +146,14 @@ export async function commitStaging({ stagingDir, target, names, copy = copyFile
   } catch (cause) {
     for (const dest of touched) {
       const prior = backups.get(dest);
-      if (prior === null || prior === undefined) {
-        await rm(dest, { force: true }).catch(() => undefined);
-      } else {
-        await writeFile(dest, prior).catch(() => undefined);
+      try {
+        if (prior === null || prior === undefined) {
+          await rm(dest, { force: true });
+        } else {
+          await restore(dest, prior);
+        }
+      } catch (restoreErr) {
+        out.error(`  rollback failed for ${dest}: ${restoreErr instanceof Error ? restoreErr.message : String(restoreErr)}`);
       }
     }
     throw cause;

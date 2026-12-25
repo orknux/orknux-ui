@@ -1362,14 +1362,16 @@ let failures = 0;
  */
 const failedShots = [];
 if (only.length === 0 || only.includes('sign-in')) {
-  const anonymous = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  let anonymous = null;
+  let loginPage = null;
   try {
-    const loginPage = await anonymous.newPage();
     const ok = await runGuardedCapture({
       name: 'sign-in',
       stagingDir: STAGING,
       failedShots,
       readText: async () => {
+        anonymous = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+        loginPage = await anonymous.newPage();
         await loginPage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
         return loginPage.evaluate(() => document.body?.innerText ?? '');
       },
@@ -1383,7 +1385,7 @@ if (only.length === 0 || only.includes('sign-in')) {
       console.warn(`  sign-in: ${failedShots[failedShots.length - 1]?.[1]}`);
     }
   } finally {
-    await anonymous.close().catch(() => undefined);
+    await anonymous?.close().catch(() => undefined);
   }
 }
 

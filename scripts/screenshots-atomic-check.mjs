@@ -304,6 +304,40 @@ async function captured(stagingDir, name, body = 'a freshly taken picture') {
   );
 }
 
+/*
+ * 7. Non-ENOENT backup read error (e.g. EACCES) never deletes the existing picture.
+ */
+{
+  const target = await servedFolder();
+  const staging = await makeStagingDir();
+  await captured(staging, 'workflows', 'new workflows bytes');
+  let threwEacces = false;
+  try {
+    await commitStaging({
+      stagingDir: staging,
+      target,
+      names: ['workflows'],
+      read: async () => {
+        const err = new Error('EACCES: permission denied');
+        err.code = 'EACCES';
+        throw err;
+      },
+    });
+  } catch (err) {
+    threwEacces = err?.code === 'EACCES';
+  }
+
+  record(threwEacces, 'non-ENOENT backup read error propagates instead of being treated as absent');
+  record(
+    (await readFile(join(target, 'workflows.png'), 'utf8')) === 'the picture the manual serves today',
+    'existing workflows.png survives intact when backup read fails with EACCES',
+  );
+  record(
+    !(await stat(staging).then(() => true, () => false)),
+    'staging directory is cleaned up after backup read error',
+  );
+}
+
 const failed = results.filter((one) => !one.passed);
 console.log(`\n${results.length - failed.length} of ${results.length} held.`);
 if (failed.length > 0) process.exit(1);
