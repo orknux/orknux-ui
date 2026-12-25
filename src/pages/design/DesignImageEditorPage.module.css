@@ -13,7 +13,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4) var(--space-12);
-  min-height: 40px;
+  /* A 34px button, the padding and the line: one height in every editor, whichever buttons its bar has. */
+  min-height: 43px;
   padding: var(--space-4) var(--space-24);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
