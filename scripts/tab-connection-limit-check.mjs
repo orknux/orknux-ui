@@ -367,10 +367,10 @@ try {
   await gapTab.route('**/graphql', async (route) => {
     const body = route.request().postData() ?? '';
     if (gapInitialDone && !gapCatchupHeld && body.includes('groupChatMessages')) {
-      gapCatchupHeld = true;
-      // Fetch the snapshot from the server now, hold the completed response, and let the test
-      // send another message before releasing the stale snapshot response to the page.
+      // Fetch the snapshot from the server first, then signal readiness so the test sends
+      // the gap message strictly after the snapshot was computed.
       const response = await route.fetch();
+      gapCatchupHeld = true;
       await gapCatchupGate;
       await route.fulfill({ response });
       return;
@@ -387,8 +387,6 @@ try {
   );
   await gapTab.evaluate(() => window.__setVisibility('visible'));
   const gapHeld = await until(() => gapCatchupHeld, 8_000);
-  // Wait briefly so route.fetch() has completed on the server before sending the gap message.
-  await gapTab.waitForTimeout(250);
   const inGapMsg = `during-held-snapshot-${stamp}`;
   await graphql(
     'mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }',
@@ -400,6 +398,74 @@ try {
     return text.includes(beforeFocusMsg) && text.includes(inGapMsg);
   }, 10_000);
   record(gapHeld && bothDelivered, 'message sent while catch-up snapshot response is held is delivered without another focus change');
+
+  // 11. Regression (#1905): a stale catch-up response from a disconnected attempt must not
+  //     overwrite messages delivered by a newer reconnect attempt.
+  const staleTab = await context.newPage();
+  extraPages.push(staleTab);
+  await staleTab.addInitScript(() => {
+    let state = 'hidden';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' });
+    window.__setVisibility = (next) => {
+      state = next;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  let staleInitialDone = false;
+  let staleCatchupHeld = false;
+  let releaseStaleCatchup = () => undefined;
+  const staleCatchupGate = new Promise((resolve) => {
+    releaseStaleCatchup = resolve;
+  });
+  let releaseFirstFollow = () => undefined;
+  const firstFollowGate = new Promise((resolve) => {
+    releaseFirstFollow = resolve;
+  });
+  let staleFollowCount = 0;
+  await staleTab.route(`**/api/group-chats/${channelIds[6]}/follow`, async (route) => {
+    staleFollowCount += 1;
+    if (staleFollowCount === 1) {
+      // Emit initial `state` so catch-up starts, then hold until catch-up is captured and drop.
+      await firstFollowGate;
+      await route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'event: state\ndata: []\n\n' });
+      return;
+    }
+    await route.continue();
+  });
+  await staleTab.route('**/graphql', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (staleInitialDone && !staleCatchupHeld && body.includes('groupChatMessages')) {
+      const response = await route.fetch();
+      staleCatchupHeld = true;
+      await staleCatchupGate;
+      await route.fulfill({ response });
+      return;
+    }
+    await route.continue();
+  });
+  await staleTab.goto(`${BASE}/chat/group/${channelIds[6]}`, { waitUntil: 'domcontentloaded', timeout: 10_000 });
+  await staleTab.locator('[data-testid="group-chat-title"]').waitFor({ state: 'visible', timeout: 10_000 });
+  staleInitialDone = true;
+  await staleTab.evaluate(() => window.__setVisibility('visible'));
+  // Drop attempt #1 right after sending `state` so its catch-up starts and then disconnects.
+  releaseFirstFollow();
+  const staleHeld = await until(() => staleCatchupHeld, 8_000);
+  // Send a newer message that attempt #2's catch-up will pick up.
+  const newerMsg = `newer-reconnect-msg-${stamp}`;
+  await graphql(
+    'mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }',
+    { id: channelIds[6], text: newerMsg },
+  );
+  const secondAttemptSynced = await until(
+    async () => ((await staleTab.locator('main').textContent()) ?? '').includes(newerMsg),
+    10_000,
+  );
+  // Release the stale catch-up response from disconnected attempt #1; newerMsg must survive.
+  releaseStaleCatchup();
+  await staleTab.waitForTimeout(300);
+  const newerSurvived = await staleTab.locator('main').textContent().then((t) => (t ?? '').includes(newerMsg));
+  record(staleHeld && secondAttemptSynced && newerSurvived, 'stale catch-up from a disconnected attempt does not overwrite newer messages');
 } finally {
   for (const p of extraPages) {
     await p.close().catch(() => undefined);

@@ -1187,6 +1187,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             failures += 1;
           }
         } finally {
+          attempt.abort();
           stop.signal.removeEventListener('abort', abortAttempt);
         }
         if (gone) return;
