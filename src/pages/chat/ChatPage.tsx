@@ -888,13 +888,17 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   codePartsRef.current = codeBoxes.parts;
   const attachedRef = useRef(attached);
   attachedRef.current = attached;
-  /** Unsent draft held aside when a failed send recovers while the composer already has newer input (#116). */
-  const [failedDraft, setFailedDraft] = useState<{
-    chatId: string;
-    draft: string;
-    parts: typeof codeBoxes.parts;
-    attached: Attachment[];
-  } | null>(null);
+  /** Unsent drafts held aside when failed sends recover while the composer already has newer input (#116). */
+  const nextFailedDraftId = useRef(1);
+  const [failedDrafts, setFailedDrafts] = useState<
+    Array<{
+      id: number;
+      chatId: string;
+      draft: string;
+      parts: typeof codeBoxes.parts;
+      attached: Attachment[];
+    }>
+  >([]);
   const searchRef = useRef<HTMLInputElement>(null);
   /** Set when the collapsed search icon was the thing that opened the column. */
   const wantsSearch = useRef(false);
@@ -1517,7 +1521,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     setWorking(NOTHING_YET);
     thinkingSoFar.current = '';
     setTakeAt({});
-    setFailedDraft(null);
+    setFailedDrafts((held) => held.filter((item) => item.chatId === currentId));
     openChat.current = currentId;
     if (currentId === null) return;
 
@@ -3692,9 +3696,12 @@ ${named}`;
           setDraft(savedDraft);
           if (savedParts.length > 0) codeBoxes.replace(savedParts);
           if (going.length > 0) setAttached(going);
-          setFailedDraft(null);
         } else {
-          setFailedDraft({ chatId: sentTo, draft: savedDraft, parts: savedParts, attached: going });
+          const draftId = nextFailedDraftId.current++;
+          setFailedDrafts((held) => [
+            { id: draftId, chatId: sentTo, draft: savedDraft, parts: savedParts, attached: going },
+            ...held,
+          ]);
         }
       };
       // What the server kept is the truth about what was said. Await recovery before releasing `sending`
@@ -4602,37 +4609,45 @@ ${named}`;
       </p>
     );
 
+  const chatFailedDrafts = current === null ? [] : failedDrafts.filter((item) => item.chatId === current.id);
   const failedDraftBanner =
-    failedDraft === null || failedDraft.chatId !== current?.id ? null : (
-      <div className={styles.failedDraftBanner} role="status" data-testid="restore-failed-draft-banner">
-        <span>{t('Your previous message was not sent.')}</span>
-        <button
-          type="button"
-          className={styles.failedDraftAction}
-          data-testid="restore-failed-draft-button"
-          onClick={() => {
-            const currentHasInput =
-              draft.trim() !== '' || codeBoxes.parts.length > 0 || attached.length > 0;
-            const swapped = currentHasInput
-              ? { chatId: failedDraft.chatId, draft, parts: codeBoxes.parts, attached }
-              : null;
-            setDraft(failedDraft.draft);
-            codeBoxes.replace(failedDraft.parts);
-            setAttached(failedDraft.attached);
-            setFailedDraft(swapped);
-            composerRef.current?.focus();
-          }}
-        >
-          {t('Restore unsent message')}
-        </button>
-        <button
-          type="button"
-          className={styles.failedDraftDismiss}
-          data-testid="dismiss-failed-draft-button"
-          onClick={() => setFailedDraft(null)}
-        >
-          {t('Dismiss')}
-        </button>
+    chatFailedDrafts.length === 0 ? null : (
+      <div className={styles.failedDraftList} role="status" data-testid="restore-failed-draft-banner">
+        {chatFailedDrafts.map((entry) => (
+          <div key={entry.id} className={styles.failedDraftBanner} data-testid="restore-failed-draft-item">
+            <span>{t('Your previous message was not sent.')}</span>
+            <button
+              type="button"
+              className={styles.failedDraftAction}
+              data-testid="restore-failed-draft-button"
+              onClick={() => {
+                const currentHasInput =
+                  draft.trim() !== '' || codeBoxes.parts.length > 0 || attached.length > 0;
+                const swapped = currentHasInput
+                  ? { id: nextFailedDraftId.current++, chatId: entry.chatId, draft, parts: codeBoxes.parts, attached }
+                  : null;
+                setDraft(entry.draft);
+                codeBoxes.replace(entry.parts);
+                setAttached(entry.attached);
+                setFailedDrafts((held) => {
+                  const rest = held.filter((item) => item.id !== entry.id);
+                  return swapped !== null ? [swapped, ...rest] : rest;
+                });
+                composerRef.current?.focus();
+              }}
+            >
+              {t('Restore unsent message')}
+            </button>
+            <button
+              type="button"
+              className={styles.failedDraftDismiss}
+              data-testid="dismiss-failed-draft-button"
+              onClick={() => setFailedDrafts((held) => held.filter((item) => item.id !== entry.id))}
+            >
+              {t('Dismiss')}
+            </button>
+          </div>
+        ))}
       </div>
     );
 

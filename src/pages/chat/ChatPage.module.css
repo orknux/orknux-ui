@@ -2234,6 +2234,12 @@ button.attachmentName {
   color: var(--color-danger);
 }
 
+.failedDraftList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 .failedDraftBanner {
   display: flex;
   flex-wrap: wrap;

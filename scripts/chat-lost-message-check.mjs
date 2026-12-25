@@ -199,10 +199,48 @@ try {
   });
   record(swappedBackToNewer, 'clicking Restore again swaps the newer draft back into composer so neither draft is lost');
 
-  // Swap back to the original draft and dismiss the newer draft for the remaining scenarios.
-  await page.getByTestId('restore-failed-draft-button').click();
-  await until(async () => (await page.locator('#chat-composer').inputValue()).includes(`after ${marker}`));
-  await page.getByTestId('dismiss-failed-draft-button').click();
+  // 2b. Second consecutive failed send while draft A (original) is still pending in the banner:
+  //     send draft B (newer) while disconnected -> draft B recovers to composer AND draft A stays in the banner!
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  let abortedConsecutive = false;
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    const body = req.method() === 'POST' ? (req.postData() ?? '') : '';
+    if (req.url().includes('/api/chats/') && body.includes(`newer draft ${stamp}`)) {
+      abortedConsecutive = true;
+      return route.abort('failed');
+    }
+    return route.continue().catch(() => undefined);
+  });
+
+  await page.locator('#chat-composer').click();
+  await page.keyboard.press('Enter');
+  const consecutiveRecovered = await until(async () => {
+    if (!abortedConsecutive) return false;
+    const val = await page.locator('#chat-composer').inputValue();
+    const boxes = await page.getByTestId('code-box').count();
+    const codeText = boxes === 1 ? await page.getByTestId('code-box-text').inputValue() : '';
+    const hasNewerFile = (await page.getByText(`newer-${stamp}.txt`).count()) > 0;
+    const pendingItems = await page.getByTestId('restore-failed-draft-item').count();
+    return val.includes(`newer draft ${stamp}`) && boxes === 1 && codeText.includes('const newer = true') && hasNewerFile && pendingItems === 1;
+  });
+  record(consecutiveRecovered, 'second consecutive failed send restores draft B to composer without discarding pending draft A in banner');
+
+  // Swap back to draft A (original) and verify draft A is still completely intact (text, code box, file),
+  // and draft B is now preserved in the banner.
+  await page.getByTestId('restore-failed-draft-button').first().click();
+  const bothRecoverableAfterTwoFailures = await until(async () => {
+    const val = await page.locator('#chat-composer').inputValue();
+    const boxes = await page.getByTestId('code-box').count();
+    const codeText = boxes === 1 ? await page.getByTestId('code-box-text').inputValue() : '';
+    const hasOrigFile = (await page.getByText(`orig-${stamp}.txt`).count()) > 0;
+    const pendingItems = await page.getByTestId('restore-failed-draft-item').count();
+    return val.includes(`after ${marker}`) && boxes === 1 && codeText.includes('val x = 42') && hasOrigFile && pendingItems === 1;
+  });
+  record(bothRecoverableAfterTwoFailures, 'after two consecutive failures, draft A is still completely recoverable (text, code box, file) while draft B stays in banner');
+
+  // Dismiss draft B from banner for the remaining scenarios.
+  await page.getByTestId('dismiss-failed-draft-button').first().click();
   await until(async () => (await page.getByTestId('restore-failed-draft-banner').count()) === 0);
 
   // 3. Recovery readBack itself fails (network fully down) -> optimistic bubbles removed, draft restored.
