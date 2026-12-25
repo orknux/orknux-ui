@@ -26,9 +26,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   MODEL_FALLBACK_TEXT,
+  commitStaging,
   finalizeCaptures,
   makeStagingDir,
   pageShowsModelFallback,
+  runGuardedCapture,
 } from './screens-staging.mjs';
 
 const results = [];
@@ -211,6 +213,95 @@ async function captured(stagingDir, name, body = 'a freshly taken picture') {
     'a capture that wrote nothing is named rather than passed',
   );
   record((await readdir(target)).length === 0, 'and an empty run publishes nothing at all');
+}
+
+/*
+ * 5. Sign-in failure and fallback go through the same guarded capture path.
+ *
+ * Regression for #115 review: a sign-in navigation/screenshot failure (or fallback
+ * text on the sign-in screen) must not escape before `finalizeCaptures`, must name
+ * `sign-in`, clean up staging, and leave existing published files untouched.
+ */
+{
+  const target = await servedFolder();
+  await writeFile(join(target, 'sign-in.png'), 'existing published sign-in image');
+  const before = await snapshot(target);
+  const staging = await makeStagingDir();
+  const failedShots = [];
+
+  const ok = await runGuardedCapture({
+    name: 'sign-in',
+    stagingDir: staging,
+    failedShots,
+    readText: async () => {
+      throw new Error('page.goto: net::ERR_CONNECTION_REFUSED');
+    },
+    capture: async () => undefined,
+  });
+  await captured(staging, 'workflows', 'fresh workflows');
+
+  const verdict = await finalizeCaptures({
+    stagingDir: staging,
+    target,
+    expected: ['sign-in', 'workflows'],
+    failed: failedShots,
+  });
+
+  record(ok === false && verdict.ok === false, 'a failed sign-in capture fails the run via finalizeCaptures');
+  record(
+    verdict.missing.length === 1 &&
+      verdict.missing[0].name === 'sign-in' &&
+      verdict.missing[0].reason.includes('ERR_CONNECTION_REFUSED'),
+    'sign-in failure is named with its error reason',
+  );
+  record(
+    JSON.stringify(await snapshot(target)) === JSON.stringify(before),
+    'existing published sign-in.png and other files are completely unchanged',
+  );
+  record(
+    !(await stat(staging).then(() => true, () => false)),
+    'staging directory is cleaned up after sign-in failure',
+  );
+}
+
+/*
+ * 6. Mid-copy failure rolls back already-overwritten files.
+ */
+{
+  const target = await servedFolder();
+  const staging = await makeStagingDir();
+  await captured(staging, 'workflows', 'new workflows bytes');
+  await captured(staging, 'editor', 'new editor bytes');
+  let calls = 0;
+  let threw = false;
+  try {
+    await commitStaging({
+      stagingDir: staging,
+      target,
+      names: ['workflows', 'editor'],
+      copy: async (src, dest) => {
+        calls += 1;
+        if (calls === 2) throw new Error('ENOSPC: simulated disk full');
+        await writeFile(dest, await readFile(src));
+      },
+    });
+  } catch (err) {
+    threw = String(err?.message ?? err).includes('ENOSPC');
+  }
+
+  record(threw, 'a mid-copy error rejects commitStaging');
+  record(
+    (await readFile(join(target, 'workflows.png'), 'utf8')) === 'the picture the manual serves today',
+    'already-copied workflows.png is rolled back to its original contents',
+  );
+  record(
+    (await readFile(join(target, 'editor.png'), 'utf8')) === 'another one already published',
+    'uncopied editor.png retains its original contents',
+  );
+  record(
+    !(await stat(staging).then(() => true, () => false)),
+    'staging directory is cleaned up after mid-copy rollback',
+  );
 }
 
 const failed = results.filter((one) => !one.passed);

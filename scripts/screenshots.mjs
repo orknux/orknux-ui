@@ -58,6 +58,7 @@ import {
   finalizeCaptures,
   makeStagingDir,
   pageShowsModelFallback,
+  runGuardedCapture,
 } from './screens-staging.mjs';
 
 /*
@@ -1352,14 +1353,38 @@ if (only.length > 0 && CHOSEN.length === 0 && !only.some((name) => APART.include
 // The sign-in screen itself, before the session is used — the one page a reader
 // meets before they are anybody.
 let taken = 0;
+let failures = 0;
+/**
+ * What did not make it, as pairs the staging gate can name at the end:
+ * the picture, and why the capture refused it. The names are what the run
+ * prints when it stops, so a half-worked run can be fixed without re-reading
+ * the whole of its log.
+ */
+const failedShots = [];
 if (only.length === 0 || only.includes('sign-in')) {
   const anonymous = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-  const loginPage = await anonymous.newPage();
-  await loginPage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
-  await loginPage.screenshot({ path: `${STAGING}/sign-in.png` });
-  console.log('sign-in');
-  await anonymous.close();
-  taken += 1;
+  try {
+    const loginPage = await anonymous.newPage();
+    const ok = await runGuardedCapture({
+      name: 'sign-in',
+      stagingDir: STAGING,
+      failedShots,
+      readText: async () => {
+        await loginPage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+        return loginPage.evaluate(() => document.body?.innerText ?? '');
+      },
+      capture: (path) => loginPage.screenshot({ path }),
+    });
+    if (ok) {
+      console.log('sign-in');
+      taken += 1;
+    } else {
+      failures += 1;
+      console.warn(`  sign-in: ${failedShots[failedShots.length - 1]?.[1]}`);
+    }
+  } finally {
+    await anonymous.close().catch(() => undefined);
+  }
 }
 
 /*
@@ -1371,14 +1396,6 @@ if (only.length === 0 || only.includes('sign-in')) {
  * page that was ready in one. What the picture actually needs is the content,
  * and the selector is what says the content arrived.
  */
-let failures = 0;
-/**
- * What did not make it, as pairs the staging gate can name at the end:
- * the picture, and why the capture refused it. The names are what the run
- * prints when it stops, so a half-worked run can be fixed without re-reading
- * the whole of its log.
- */
-const failedShots = [];
 const FRAME = { width: 1440, height: 900 };
 for (const shot of CHOSEN) {
   try {

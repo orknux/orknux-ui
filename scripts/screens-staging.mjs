@@ -20,7 +20,7 @@
  * browser: `scripts/screenshots-atomic-check.mjs` exercises this file against
  * temporary folders in milliseconds.
  */
-import { copyFile, mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -85,20 +85,64 @@ export async function verifyCaptures({ stagingDir, expected, failed = [] }) {
 }
 
 /**
- * The commit: every name copied over what the manual serves now.
+ * Runs one page capture with the shared fallback check and failure recording.
+ *
+ * Used by `sign-in` and other standalone shots as well as the main loop so no
+ * capture can bypass fallback detection or escape before `finalizeCaptures`.
+ */
+export async function runGuardedCapture({ name, stagingDir, failedShots, capture, readText }) {
+  try {
+    const text = await readText();
+    if (pageShowsModelFallback(text)) {
+      throw new Error(`the page shows the scripted model's fallback (${MODEL_FALLBACK_TEXT})`);
+    }
+    await capture(join(stagingDir, `${name}.png`));
+    return true;
+  } catch (failure) {
+    const reason = failure instanceof Error ? failure.message.split('\n')[0] : String(failure);
+    failedShots.push([name, reason]);
+    return false;
+  }
+}
+
+/**
+ * The commit: every name copied over what the manual serves now, with rollback
+ * if a mid-copy I/O error occurs.
  *
  * Only ever called with every expected picture verified present and
- * non-empty, which is what makes this safe to run against a folder readers
- * are using - the check happened in `verifyCaptures`, so nothing here can
- * half-arrive. The staging folder goes with it: one run, one folder, no
- * leftovers.
+ * non-empty. Before overwriting any existing file in `target`, its prior bytes
+ * are captured so a failure partway through restores every already-copied file
+ * to its previous contents (or removes newly added files). The staging folder
+ * is always removed afterwards.
  */
-export async function commitStaging({ stagingDir, target, names }) {
+export async function commitStaging({ stagingDir, target, names, copy = copyFile }) {
   await mkdir(target, { recursive: true });
-  for (const name of names) {
-    await copyFile(join(stagingDir, `${name}.png`), join(target, `${name}.png`));
+  const backups = new Map();
+  const touched = [];
+  try {
+    for (const name of names) {
+      const dest = join(target, `${name}.png`);
+      try {
+        backups.set(dest, await readFile(dest));
+      } catch {
+        backups.set(dest, null);
+      }
+      touched.push(dest);
+      await copy(join(stagingDir, `${name}.png`), dest);
+    }
+  } catch (cause) {
+    for (const dest of touched) {
+      const prior = backups.get(dest);
+      if (prior === null || prior === undefined) {
+        await rm(dest, { force: true }).catch(() => undefined);
+      } else {
+        await writeFile(dest, prior).catch(() => undefined);
+      }
+    }
+    throw cause;
+  } finally {
+    await rm(stagingDir, { recursive: true, force: true });
   }
-  await rm(stagingDir, { recursive: true, force: true });
 }
 
 /**
