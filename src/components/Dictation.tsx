@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { dictateLive } from './liveDictation';
 import type { LiveDictation } from './liveDictation';
@@ -14,6 +15,8 @@ export interface DictationProps {
   value: string;
   /** The box with what was said in it: never sent, only written. */
   onChange: (value: string) => void;
+  /** The textarea beside this button, scrolled to keep newly dictated words visible when it overflows (#146). */
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
   /** The person is done and the last words are in the box. */
   onDone?: () => void;
   /** Why nothing came of it, and null as a new recording starts. */
@@ -45,7 +48,7 @@ export function dictatedInto(box: string, before: string, words: string): string
  * Give it a key naming the conversation: moving to another one then closes the
  * microphone, and what was being said does not land in a box it was not meant for.
  */
-export function Dictation({ workspaceId, value, onChange, onDone, onError, testId }: DictationProps) {
+export function Dictation({ workspaceId, value, onChange, inputRef, onDone, onError, testId }: DictationProps) {
   const live = useRef<LiveDictation | null>(null);
   /** The open microphone, for the meter to draw from while it is open. */
   const [listening, setListening] = useState<MediaStream | null>(null);
@@ -59,17 +62,31 @@ export function Dictation({ workspaceId, value, onChange, onDone, onError, testI
   const wrote = useRef(false);
   /** The box as this last left it, to tell its own writing from the person's. */
   const written = useRef(value);
+  /** Whether a dictation auto-scroll animation frame is already queued. */
+  const pendingScroll = useRef(false);
+  const scrollFrame = useRef<number | null>(null);
+  const programmaticScroll = useRef(false);
+  const lastScrollTop = useRef(0);
 
   // What it is heard by then is what the box is now, not what it was as the recording started.
-  const latest = useRef({ value, onChange, onDone, onError });
-  latest.current = { value, onChange, onDone, onError };
+  const latest = useRef({ value, onChange, inputRef, onDone, onError });
+  latest.current = { value, onChange, inputRef, onDone, onError };
+
+  const cancelScroll = useCallback(() => {
+    if (scrollFrame.current !== null) {
+      window.cancelAnimationFrame(scrollFrame.current);
+      scrollFrame.current = null;
+    }
+    pendingScroll.current = false;
+  }, []);
 
   const drop = useCallback(() => {
     live.current?.discard();
     live.current = null;
+    cancelScroll();
     setListening(null);
     setTranscribing(false);
-  }, []);
+  }, [cancelScroll]);
 
   // Somebody who walks away mid-sentence never presses stop: without this the device stays open until a reload.
   useEffect(() => {
@@ -87,6 +104,46 @@ export function Dictation({ workspaceId, value, onChange, onDone, onError, testI
     else if (value !== written.current) live.current?.settle();
     written.current = value;
   }, [value, drop]);
+
+  // Keep the passive scroll listener attached across recording, final transcription after Stop, and any pending
+  // scroll frame so a user scrolling up between a final transcript update and its queued frame cancels auto-scroll (#146).
+  // Require scrollTop to actually decrease so layout re-wraps (e.g. VoiceMeter narrowing the box) do not cancel a queued follow.
+  useEffect(() => {
+    const el = inputRef?.current ?? null;
+    if (el === null) return;
+    lastScrollTop.current = el.scrollTop;
+    const onScroll = () => {
+      const currentTop = el.scrollTop;
+      const scrolledUp = currentTop < lastScrollTop.current;
+      lastScrollTop.current = currentTop;
+      if (programmaticScroll.current || !pendingScroll.current) return;
+      if (scrolledUp && el.scrollHeight - el.clientHeight - currentTop > 24) cancelScroll();
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [inputRef, listening, transcribing, cancelScroll]);
+
+  // Scroll after React commits `value` or mounts VoiceMeter (which can narrow and re-wrap the textarea) (#146).
+  useEffect(() => {
+    if (!pendingScroll.current) return;
+    if (scrollFrame.current !== null) window.cancelAnimationFrame(scrollFrame.current);
+    scrollFrame.current = window.requestAnimationFrame(() => {
+      scrollFrame.current = null;
+      if (!pendingScroll.current) return;
+      pendingScroll.current = false;
+      const target = latest.current.inputRef?.current;
+      if (!target) return;
+      const editingEarlier =
+        document.activeElement === target &&
+        target.scrollHeight > target.clientHeight &&
+        target.selectionStart < latest.current.value.length;
+      if (editingEarlier) return;
+      programmaticScroll.current = true;
+      target.scrollTop = target.scrollHeight;
+      lastScrollTop.current = target.scrollTop;
+      programmaticScroll.current = false;
+    });
+  }, [value, listening]);
 
   /** The microphone closes, and the last words follow. */
   function finish() {
@@ -122,10 +179,23 @@ export function Dictation({ workspaceId, value, onChange, onDone, onError, testI
         onWords: (phrase, words) => {
           const before = said.get(phrase);
           if (before === null) return;
-          const box = dictatedInto(latest.current.value, before ?? '', words);
+          const beforeBox = latest.current.value;
+          const box = dictatedInto(beforeBox, before ?? '', words);
           said.set(phrase, box === null ? null : words);
           if (box === null) return;
           wrote.current = true;
+          const el = latest.current.inputRef?.current ?? null;
+          const editingEarlier =
+            el !== null &&
+            document.activeElement === el &&
+            el.scrollHeight > el.clientHeight &&
+            el.selectionStart < beforeBox.length;
+          const shouldFollow =
+            el !== null &&
+            !editingEarlier &&
+            (pendingScroll.current || el.scrollHeight - el.clientHeight - el.scrollTop <= 24);
+          if (shouldFollow) pendingScroll.current = true;
+          else cancelScroll();
           latest.current.value = box;
           written.current = box;
           latest.current.onChange(box);
@@ -141,6 +211,10 @@ export function Dictation({ workspaceId, value, onChange, onDone, onError, testI
           }
         },
       });
+      const elBeforeStart = latest.current.inputRef?.current ?? null;
+      if (elBeforeStart !== null && elBeforeStart.scrollHeight - elBeforeStart.clientHeight - elBeforeStart.scrollTop <= 24) {
+        pendingScroll.current = true;
+      }
       setListening(stream);
       // The microphone was unplugged or taken away: what was said until then still counts.
       stream.getAudioTracks()[0]?.addEventListener('ended', finish);

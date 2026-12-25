@@ -161,11 +161,22 @@ try {
   record(plain.highlighted !== null, `the line carries the highlight (${JSON.stringify(plain)})`);
   await matePage.screenshot({ path: shot('group-chat-group-mention-for-me.png') });
 
-  const found = await mateGraphql('{ myNotifications(limit: 10) { kind says unread link } myNotificationCount }');
-  const note = found.myNotifications.find((one) => (one.says ?? '').includes(words));
+  // Seen where it was said, it is not news any more (#85); one that comes while they are elsewhere is.
+  const bell = () => mateGraphql('{ myNotifications(limit: 10) { kind says unread link } myNotificationCount }');
+  record(await until(async () => (await bell()).myNotificationCount === bellBefore, 8_000), 'having read it in the channel, they have nothing waiting on their bell');
+  const channelAddress = matePage.url();
+  await matePage.goto('about:blank');
+  const later = `still red ${stamp}`;
+  await graphql('mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }', { id: group.id, text: `@all ${later}` });
+  const about = (all) => all.myNotifications.find((one) => (one.says ?? '').includes(later));
+  await until(async () => about(await bell()) !== undefined, 8_000);
+  const found = await bell();
+  const note = about(found);
   record(note !== undefined && note.unread === true && /@all/.test(note.says), `it is on their bell as unread (${JSON.stringify(note)})`);
   record(found.myNotificationCount === bellBefore + 1, `and counted (${bellBefore} -> ${found.myNotificationCount})`);
   record((await graphql('{ myNotificationCount }')).myNotificationCount === mineBefore, 'the author is told of nothing');
+  await matePage.goto(channelAddress, { waitUntil: 'domcontentloaded' });
+  await until(async () => (await row(matePage, later).count()) > 0, 10_000);
 
   /* ------------------------------------------------ the channel's setting */
 

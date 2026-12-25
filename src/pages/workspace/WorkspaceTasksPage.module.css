@@ -473,8 +473,11 @@
 
 :has(> .tableHeader) > .tableHeader,
 :has(> .tableHeader) .row:not(.row .row) {
-  /* The title's 200 px, the fixed columns (706 px) and the row's padding: it fits 1280 px with the sidebar open. */
-  min-width: 940px;
+  /*
+   * The title's 200 px, the fixed columns (766 px, Delete's 56 among them) and the row's padding. At 940 px
+   * a finished task's Delete stood past the end of its row (#144).
+   */
+  min-width: 1000px;
 }
 
 /* A narrow window: the filters wrap onto further lines rather than running off the window. */

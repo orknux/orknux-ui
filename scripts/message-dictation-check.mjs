@@ -17,6 +17,7 @@ const { browser, page, graphql } = await open({ viewport: { width: 1440, height:
 const stamp = Date.now();
 let hears = true;
 let failing = false;
+let transcriptionGate = null;
 const uploads = [];
 /** Four words a second; a sentence is as long as its words. The first word is misheard until the second is there. */
 const SENTENCES = { 300: 'we ship the parser on Friday if the tests pass', 600: 'and then the notes', 1200: 'thank you all' };
@@ -77,6 +78,7 @@ function sentence(pitch, voiced) {
   return said.length === 1 ? `${said[0]}r` : said.join(' ').replace(' the ', '\n the ');
 }
 await page.route('**/api/workspaces/*/transcription', async (route) => {
+  if (transcriptionGate !== null) await transcriptionGate;
   const text = heard(route.request().postDataBuffer() ?? Buffer.alloc(0));
   uploads.push(text);
   if (failing) return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'The transcription model did not answer' }) });
@@ -128,6 +130,45 @@ try {
   await say(0);
   await button('chat-dictate').click();
   record(await until(async () => (await words('#chat-composer')) === SENTENCES[300]), `and after the second press the sentence is whole ("${await words('#chat-composer')}")`);
+
+  /* Ordinary chat composer (#146): dictation itself pushes a non-overflowing draft past max-height and scrolls to bottom. */
+  await page.fill('#chat-composer', Array.from({ length: 60 }, (_, i) => `Probe ${i + 1}`).join('\n'));
+  const maxChatLines = await page.evaluate(() => {
+    const el = document.querySelector('#chat-composer');
+    const lh = el ? parseFloat(getComputedStyle(el).lineHeight) || 20 : 20;
+    return el ? Math.max(2, Math.floor(el.clientHeight / lh)) : 15;
+  });
+  const nearEdge = [
+    ...Array.from({ length: maxChatLines - 1 }, (_, i) => `Chat line ${i + 1}: filling to the height edge`),
+    `Chat line ${maxChatLines}: ${'word '.repeat(15).trim()}`,
+  ].join('\n');
+  await page.fill('#chat-composer', nearEdge);
+  const beforeChatOverflow = await page.evaluate(() => {
+    const el = document.querySelector('#chat-composer');
+    return el ? { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight } : null;
+  });
+  await listen('chat-dictate');
+  await say(300);
+  const chatOverflowed = await until(async () => (await words('#chat-composer')).includes('tests pass'));
+  await page.waitForTimeout(150);
+  const chatScroll = await page.evaluate(() => {
+    const el = document.querySelector('#chat-composer');
+    return el ? { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight } : null;
+  });
+  record(
+    chatOverflowed &&
+      beforeChatOverflow !== null &&
+      beforeChatOverflow.scrollHeight === beforeChatOverflow.clientHeight &&
+      beforeChatOverflow.scrollTop === 0 &&
+      chatScroll !== null &&
+      chatScroll.scrollHeight > chatScroll.clientHeight &&
+      chatScroll.scrollTop > 0 &&
+      chatScroll.scrollHeight - chatScroll.clientHeight - chatScroll.scrollTop <= 4,
+    `in a chat composer, dictation crossing into overflow auto-scrolls to bottom (before=${JSON.stringify(beforeChatOverflow)}, after=${JSON.stringify(chatScroll)})`,
+  );
+  await say(0);
+  await button('chat-dictate').click();
+  await until(async () => (await button('chat-dictate').isEnabled()));
 
   /* ------------------------------------------------ a channel */
   await page.goto(`${BASE}/chat/group/${channels[0]}`, { waitUntil: 'domcontentloaded' });
@@ -185,6 +226,124 @@ try {
   record((await open_()) === 0 && (await words(box)) === '', `and closes the microphone, with nothing written afterwards ("${await words(box)}")`);
   record(uploads.length > 3 && uploads.every((one) => one !== null), `every recording goes up as WAV (${uploads.length})`);
 
+  /* ------------------------------------------------ long message auto-scroll (#146) */
+  const tall = Array.from({ length: 24 }, (_, i) => `Line ${i + 1}: long dictated paragraph`).join('\n');
+  const scrollOf = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      return el ? { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight } : null;
+    }, sel);
+  await page.fill(box, tall);
+  await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (el) el.scrollTop = el.scrollHeight;
+  }, box);
+  await listen('group-chat-dictate');
+  await say(300);
+  const grewTall = await until(async () => (await words(box)).includes('we ship'));
+  await page.waitForTimeout(150);
+  const afterFollow = await scrollOf(box);
+  record(
+    grewTall &&
+      afterFollow !== null &&
+      afterFollow.scrollHeight > afterFollow.clientHeight &&
+      afterFollow.scrollTop > 0 &&
+      afterFollow.scrollHeight - afterFollow.clientHeight - afterFollow.scrollTop <= 4,
+    `in an overflowing channel box, live dictation scrolls to keep new words visible (${JSON.stringify(afterFollow)})`,
+  );
+  // Scrolling up manually while dictating preserves the user's scroll position.
+  await say(0);
+  await page.waitForTimeout(1_300);
+  await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (el) el.scrollTop = 0;
+  }, box);
+  await say(600);
+  const grewWhileUp = await until(async () => (await words(box)).includes('and then'));
+  await page.waitForTimeout(150);
+  const afterUp = await scrollOf(box);
+  record(
+    grewWhileUp && afterUp !== null && afterUp.scrollTop === 0,
+    `when scrolled up to read earlier text, live dictation preserves scrollTop (${JSON.stringify(afterUp)})`,
+  );
+  // Scrolling up between a transcript update and its queued animation frame cancels the follow (#146).
+  await say(0);
+  await page.waitForTimeout(1_300);
+  await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    window.__interruptedFrame = false;
+    const origRaf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) => {
+      if (!window.__interruptedFrame && el.value.includes('thank')) {
+        window.__interruptedFrame = true;
+        window.requestAnimationFrame = origRaf;
+        return origRaf((ts) => {
+          el.scrollTop = 0;
+          el.dispatchEvent(new Event('scroll'));
+          cb(ts);
+        });
+      }
+      return origRaf(cb);
+    };
+  }, box);
+  await say(1200);
+  const grewMidFrame = await until(async () => (await words(box)).includes('thank'));
+  await page.waitForTimeout(150);
+  const afterMidFrame = await scrollOf(box);
+  record(
+    grewMidFrame && afterMidFrame !== null && afterMidFrame.scrollTop === 0,
+    `scrolling up between transcript update and animation frame cancels queued auto-scroll (${JSON.stringify(afterMidFrame)})`,
+  );
+  // Interrupting the final transcript's queued frame AFTER pressing Stop also cancels auto-scroll (#146).
+  await say(0);
+  await page.waitForTimeout(1_300);
+  let releaseFinal = null;
+  transcriptionGate = new Promise((resolve) => {
+    releaseFinal = resolve;
+  });
+  await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    el.scrollTop = el.scrollHeight;
+    el.dispatchEvent(new Event('scroll'));
+    const beforeStop = el.value;
+    window.__interruptedStopFrame = false;
+    const origRaf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) => {
+      const mic = document.querySelector('[data-testid="group-chat-dictate"]');
+      if (!window.__interruptedStopFrame && mic?.getAttribute('aria-pressed') === 'false' && el.value !== beforeStop) {
+        window.__interruptedStopFrame = true;
+        window.requestAnimationFrame = origRaf;
+        return origRaf((ts) => {
+          el.scrollTop = 0;
+          el.dispatchEvent(new Event('scroll'));
+          cb(ts);
+        });
+      }
+      return origRaf(cb);
+    };
+  }, box);
+  await say(300);
+  await page.waitForTimeout(700);
+  await button('group-chat-dictate').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="group-chat-dictate"]')?.getAttribute('aria-pressed') === 'false', null, { timeout: 5_000 });
+  transcriptionGate = null;
+  releaseFinal();
+  await until(async () => (await button('group-chat-dictate').isEnabled()));
+  await page.waitForTimeout(150);
+  const afterStopMidFrame = await scrollOf(box);
+  const stopInterrupted = await page.evaluate(() => Boolean(window.__interruptedStopFrame));
+  record(
+    stopInterrupted && afterStopMidFrame !== null && afterStopMidFrame.scrollTop === 0,
+    `scrolling up before the final transcript frame after Stop cancels queued auto-scroll (interrupted=${stopInterrupted}, ${JSON.stringify(afterStopMidFrame)})`,
+  );
+  await say(0);
+  await page.fill(box, '');
+
   /* ------------------------------------------------ its thread */
   await page.locator(`[data-testid="group-chat-message"][data-index="${root}"]`).hover();
   await page.locator(`[data-testid="group-chat-message"][data-index="${root}"]`).getByRole('button', { name: 'Reply in thread' }).first().click();
@@ -198,6 +357,30 @@ try {
   await until(async () => (await words(inThread)) === SENTENCES[600] && (await button('group-chat-thread-dictate').isEnabled()));
   record((await words(inThread)) === SENTENCES[600] && (await words(box)) === '', `whole after the second press, and not in the channel's ("${await words(inThread)}")`);
   record(await until(() => page.evaluate((at) => document.activeElement === document.querySelector(at), inThread), 2_000), 'the caret is in the box, to mend a word or press Enter');
+
+  /* Overflowing thread composer also auto-scrolls during live dictation (#146). */
+  await page.fill(inThread, tall);
+  await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (el) el.scrollTop = el.scrollHeight;
+  }, inThread);
+  await listen('group-chat-thread-dictate');
+  await say(1200);
+  const threadGrewTall = await until(async () => (await words(inThread)).includes('thank'));
+  await page.waitForTimeout(150);
+  const threadScroll = await scrollOf(inThread);
+  record(
+    threadGrewTall &&
+      threadScroll !== null &&
+      threadScroll.scrollHeight > threadScroll.clientHeight &&
+      threadScroll.scrollTop > 0 &&
+      threadScroll.scrollHeight - threadScroll.clientHeight - threadScroll.scrollTop <= 4,
+    `in an overflowing thread box, live dictation scrolls to keep new words visible (${JSON.stringify(threadScroll)})`,
+  );
+  await say(0);
+  await button('group-chat-thread-dictate').click();
+  await until(async () => (await button('group-chat-thread-dictate').isEnabled()));
+  await page.fill(inThread, '');
   for (const [width, height] of [[1280, 800], [1600, 900], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(300);

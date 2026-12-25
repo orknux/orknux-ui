@@ -1841,7 +1841,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     const raf = window.requestAnimationFrame(() => flushVisibleNotifications());
     const onFocus = () => {
       if (isPageActive()) {
-        void markGroupChatRead(groupId).catch(() => undefined);
+        // Not before what was missed has been fetched: the catch-up marks it read once it has it (#89).
+        if (!pendingCatchupRef.current) void markGroupChatRead(groupId).catch(() => undefined);
         flushVisibleNotifications();
       }
     };
@@ -3154,6 +3155,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             workspaceId={group.workspaceId}
             value={draft}
             onChange={setDraft}
+            inputRef={composer}
             onDone={() => composer.current?.focus()}
             onError={setError}
             testId="group-chat-dictate"
@@ -4383,6 +4385,7 @@ const ThreadComposer = memo(function ThreadComposer({
             workspaceId={group.workspaceId}
             value={draft}
             onChange={setDraft}
+            inputRef={inputRef}
             onDone={() => inputRef.current?.focus()}
             onError={onError}
             testId="group-chat-thread-dictate"
