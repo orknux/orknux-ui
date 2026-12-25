@@ -142,7 +142,7 @@ export function checkConflicts(trackedFiles, textOf) {
     if (!f.startsWith('src/') && !f.startsWith('scripts/')) continue;
     const text = textOf(f);
     if (text == null || text.includes('\u0000')) continue;
-    text.split('\n').forEach((line, i) => {
+    text.split(/\r?\n/).forEach((line, i) => {
       for (const [marker, name] of markers) {
         if (marker.test(line)) problems.push(`unresolved conflict marker (${name}) at ${f}:${i + 1} - finish the rebase or the merge; a committed marker is two half-answers shipping as one`);
       }

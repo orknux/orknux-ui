@@ -171,6 +171,12 @@ record(
   'runGuards: one fixture that breaks all three guards is caught by all three at once',
 );
 
+const crlfConflict = checkConflicts(['src/Win.tsx'], () => '<<<<<<< HEAD\r\na\r\n=======\r\nb\r\n>>>>>>> main\r\n');
+record(
+  crlfConflict.length === 3,
+  'conflict guard: catches all three conflict markers in CRLF files',
+);
+
 // ------------------------------------------------------------------- summary
 
 const failed = results.filter((r) => !r.passed);
