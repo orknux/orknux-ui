@@ -999,7 +999,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           return extra.length === 0 ? said : [...said, ...extra].sort((a, b) => a.index - b.index);
         });
         setHappened((early) => inOrder([...notices, ...early.filter((one) => !notices.some((had) => had.id === one.id))]));
-        void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+        if (document.visibilityState === 'visible') {
+          void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+        }
         // A receipt the stream brought before this answer did is kept where it is further on.
         void fetchGroupChatReads(groupId)
           .then((held) => {
@@ -1026,7 +1028,12 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
 
   // Followed while looked at, and followed again whenever the stream ends.
   useEffect(() => {
-    if (!looked) return;
+    if (!looked) {
+      // Opened hidden (or went away before following): force a catch-up fetch on first focus
+      // so messages sent between the initial snapshot and first focus are never missed (#89).
+      hadFollow.current = true;
+      return;
+    }
     const stop = new AbortController();
     let first = !hadFollow.current;
     hadFollow.current = true;

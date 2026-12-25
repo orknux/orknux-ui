@@ -35,8 +35,8 @@ const STREAM_CHANNEL = 'orknux:live-streams';
 const TAB_ID = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 type BusMessage =
-  | { type: 'hello'; tabId: string; at: number; holding: boolean }
-  | { type: 'holding'; tabId: string; at: number }
+  | { type: 'hello'; tabId: string; at: number; count: number }
+  | { type: 'holding'; tabId: string; at: number; count: number }
   | { type: 'released'; tabId: string };
 
 interface LocalWatcher {
@@ -48,14 +48,19 @@ interface LocalWatcher {
 let streamBus: BroadcastChannel | null = null;
 let busInstalled = false;
 let lastActiveAt = Date.now();
-const peerHolders = new Map<string, number>();
+const peerHolders = new Map<string, { at: number; count: number }>();
 const localWatchers = new Set<LocalWatcher>();
 
-function hasActiveLocalStream(): boolean {
+function activeLocalCount(): number {
+  let count = 0;
   for (const w of localWatchers) {
-    if (w.isActive()) return true;
+    if (w.isActive()) count += 1;
   }
-  return false;
+  return count;
+}
+
+function hasActiveLocalStream(): boolean {
+  return activeLocalCount() > 0;
 }
 
 function postBus(msg: BusMessage): void {
@@ -78,19 +83,35 @@ function yieldAllLocal(): void {
 }
 
 function evictIfOverLimit(): void {
-  if (!hasActiveLocalStream()) return;
-  let newer = 0;
-  for (const [id, at] of peerHolders) {
-    if (at > lastActiveAt || (at === lastActiveAt && id > TAB_ID)) newer += 1;
+  const localCount = activeLocalCount();
+  if (localCount === 0) return;
+  let newerStreams = 0;
+  for (const [id, peer] of peerHolders) {
+    if (peer.at > lastActiveAt || (peer.at === lastActiveAt && id > TAB_ID)) {
+      newerStreams += peer.count;
+    }
   }
-  if (newer >= MAX_LIVE_STREAMS) yieldAllLocal();
+  const excess = newerStreams + localCount - MAX_LIVE_STREAMS;
+  if (excess <= 0) return;
+  // Evict oldest local watchers first (insertion order in Set) until within MAX_LIVE_STREAMS.
+  let remaining = excess;
+  for (const w of localWatchers) {
+    if (remaining <= 0) break;
+    if (w.isActive()) {
+      w.yieldNow();
+      remaining -= 1;
+    }
+  }
+  const after = activeLocalCount();
+  if (after === 0) postBus({ type: 'released', tabId: TAB_ID });
+  else postBus({ type: 'holding', tabId: TAB_ID, at: lastActiveAt, count: after });
 }
 
 function markActive(): void {
   if (hidden()) return;
   lastActiveAt = Math.max(Date.now(), lastActiveAt + 1);
   for (const w of localWatchers) w.wakeUp();
-  postBus({ type: 'hello', tabId: TAB_ID, at: lastActiveAt, holding: hasActiveLocalStream() });
+  postBus({ type: 'hello', tabId: TAB_ID, at: lastActiveAt, count: activeLocalCount() });
   evictIfOverLimit();
 }
 
@@ -103,18 +124,20 @@ function ensureBus(): BroadcastChannel | null {
       const msg = event.data;
       if (!msg || typeof msg !== 'object' || msg.tabId === TAB_ID) return;
       if (msg.type === 'hello') {
-        if (msg.holding) peerHolders.set(msg.tabId, msg.at);
+        if (msg.count > 0) peerHolders.set(msg.tabId, { at: msg.at, count: msg.count });
         else peerHolders.delete(msg.tabId);
-        if (hasActiveLocalStream()) {
+        const localCount = activeLocalCount();
+        if (localCount > 0) {
           if (hidden()) {
             yieldAllLocal();
           } else {
-            postBus({ type: 'holding', tabId: TAB_ID, at: lastActiveAt });
+            postBus({ type: 'holding', tabId: TAB_ID, at: lastActiveAt, count: localCount });
             evictIfOverLimit();
           }
         }
       } else if (msg.type === 'holding') {
-        peerHolders.set(msg.tabId, msg.at);
+        if (msg.count > 0) peerHolders.set(msg.tabId, { at: msg.at, count: msg.count });
+        else peerHolders.delete(msg.tabId);
         evictIfOverLimit();
       } else if (msg.type === 'released') {
         peerHolders.delete(msg.tabId);
@@ -147,7 +170,7 @@ export function yieldHiddenStreams(): void {
   ensureBus();
   if (hidden()) return;
   lastActiveAt = Math.max(Date.now(), lastActiveAt + 1);
-  postBus({ type: 'hello', tabId: TAB_ID, at: lastActiveAt, holding: hasActiveLocalStream() });
+  postBus({ type: 'hello', tabId: TAB_ID, at: lastActiveAt, count: activeLocalCount() });
 }
 
 /** The installation's number, in seconds, as soon as the shell has it. A tab already away keeps the wait it began. */
@@ -220,7 +243,7 @@ export function whileLookedAt(onAway: () => void, onBack: () => void, after?: nu
     goAwayNow();
   } else {
     lastActiveAt = Math.max(Date.now(), lastActiveAt + 1);
-    postBus({ type: 'hello', tabId: TAB_ID, at: lastActiveAt, holding: true });
+    postBus({ type: 'hello', tabId: TAB_ID, at: lastActiveAt, count: activeLocalCount() });
     evictIfOverLimit();
   }
 
@@ -228,7 +251,9 @@ export function whileLookedAt(onAway: () => void, onBack: () => void, after?: nu
     localWatchers.delete(watcher);
     document.removeEventListener('visibilitychange', changed);
     if (timer !== null) window.clearTimeout(timer);
-    if (!hasActiveLocalStream()) postBus({ type: 'released', tabId: TAB_ID });
+    const remaining = activeLocalCount();
+    if (remaining === 0) postBus({ type: 'released', tabId: TAB_ID });
+    else postBus({ type: 'holding', tabId: TAB_ID, at: lastActiveAt, count: remaining });
   };
 }
 

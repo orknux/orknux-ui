@@ -95,6 +95,39 @@ try {
     8_000,
   );
   record(liveArrived, 'live stream resumes on channel tab 1 after returning');
+
+  // 6. Regression (#1886): a channel opened in a background tab (hidden on mount)
+  //    must catch up on messages sent between its initial snapshot and its first focus.
+  const hiddenTab = await context.newPage();
+  extraPages.push(hiddenTab);
+  await hiddenTab.addInitScript(() => {
+    let state = 'hidden';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => state,
+    });
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: () => state === 'hidden',
+    });
+    window.__setVisibility = (next) => {
+      state = next;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  await hiddenTab.goto(`${BASE}/chat/group/${channelIds[1]}`, { waitUntil: 'domcontentloaded', timeout: 10_000 });
+  await hiddenTab.locator('[data-testid="group-chat-title"]').waitFor({ state: 'visible', timeout: 10_000 });
+  const missedWhileMountedHidden = `sent-before-first-focus-${stamp}`;
+  await graphql(
+    'mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }',
+    { id: channelIds[1], text: missedWhileMountedHidden },
+  );
+  await hiddenTab.evaluate(() => window.__setVisibility('visible'));
+  const deliveredOnFirstFocus = await until(
+    () => hiddenTab.locator('main').textContent().then((t) => (t ?? '').includes(missedWhileMountedHidden)),
+    8_000,
+  );
+  record(deliveredOnFirstFocus, 'channel opened hidden catches up on messages sent before first focus');
 } finally {
   for (const p of extraPages) {
     await p.close().catch(() => undefined);

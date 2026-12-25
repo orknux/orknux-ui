@@ -1643,9 +1643,15 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    * there showed its count only at the list's next once-a-minute read - so
    * somebody waiting in the window saw nothing come.
    */
+  /** At most one background-left chat stream at a time so leaving several unfinished chats never multiplies SSE connections (#89). */
+  const watchingLeft = useRef<AbortController | null>(null);
+  useEffect(() => () => watchingLeft.current?.abort(), []);
+
   function watchLeft(id: string) {
+    watchingLeft.current?.abort();
     const quiet = () => undefined;
     const watching = new AbortController();
+    watchingLeft.current = watching;
     const unmounting = () => watching.abort();
     const stopLooking = whileLookedAt(() => watching.abort(), quiet);
     window.addEventListener('pagehide', unmounting, { once: true });
@@ -1656,6 +1662,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     )
       .catch(() => undefined)
       .finally(() => {
+        if (watchingLeft.current === watching) watchingLeft.current = null;
         stopLooking();
         window.removeEventListener('pagehide', unmounting);
         if (!watching.signal.aborted) refreshCounts();
