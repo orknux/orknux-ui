@@ -3,6 +3,7 @@ import { graphql } from './client';
 import type { LlmSessionEventKind, SessionSpend } from './llmSessions';
 import { payloadOf, readEventStream } from './sse';
 import { t, tf } from '../i18n';
+import { currentLanguage } from '../session/language';
 import { timeAgo } from './tools';
 
 /**
@@ -135,6 +136,10 @@ export interface Task {
   lastStepAt: string | null;
   /** Seconds actually worked. Time parked waiting for somebody counts for none of it. */
   workedSeconds: number;
+  /** Over every run of the task; null where the earlier ones were not kept. [workedSeconds] is the last run alone. */
+  workedSecondsInAll?: number | null;
+  /** How often it was asked to carry on after it had ended. */
+  timesCarriedOn?: number;
   secondsAllowed: number;
   waitingUntil: string | null;
   /** When it began waiting for a free place among the server's agent turns; null unless it is Queued for one. */
@@ -314,6 +319,21 @@ export function workedTime(seconds: number): string {
   return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
 }
 
+/** "worked 1h 12m", over every run of it; null for one that has not worked, or whose earlier runs were not kept. */
+export function workedInAll(task: Task): string | null {
+  const seconds = task.workedSecondsInAll ?? 0;
+  return seconds === 0 ? null : tf('worked {time}', { time: workedTime(seconds) });
+}
+
+/** What a task carried on says beside the time of its last run: all of it, and how often. Null for one that was not. */
+export function carriedOnText(task: Task): string | null {
+  const count = task.timesCarriedOn ?? 0;
+  if (count === 0) return null;
+  const often = count === 1 ? t('carried on once') : tf('carried on {count} times', { count }, new Intl.PluralRules(currentLanguage()).select(count));
+  const seconds = task.workedSecondsInAll ?? null;
+  return seconds === null ? often : tf('{time} in all, {often}', { time: workedTime(seconds), often });
+}
+
 const REQUEST_FIELDS =
   'id kind capability subject asks askedAt decision answer decidedBy decidedAt';
 
@@ -324,7 +344,7 @@ const MESSAGE_FIELDS = 'id saidBy body sentAt readAt';
 const TASK_FIELDS = `
   id workspaceId title prompt agentId agentName modelId status sessionId issueId
   createdBy createdAt startedAt finishedAt
-  turnsSpent turnsAllowed roundsThisTurn lastStepAt workedSeconds secondsAllowed waitingUntil queuedAt queuedBecause queuePosition outcome endedBecause
+  turnsSpent turnsAllowed roundsThisTurn lastStepAt workedSeconds workedSecondsInAll timesCarriedOn secondsAllowed waitingUntil queuedAt queuedBecause queuePosition outcome endedBecause
   requests { ${REQUEST_FIELDS} }
   grants { ${GRANT_FIELDS} }
   messages { ${MESSAGE_FIELDS} }

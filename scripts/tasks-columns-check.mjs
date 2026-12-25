@@ -18,7 +18,7 @@ await page.route('**/graphql', async (route) => {
   const content = body.data?.workspaceTasks?.content;
   if (Array.isArray(content) && content.length > 0) {
     const first = content[0];
-    content.push({ ...first, id: '99999931', status: 'RUNNING', finishedAt: null }, { ...first, id: '99999932', status: 'DONE', finishedAt: new Date().toISOString() });
+    content.push({ ...first, id: '99999931', status: 'RUNNING', finishedAt: null }, { ...first, id: '99999932', status: 'DONE', finishedAt: new Date().toISOString(), workedSecondsInAll: 4_350, timesCarriedOn: 3 });
   }
   return route.fulfill({ response: answered, json: body });
 });
@@ -59,6 +59,8 @@ const measured = await page.evaluate((columns) => {
 record(measured.rows > 0 && measured.deletable > 0 && measured.deletable < measured.rows, `the list has both kinds of row to line up (${measured.rows}, ${measured.deletable} of them deletable)`);
 record(measured.count === 0, `every row's columns start where the header's do (${measured.count} off: ${JSON.stringify(measured.off)})`);
 record(measured.clipped !== null && measured.clipped <= 1, `the list is as tall as its rows, nothing scrolls inside it (${measured.clipped}px hidden)`);
+const worked = page.locator('a[href*="/tasks/99999932"] [data-testid="task-row-worked"]');
+record((await worked.count()) === 1 && (await worked.innerText()) === 'worked 1h 12m', `an ended task says how long it worked, under when it started (${(await worked.count()) === 1 ? await worked.innerText() : 'nothing'})`);
 // Auto says its interval: at 1280 with the sidebar open its value was squeezed to 0 px and it read "Auto" alone (rc.8).
 // What squeezed it was a long agent name chosen in Doing it, so one is answered in the browser and chosen.
 await page.route('**/graphql', async (route) => {

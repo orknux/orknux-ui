@@ -23,6 +23,7 @@ import {
   turnInProgress,
   watchTask,
   workedTime,
+  carriedOnText,
 } from '../../api/tasks';
 import type { Task, TaskStep, TaskWatchState } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
@@ -495,6 +496,7 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
                 {t('and copied onto the task when it starts, the same way the turn ceiling is.')}
               </FieldHint>
             </span>
+            {carriedOnText(task) !== null && <span data-testid="task-carried-on"> · {carriedOnText(task)}</span>}
             {task.startedAt !== null && ` · started ${timeAgo(task.startedAt)}`}
             {/*
               The last line of its log, which the stream may hold before the

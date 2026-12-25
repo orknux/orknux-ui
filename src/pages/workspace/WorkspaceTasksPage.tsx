@@ -6,6 +6,7 @@ import type { Agent } from '../../api/agents';
 import type { SessionUser } from '../../api/session';
 import {
   startTask,
+  workedInAll,
   fetchTasks,
   lastStep,
   openRequest,
@@ -466,6 +467,12 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
                   <span className={styles.nothing}>{t('not yet')}</span>
                 ) : (
                   timeAgo(one.startedAt)
+                )}
+                {/* How long it worked, which the two moments it started and ended at do not say. Issue #147. */}
+                {stepped === null && workedInAll(one) !== null && (
+                  <span className={styles.now} data-testid="task-row-worked">
+                    {workedInAll(one)}
+                  </span>
                 )}
                 {stepped !== null && (
                   <span className={styles.now} data-testid="task-row-last-step">

@@ -309,6 +309,37 @@ export async function fetchGroupChatReads(id: string): Promise<GroupChatRead[]> 
   return data.groupChatReads;
 }
 
+/**
+ * How far the reader has read a channel's threads. A reply is new to them where its index is [from] or more and past
+ * what they read of its thread, which is [through] by the index of the message that opened it.
+ */
+export interface GroupThreadReads {
+  from: number;
+  through: Record<number, number>;
+}
+
+/** The reader's own reading of a channel's threads, or null from a server that keeps none. */
+export async function fetchGroupChatThreadReads(id: string): Promise<GroupThreadReads | null> {
+  try {
+    const data = await graphql<{ groupChatThreadReads: { from: number; threads: { parentIndex: number; index: number }[] } }>(
+      `query GroupChatThreadReads($id: ID!) { groupChatThreadReads(id: $id) { from threads { parentIndex index } } }`,
+      { id },
+    );
+    const { from, threads } = data.groupChatThreadReads;
+    return { from, through: Object.fromEntries(threads.map((one) => [one.parentIndex, one.index])) };
+  } catch {
+    return null;
+  }
+}
+
+/** The thread of the message at [parentIndex] read, up to the message at [through]. */
+export async function markGroupChatThreadRead(id: string, parentIndex: number, through: number): Promise<void> {
+  await graphql(
+    `mutation MarkGroupChatThreadRead($id: ID!, $parentIndex: Int!, $through: Int!) { markGroupChatThreadRead(id: $id, parentIndex: $parentIndex, through: $through) }`,
+    { id, parentIndex, through },
+  );
+}
+
 /** What happened in a group chat, in order, each placed among the messages by its index. */
 export async function fetchGroupChatNotices(id: string): Promise<GroupChatNotice[]> {
   const data = await graphql<{ groupChatNotices: GroupChatNotice[] }>(
@@ -546,6 +577,8 @@ export interface GroupChatStreamHandlers {
   onQueued?: (queued: GroupAgentRef[]) => void;
   /** Somebody's read receipt moved. */
   onRead?: (read: GroupChatRead) => void;
+  /** The reader read a thread further, here or in another window of theirs. */
+  onThreadRead?: (parentIndex: number, index: number) => void;
   /** Somebody put an emoji on a message, or took one back. */
   onReaction?: (change: GroupChatReactionChange) => void;
   /** It was deleted, or the reader was taken out of it. */
@@ -586,6 +619,9 @@ export async function followGroupChat(id: string, handlers: GroupChatStreamHandl
         break;
       case 'read':
         handlers.onRead?.(payload as unknown as GroupChatRead);
+        break;
+      case 'thread_read':
+        if (typeof payload.parentIndex === 'number' && typeof payload.index === 'number') handlers.onThreadRead?.(payload.parentIndex, payload.index);
         break;
       case 'message':
         handlers.onMessage(withReactions(payload as unknown as GroupChatMessage));

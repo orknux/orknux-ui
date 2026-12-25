@@ -17,7 +17,7 @@
  * Issues and a board are made for the check and removed at the end; the
  * columns are put back in the order they were found in.
  */
-import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
+import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';
 
 const { browser, page, graphql } = await open({ viewport: { width: 2000, height: 1000 } });
 const marker = `zz-order-${Date.now()}`;
@@ -107,6 +107,37 @@ try {
   await page.locator(`[data-board-column="${first}"] [data-board-card]`).first().waitFor({ timeout: 10_000 });
   record((await drawn(first)) === 'ABCD' && (await drawn(second)) === 'XY', `draw: an unordered board is in its query's order (${await drawn(first)} / ${await drawn(second)})`);
   record((await page.locator('[data-drop-line]').count()) === 0, 'line: none is drawn while nothing is dragged');
+
+  // --- A short column takes a card at any height: well below its last card, beside a taller column's cards (#151).
+  const tall = await page.getByTestId('board-columns').boundingBox();
+  const short = await page.locator(`[data-board-column="${second}"]`).boundingBox();
+  record(Math.abs(short.y + short.height - (tall.y + tall.height)) <= 20, `short: the column reaches the bottom of the board (${Math.round(short.y + short.height)} of ${Math.round(tall.y + tall.height)})`);
+  await lift('A');
+  await point(short.x + short.width / 2, tall.y + tall.height - 24);
+  record(await lineIsBetween('Y', null), 'short: held far below its last card, the line is under that card');
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  record((await held(second)) === 'XYA' && (await held(first)) === 'BCD', `short: dropped there it is the last of the column (${await held(second)} / ${await held(first)})`);
+  await lift('A');
+  await over('B', true);
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  record((await held(first)) === 'ABCD' && (await held(second)) === 'XY', `short: and back (${await held(first)} / ${await held(second)})`);
+
+  // --- One card open and one selected do not look alike (#152).
+  await card('A').click({ modifiers: ['Shift'] });
+  await card('B').click();
+  await page.waitForTimeout(500);
+  await page.mouse.move(2, 2);
+  await page.waitForTimeout(300);
+  const look = (letter) => card(letter).evaluate((one) => { const style = getComputedStyle(one); return { border: style.borderTopColor, background: style.backgroundColor, selected: one.hasAttribute('data-board-card-selected'), open: one.hasAttribute('data-board-card-open') }; });
+  const [chosen, opened] = [await look('A'), await look('B')];
+  record(chosen.selected && !chosen.open && opened.open && !opened.selected, 'states: one card is selected and the other is open');
+  record(chosen.border !== opened.border && chosen.background !== opened.background, `states: and they are drawn apart (${JSON.stringify([chosen, opened])})`);
+  await page.screenshot({ path: shot('issue-board-states.png') });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
 
   // --- The line follows the pointer within a column.
   await lift('D');

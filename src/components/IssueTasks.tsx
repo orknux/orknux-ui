@@ -81,7 +81,7 @@ export function IssueTasks({
             {isOpen && (
               <div className={styles.body}>
                 <span className={styles.meta}>
-                  {t('Turns')} {task.turnsSpent}/{task.turnsAllowed} · {t('worked')} {workedTime(task.workedSeconds)} ·{' '}
+                  {t('Turns')} {task.turnsSpent}/{task.turnsAllowed} · {t('worked')} {workedTime(task.workedSecondsInAll ?? task.workedSeconds)} ·{' '}
                   {timeAgo(task.startedAt ?? task.createdAt)}
                 </span>
                 {doing !== null && (
