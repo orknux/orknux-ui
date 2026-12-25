@@ -52,7 +52,13 @@
  * purpose, and they are of no use anywhere else.
  */
 import { chromium } from 'playwright';
-import { mkdir, readdir } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
+import {
+  MODEL_FALLBACK_TEXT,
+  finalizeCaptures,
+  makeStagingDir,
+  pageShowsModelFallback,
+} from './screens-staging.mjs';
 
 /*
  * localhost, because this runs inside the container that serves the interface.
@@ -124,8 +130,13 @@ const INVENTED_WORKSPACES = [
  * as the documentation's own route. A static file wins that race today; a
  * change to how the built app is served could quietly turn every picture into
  * the docs page rendered as an image request.
+ *
+ * Nothing is written here until the whole run has succeeded: the captures go
+ * to a staging folder of their own first, and only a complete, verified set is
+ * copied over this one - see `screens-staging.mjs`. A run that dies halfway
+ * must not leave the manual half of last year and half of now.
  */
-const OUT = new URL('../public/screens/', import.meta.url).pathname;
+const TARGET = new URL('../public/screens/', import.meta.url).pathname;
 
 const browser = await chromium.launch();
 const context = await browser.newContext({
@@ -136,7 +147,13 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 
-await mkdir(OUT, { recursive: true });
+/*
+ * Every picture lands here first, and the folder is copied over
+ * `public/screens/` at the end only if every expected one is present and
+ * non-empty. Fresh and empty by construction, so a picture of a previous run
+ * cannot survive into this one and pass for new.
+ */
+const STAGING = await makeStagingDir();
 
 // Signing in through the API rather than the form: this is a screenshot script,
 // and driving a login screen is one more thing that can break for reasons that
@@ -1339,7 +1356,7 @@ if (only.length === 0 || only.includes('sign-in')) {
   const anonymous = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const loginPage = await anonymous.newPage();
   await loginPage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
-  await loginPage.screenshot({ path: `${OUT}sign-in.png` });
+  await loginPage.screenshot({ path: `${STAGING}/sign-in.png` });
   console.log('sign-in');
   await anonymous.close();
   taken += 1;
@@ -1355,6 +1372,13 @@ if (only.length === 0 || only.includes('sign-in')) {
  * and the selector is what says the content arrived.
  */
 let failures = 0;
+/**
+ * What did not make it, as pairs the staging gate can name at the end:
+ * the picture, and why the capture refused it. The names are what the run
+ * prints when it stops, so a half-worked run can be fixed without re-reading
+ * the whole of its log.
+ */
+const failedShots = [];
 const FRAME = { width: 1440, height: 900 };
 for (const shot of CHOSEN) {
   try {
@@ -1416,13 +1440,28 @@ for (const shot of CHOSEN) {
     await page.evaluate(hideEverywhere, { real: REAL_DRAW_ENDPOINT, shown: SHOWN_DRAW_ENDPOINT });
     await page.evaluate(hideEverywhere, { real: REAL_EMAIL, shown: SHOWN_EMAIL });
     await page.evaluate(hideOtherWorkspaces, { keep: WORKSPACE_NAME, invented: INVENTED_WORKSPACES });
-    await page.screenshot({ path: `${OUT}${shot.name}.png` });
+    /*
+     * The shutter itself is gated: a page showing the stand-in model's
+     * "There is nothing here I can draw" is a picture of a model apologising,
+     * not of the feature, so it is refused here rather than filed and noticed
+     * later. Every other page is checked too, because the sentence turns up in
+     * places nobody would go looking for it - a quick chat's panel, a task's
+     * log, a failed run's transcript.
+     */
+    const pageText = await page.evaluate(() => document.body?.innerText ?? '');
+    if (pageShowsModelFallback(pageText)) {
+      throw new Error(`the page shows the scripted model's fallback (${MODEL_FALLBACK_TEXT})`);
+    }
+    await page.screenshot({ path: `${STAGING}/${shot.name}.png` });
     taken += 1;
     console.log(shot.name);
   } catch (failure) {
     // One page that will not settle should not cost the others. It is reported
     // and counted, so a run that half worked cannot look like one that worked.
+    // Nothing of it is kept: the staging folder holds only what a complete run
+    // verified, so a half-written picture is not waiting here for the next one.
     failures += 1;
+    failedShots.push([shot.name, failure.message.split('\n')[0]]);
     console.warn(`  ${shot.name}: ${failure.message.split('\n')[0]}`);
   }
 }
@@ -1445,6 +1484,7 @@ if (only.length === 0 || only.includes('notifications')) {
   if (!signedInAs.ok()) {
     console.warn(`  notifications: could not sign in as ${COLLEAGUE}, so the bell was not photographed`);
     failures += 1;
+    failedShots.push(['notifications', `could not sign in as ${COLLEAGUE}`]);
   } else {
     const bell = await colleagueContext.newPage();
     await bell.goto(`${BASE}/workspace/${ws}/issues`, { waitUntil: 'domcontentloaded' });
@@ -1504,12 +1544,17 @@ if (only.length === 0 || only.includes('notifications')) {
       }
       await bell.evaluate(hideEverywhere, { real: REAL_ENDPOINT, shown: SHOWN_ENDPOINT });
       await bell.evaluate(hideEverywhere, { real: REAL_EMAIL, shown: SHOWN_EMAIL });
-      await bell.screenshot({ path: `${OUT}notifications.png` });
+      const bellText = await bell.evaluate(() => document.body?.innerText ?? '');
+      if (pageShowsModelFallback(bellText)) {
+        throw new Error(`the page shows the scripted model's fallback (${MODEL_FALLBACK_TEXT})`);
+      }
+      await bell.screenshot({ path: `${STAGING}/notifications.png` });
       console.log('notifications');
       taken += 1;
     } catch (refused) {
       console.warn(`  notifications: ${refused.message}`);
       failures += 1;
+      failedShots.push(['notifications', refused.message]);
     }
   }
   await colleagueContext.close();
@@ -1517,8 +1562,26 @@ if (only.length === 0 || only.includes('notifications')) {
 
 await browser.close();
 
-if (failures > 0) {
-  console.error(`\n${failures} could not be taken; ${taken} written.`);
-  process.exit(1);
-}
+/*
+ * The gate, at the end rather than at each shutter.
+ *
+ * Everything the run was asked for is checked against what the staging folder
+ * actually holds — every failed shot named with why, every silent miss named
+ * too — and only a complete set is copied over `public/screens/`, in one pass.
+ * A run that half worked therefore cannot half publish: the folder the manual
+ * serves is left byte for byte as it was, and the run leaves with the exact
+ * names it could not take.
+ */
+const expected = [
+  ...(only.length === 0 || only.includes('sign-in') ? ['sign-in'] : []),
+  ...CHOSEN.map((shot) => shot.name),
+  ...(only.length === 0 || only.includes('notifications') ? ['notifications'] : []),
+];
+const verdict = await finalizeCaptures({
+  stagingDir: STAGING,
+  target: TARGET,
+  expected,
+  failed: failedShots,
+});
+if (!verdict.ok) process.exit(1);
 console.log(`\n${taken} written to public/screens/`);

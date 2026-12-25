@@ -6,9 +6,6 @@ agent into that computer — with your say-so, it runs commands there, in the
 directory you started the Shell in — so the agent you talk to can read the
 repository in front of you, run its tests and fix what it finds.
 
-![A turn in Orknux Shell: the thoughts folded to a line each, the command the
-agent ran and what came back, and the answer](/screens/shell-chat.png)
-
 It is a client of the server, like the browser: everything it may see and do
 is decided there, and a message typed here lands in the same chat the browser
 shows. `orknux-chrome`, `orknux-windows` and `orknux-linux` are its siblings;
@@ -63,8 +60,6 @@ and the scrollback keeps whichever view you chose.
 Type `/` and the commands are listed under the prompt, narrowed as you type;
 the arrows move, Tab completes, Enter runs, Esc closes.
 
-![The commands listed under a slash](/screens/shell-commands.png)
-
 ## While the agent works
 
 You can keep typing. Enter queues what you wrote for when the turn ends — it
@@ -91,22 +86,16 @@ or **Ctrl+T**, lists them — the chat's own first, marked **(main)**, then the
 asked agents and the side chats, active ones in green — with what each spent
 and what it is about.
 
-![Ctrl+T: the sessions of this chat](/screens/shell-sessions.png)
-
 Choose one and it is followed on its own screen: its transcript so far, drawn
 as the main one is, and then what it does as it does it — its thoughts, its
 tool calls, its own live line, its own count in the status bar. Ctrl+O there
 streams its thinking live. The chat's own turn goes on unseen meanwhile, and
 **Ctrl+T, Enter** goes back to it with everything that came in between.
 
-![Following a subagent as it fetches pages](/screens/shell-follow.png)
-
 On a subagent's screen, what you write goes to that subagent and nowhere else:
 Enter and Ctrl+S both send it into its turn, where it reads it at its next
 step. Once it has finished, the Shell says so and sends nothing rather than
 redirecting your words to another agent.
-
-![A message sent into the followed subagent's turn](/screens/shell-follow-sent.png)
 
 `/orkx-web-session` opens the session on the screen in the browser;
 `/orkx-web-chat` and `/orkx-web-agent-settings` open the chat and the agent's

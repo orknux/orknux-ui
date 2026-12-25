@@ -45,8 +45,6 @@ read or touched: a tab you opened is refused. Chrome shows its "is debugging
 this browser" bar while an agent drives, and Cancel there stops it at once;
 so does closing the side panel or pressing Disconnect.
 
-![The extension's side panel, connected](/screens/chrome-panel-connected.png)
-
 Install it from the Chrome Web Store, or load the unpacked extension from
 [orknux-chrome](https://github.com/orknux/orknux-chrome). Its side panel is
 where you paste the pairing link, see whether it is connected, and read what
@@ -75,8 +73,6 @@ tick **Remember This Selection** and press **Share**, and it does not ask
 again. If nobody is at the screen to answer, the agent is told within a few
 seconds to ask you to press Share, and the computer stays connected
 meanwhile.
-
-![Orknux for Linux on a GNOME desktop, connected](/screens/linux-screen.png)
 
 **From Slack.** Once your Slack account is linked to Orknux, an agent you write
 to in a direct message with the Orknux bot uses your computer as it would from
