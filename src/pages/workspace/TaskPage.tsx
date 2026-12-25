@@ -27,6 +27,7 @@ import {
 } from '../../api/tasks';
 import type { Task, TaskStep, TaskWatchState } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
+import { isPageActive, readNotificationsFor } from '../../api/notifications';
 import { AppShell } from '../../components/AppShell';
 import { AutoRefresh } from '../../components/AutoRefresh';
 import { CallLine } from '../../components/CallLine';
@@ -246,6 +247,25 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
    */
   /** Bumped by a decision made on this page, so a refresh read before it is not drawn over it. */
   const changedHere = useRef(0);
+  const loadedTaskId = task?.id ?? null;
+  const taskUpdateSignal = task === null
+    ? ''
+    : `${task.status}:${task.turnsSpent}:${task.requests.length}:${task.finishedAt ?? ''}:${log.length}`;
+  useEffect(() => {
+    if (loadedTaskId === null) return;
+    const flush = () => {
+      if (!isPageActive()) return;
+      void readNotificationsFor({ workspaceId, taskId: loadedTaskId }).catch(() => undefined);
+    };
+    flush();
+    window.addEventListener('focus', flush);
+    document.addEventListener('visibilitychange', flush);
+    return () => {
+      window.removeEventListener('focus', flush);
+      document.removeEventListener('visibilitychange', flush);
+    };
+  }, [workspaceId, loadedTaskId, taskUpdateSignal]);
+
   const pull = useCallback(async (afresh: boolean) => {
     if (taskId === '' || pulling.current) return;
     pulling.current = true;
