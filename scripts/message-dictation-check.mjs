@@ -17,6 +17,7 @@ const { browser, page, graphql } = await open({ viewport: { width: 1440, height:
 const stamp = Date.now();
 let hears = true;
 let failing = false;
+let transcriptionGate = null;
 const uploads = [];
 /** Four words a second; a sentence is as long as its words. The first word is misheard until the second is there. */
 const SENTENCES = { 300: 'we ship the parser on Friday if the tests pass', 600: 'and then the notes', 1200: 'thank you all' };
@@ -77,6 +78,7 @@ function sentence(pitch, voiced) {
   return said.length === 1 ? `${said[0]}r` : said.join(' ').replace(' the ', '\n the ');
 }
 await page.route('**/api/workspaces/*/transcription', async (route) => {
+  if (transcriptionGate !== null) await transcriptionGate;
   const text = heard(route.request().postDataBuffer() ?? Buffer.alloc(0));
   uploads.push(text);
   if (failing) return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'The transcription model did not answer' }) });
@@ -294,9 +296,52 @@ try {
     grewMidFrame && afterMidFrame !== null && afterMidFrame.scrollTop === 0,
     `scrolling up between transcript update and animation frame cancels queued auto-scroll (${JSON.stringify(afterMidFrame)})`,
   );
+  // Interrupting the final transcript's queued frame AFTER pressing Stop also cancels auto-scroll (#146).
   await say(0);
+  await page.waitForTimeout(1_300);
+  let releaseFinal = null;
+  transcriptionGate = new Promise((resolve) => {
+    releaseFinal = resolve;
+  });
+  await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    el.scrollTop = el.scrollHeight;
+    el.dispatchEvent(new Event('scroll'));
+    const beforeStop = el.value;
+    window.__interruptedStopFrame = false;
+    const origRaf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) => {
+      const mic = document.querySelector('[data-testid="group-chat-dictate"]');
+      if (!window.__interruptedStopFrame && mic?.getAttribute('aria-pressed') === 'false' && el.value !== beforeStop) {
+        window.__interruptedStopFrame = true;
+        window.requestAnimationFrame = origRaf;
+        return origRaf((ts) => {
+          el.scrollTop = 0;
+          el.dispatchEvent(new Event('scroll'));
+          cb(ts);
+        });
+      }
+      return origRaf(cb);
+    };
+  }, box);
+  await say(300);
+  await page.waitForTimeout(700);
   await button('group-chat-dictate').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="group-chat-dictate"]')?.getAttribute('aria-pressed') === 'false', null, { timeout: 5_000 });
+  transcriptionGate = null;
+  releaseFinal();
   await until(async () => (await button('group-chat-dictate').isEnabled()));
+  await page.waitForTimeout(150);
+  const afterStopMidFrame = await scrollOf(box);
+  const stopInterrupted = await page.evaluate(() => Boolean(window.__interruptedStopFrame));
+  record(
+    stopInterrupted && afterStopMidFrame !== null && afterStopMidFrame.scrollTop === 0,
+    `scrolling up before the final transcript frame after Stop cancels queued auto-scroll (interrupted=${stopInterrupted}, ${JSON.stringify(afterStopMidFrame)})`,
+  );
+  await say(0);
   await page.fill(box, '');
 
   /* ------------------------------------------------ its thread */

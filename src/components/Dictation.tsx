@@ -105,23 +105,23 @@ export function Dictation({ workspaceId, value, onChange, inputRef, onDone, onEr
     written.current = value;
   }, [value, drop]);
 
-  // If the user scrolls up while listening (even between a transcript update and the queued frame), cancel auto-scroll (#146).
+  // Keep the passive scroll listener attached across recording, final transcription after Stop, and any pending
+  // scroll frame so a user scrolling up between a final transcript update and its queued frame cancels auto-scroll (#146).
   // Require scrollTop to actually decrease so layout re-wraps (e.g. VoiceMeter narrowing the box) do not cancel a queued follow.
   useEffect(() => {
-    if (listening === null) return;
-    const el = latest.current.inputRef?.current ?? null;
+    const el = inputRef?.current ?? null;
     if (el === null) return;
     lastScrollTop.current = el.scrollTop;
     const onScroll = () => {
       const currentTop = el.scrollTop;
       const scrolledUp = currentTop < lastScrollTop.current;
       lastScrollTop.current = currentTop;
-      if (programmaticScroll.current) return;
+      if (programmaticScroll.current || !pendingScroll.current) return;
       if (scrolledUp && el.scrollHeight - el.clientHeight - currentTop > 24) cancelScroll();
     };
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
-  }, [listening, cancelScroll]);
+  }, [inputRef, listening, transcribing, cancelScroll]);
 
   // Scroll after React commits `value` or mounts VoiceMeter (which can narrow and re-wrap the textarea) (#146).
   useEffect(() => {
