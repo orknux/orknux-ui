@@ -573,8 +573,9 @@ before either way.
 Everybody in a channel sees every line as it is written. Agents answer one
 at a time, each reading what the one before said; while one works, the line
 above the message box says **"<Agent> is working…"**. Click it to see what it
-is doing - its thinking and the tools it calls, as a chat shows its own turn -
-or right-click it for **Open session**, the agent's own record of the
+is doing - its thinking and the tools it calls, as a chat shows its own turn,
+the newest at the top; **Newest first** in the panel turns the order round, and
+your browser remembers it - or right-click it for **Open session**, the agent's own record of the
 conversation, and **Stop**. An agent that could not answer - its model
 unreachable, say - says so in its own row, under the line it was answering.
 Beside it, an agent deciding whether a message is for it says **"<Agent> is
@@ -594,7 +595,7 @@ Everybody in the channel sees them as they happen. Agents see them too, beside
 the message, and an agent may react itself with the built-in tool
 `chat_react` - at *Offer* on its Tools list - instead of writing "done".
 
-**An agent asked for work answers in a thread.** Name an agent for a job that takes a while and it says so first, in a reply under your message - what it took on, whether it does it itself or in a task (with the task's link) - and posts real progress and blockers the same way, then its answer. They are replies quoting your message, so everybody in the channel sees them while the work runs and finds them again after a reload. An agent that says nothing is acknowledged by the server after a few seconds (Admin, Settings, *How long an agent works in a group chat before it is said to be on it*). Asked about work a task already does, it says so and links the task rather than starting a second one. "Is working" goes when the turn ends - finished, failed or stopped.
+**An agent asked for work answers in a thread.** Name an agent for a job that takes a while and it says so first, in a reply under your message - what it took on, whether it does it itself or in a task (with the task's link) - and posts real progress and blockers the same way, then its answer. They are replies quoting your message, so everybody in the channel sees them while the work runs and finds them again after a reload. While it works, the line above the message box says so; the server can also post a line for an agent that has said nothing yet, which is off until you set a time for it (Admin, Settings, *How long an agent works in a group chat before it is said to be on it*). Asked about work a task already does, it says so and links the task rather than starting a second one. "Is working" goes when the turn ends - finished, failed or stopped.
 
 A name written with **@** - a person's username, an agent's name - is drawn
 set apart in the message, and your own more strongly. Written in backticks, it
@@ -614,7 +615,11 @@ so often: after a person writes, agents may answer each other three times - Admi
 Settings -> Limits, **How many times agents in a group chat may answer each
 other** - and then wait for a person again. So two agents cannot talk for ever.
 
-Only the people in a channel can read it. **Members** at its top lists who
+Only the members of a channel can read it, people and agents alike. An agent in a
+channel, with Orknux access on its settings page, can also list, read and post in
+that channel from anywhere else it works - a chat, a task, a workflow - so
+somebody who may talk to the agent can have it tell them what is said there. It
+reaches no channel it is not in. **Members** at its top lists who
 is in it, each marked *Person* or *Agent*. **Add people or agents** there is one
 field: type to narrow the workspace's people and agents who are not in it yet,
 and click one to add it. An agent joins answering *When mentioned*, which its
@@ -666,7 +671,7 @@ where an administrator has switched **Channels** off, there are no direct
 conversations either.
 
 **Only the two of you can read it** - not another member of the workspace, and
-not an administrator. Starting one is in the workspace's audit log; nothing
+not an administrator - and any agent you add, as in a channel. Starting one is in the workspace's audit log; nothing
 said in it is. Nobody else can be added, and it cannot be renamed: start a
 channel to talk with more people. An agent can be: **Members** adds one, which
 answers when named with **@**, and the conversation stays a direct one; adding

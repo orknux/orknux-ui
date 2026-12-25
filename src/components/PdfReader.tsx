@@ -84,7 +84,7 @@ export function PdfReader({ src, name, className }: PdfReaderProps) {
       .then(async (loaded) => {
         opened = loaded;
         if (abandoned) {
-          void loaded.destroy();
+          void loaded.loadingTask.destroy();
           return;
         }
         const pages = await Promise.all(
@@ -107,7 +107,7 @@ export function PdfReader({ src, name, className }: PdfReaderProps) {
 
     return () => {
       abandoned = true;
-      void opened?.destroy();
+      void opened?.loadingTask.destroy();
     };
   }, [src]);
 

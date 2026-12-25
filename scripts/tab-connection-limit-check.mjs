@@ -37,6 +37,24 @@ try {
   }
   record(channelIds.length === 10, `created 10 test channels (${channelIds.length})`);
 
+  // 1b. Three channel windows in plain sight are all live, untouched: a channel drawn inside the chat page
+  //     counted as two streams, so the second window silenced the first.
+  const windows = [page, await context.newPage(), await context.newPage()];
+  extraPages.push(windows[1], windows[2]);
+  for (const [i, one] of windows.entries()) {
+    await one.goto(`${BASE}/chat/group/${channelIds[i]}`, { waitUntil: 'domcontentloaded', timeout: 10_000 });
+    await one.locator('[data-testid="group-chat-title"]').waitFor({ state: 'visible', timeout: 10_000 });
+    await one.waitForTimeout(700);
+  }
+  for (const [i, one] of windows.entries()) {
+    const text = `side-by-side-${i}-${stamp}`;
+    await graphql('mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }', { id: channelIds[i], text });
+    const heard = await until(() => one.locator('main').textContent().then((t) => (t ?? '').includes(text)), 5_000);
+    record(heard, `with three channel windows in sight, window ${i + 1} hears a message live`);
+  }
+  await windows[1].close();
+  await windows[2].close();
+
   // 2. Open all 10 channel tabs back-to-back in the same browser context (HTTP/1.1 6-connection pool).
   const tabTimes = [];
   for (let i = 0; i < 10; i++) {

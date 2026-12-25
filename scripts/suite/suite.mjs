@@ -4652,6 +4652,18 @@ export const TESTS = [
      */
   },
   {
+    name: 'group-chat-long-check',
+    what: 'a channel of 600 messages opens on its newest with only the newest drawn; scrolling up draws older ones and leaves the line being read where it is, down to the very first; a message arriving meanwhile moves nothing; a link to an old message draws it, in view and flashed (#136)',
+    needs: ['workspace'],
+    /* Makes its own channel and answers its messages at the page's boundary, so nothing is seeded. No model. */
+  },
+  {
+    name: 'group-chat-work-order-check',
+    what: 'the panel of what an agent is doing opens on its newest activity, at the top, and keeps it in view; a reader scrolled back stays on their line; Newest first turns the order round, opens at the bottom and follows, and is remembered after a reload; the switch and Close are inside the panel at 1280, 1600 and 390 (#122, #63)',
+    needs: ['workspace'],
+    /* Makes its own channel and replays the turn at the page's stream, so it needs no model. */
+  },
+  {
     name: 'group-chat-stop-visible-check',
     what: 'every agent working in a channel carries a labelled Stop beside it - no right-click - that says whose reply it stops, stays in the bar and the window at 1280, 1600 and 390, and is reached by Tab, Enter and a click (#61)',
     needs: ['workspace'],
@@ -4893,6 +4905,12 @@ export const TESTS = [
     what: 'Explore -> Feeds: Add a source offers PieFed, the eight kinds four to a row (two on a narrow window) - a community suggested, previewed and added as PIEFED, its posts listed with score and comments; a bare # typed in the Pixelfed hashtag field is no error, hashtags are suggested as typed with one from another server saying where, and a PeerTube tag field suggests tags with their videos and says nothing found only once it is left; Lemmy and PieFed read a whole listing of the server, PieFed a feed or a topic, with more orders and Include posts marked sensitive, whose entries open with their pictures blurred until asked',
     needs: ['workspace'],
     /* The server's answers canned; nothing is written. */
+  },
+  {
+    name: 'chat-one-reader-check',
+    what: 'one running turn is drawn once: what is said by voice over an answer being followed, or sent as the server starts a turn, joins it without the page drawing the message and the calls twice',
+    needs: ['workspace'],
+    /* The turn and the voice are stubbed; two models and a chat are made and removed, and the workspace's voice models put back. */
   },
   {
     name: 'voice-queue-check',

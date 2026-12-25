@@ -1,4 +1,5 @@
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { formatAt, moment } from '../../session/timeZone';
 import { useLookedAt } from '../../session/visibility';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
@@ -639,8 +640,48 @@ function skillWordAt(draft: string, caret: number, marker: string | null): { sta
   return { start, end: at + rest, prefix: prefix.toLowerCase() };
 }
 
-/** Follow the selected conversation or turn until the reader scrolls back. */
-function useFollowingLog(id: string | null) {
+/*
+ * How much of a long channel is drawn. Every message is held - searching, threads and jumping need them - but drawing
+ * two thousand of them took two seconds before the first could be read (#136). So it opens on the newest, and older
+ * ones are drawn as the reader nears them.
+ */
+const DRAWN_AT_FIRST = 60;
+const DRAWN_MORE = 60;
+/** How near the top of what is drawn, in pixels, before more is. */
+const DRAW_AHEAD_PX = 1500;
+
+/** The index the channel's own messages are drawn from, so that the newest [count] of those before [end] are; 0 draws all. */
+function drawnBack(messages: GroupChatMessage[], count: number, end = Infinity): number {
+  const before = messages.filter((one) => one.parentIndex === null && one.index < end);
+  return before.length <= count ? 0 : before[before.length - count].index;
+}
+
+/** Whether a turn's newest activity is drawn first; each person's choice, kept in the browser. Newest first until changed (#122). */
+const WORK_ORDER_KEY = 'orknux.groupChat.workOrder';
+
+function readNewestFirst(username: string): boolean {
+  try {
+    return window.localStorage.getItem(`${WORK_ORDER_KEY}.${username}`) !== 'oldest';
+  } catch {
+    return true;
+  }
+}
+
+function keepNewestFirst(username: string, newestFirst: boolean): void {
+  try {
+    window.localStorage.setItem(`${WORK_ORDER_KEY}.${username}`, newestFirst ? 'newest' : 'oldest');
+  } catch {
+    // Not kept: the order is this one until the page is reloaded.
+  }
+}
+
+/**
+ * Follow the selected conversation or turn until the reader scrolls back.
+ *
+ * [newest] is the end new lines arrive at: the bottom, as a conversation is read, or the top, for a list
+ * drawn newest first. A reader away from the top is kept on their line by the browser's own scroll anchoring.
+ */
+function useFollowingLog(id: string | null, newest: 'top' | 'bottom' = 'bottom') {
   /** Lets go of the end of the conversation so a scroll to an older message is not undone; set while it is drawn. */
   const unpinFromEnd = useRef<() => void>(() => undefined);
   const log = useRef<HTMLDivElement>(null);
@@ -666,7 +707,7 @@ function useFollowingLog(id: string | null) {
     let stuck = true;
     let gestureUntil = 0;
     const pin = () => {
-      if (stuck) scroller.scrollTop = scroller.scrollHeight;
+      if (stuck) scroller.scrollTop = newest === 'top' ? 0 : scroller.scrollHeight;
     };
     pinToEnd.current = () => {
       stuck = true;
@@ -684,7 +725,7 @@ function useFollowingLog(id: string | null) {
     };
     const onScroll = () => {
       if (performance.now() > gestureUntil) return;
-      stuck = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+      stuck = (newest === 'top' ? scroller.scrollTop : scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight) < 48;
     };
     const follow = new ResizeObserver(pin);
     follow.observe(scroller);
@@ -712,7 +753,7 @@ function useFollowingLog(id: string | null) {
       scroller.removeEventListener('pointerdown', gesture);
       window.removeEventListener('keydown', keyed);
     };
-  }, [id]);
+  }, [id, newest]);
   return { log, pinToEnd, stayAtEnd, unpinFromEnd };
 }
 
@@ -851,6 +892,12 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [replyingTo, setReplyingTo] = useState<GroupChatMessage | null>(null);
   /** The message a click on a quote scrolled to, flashed for a moment so the eye finds it. */
   const [flashing, setFlashing] = useState<number | null>(null);
+  /** The channel's messages are drawn from this index on; older ones wait until the reader nears them. */
+  const [drawnFrom, setDrawnFrom] = useState(0);
+  const drawnFromRef = useRef(drawnFrom);
+  drawnFromRef.current = drawnFrom;
+  /** Until when a jump is on its way: its own scrolling is not the reader nearing the top. */
+  const jumpingUntil = useRef(0);
   const flashTimer = useRef<number | null>(null);
   /** A `?message=` the page was opened with has been scrolled to. */
   const openedAt = useRef<string | null>(null);
@@ -980,6 +1027,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setFlashing(null);
     setAnswers([]);
     setThread(null);
+    setDrawnFrom(0);
     codeBoxes.clear();
     threadDraftCache.current = { groupId, draft: '', parts: [] };
     threadSendingRef.current = false;
@@ -995,6 +1043,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           return;
         }
         setGroup(held);
+        setDrawnFrom(drawnBack(said, DRAWN_AT_FIRST));
         // A message the stream brought before this answer did is kept, not lost —
         // unless a newer reconnect catch-up has already completed, which is authoritative
         // over this initial snapshot so edits/deletions are never overwritten (#89).
@@ -1341,6 +1390,15 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     };
   }, [addOpen]);
 
+  /** Draws older messages when the reader is near the first one drawn, and keeps what they are reading where it is. */
+  const drawOlder = useCallback(() => {
+    const scroller = log.current;
+    if (scroller === null || drawnFromRef.current === 0 || scroller.scrollTop > DRAW_AHEAD_PX || performance.now() < jumpingUntil.current) return;
+    const fromEnd = scroller.scrollHeight - scroller.scrollTop;
+    flushSync(() => setDrawnFrom((from) => drawnBack(messagesRef.current ?? [], DRAWN_MORE, from)));
+    scroller.scrollTop = scroller.scrollHeight - fromEnd;
+  }, [log]);
+
   /** Scrolls to the message at [index] and flashes it; nothing where it is not on the page. A reply in a thread opens its thread at it. */
   const jumpTo = useCallback((index: number) => {
     const parent = messagesRef.current?.find((one) => one.index === index)?.parentIndex ?? null;
@@ -1356,11 +1414,18 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       }, 50);
       return;
     }
+    // One older than what is drawn is drawn first, with some of what was said before it.
+    const far = index < drawnFromRef.current;
+    if (far) {
+      unpinFromEnd.current();
+      flushSync(() => setDrawnFrom(drawnBack(messagesRef.current ?? [], DRAWN_MORE, index)));
+    }
     const row = log.current?.querySelector<HTMLElement>(`[data-testid="group-chat-message"][data-index="${index}"]`);
     if (row === null || row === undefined) return;
+    jumpingUntil.current = performance.now() + 1000;
     // Left alone, the conversation would put itself back at its end the moment what is drawn changes.
     unpinFromEnd.current();
-    row.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    row.scrollIntoView({ block: 'center', behavior: far || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
     setFlashing(index);
     flashTimer.current = window.setTimeout(() => setFlashing(null), FLASH_MS);
@@ -1971,8 +2036,16 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     }
   }
 
+  const [newestFirst, setNewestFirst] = useState(() => readNewestFirst(me));
+  const turnWorkOrder = () => {
+    keepNewestFirst(me, !newestFirst);
+    setNewestFirst(!newestFirst);
+  };
   const watched = working.find((one) => one.agentId === watching) ?? null;
-  const { log: workLog } = useFollowingLog(ready && watched !== null ? watched.agentId : null);
+  const { log: workLog } = useFollowingLog(ready && watched !== null ? watched.agentId : null, newestFirst ? 'top' : 'bottom');
+  // Each line keeps the number it has in the turn, whichever way they are drawn: a line is not made anew when one arrives above it.
+  const watchedLines = watched === null ? [] : workLines(watched.frames).map((line, at) => ({ line, at }));
+  if (newestFirst) watchedLines.reverse();
   const menuFor = menu === null ? null : (working.find((one) => one.agentId === menu.agentId) ?? null);
 
   if (error !== null && group === null) {
@@ -1994,6 +2067,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const agentsIn = members.filter((one) => one.kind === 'AGENT');
   // The channel's own messages: a reply in a thread is drawn in its panel, and receipts and notices are placed among these.
   const channelMessages = messages.filter((one) => one.parentIndex === null);
+  const undrawn = channelMessages.filter((one) => one.index < drawnFrom).length;
   const seen = seenAt(reads, channelMessages, me);
   /*
    * What the viewer steps through: the pictures of what is being written when one of those is open, and
@@ -2167,7 +2241,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       )}
 
       {/* A reaction, a chip or a button pressed in the conversation leaves the caret in the message box. */}
-      <div ref={log} className={chat.log} data-testid="group-chat-messages" onMouseDown={keepComposerFocus}>
+      <div ref={log} className={chat.log} data-testid="group-chat-messages" onMouseDown={keepComposerFocus} onScroll={drawOlder}>
         {/* A channel opens on the line saying who started it; one older than notices says it has nothing yet. */}
         {messages.length === 0 && !group.direct && happened.length === 0 && (
           <p className={styles.empty}>{t('Nothing has been said yet. Name an agent with @ to have it answer.')}</p>
@@ -2176,7 +2250,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           <p className={styles.empty}>{tf('Nothing has been said yet. Whatever you write here only {name} reads.', { name: group.title })}</p>
         )}
         {/* A reply is drawn in its thread's panel, not among the channel's own messages. */}
-        {channelMessages.map((message, at) => {
+        {channelMessages.slice(undrawn).map((message, drawnAt) => {
+          const at = undrawn + drawnAt;
           // A notice placed at a reply's place is drawn before the next message of the channel, not lost with the reply.
           const previous = at === 0 ? -1 : channelMessages[at - 1].index;
           const before = happened.filter((one) => one.index > previous && one.index <= message.index);
@@ -2557,11 +2632,22 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         <section className={styles.workPanel} data-testid="group-chat-work" aria-label={tf('What {name} is doing', { name: watched.name })}>
           <header className={styles.workHeader}>
             <span>{tf('What {name} is doing', { name: watched.name })}</span>
-            <button type="button" className={styles.linkButton} onClick={() => setWatching(null)}>{t('Close')}</button>
+            <span className={styles.workActions}>
+              <button
+                type="button"
+                className={styles.linkButton}
+                onClick={turnWorkOrder}
+                title={newestFirst ? t('Newest first - press for oldest first') : t('Oldest first - press for newest first')}
+                data-testid="group-chat-work-order"
+              >
+                {newestFirst ? t('Newest first') : t('Oldest first')}
+              </button>
+              <button type="button" className={styles.linkButton} onClick={() => setWatching(null)}>{t('Close')}</button>
+            </span>
           </header>
           <div ref={workLog} className={styles.workBody}>
-            {workLines(watched.frames).length === 0 && <p className={styles.empty}>{t('Reading the conversation…')}</p>}
-            {workLines(watched.frames).map((line, at) =>
+            {watchedLines.length === 0 && <p className={styles.empty}>{t('Reading the conversation…')}</p>}
+            {watchedLines.map(({ line, at }) =>
               line.kind === 'thinking' ? (
                 <Thinking key={at} text={line.text} live={line.live} millis={line.millis} startOpen />
               ) : line.kind === 'call' ? (
