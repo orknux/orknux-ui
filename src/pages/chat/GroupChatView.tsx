@@ -1021,6 +1021,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   // exhaust the browser's six HTTP/1.1 connections to this server, and catches up
   // when looked at again (see session/visibility, #89).
   const looked = useLookedAt();
+  const lookedRef = useRef(looked);
+  lookedRef.current = looked;
   const hadFollow = useRef(false);
   useEffect(() => {
     hadFollow.current = false;
@@ -1048,6 +1050,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             if (stop.signal.aborted) return;
             setMessages(said);
             setHappened(inOrder(notices));
+            if (document.visibilityState === 'visible') {
+              void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+            }
             void fetchGroupChatReads(groupId).then((held) => setReads((early) => early.reduce(withRead, held))).catch(() => undefined);
             void loadGroup().catch(() => undefined);
           }
@@ -1144,10 +1149,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     return () => stop.abort();
   }, [groupId, loadGroup, note, looked]);
 
-  // What arrived while the tab was hidden is read once it is looked at.
+  // What arrived while the tab was hidden is read once it is looked at — only when the
+  // live stream stayed connected; otherwise catch-up marks read after fetching messages (#89).
   useEffect(() => {
     const seen = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible' || !lookedRef.current) return;
       void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
     };
     document.addEventListener('visibilitychange', seen);

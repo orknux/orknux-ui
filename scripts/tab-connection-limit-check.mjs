@@ -20,7 +20,7 @@ const extraPages = [];
 async function until(fn, ms) {
   const stop = Date.now() + ms;
   while (Date.now() < stop) {
-    if (await fn().catch(() => false)) return true;
+    if (await Promise.resolve().then(fn).catch(() => false)) return true;
     await page.waitForTimeout(150);
   }
   return false;
@@ -128,6 +128,58 @@ try {
     8_000,
   );
   record(deliveredOnFirstFocus, 'channel opened hidden catches up on messages sent before first focus');
+
+  // 7. Regression (#1890): if the first catch-up fetch fails on first focus, unread state
+  //    survives (markGroupChatRead is not called until catch-up succeeds while visible).
+  const failCatchupTab = await context.newPage();
+  extraPages.push(failCatchupTab);
+  await failCatchupTab.addInitScript(() => {
+    let state = 'hidden';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' });
+    window.__setVisibility = (next) => {
+      state = next;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  let initialSnapshotDone = false;
+  let failedFirstCatchup = false;
+  let catchupRetryStarted = false;
+  let markReadBeforeCatchup = 0;
+  let markReadAfterCatchup = 0;
+  await failCatchupTab.route('**/graphql', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (body.includes('markGroupChatRead')) {
+      if (!catchupRetryStarted) markReadBeforeCatchup += 1;
+      else markReadAfterCatchup += 1;
+    }
+    if (initialSnapshotDone && !failedFirstCatchup && body.includes('groupChatMessages')) {
+      failedFirstCatchup = true;
+      await route.fulfill({ status: 500, contentType: 'application/json', body: '{"errors":[{"message":"injected catch-up failure"}]}' });
+      return;
+    }
+    if (failedFirstCatchup && body.includes('groupChatMessages')) {
+      catchupRetryStarted = true;
+    }
+    await route.continue();
+  });
+  await failCatchupTab.goto(`${BASE}/chat/group/${channelIds[2]}`, { waitUntil: 'domcontentloaded', timeout: 10_000 });
+  await failCatchupTab.locator('[data-testid="group-chat-title"]').waitFor({ state: 'visible', timeout: 10_000 });
+  initialSnapshotDone = true;
+  const retryText = `catchup-after-retry-${stamp}`;
+  await graphql(
+    'mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }',
+    { id: channelIds[2], text: retryText },
+  );
+  await failCatchupTab.evaluate(() => window.__setVisibility('visible'));
+  const rejectedOnce = await until(() => failedFirstCatchup, 5_000);
+  const unreadSurvivedFailure = rejectedOnce && markReadBeforeCatchup === 0;
+  record(unreadSurvivedFailure, 'failed first catch-up does not prematurely call markGroupChatRead');
+  const recoveredOnRetry = await until(
+    () => failCatchupTab.locator('main').textContent().then((t) => (t ?? '').includes(retryText)) && markReadAfterCatchup > 0,
+    10_000,
+  );
+  record(recoveredOnRetry, 'channel catches up on retry and marks read only after messages arrive');
 } finally {
   for (const p of extraPages) {
     await p.close().catch(() => undefined);
