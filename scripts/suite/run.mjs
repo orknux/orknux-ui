@@ -132,7 +132,8 @@ const flag = (name) => {
 };
 
 let chosen = TESTS;
-if (argv.includes('--ci')) chosen = chosen.filter(inCi);
+const ciOnly = argv.includes('--ci');
+if (ciOnly) chosen = chosen.filter(inCi);
 
 const only = flag('--only');
 if (only !== null) {
@@ -605,7 +606,7 @@ if (failed.length > 0) console.log(`Failed: ${failed.map((result) => result.test
  */
 if (chosen.length < TESTS.length) {
   const leftOut = leftOutEntries(TESTS, chosen.map((test) => test.name), lastPassed, (test) =>
-    !inCi(test) ? 'not in CI (ci: false)' : 'not asked for by this run’s flags',
+    ciOnly && !inCi(test) ? 'not in CI (ci: false)' : "not asked for by this run's flags",
   );
   if (leftOut.length > 0) {
     console.log(`\n${describeLeftOut(leftOut).join('\n')}`);

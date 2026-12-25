@@ -135,7 +135,10 @@ const threadCount = async (on, text) => (await threadDrawn(on)).filter((one) => 
  */
 async function openThreadOf(on, text) {
   const row = on.locator('[data-testid="group-chat-message"]', { hasText: text }).last();
-  const link = row.locator('[data-testid="group-chat-thread-link"]');
+  await row.waitFor({ state: 'visible', timeout: 20_000 });
+  const index = await row.getAttribute('data-index');
+  if (!index) throw new Error(`the channel message had no data-index: ${text}`);
+  const link = on.locator(`[data-testid="group-chat-thread-link"][data-index="${index}"]`);
   await link.waitFor({ state: 'visible', timeout: 30_000 });
   await link.click();
   await on.waitForSelector('[data-testid="group-chat-thread"]', { state: 'visible', timeout: 10_000 });
