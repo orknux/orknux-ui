@@ -734,6 +734,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [threadAttached, setThreadAttached] = useState<Attachment[]>([]);
   const [threadUploading, setThreadUploading] = useState<UploadingFile[]>([]);
   const threadFilesRef = useRef<HTMLInputElement>(null);
+  /** The message the next thread reply answers by quoting it: shown above the thread's box, and sent with it - its own, beside the channel's (alice #905). */
+  const [threadReplyingTo, setThreadReplyingTo] = useState<GroupChatMessage | null>(null);
+  /** Read in sendThreadReply so its callback keeps to [groupId] and the memo'd composer does not re-render on a quote. */
+  const threadReplyingToRef = useRef<GroupChatMessage | null>(null);
+  useEffect(() => {
+    threadReplyingToRef.current = threadReplyingTo;
+  }, [threadReplyingTo]);
   /** What happened in it - who was added, who left, a rename - drawn between the messages where it happened. */
   const [happened, setHappened] = useState<GroupChatNotice[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -935,6 +942,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setUploading([]);
     setThreadAttached([]);
     setThreadUploading([]);
+    setThreadReplyingTo(null);
     setPreviewId(null);
   }, [groupId]);
 
@@ -965,6 +973,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setPicking(null);
     setMoreOn(null);
     setReplyingTo(null);
+    setThreadReplyingTo(null);
     setEditing(null);
     setDeletingMessage(null);
     setFlashing(null);
@@ -1037,10 +1046,12 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               onMessageEdited: (updated) => {
                 setMessages((held) => applyEditedMessage(held, updated));
                 setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
+                setThreadReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
               },
               onMessageDeleted: (removed) => {
                 setMessages((held) => applyDeletedMessage(held, removed));
                 setReplyingTo((held) => (held?.index === removed.index ? null : held));
+                setThreadReplyingTo((held) => (held?.index === removed.index ? null : held));
                 setEditing((held) => (held?.index === removed.index ? null : held));
               },
               onHeld: (one) => setHeld((now) => [...now.filter((other) => other.agentId !== one.agentId), one]),
@@ -1268,6 +1279,23 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     [],
   );
 
+  /** A quote inside the open thread: the quoted message is looked for in the thread first, then in the channel. */
+  const jumpInThread = useCallback(
+    (index: number) => {
+      const inPanel = threadLog.current?.querySelector<HTMLElement>(`[data-testid="group-chat-thread-message"][data-index="${index}"]`);
+      if (inPanel !== null && inPanel !== undefined) {
+        unpinThread.current();
+        inPanel.scrollIntoView({ block: 'nearest' });
+        if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+        setFlashing(index);
+        flashTimer.current = window.setTimeout(() => setFlashing(null), FLASH_MS);
+        return;
+      }
+      jumpTo(index);
+    },
+    [jumpTo],
+  );
+
   // Opened at a message - from the bell, or a link - it is scrolled to once, as soon as it is drawn.
   useEffect(() => {
     if (!ready) return;
@@ -1280,12 +1308,26 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     return () => window.clearTimeout(timer);
   }, [ready, groupId, jumpTo, place.search, place.key]);
 
+  // Clear any pending thread quote whenever the open thread changes or closes (including via jumpTo).
+  useEffect(() => {
+    setThreadReplyingTo(null);
+  }, [thread]);
+
   /** Opens the thread of the message at [index] beside the channel, with the caret in its box. */
   function openThread(index: number) {
     setThread(index);
+    setThreadReplyingTo(null);
     setMoreOn(null);
     setPicking(null);
     window.setTimeout(() => threadInput.current?.focus(), 0);
+  }
+
+  /** Makes the next reply in the open thread an answer to [message]: it is quoted above the thread's box, and the caret goes there. */
+  function startThreadReply(message: GroupChatMessage) {
+    setThreadReplyingTo(message);
+    setMoreOn(null);
+    setPicking(null);
+    threadInput.current?.focus();
   }
 
   /** Makes the next message an answer to [message]: it is quoted above the box, and the caret goes there. */
@@ -1695,12 +1737,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     async (text: string, typed: string, sentParts: CodePart[], going: Attachment[], targetThread: number) => {
       if (threadSendingRef.current) return;
       const targetGroupId = groupId;
+      const answered = threadReplyingToRef.current;
       threadSendingRef.current = true;
       setThreadSending(true);
       setError(null);
       try {
         const sentIds = going.map((one) => one.id);
-        const said = await sendGroupChatMessage(targetGroupId, text, null, sentIds, targetThread);
+        const said = await sendGroupChatMessage(targetGroupId, text, answered?.index ?? null, sentIds, targetThread);
         const cached = threadDraftCache.current;
         if (cached.groupId === targetGroupId) {
           const nextDraft = cached.draft.trim() === typed ? '' : cached.draft;
@@ -1713,6 +1756,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         if (sentIds.length > 0) {
           setThreadAttached((now) => now.filter((one) => !sentIds.includes(one.id)));
         }
+        setThreadReplyingTo((now) => (now === answered ? null : now));
         pinThreadToEnd.current();
         setMessages((held) => withMessage(held, said));
         onChangedRef.current();
@@ -2852,6 +2896,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 key={one.index}
                 className={`${styles.threadMessage} ${one.index === thread ? styles.threadRoot : ''} ${forMe ? styles.forMe : ''} ${flashing === one.index ? styles.flash : ''}`}
                 data-testid="group-chat-thread-message"
+                data-flash={flashing === one.index ? 'true' : undefined}
                 data-index={one.index}
                 data-root={one.index === thread ? 'true' : undefined}
               >
@@ -2865,6 +2910,21 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   {one.at !== null && <span className={styles.threadTime}>{formatAt(new Date(one.at), { hour: '2-digit', minute: '2-digit' })}</span>}
                   {one.editedAt != null && !one.deleted && (
                     <span className={styles.editedTag} data-testid="group-chat-edited">({t('edited')})</span>
+                  )}
+                  {!one.deleted && editing?.index !== one.index && (
+                    <button
+                      type="button"
+                      className={styles.reactButton}
+                      aria-label={t('Reply')}
+                      title={t('Reply')}
+                      data-testid="group-chat-thread-quote"
+                      onClick={() => startThreadReply(one)}
+                    >
+                      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                        <path d="M6.5 3.2 2.2 7.2l4.3 4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                        <path d="M2.5 7.2h6.2c2.6 0 4.8 1.9 4.8 4.6v1" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                      </svg>
+                    </button>
                   )}
                   {!one.deleted && editing?.index !== one.index && one.username === me && (
                     <span className={styles.threadReactAnchor}>
@@ -2988,7 +3048,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   </div>
                 ) : (
                   <>
-                    {one.quote != null && <QuoteCard quote={one.quote} me={me} onOpen={jumpTo} />}
+                    {one.quote != null && <QuoteCard quote={one.quote} me={me} onOpen={jumpInThread} />}
                     {one.content !== '' && (
                       <div className={`${styles.markdownText} ${styles.threadText}`}><Markdown mentions={marks}>{one.content}</Markdown></div>
                     )}
@@ -3025,6 +3085,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           onRemoveAttachment={unattach}
           onFiles={(files) => void handleFiles(files, true)}
           onSend={sendThreadReply}
+          replyingTo={threadReplyingTo}
+          onCancelReply={() => {
+            setThreadReplyingTo(null);
+            threadInput.current?.focus();
+          }}
           onClose={() => setThread(null)}
         />
       </aside>
@@ -3585,6 +3650,8 @@ const ThreadComposer = memo(function ThreadComposer({
   onRemoveAttachment,
   onFiles,
   onSend,
+  replyingTo,
+  onCancelReply,
   onClose,
 }: {
   groupId: string;
@@ -3605,6 +3672,9 @@ const ThreadComposer = memo(function ThreadComposer({
   onRemoveAttachment: (file: Attachment) => void;
   onFiles: (files: FileList | File[] | null) => void;
   onSend: (text: string, typed: string, sentParts: CodePart[], going: Attachment[], targetThread: number) => Promise<void>;
+  /** The message the next reply answers by quoting it, or null. */
+  replyingTo: GroupChatMessage | null;
+  onCancelReply: () => void;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState(() => (draftCache.current.groupId === groupId ? draftCache.current.draft : ''));
@@ -3775,6 +3845,24 @@ const ThreadComposer = memo(function ThreadComposer({
       }}
     >
       <PendingFiles name="group-chat-thread" attached={attached} uploading={uploading} onOpen={onPreview} onRemove={onRemoveAttachment} />
+      {/* What the next reply answers: its author, time and first lines, with a cross to leave it unquoted - the channel composer's bar, in the thread. */}
+      {replyingTo !== null && (
+        <div className={styles.replyingTo} role="group" aria-label={tf('Replying to {name}', { name: replyingTo.authorName })} data-testid="group-chat-thread-replying">
+          <QuoteCard
+            quote={{
+              index: replyingTo.index,
+              username: replyingTo.username,
+              agentId: replyingTo.agentId,
+              authorName: replyingTo.authorName,
+              text: replyingTo.content,
+              at: replyingTo.at,
+              deleted: false,
+            }}
+            me={me}
+            onCancel={onCancelReply}
+          />
+        </div>
+      )}
       <div className={chat.composerBox} data-composer-box="">
         <CodeBoxes boxes={boxes} />
         {attachmentsAllowed && (
@@ -3909,6 +3997,11 @@ const ThreadComposer = memo(function ThreadComposer({
             }
             if (event.key === 'Escape') {
               event.preventDefault();
+              // With a quote up, Escape puts the quote away first, and only then the thread (as the channel's box puts a reply away).
+              if (replyingTo !== null) {
+                onCancelReply();
+                return;
+              }
               onClose();
             } else if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault();
