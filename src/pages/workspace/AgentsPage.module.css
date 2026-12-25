@@ -157,14 +157,16 @@
   color: #c084fc;
 }
 
-/* A narrow window: the table keeps the width its columns need and scrolls sideways inside its own box, not the page. */
-@media (max-width: 900px) {
-  :has(> .tableHeader) {
-    overflow-x: auto;
-  }
+/*
+ * The table keeps the width its columns need and scrolls sideways inside its own card. Not under a window's width:
+ * the page's menu takes its share, so a table can run out of room in a window that is wide enough (#144).
+ */
+:has(> .tableHeader) {
+  flex-shrink: 0;
+  overflow-x: auto;
+}
 
-  :has(> .tableHeader) > .tableHeader,
-  :has(> .tableHeader) .row:not(.row .row) {
-    min-width: 760px;
-  }
+:has(> .tableHeader) > .tableHeader,
+:has(> .tableHeader) .row:not(.row .row) {
+  min-width: 760px;
 }
