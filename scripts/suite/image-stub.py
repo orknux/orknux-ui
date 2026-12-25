@@ -24,7 +24,7 @@ import base64
 import json
 import sys
 import zlib
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 def square(side=64, colour=(220, 60, 60)):
@@ -77,4 +77,4 @@ class Draws(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8199
     sys.stderr.write("drawing on %d\n" % port)
-    HTTPServer(("127.0.0.1", port), Draws).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", port), Draws).serve_forever()
