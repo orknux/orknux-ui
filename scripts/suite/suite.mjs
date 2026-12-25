@@ -4580,7 +4580,7 @@ export const TESTS = [
   },
   {
     name: 'message-dictation-check',
-    what: "the microphone in a message box (issue #92), in a chat, a channel and a thread: what was said is written into the box beside it and not sent, speaking again adds to it, the microphone closes when stopped and when the conversation is left, a failed transcription says why, and without a transcription model there is none",
+    what: "the microphone in a message box (issue #92), in a chat, a channel and a thread: the words appear in the box while they are being said and are not sent, a pause settles a sentence and the next goes on after it, what the person puts right stays, Send works with the microphone open and closes it, leaving the conversation closes it too, a failed transcription says why once, and without a transcription model there is none",
     needs: ['workspace'],
     /* Makes one chat and two channels, deleted in finally. The microphone and the transcription are stand-ins in the page: no model. */
   },

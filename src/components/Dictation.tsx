@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { transcribe } from '../api/transcription';
+import { dictateLive } from './liveDictation';
+import type { LiveDictation } from './liveDictation';
 import micIcon from '../assets/mic.svg';
 import { t } from '../i18n';
 import chat from '../pages/chat/ChatPage.module.css';
@@ -9,57 +10,63 @@ import { VoiceMeter } from './VoiceMeter';
 export interface DictationProps {
   /** Whose transcription model hears it. */
   workspaceId: string;
-  /** What was said, for the box beside it: never sent, only written. */
-  onText: (text: string) => void;
+  /** What is in the box beside it. Emptied while this listens, it was sent or cleared, and the microphone closes. */
+  value: string;
+  /** The box with what was said in it: never sent, only written. */
+  onChange: (value: string) => void;
+  /** The person is done and the last words are in the box. */
+  onDone?: () => void;
   /** Why nothing came of it, and null as a new recording starts. */
   onError: (reason: string | null) => void;
   testId?: string;
 }
 
-/** What was dictated, after what is in the box already: speaking twice, or after typing, adds to it. */
-export function dictatedAfter(held: string, said: string): string {
-  return held.trim() === '' ? said : `${held.trim()} ${said}`;
+/**
+ * [box] with a phrase's words in place of what was written for it [before], or after everything else where it is new.
+ * Null where the phrase is not there any more as it was written: the person has put it right, and theirs stays.
+ */
+export function dictatedInto(box: string, before: string, words: string): string | null {
+  if (before === '') return box.trim() === '' ? words : `${box.trimEnd()} ${words}`;
+  const at = box.lastIndexOf(before);
+  return at < 0 ? null : box.slice(0, at) + words + box.slice(at + before.length);
 }
 
 /**
  * The microphone that writes into a message box, in a chat, a channel and a thread.
  *
- * It fills the box rather than sending: speech is how the message was typed, not
- * a decision to send it, and anything misheard is fixed before anybody else sees
- * it. Drawn only where the workspace has a transcription model - a button that
- * fails every time it is pressed is worse than one that is not offered - which
- * the page knows and this does not ask.
+ * The words appear while they are being said, and are put right as more of the
+ * sentence is heard; see liveDictation. It fills the box rather than sending:
+ * speech is how the message was typed, not a decision to send it, and anything
+ * misheard is fixed before anybody else sees it. Drawn only where the workspace
+ * has a transcription model - a button that fails every time it is pressed is
+ * worse than one that is not offered - which the page knows and this does not
+ * ask.
  *
  * Give it a key naming the conversation: moving to another one then closes the
  * microphone, and what was being said does not land in a box it was not meant for.
  */
-export function Dictation({ workspaceId, onText, onError, testId }: DictationProps) {
-  const recorder = useRef<MediaRecorder | null>(null);
+export function Dictation({ workspaceId, value, onChange, onDone, onError, testId }: DictationProps) {
+  const live = useRef<LiveDictation | null>(null);
   /** The open microphone, for the meter to draw from while it is open. */
   const [listening, setListening] = useState<MediaStream | null>(null);
-  /** The same microphone in a ref: state read in a cleanup is whatever it was when that cleanup was made. */
-  const microphone = useRef<MediaStream | null>(null);
+  /** The microphone is closed and the last words are on their way. */
+  const [transcribing, setTranscribing] = useState(false);
   /** True once this is on its way out, so nothing lands in the box afterwards. */
   const leaving = useRef(false);
-  const [recording, setRecording] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
   /** The browser is asking whether it may: a second press meanwhile would open a second microphone nothing closes. */
   const opening = useRef(false);
+  /** Whether anything has been written since the microphone opened: an empty box before that is only an empty box. */
+  const wrote = useRef(false);
 
-  /**
-   * Closes the microphone, wherever the closing came from: pressing stop, a
-   * recording that ended by itself, or the page going away underneath it. The
-   * light on the machine goes out when the tracks do, not when the recorder
-   * stops. Safe to call twice, and when nothing is open.
-   */
-  const release = useCallback(() => {
-    const held = recorder.current;
-    recorder.current = null;
-    if (held !== null && held.state !== 'inactive') held.stop();
-    microphone.current?.getTracks().forEach((track) => track.stop());
-    microphone.current = null;
-    setRecording(false);
+  // What it is heard by then is what the box is now, not what it was as the recording started.
+  const latest = useRef({ value, onChange, onDone, onError });
+  latest.current = { value, onChange, onDone, onError };
+
+  const drop = useCallback(() => {
+    live.current?.discard();
+    live.current = null;
     setListening(null);
+    setTranscribing(false);
   }, []);
 
   // Somebody who walks away mid-sentence never presses stop: without this the device stays open until a reload.
@@ -67,65 +74,79 @@ export function Dictation({ workspaceId, onText, onError, testId }: DictationPro
     leaving.current = false;
     return () => {
       leaving.current = true;
-      release();
+      drop();
     };
-  }, [release]);
+  }, [drop]);
 
-  // What it is heard by then is what the box is now, not what it was as the recording started.
-  const heard = useRef(onText);
-  heard.current = onText;
+  // Sent with the microphone still open, or cleared to start over: what was being said belongs to that message.
+  useEffect(() => {
+    if (value === '' && wrote.current && live.current !== null) drop();
+  }, [value, drop]);
+
+  /** The microphone closes, and the last words follow. */
+  function finish() {
+    if (live.current === null) return;
+    setListening(null);
+    setTranscribing(true);
+    live.current.stop();
+  }
 
   async function press() {
-    if (recording) {
-      // Stopping the recorder is what produces the words.
-      release();
+    if (listening !== null) {
+      finish();
       return;
     }
-    if (opening.current) return;
+    if (opening.current || transcribing) return;
     onError(null);
     if (navigator.mediaDevices === undefined) {
       onError(t('The browser only opens the microphone on an https address or on this computer. The Orknux desktop app has no such limit.'));
       return;
     }
     opening.current = true;
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (leaving.current) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      microphone.current = stream;
-      const held = new MediaRecorder(stream);
-      const pieces: Blob[] = [];
-      held.ondataavailable = (event) => {
-        if (event.data.size > 0) pieces.push(event.data);
-      };
-      held.onstop = () => {
-        release();
-        if (leaving.current) return;
-        const said = new Blob(pieces, { type: held.mimeType });
-        if (said.size === 0) return;
-        setTranscribing(true);
-        transcribe(workspaceId, said)
-          .then((text) => {
-            if (text.trim() !== '' && !leaving.current) heard.current(text.trim());
-          })
-          .catch((cause: unknown) => {
-            if (!leaving.current) onError(cause instanceof Error ? cause.message : t('That could not be transcribed.'));
-          })
-          .finally(() => setTranscribing(false));
-      };
-      recorder.current = held;
-      setRecording(true);
+      wrote.current = false;
+      /** What is in the box for each phrase, and null once the person has changed it themselves. */
+      const written = new Map<number, string | null>();
+      live.current = dictateLive(workspaceId, stream, {
+        onWords: (phrase, words) => {
+          const before = written.get(phrase);
+          if (before === null) return;
+          const box = dictatedInto(latest.current.value, before ?? '', words);
+          written.set(phrase, box === null ? null : words);
+          if (box === null) return;
+          wrote.current = true;
+          latest.current.value = box;
+          latest.current.onChange(box);
+        },
+        onEnd: (failed) => {
+          live.current = null;
+          setListening(null);
+          setTranscribing(false);
+          if (failed !== null) {
+            latest.current.onError(failed instanceof Error && failed.message !== '' ? failed.message : t('That could not be transcribed.'));
+          } else if (wrote.current) {
+            latest.current.onDone?.();
+          }
+        },
+      });
       setListening(stream);
-      held.start();
+      // The microphone was unplugged or taken away: what was said until then still counts.
+      stream.getAudioTracks()[0]?.addEventListener('ended', finish);
     } catch {
-      release();
+      stream?.getTracks().forEach((track) => track.stop());
       if (!leaving.current) onError(t('The microphone could not be opened. The browser may have refused it.'));
     } finally {
       opening.current = false;
     }
   }
+
+  const recording = listening !== null;
 
   return (
     <>
@@ -138,7 +159,7 @@ export function Dictation({ workspaceId, onText, onError, testId }: DictationPro
         disabled={transcribing}
         aria-pressed={recording}
         aria-label={recording ? t('Stop recording') : t('Record a message')}
-        title={transcribing ? t('Transcribing…') : recording ? t('Stop and transcribe') : t('Record a message')}
+        title={transcribing ? t('Transcribing…') : recording ? t('Stop recording') : t('Record a message')}
         data-testid={testId}
       >
         <img src={micIcon} alt="" width={16} height={16} />

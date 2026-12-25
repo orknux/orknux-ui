@@ -121,7 +121,7 @@ import volume2Icon from '../../assets/volume-2.svg';
 import xIcon from '../../assets/x.svg';
 import { AppShell } from '../../components/AppShell';
 import { CatalogueNote, useCatalogue } from '../../components/Catalogue';
-import { Dictation, dictatedAfter } from '../../components/Dictation';
+import { Dictation } from '../../components/Dictation';
 import { VoiceMode } from '../../components/VoiceMode';
 import { voicedTurn } from '../../components/voicedTurn';
 import type { VoicedTurn } from '../../components/voicedTurn';
@@ -6690,7 +6690,8 @@ ${named}`;
                 <Dictation
                   key={currentId}
                   workspaceId={workspaceId}
-                  onText={(said) => setDraft((held) => dictatedAfter(held, said))}
+                  value={draft}
+                  onChange={setDraft}
                   onError={setError}
                   testId="chat-dictate"
                 />
