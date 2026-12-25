@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { fetchDirectChats, fetchGroupChats } from '../api/groupChats';
 import { readRelation } from '../api/issues';
 import { fetchNotificationCounts, fetchNotifications, NOTIFICATIONS_READ, readNotifications } from '../api/notifications';
 import type { Notification } from '../api/notifications';
 import { timeAgo } from '../api/tools';
 import bellIcon from '../assets/bell.svg';
-import { useLastWorkspaceId } from '../session/lastWorkspace';
 import {
   countBadgeNotifications,
   NOTIFICATION_BADGE_PREFS_CHANGED,
@@ -52,39 +50,32 @@ export const SAYS: Record<Notification['kind'], string> = {
  */
 export function NotificationBell({ username }: { username?: string } = {}) {
   const [waiting, setWaiting] = useState(0);
+  const [unreadBellTotal, setUnreadBellTotal] = useState(0);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notification[] | null>(null);
   /** Whether the list could not be read - said as that, never as an empty list. */
   const [failed, setFailed] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const lastWorkspaceId = useLastWorkspaceId();
 
   useEffect(() => {
     let current = true;
     async function ask() {
       const prefs = readBadgePrefs(username);
       try {
-        const [counts, channelUnread] = await Promise.all([
-          prefs.mentions || prefs.issuesAndTasks || prefs.anyMessage
-            ? fetchNotificationCounts()
-            : Promise.resolve({ total: 0, chatMentions: 0, issuesAndTasks: 0 }),
-          prefs.anyMessage && lastWorkspaceId
-            ? Promise.all([
-                fetchGroupChats(lastWorkspaceId).catch(() => []),
-                fetchDirectChats(lastWorkspaceId).catch(() => []),
-              ]).then(([groups, directs]) =>
-                groups.reduce((s, c) => s + (c.unreadCount || 0), 0) +
-                directs.reduce((s, c) => s + (c.unreadCount || 0), 0),
-              )
-            : Promise.resolve(0),
-        ]);
-        if (current) setWaiting(countBadgeNotifications(counts, prefs, channelUnread));
+        const counts = await fetchNotificationCounts();
+        if (current) {
+          setUnreadBellTotal(counts.total);
+          setWaiting(countBadgeNotifications(counts, prefs));
+        }
       } catch {
         // A bell that cannot be counted is a bell that shows nothing, not an
         // error over the page: whatever is wrong, it is not this person's
         // problem to read about here. Nothing, too, rather than the last
         // number - a count kept from before the failure is a count of nothing.
-        if (current) setWaiting(0);
+        if (current) {
+          setUnreadBellTotal(0);
+          setWaiting(0);
+        }
       }
     }
 
@@ -101,7 +92,7 @@ export function NotificationBell({ username }: { username?: string } = {}) {
       window.removeEventListener(NOTIFICATIONS_READ, onRefresh);
       window.removeEventListener(NOTIFICATION_BADGE_PREFS_CHANGED, onRefresh);
     };
-  }, [username, lastWorkspaceId]);
+  }, [username]);
 
   /* Clicking anywhere else closes it, which is what a panel like this must do. */
   useEffect(() => {
@@ -137,7 +128,9 @@ export function NotificationBell({ username }: { username?: string } = {}) {
        * somebody who has just read them should not watch a number linger.
        */
       const prefs = readBadgePrefs(username);
-      if (found.some((item) => item.unread)) {
+      // Use the authoritative uncapped unread count so older unread notifications beyond the 50-item feed cap are still cleared (#96).
+      if (unreadBellTotal > 0 || found.some((item) => item.unread)) {
+        setUnreadBellTotal(0);
         if (!prefs.anyMessage) setWaiting(0);
         await readNotifications();
       }

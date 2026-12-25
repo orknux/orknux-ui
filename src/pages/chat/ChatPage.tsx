@@ -388,7 +388,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [searchInMessages, setSearchInMessages] = useState(false);
   const [sidebarView, setSidebarView] = useState<'chats' | 'notifications'>('chats');
   const [chatNotifications, setChatNotifications] = useState<AppNotification[] | null>(null);
-  const [notifCounts, setNotifCounts] = useState<NotificationCounts>({ total: 0, chatMentions: 0, issuesAndTasks: 0 });
+  const [notifCounts, setNotifCounts] = useState<NotificationCounts>({ total: 0, chatMentions: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
   const [badgePrefs, setBadgePrefs] = useState<NotificationBadgePrefs>(() => readBadgePrefs(session.username));
   /** All of them or only the unread, as this browser last chose. */
   const [unreadOnly, setUnreadOnly] = useState(rememberedUnreadOnly);
@@ -421,7 +421,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
           if (!cancelled) setNotifCounts(counts);
         })
         .catch(() => {
-          if (!cancelled) setNotifCounts({ total: 0, chatMentions: 0, issuesAndTasks: 0 });
+          if (!cancelled) setNotifCounts({ total: 0, chatMentions: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
         });
     };
     loadCounts();
@@ -451,10 +451,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     return () => { cancelled = true; };
   }, [sidebarView]);
 
-  const channelUnreadTotal =
-    (groupChats ?? []).reduce((sum, chat) => sum + (chat.unreadCount || 0), 0) +
-    directChats.reduce((sum, chat) => sum + (chat.unreadCount || 0), 0);
-  const chatTabUnread = countBadgeNotifications(notifCounts, badgePrefs, channelUnreadTotal);
+  const chatTabUnread = countBadgeNotifications(notifCounts, badgePrefs);
   /** The recorder while something is being said, and null the rest of the time. */
   const recorder = useRef<MediaRecorder | null>(null);
   const [recording, setRecording] = useState(false);

@@ -211,6 +211,39 @@ try {
     (await page.locator('[data-testid="chat-sidebar-notifications-count"]').count()) === 0 &&
     (await page.locator('[data-testid="notification-bell-count"]').count()) === 0;
   record(bothClearedForIssue, 'disabling Issues & tasks hides both the Notifications tab badge and the top-bar bell');
+
+  // Re-enable Issues & tasks and simulate the 50-item feed cap (myNotifications returns only read items while
+  // myNotificationCounts.total > 0) -> opening the bell still calls readMyNotifications and clears BOTH badges (#96).
+  await page.goto(`${BASE}/preferences`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="notification-badge-prefs"]', { state: 'visible', timeout: 20_000 });
+  await page.locator('[data-testid="badge-pref-issues-tasks"]').click();
+  await page.getByTestId('save-bar').getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForTimeout(500);
+
+  await page.route('**/graphql', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (body.includes('myNotifications(')) {
+      const answered = await route.fetch();
+      const parsed = JSON.parse(await answered.text());
+      if (Array.isArray(parsed?.data?.myNotifications)) {
+        parsed.data.myNotifications = parsed.data.myNotifications.map((item) => ({ ...item, unread: false }));
+      }
+      return route.fulfill({ response: answered, body: JSON.stringify(parsed) }).catch(() => undefined);
+    }
+    return route.continue().catch(() => undefined);
+  });
+
+  await page.goto(`${BASE}/chat`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="notification-bell-count"]', { state: 'visible', timeout: 15_000 });
+  await page.locator('button[aria-label^="Notifications"]').click();
+  const clearedBeyondCap = await until(
+    async () =>
+      (await page.locator('[data-testid="notification-bell-count"]').count()) === 0 &&
+      (await page.locator('[data-testid="chat-sidebar-notifications-count"]').count()) === 0,
+    10_000,
+  );
+  record(clearedBeyondCap, 'opening the bell clears older unread notifications even when myNotifications(50) holds only read items');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 } catch (cause) {
   record(false, `check failed: ${cause?.message ?? cause}`);
 } finally {

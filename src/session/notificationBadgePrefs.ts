@@ -60,23 +60,18 @@ export function isChatNotification(note: Pick<Notification, 'link' | 'kind'>): b
  * Computes the unified unread badge count used by BOTH the top-bar NotificationBell
  * and the Chat/Channels Notifications tab (#96).
  *
- * When `anyMessage` is enabled, `channelUnreadTotal` already includes any unread
- * mention messages, so we take `Math.max(channelUnreadTotal, counts.chatMentions)`
- * instead of summing them (preventing double-counting).
+ * Uses the server's authoritative cross-workspace distinct union `chatMessagesOrMentions`
+ * when `anyMessage` is enabled so mentions are neither double-counted nor undercounted.
  */
 export function countBadgeNotifications(
   counts: NotificationCounts,
   prefs: NotificationBadgePrefs,
-  channelUnreadTotal: number,
 ): number {
-  const safeChannelUnread = Math.max(0, channelUnreadTotal);
-  const safeMentions = Math.max(0, counts.chatMentions);
-  const safeIssues = Math.max(0, counts.issuesAndTasks);
   const chatPart = prefs.anyMessage
-    ? Math.max(safeChannelUnread, safeMentions)
+    ? Math.max(0, counts.chatMessagesOrMentions)
     : prefs.mentions
-      ? safeMentions
+      ? Math.max(0, counts.chatMentions)
       : 0;
-  const issuesPart = prefs.issuesAndTasks ? safeIssues : 0;
+  const issuesPart = prefs.issuesAndTasks ? Math.max(0, counts.issuesAndTasks) : 0;
   return chatPart + issuesPart;
 }
