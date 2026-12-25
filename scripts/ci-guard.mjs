@@ -64,6 +64,7 @@ export const STANDALONE_CHECKS = [
   'share-popover-check',
   'thread-composer-expand-check',
   'ci-guard-check',
+  'suite-plan-check',
 ];
 
 /**
