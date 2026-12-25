@@ -343,6 +343,63 @@ try {
     return text.includes(delayedMsg) && snapMarkReadAfterRetry > 0;
   }, 10_000);
   record(delayedRecovered, 'channel with delayed initial snapshot catches up on retry and marks read only after delivery');
+
+  // 10. Regression (#1901): subscribe-before-snapshot ensures a message sent AFTER the
+  //     catch-up snapshot is computed on the server (while its response is held in flight)
+  //     is still delivered live without another focus change.
+  const gapTab = await context.newPage();
+  extraPages.push(gapTab);
+  await gapTab.addInitScript(() => {
+    let state = 'hidden';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' });
+    window.__setVisibility = (next) => {
+      state = next;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  let gapInitialDone = false;
+  let gapCatchupHeld = false;
+  let releaseGapCatchup = () => undefined;
+  const gapCatchupGate = new Promise((resolve) => {
+    releaseGapCatchup = resolve;
+  });
+  await gapTab.route('**/graphql', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (gapInitialDone && !gapCatchupHeld && body.includes('groupChatMessages')) {
+      gapCatchupHeld = true;
+      // Fetch the snapshot from the server now, hold the completed response, and let the test
+      // send another message before releasing the stale snapshot response to the page.
+      const response = await route.fetch();
+      await gapCatchupGate;
+      await route.fulfill({ response });
+      return;
+    }
+    await route.continue();
+  });
+  await gapTab.goto(`${BASE}/chat/group/${channelIds[5]}`, { waitUntil: 'domcontentloaded', timeout: 10_000 });
+  await gapTab.locator('[data-testid="group-chat-title"]').waitFor({ state: 'visible', timeout: 10_000 });
+  gapInitialDone = true;
+  const beforeFocusMsg = `before-focus-${stamp}`;
+  await graphql(
+    'mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }',
+    { id: channelIds[5], text: beforeFocusMsg },
+  );
+  await gapTab.evaluate(() => window.__setVisibility('visible'));
+  const gapHeld = await until(() => gapCatchupHeld, 8_000);
+  // Wait briefly so route.fetch() has completed on the server before sending the gap message.
+  await gapTab.waitForTimeout(250);
+  const inGapMsg = `during-held-snapshot-${stamp}`;
+  await graphql(
+    'mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }',
+    { id: channelIds[5], text: inGapMsg },
+  );
+  releaseGapCatchup();
+  const bothDelivered = await until(async () => {
+    const text = (await gapTab.locator('main').textContent()) ?? '';
+    return text.includes(beforeFocusMsg) && text.includes(inGapMsg);
+  }, 10_000);
+  record(gapHeld && bothDelivered, 'message sent while catch-up snapshot response is held is delivered without another focus change');
 } finally {
   for (const p of extraPages) {
     await p.close().catch(() => undefined);

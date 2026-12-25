@@ -1048,39 +1048,75 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     const follow = async () => {
       while (!stop.signal.aborted) {
         let gone = false;
+        let catchupFailed = false;
+        const attempt = new AbortController();
+        const abortAttempt = () => attempt.abort();
+        stop.signal.addEventListener('abort', abortAttempt, { once: true });
         try {
-          if (!first) {
-            pendingCatchupRef.current = true;
-            // What was said while this page was not listening.
-            const [said, notices] = await Promise.all([fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)]);
-            if (stop.signal.aborted) return;
-            setMessages(said);
-            setHappened(inOrder(notices));
-            pendingCatchupRef.current = false;
-            if (document.visibilityState === 'visible') {
-              void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
-            }
-            void fetchGroupChatReads(groupId).then((held) => setReads((early) => early.reduce(withRead, held))).catch(() => undefined);
-            void loadGroup().catch(() => undefined);
-          }
+          const needsCatchup = !first;
           first = false;
+          let catchupStarted = false;
+          const liveDuringCatchup: GroupChatMessage[] = [];
+          const editedDuringCatchup: GroupChatMessage[] = [];
+          const deletedDuringCatchup: GroupChatMessage[] = [];
+          if (needsCatchup) pendingCatchupRef.current = true;
+
+          const startCatchup = () => {
+            if (!needsCatchup || catchupStarted) return;
+            catchupStarted = true;
+            void Promise.all([fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
+              .then(([said, notices]) => {
+                if (attempt.signal.aborted || stop.signal.aborted) return;
+                // Merge any live events that arrived after subscription was established
+                // while this snapshot was in flight so no message can fall in the gap (#89).
+                let merged: GroupChatMessage[] | null = liveDuringCatchup.reduce(withMessage, said);
+                merged = editedDuringCatchup.reduce(applyEditedMessage, merged);
+                merged = deletedDuringCatchup.reduce(applyDeletedMessage, merged);
+                setMessages(merged ?? said);
+                setHappened((early) =>
+                  inOrder([...notices, ...early.filter((one) => !notices.some((had) => had.id === one.id))]),
+                );
+                pendingCatchupRef.current = false;
+                if (document.visibilityState === 'visible') {
+                  void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+                }
+                void fetchGroupChatReads(groupId).then((held) => setReads((early) => early.reduce(withRead, held))).catch(() => undefined);
+                void loadGroup().catch(() => undefined);
+              })
+              .catch(() => {
+                // Keep pendingCatchupRef true and abort this attempt so the loop retries with backoff.
+                catchupFailed = true;
+                attempt.abort();
+              });
+          };
+
           await followGroupChat(
             groupId,
             {
-              onState: (now) => setWorking(now),
+              onState: (now) => {
+                setWorking(now);
+                // The server emits `state` right after registering this subscription; start catch-up now
+                // so every message sent after the snapshot is guaranteed to arrive on this stream (#89).
+                startCatchup();
+              },
               onMessage: (message) => {
+                if (pendingCatchupRef.current) liveDuringCatchup.push(message);
                 setMessages((held) => withMessage(held, message));
-                if (document.visibilityState === 'visible') void markGroupChatRead(groupId).catch(() => undefined);
+                if (document.visibilityState === 'visible' && !pendingCatchupRef.current) {
+                  void markGroupChatRead(groupId).catch(() => undefined);
+                }
                 // A person writing fills the agents' allowance again: what was held back is not any more.
                 if (message.username !== null) setHeld([]);
                 onChangedRef.current();
               },
               onMessageEdited: (updated) => {
+                if (pendingCatchupRef.current) editedDuringCatchup.push(updated);
                 setMessages((held) => applyEditedMessage(held, updated));
                 setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
                 setThreadReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
               },
               onMessageDeleted: (removed) => {
+                if (pendingCatchupRef.current) deletedDuringCatchup.push(removed);
                 setMessages((held) => applyDeletedMessage(held, removed));
                 setReplyingTo((held) => (held?.index === removed.index ? null : held));
                 setThreadReplyingTo((held) => (held?.index === removed.index ? null : held));
@@ -1135,16 +1171,23 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 onGoneRef.current();
               },
             },
-            stop.signal,
+            attempt.signal,
           );
-          failures = 0;
+          failures = catchupFailed ? failures + 1 : 0;
         } catch (cause) {
-          if (givenUp(cause) || stop.signal.aborted) return;
-          if (cause instanceof FollowRefused) {
+          if (stop.signal.aborted) return;
+          if (catchupFailed) {
+            failures += 1;
+          } else if (givenUp(cause)) {
+            return;
+          } else if (cause instanceof FollowRefused) {
             setError(cause.message);
             return;
+          } else {
+            failures += 1;
           }
-          failures += 1;
+        } finally {
+          stop.signal.removeEventListener('abort', abortAttempt);
         }
         if (gone) return;
         // Stream disconnected: suppress visibility read receipts until the next catch-up fetch succeeds (#89).
