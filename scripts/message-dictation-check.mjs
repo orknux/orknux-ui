@@ -185,6 +185,51 @@ try {
   record((await open_()) === 0 && (await words(box)) === '', `and closes the microphone, with nothing written afterwards ("${await words(box)}")`);
   record(uploads.length > 3 && uploads.every((one) => one !== null), `every recording goes up as WAV (${uploads.length})`);
 
+  /* ------------------------------------------------ long message auto-scroll (#146) */
+  const tall = Array.from({ length: 24 }, (_, i) => `Line ${i + 1}: long dictated paragraph`).join('\n');
+  const scrollOf = (sel) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      return el ? { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight } : null;
+    }, sel);
+  await page.fill(box, tall);
+  await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (el) el.scrollTop = el.scrollHeight;
+  }, box);
+  await listen('group-chat-dictate');
+  await say(300);
+  const grewTall = await until(async () => (await words(box)).includes('we ship'));
+  await page.waitForTimeout(150);
+  const afterFollow = await scrollOf(box);
+  record(
+    grewTall &&
+      afterFollow !== null &&
+      afterFollow.scrollHeight > afterFollow.clientHeight &&
+      afterFollow.scrollTop > 0 &&
+      afterFollow.scrollHeight - afterFollow.clientHeight - afterFollow.scrollTop <= 4,
+    `in an overflowing channel box, live dictation scrolls to keep new words visible (${JSON.stringify(afterFollow)})`,
+  );
+  // Scrolling up manually while dictating preserves the user's scroll position.
+  await say(0);
+  await page.waitForTimeout(1_300);
+  await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (el) el.scrollTop = 0;
+  }, box);
+  await say(600);
+  const grewWhileUp = await until(async () => (await words(box)).includes('and then'));
+  await page.waitForTimeout(150);
+  const afterUp = await scrollOf(box);
+  record(
+    grewWhileUp && afterUp !== null && afterUp.scrollTop === 0,
+    `when scrolled up to read earlier text, live dictation preserves scrollTop (${JSON.stringify(afterUp)})`,
+  );
+  await say(0);
+  await button('group-chat-dictate').click();
+  await until(async () => (await button('group-chat-dictate').isEnabled()));
+  await page.fill(box, '');
+
   /* ------------------------------------------------ its thread */
   await page.locator(`[data-testid="group-chat-message"][data-index="${root}"]`).hover();
   await page.locator(`[data-testid="group-chat-message"][data-index="${root}"]`).getByRole('button', { name: 'Reply in thread' }).first().click();
@@ -198,6 +243,30 @@ try {
   await until(async () => (await words(inThread)) === SENTENCES[600] && (await button('group-chat-thread-dictate').isEnabled()));
   record((await words(inThread)) === SENTENCES[600] && (await words(box)) === '', `whole after the second press, and not in the channel's ("${await words(inThread)}")`);
   record(await until(() => page.evaluate((at) => document.activeElement === document.querySelector(at), inThread), 2_000), 'the caret is in the box, to mend a word or press Enter');
+
+  /* Overflowing thread composer also auto-scrolls during live dictation (#146). */
+  await page.fill(inThread, tall);
+  await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (el) el.scrollTop = el.scrollHeight;
+  }, inThread);
+  await listen('group-chat-thread-dictate');
+  await say(1200);
+  const threadGrewTall = await until(async () => (await words(inThread)).includes('thank'));
+  await page.waitForTimeout(150);
+  const threadScroll = await scrollOf(inThread);
+  record(
+    threadGrewTall &&
+      threadScroll !== null &&
+      threadScroll.scrollHeight > threadScroll.clientHeight &&
+      threadScroll.scrollTop > 0 &&
+      threadScroll.scrollHeight - threadScroll.clientHeight - threadScroll.scrollTop <= 4,
+    `in an overflowing thread box, live dictation scrolls to keep new words visible (${JSON.stringify(threadScroll)})`,
+  );
+  await say(0);
+  await button('group-chat-thread-dictate').click();
+  await until(async () => (await button('group-chat-thread-dictate').isEnabled()));
+  await page.fill(inThread, '');
   for (const [width, height] of [[1280, 800], [1600, 900], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(300);
