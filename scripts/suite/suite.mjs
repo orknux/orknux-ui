@@ -4585,6 +4585,12 @@ export const TESTS = [
     /* Makes one chat and two channels, deleted in finally. The microphone and the transcription are stand-ins in the page: no model. */
   },
   {
+    name: 'table-narrow-window-check',
+    what: "every table whose columns do not fit scrolls sideways inside its own card at any window width (issue #144): on each table page from a phone's width to a wide window no column is cut off, a name keeps room to be pressed, no cell runs past its row and the page itself does not scroll sideways; and at 1000 pixels a box's name and its Edit both open the box",
+    needs: ['workspace'],
+    /* Reads only. No model. */
+  },
+  {
     name: 'group-chat-thread-quote-check',
     what: "quoting a message in a thread panel (issue #102): Quote on the root and on a live reply - a deleted message has none - shows the quoted message above the thread's box with the channel's own quote bar untouched, Escape puts the quote away first and the thread second, the cross puts it away without closing anything, the sent reply carries the card in the panel and keeps it over a reload, and clicking the card scrolls the quoted reply into view and flashes it",
     needs: ['workspace'],
