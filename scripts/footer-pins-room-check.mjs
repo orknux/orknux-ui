@@ -7,6 +7,12 @@
  *
  * The desktop app is stood in for by its bridge, which is only asked for its version here.
  * The account's pins are taken off first and put back at the end, in their order.
+ *
+ * Cleanup (issue #110) unpins only the pins this run created: the list was read once at the
+ * top and the finally unpinned every current pin, so a pin somebody else added while the
+ * check ran — a person using the product, or another worker's check — was erased. Each pin
+ * made here has its id kept, and only those ids go; the pre-existing ones go back as pins,
+ * and a concurrent one is left exactly where it was.
  */
 import { BASE, open, record, finish, shot } from './suite/harness.mjs';
 
@@ -17,6 +23,11 @@ await page.addInitScript(() => {
 
 // Read first, and not guessed: a failed read taken for "no pins" would have the cleanup unpin them all and put none back.
 const kept = (await graphql('{ pagePins { id address title } }')).pagePins;
+
+/** The ids of the pins this run created, and only these are unpinned at the end. */
+const mine = [];
+/** A pin made during the run by "somebody else": the cleanup must leave it where it is. */
+let concurrent = null;
 
 /** Every drawn box in the pinned row and in the attribution, and whether any of them cross. */
 const measure = () =>
@@ -48,7 +59,8 @@ const measure = () =>
 try {
   for (const pin of kept) await graphql('mutation ($id: ID!) { unpinPage(id: $id) { id } }', { id: pin.id });
   for (let n = 1; n <= 4; n += 1) {
-    await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id } }', { a: `/admin/workspaces?room-check=${n}`, t: `Room check pinned page ${n}` });
+    const made = await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id } }', { a: `/admin/workspaces?room-check=${n}`, t: `Room check pinned page ${n}` });
+    mine.push(made.pinPage.id);
   }
   for (const width of [1411, 1280, 1100, 1600]) {
     await page.setViewportSize({ width, height: 900 });
@@ -61,9 +73,25 @@ try {
     record(seen !== null && seen.label === 'Pinned' && (seen.more !== null || seen.chips === 4), `at ${width} px the row still says "Pinned" and holds the rest in "+N" (${JSON.stringify(seen)})`);
     record(seen !== null && !seen.crossing && seen.pinsRight <= seen.wordsLeft, `at ${width} px nothing in the pinned row is drawn over the attribution (${seen?.pinsRight} <= ${seen?.wordsLeft})`);
   }
+  /* ---- a pin that arrives during the run, for the cleanup below to leave alone (issue #110) ---- */
+  // Made after the top-of-run read, through the same GraphQL a person or another check would
+  // use, so it stands for a pin the check never created and must not erase.
+  concurrent = (await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id } }', { a: `/admin/workspaces?room-check-concurrent=${Date.now()}`, t: 'Room check concurrent pin' })).pinPage.id;
+  record(mine.length === 4 && concurrent !== null && !mine.includes(concurrent), `a pin made during the run is on the account and is not one of this check's (${mine.length} made, concurrent ${concurrent})`);
 } finally {
-  for (const pin of (await graphql('{ pagePins { id } }')).pagePins) await graphql('mutation ($id: ID!) { unpinPage(id: $id) { id } }', { id: pin.id });
+  // Only this run's own pins come off: the list was read once at the top, and unpinning every
+  // current pin took other people's and other checks' pins down with it (issue #110).
+  for (const id of mine) await graphql('mutation ($id: ID!) { unpinPage(id: $id) { id } }', { id }).catch(() => undefined);
   for (const pin of kept) await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id } }', { a: pin.address, t: pin.title });
+}
+
+/* After the cleanup, and only there, the concurrent pin can be judged: it must still be on the
+ * account, then it is taken off again in its own finally, so a failure above it cannot leave it behind. */
+try {
+  const stillThere = concurrent !== null && (await graphql('{ pagePins { id } }')).pagePins.some((pin) => pin.id === concurrent);
+  record(stillThere, `the check's cleanup left the concurrent pin on the account (${concurrent ?? 'never made'})`);
+} finally {
+  if (concurrent !== null) await graphql('mutation ($id: ID!) { unpinPage(id: $id) { id } }', { id: concurrent }).catch(() => undefined);
 }
 
 await finish(browser);
