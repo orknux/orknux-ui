@@ -293,10 +293,10 @@ export function writeProgressAtomic(filePath, state) {
  * Whatever the caller's order was within each bucket stays.
  */
 export function applyProgressOrdering(tests, progress, options = {}) {
-  const { unseenFirst = false, skipPassed = false, progressKey } = options;
+  const { unseenFirst = false, skipPassed = false, progressKey = '' } = options;
   const passed = new Set(progress?.passed ?? []);
   let out = Array.isArray(tests) ? [...tests] : [];
-  if (skipPassed && progressKey === (progress?.key ?? '')) {
+  if (skipPassed && progressKey !== '' && progressKey === (progress?.key ?? '')) {
     out = out.filter((test) => !passed.has(test.name));
   }
   if (unseenFirst) {

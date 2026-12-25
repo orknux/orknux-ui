@@ -254,30 +254,52 @@ const progressFile =
       ? null
       : resolve(progressSpec);
 
+const optionalFlag = (name) => {
+  const at = argv.indexOf(name);
+  if (at === -1) return null;
+  const next = argv[at + 1];
+  return next === undefined || next.startsWith('-') ? '' : next;
+};
+
 let progressState = { key: progressKey, passed: [], failed: [], updatedAt: null };
+let previousProgress = { key: '', passed: [], failed: [], updatedAt: null };
 if (progressFile !== null) {
-  const onDisk = readProgress(progressFile);
-  if (onDisk.key === progressKey) progressState = onDisk;
+  previousProgress = readProgress(progressFile);
+  if (progressKey !== '' && previousProgress.key === progressKey) progressState = previousProgress;
 }
 
 /*
  * The ordering flags take an optional path - a book to consult that this run
  * does not write to, which is how a lane reruns against the book a whole-suite
- * run kept. A bare `--skip-passed` / `--unseen-first` uses this run's own book.
+ * run kept. A bare `--skip-passed` / `--unseen-first` uses this run's own book
+ * (and `--unseen-first` consults the previous book even when the commit key
+ * changed, so a new push starts with checks the cancelled push never reached).
  */
-const skipPassedSpec = flag('--skip-passed');
-const unseenFirstSpec = flag('--unseen-first');
-const orderingProgress =
+const skipPassedSpec = optionalFlag('--skip-passed');
+const unseenFirstSpec = optionalFlag('--unseen-first');
+const beforeSkip = chosen.length;
+const skipBook =
   skipPassedSpec !== null && skipPassedSpec !== ''
     ? readProgress(skipPassedSpec)
-    : unseenFirstSpec !== null && unseenFirstSpec !== ''
-      ? readProgress(unseenFirstSpec)
-      : progressState;
-chosen = applyProgressOrdering(chosen, orderingProgress, {
-  unseenFirst: unseenFirstSpec !== null,
-  skipPassed: skipPassedSpec !== null,
-  progressKey,
-});
+    : progressState;
+const unseenBook =
+  unseenFirstSpec !== null && unseenFirstSpec !== ''
+    ? readProgress(unseenFirstSpec)
+    : previousProgress;
+if (skipPassedSpec !== null) {
+  chosen = applyProgressOrdering(chosen, skipBook, {
+    skipPassed: true,
+    unseenFirst: false,
+    progressKey,
+  });
+}
+if (unseenFirstSpec !== null) {
+  chosen = applyProgressOrdering(chosen, unseenBook, {
+    skipPassed: false,
+    unseenFirst: true,
+    progressKey,
+  });
+}
 
 if (argv.includes('--list')) {
   for (const test of chosen) {
@@ -288,6 +310,10 @@ if (argv.includes('--list')) {
 }
 
 if (chosen.length === 0) {
+  if (skipPassedSpec !== null && beforeSkip > 0) {
+    console.log('All checks already passed for this key; nothing left to run.');
+    process.exit(0);
+  }
   console.error('Nothing to run.');
   process.exit(2);
 }

@@ -408,6 +408,46 @@ console.log('\n# run.mjs --list under --shard');
     ),
     'union == whole, checked twice, two ways',
   );
+
+  /* Bare --skip-passed / --unseen-first flags before another flag, cross-commit --unseen-first, and all-passed exit 0. */
+  const book = join(scratch, 'cli-progress.json');
+  const firstTwo = names(whole).slice(0, 2);
+  writeProgressAtomic(book, { key: 'sha-old', passed: firstTwo, failed: [] });
+
+  const bareUnseen = list(['--progress', book, '--progress-key', 'sha-new', '--unseen-first', '--in-order']);
+  const bareUnseenNames = names(bareUnseen);
+  check(
+    bareUnseenNames.length === whole.length &&
+      !firstTwo.includes(bareUnseenNames[0]) &&
+      firstTwo.every((n) => bareUnseenNames.slice(-2).includes(n)),
+    'bare --unseen-first before another flag consults the previous key book and moves passed checks to the end',
+  );
+
+  const bareSkipSame = list(['--progress', book, '--progress-key', 'sha-old', '--skip-passed', '--unseen-first', '--in-order']);
+  check(
+    bareSkipSame.length === whole.length - 2 && !names(bareSkipSame).some((n) => firstTwo.includes(n)),
+    'bare --skip-passed --unseen-first does not swallow the next flag and skips passed checks for the matching key',
+  );
+
+  const emptyKeyNoSkip = applyProgressOrdering(
+    [{ name: 'a' }, { name: 'b' }],
+    { key: '', passed: ['a'], failed: [] },
+    { skipPassed: true, progressKey: '' },
+  );
+  check(
+    emptyKeyNoSkip.length === 2,
+    'applyProgressOrdering: empty progressKey never skips checks',
+  );
+
+  const allDone = spawnSync(
+    process.execPath,
+    ['scripts/suite/run.mjs', '--only', firstTwo.join(','), '--progress', book, '--progress-key', 'sha-old', '--skip-passed'],
+    { cwd: ROOT, encoding: 'utf8' },
+  );
+  check(
+    allDone.status === 0 && allDone.stdout.includes('nothing left to run'),
+    'run.mjs exits 0 when --skip-passed skips every selected check',
+  );
 }
 
 console.log(`\n${run - failed} of ${run} checks passed.${failed === 0 ? '' : ` FAILED: ${failed}.`}`);
