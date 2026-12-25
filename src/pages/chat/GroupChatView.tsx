@@ -1046,10 +1046,12 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               onMessageEdited: (updated) => {
                 setMessages((held) => applyEditedMessage(held, updated));
                 setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
+                setThreadReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
               },
               onMessageDeleted: (removed) => {
                 setMessages((held) => applyDeletedMessage(held, removed));
                 setReplyingTo((held) => (held?.index === removed.index ? null : held));
+                setThreadReplyingTo((held) => (held?.index === removed.index ? null : held));
                 setEditing((held) => (held?.index === removed.index ? null : held));
               },
               onHeld: (one) => setHeld((now) => [...now.filter((other) => other.agentId !== one.agentId), one]),
@@ -1305,6 +1307,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     const timer = window.setTimeout(() => jumpTo(Number(wanted)), 50);
     return () => window.clearTimeout(timer);
   }, [ready, groupId, jumpTo, place.search, place.key]);
+
+  // Clear any pending thread quote whenever the open thread changes or closes (including via jumpTo).
+  useEffect(() => {
+    setThreadReplyingTo(null);
+  }, [thread]);
 
   /** Opens the thread of the message at [index] beside the channel, with the caret in its box. */
   function openThread(index: number) {

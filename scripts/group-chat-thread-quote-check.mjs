@@ -29,13 +29,6 @@ const stamp = Date.now();
 
 const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 900 } });
 
-async function sweep() {
-  const found = await graphql('query ($w: ID!) { groupChats(workspaceId: $w) { id title } }', { w: WORKSPACE });
-  for (const old of found.groupChats.filter((one) => one.title.startsWith(PREFIX))) {
-    await graphql('mutation ($id: ID!) { deleteGroupChat(id: $id) }', { id: old.id }).catch(() => undefined);
-  }
-}
-
 async function until(what, ms) {
   const stop = Date.now() + ms;
   while (Date.now() < stop) {
@@ -55,7 +48,6 @@ const say = (text, parentIndex = null) =>
 
 let chatId = null;
 try {
-  await sweep();
   chatId = (
     await graphql('mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }', {
       input: { workspaceId: WORKSPACE, title: `${PREFIX} ${stamp}`, people: [USER] },
@@ -219,11 +211,46 @@ try {
   record((await quotedBox())?.flash === 'true', 'and flashes it');
   record(await until(async () => (await quotedBox())?.flash === null, 5000), 'the flash lets go again');
   await page.screenshot({ path: shot('group-chat-thread-quote-jump.png') });
+
+  // Deleting a quoted message clears the thread quote bar immediately (#102).
+  const quotedThenDeleted = (await say('reply about to be deleted while quoted', root)).sendGroupChatMessage.index;
+  const quotedThenDeletedRow = panel.locator(`[data-testid="group-chat-thread-message"][data-index="${quotedThenDeleted}"]`);
+  await quotedThenDeletedRow.waitFor({ state: 'visible', timeout: 10_000 });
+  await quotedThenDeletedRow.scrollIntoViewIfNeeded();
+  await quotedThenDeletedRow.hover();
+  await quotedThenDeletedRow.locator('[data-testid="group-chat-thread-quote"]').click();
+  record(await until(async () => (await panel.locator('[data-testid="group-chat-thread-replying"]').count()) === 1, 5000), 'quoting a reply before deletion shows the thread quote bar');
+  await graphql('mutation ($id: ID!, $idx: Int!) { deleteGroupChatMessage(id: $id, index: $idx) { index } }', { id: chatId, idx: quotedThenDeleted });
+  record(await until(async () => (await panel.locator('[data-testid="group-chat-thread-replying"]').count()) === 0, 5000), 'deleting the quoted message clears the thread quote bar');
+
+  // Switching threads in-place through a message jump (jumpTo -> setThread) clears any pending quote (#102).
+  const root2 = (await say('second thread root for jump check')).sendGroupChatMessage.index;
+  const reply2 = (await say('reply inside second thread', root2)).sendGroupChatMessage.index;
+  const crossJumpIndex = (
+    await graphql(
+      'mutation ($id: ID!, $t: String!, $r: Int, $p: Int) { sendGroupChatMessage(id: $id, text: $t, replyTo: $r, parentIndex: $p) { index } }',
+      { id: chatId, t: 'cross-thread quote to trigger in-place jumpTo', r: reply2, p: root },
+    )
+  ).sendGroupChatMessage.index;
+  const crossRow = panel.locator(`[data-testid="group-chat-thread-message"][data-index="${crossJumpIndex}"]`);
+  await crossRow.waitFor({ state: 'visible', timeout: 10_000 });
+  const stillLiveRow = panel.locator(`[data-testid="group-chat-thread-message"][data-index="${quotedReply}"]`);
+  await stillLiveRow.scrollIntoViewIfNeeded();
+  await stillLiveRow.hover();
+  await stillLiveRow.locator('[data-testid="group-chat-thread-quote"]').click();
+  record(await until(async () => (await panel.locator('[data-testid="group-chat-thread-replying"]').count()) === 1, 5000), 'thread quote bar is active before in-place jump to another thread');
+  await crossRow.scrollIntoViewIfNeeded();
+  await crossRow.locator('[data-testid="group-chat-quote-open"]').click();
+  const jumpedToThread2 = await until(
+    async () => (await panel.locator(`[data-testid="group-chat-thread-message"][data-index="${reply2}"]`).count()) === 1,
+    10_000,
+  );
+  record(jumpedToThread2, 'in-place message jump switches the panel to the other thread');
+  record((await panel.locator('[data-testid="group-chat-thread-replying"]').count()) === 0, 'switching threads through an in-place message jump leaves the new thread composer unquoted');
 } catch (cause) {
   // finish() ends the process from the finally below, so a throw would otherwise go unsaid and count as a pass.
   record(false, `the check stopped: ${cause?.message ?? cause}`);
 } finally {
   if (chatId !== null) await graphql('mutation ($id: ID!) { deleteGroupChat(id: $id) }', { id: chatId }).catch(() => undefined);
-  await sweep().catch(() => undefined);
   await finish(browser);
 }
