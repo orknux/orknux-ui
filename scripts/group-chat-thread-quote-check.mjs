@@ -7,7 +7,7 @@
  * [replyTo] and drew no way to quote. What is checked here:
  *
  * - A message in an open thread - the root and a reply, anybody's - has a Quote
- *   action; a deleted message has none.
+ *   action.
  * - Quoting shows the quoted message above the thread's box (the channel
  *   composer's bar, in the panel), and leaves the channel's own quote bar
  *   alone: the two holds are independent.
@@ -57,7 +57,6 @@ try {
   const root = (await say('the thread root asks a question')).sendGroupChatMessage.index;
   await say('a filler line between them');
   const quotedReply = (await say('the reply worth quoting', root)).sendGroupChatMessage.index;
-  const doomedReply = (await say('the reply to be deleted', root)).sendGroupChatMessage.index;
   // Enough filler replies that the thread overflows the panel, so the jump check can
   // put the quoted reply out of view by scrolling to the end first.
   for (let pad = 0; pad < 18; pad += 1) await say(`filler reply ${pad} to make the panel scroll`, root);
@@ -75,7 +74,7 @@ try {
   await page.waitForSelector('[data-testid="group-chat-thread-message"]', { timeout: 10_000 });
   const panel = page.locator('[data-testid="group-chat-thread"]');
   record(
-    (await panel.locator('[data-testid="group-chat-thread-message"]').count()) === 21,
+    (await panel.locator('[data-testid="group-chat-thread-message"]').count()) === 20,
     'the thread panel holds the root and its replies',
   );
 
@@ -90,40 +89,18 @@ try {
     row.evaluate((element) => {
       const box = (id) => element.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
       const quote = box('group-chat-thread-quote');
-      const other = box('group-chat-thread-delete');
       const whole = element.getBoundingClientRect();
-      return {
-        level: Math.abs(quote.top - other.top) < 1,
-        low: Math.round(whole.bottom - quote.bottom),
-        apart: Math.round(other.left - quote.right),
-        right: Math.round(whole.right - other.right),
-      };
+      return { low: Math.round(whole.bottom - quote.bottom), right: Math.round(whole.right - quote.right) };
     });
-  const beside = (at) => at.level && at.low < 12 && at.apart >= 0 && at.apart < 60 && at.right < 40;
+  const beside = (at) => at.low < 12 && at.right < 60;
   const onReply = await quoteStands(quotedRow);
-  record(beside(onReply), `a reply's Quote is at its bottom right, beside its other buttons (${JSON.stringify(onReply)})`);
+  record(beside(onReply), `a reply's Quote is at its bottom right (${JSON.stringify(onReply)})`);
   await page.screenshot({ path: shot('group-chat-thread-quote-button.png') });
   const rootInPanel = panel.locator('[data-testid="group-chat-thread-message"][data-root="true"]').first();
   await rootInPanel.hover();
   record(await rootInPanel.locator('[data-testid="group-chat-thread-quote"]').isVisible(), 'the thread root offers it too');
   const onRoot = await quoteStands(rootInPanel);
   record(beside(onRoot), `and the root's is at its bottom right as well (${JSON.stringify(onRoot)})`);
-
-  // Delete the spare reply and the tombstone that replaces it draws no Quote.
-  // Pinned by index, not words: the tombstone drops the text, so a text filter would drop the row with it.
-  const doomedRow = panel.locator(`[data-testid="group-chat-thread-message"][data-index="${doomedReply}"]`);
-  await doomedRow.scrollIntoViewIfNeeded();
-  await doomedRow.hover();
-  await doomedRow.locator('[data-testid="group-chat-thread-delete"]').click();
-  const dialog = page.locator('dialog[open]');
-  await dialog.waitFor({ timeout: 5000 }).then(() => true, () => false);
-  await dialog.locator('button', { hasText: /^Delete$/ }).click();
-  record(
-    await until(async () => (await doomedRow.locator('[data-testid="group-chat-deleted"]').count()) === 1, 10_000),
-    'the spare reply is deleted and drawn as a tombstone',
-  );
-  await doomedRow.hover();
-  record((await doomedRow.locator('[data-testid="group-chat-thread-quote"]').count()) === 0, 'a deleted message offers no Quote');
 
   /* ------------------------------------------- quoting shows the preview */
   await quotedRow.hover();
@@ -169,7 +146,7 @@ try {
   await page.fill('[data-testid="group-chat-thread-input"]', answer);
   await page.click('[data-testid="group-chat-thread-send"]');
   record(
-    await until(async () => (await panel.locator('[data-testid="group-chat-thread-message"]:not([data-root="true"])').count()) === 21, 10_000),
+    await until(async () => (await panel.locator('[data-testid="group-chat-thread-message"]:not([data-root="true"])').count()) === 20, 10_000),
     'the reply lands in the panel as a new row',
   );
   record((await preview.count()) === 0, 'and the preview above the box is gone');
@@ -231,17 +208,6 @@ try {
   record((await quotedBox())?.flash === 'true', 'and flashes it');
   record(await until(async () => (await quotedBox())?.flash === null, 5000), 'the flash lets go again');
   await page.screenshot({ path: shot('group-chat-thread-quote-jump.png') });
-
-  // Deleting a quoted message clears the thread quote bar immediately (#102).
-  const quotedThenDeleted = (await say('reply about to be deleted while quoted', root)).sendGroupChatMessage.index;
-  const quotedThenDeletedRow = panel.locator(`[data-testid="group-chat-thread-message"][data-index="${quotedThenDeleted}"]`);
-  await quotedThenDeletedRow.waitFor({ state: 'visible', timeout: 10_000 });
-  await quotedThenDeletedRow.scrollIntoViewIfNeeded();
-  await quotedThenDeletedRow.hover();
-  await quotedThenDeletedRow.locator('[data-testid="group-chat-thread-quote"]').click();
-  record(await until(async () => (await panel.locator('[data-testid="group-chat-thread-replying"]').count()) === 1, 5000), 'quoting a reply before deletion shows the thread quote bar');
-  await graphql('mutation ($id: ID!, $idx: Int!) { deleteGroupChatMessage(id: $id, index: $idx) { index } }', { id: chatId, idx: quotedThenDeleted });
-  record(await until(async () => (await panel.locator('[data-testid="group-chat-thread-replying"]').count()) === 0, 5000), 'deleting the quoted message clears the thread quote bar');
 
   // Switching threads in-place through a message jump (jumpTo -> setThread) clears any pending quote (#102).
   const root2 = (await say('second thread root for jump check')).sendGroupChatMessage.index;

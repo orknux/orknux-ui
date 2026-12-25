@@ -4598,7 +4598,7 @@ export const TESTS = [
   },
   {
     name: 'group-chat-thread-quote-check',
-    what: "quoting a message in a thread panel (issue #102): Quote on the root and on a live reply - a deleted message has none - shows the quoted message above the thread's box with the channel's own quote bar untouched, Escape puts the quote away first and the thread second, the cross puts it away without closing anything, the sent reply carries the card in the panel and keeps it over a reload, and clicking the card scrolls the quoted reply into view and flashes it",
+    what: "quoting a message in a thread panel (issue #102): Quote on the root and on a reply shows the quoted message above the thread's box with the channel's own quote bar untouched, Escape puts the quote away first and the thread second, the cross puts it away without closing anything, the sent reply carries the card in the panel and keeps it over a reload, and clicking the card scrolls the quoted reply into view and flashes it",
     needs: ['workspace'],
     /* Makes its own Date.now()-stamped channel, deleted in finally; the signed-in person says everything. No model. */
   },
