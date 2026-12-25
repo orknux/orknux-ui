@@ -190,10 +190,11 @@ export async function runGuards({
 
   let tracked = trackedFiles;
   if (tracked == null) {
-    // `git ls-files` is the one place that knows what is committed, which is
-    // what both the screenshots guard and the conflict guard are asking.
-    tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' })
-      .split('\n')
+    // `git ls-files -z` is NUL-delimited and never quotes non-ASCII or special
+    // characters, so paths like `.shots/żółć.png` or `src/żółć.tsx` cannot
+    // escape either file guard.
+    tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+      .split('\u0000')
       .filter(Boolean);
   }
 

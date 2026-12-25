@@ -171,11 +171,36 @@ record(
   'runGuards: one fixture that breaks all three guards is caught by all three at once',
 );
 
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 const crlfConflict = checkConflicts(['src/Win.tsx'], () => '<<<<<<< HEAD\r\na\r\n=======\r\nb\r\n>>>>>>> main\r\n');
 record(
   crlfConflict.length === 3,
   'conflict guard: catches all three conflict markers in CRLF files',
 );
+
+const gitTmp = mkdtempSync(join(tmpdir(), 'ci-guard-git-'));
+try {
+  execFileSync('git', ['init', '-q'], { cwd: gitTmp });
+  mkdirSync(join(gitTmp, '.shots'), { recursive: true });
+  mkdirSync(join(gitTmp, 'src'), { recursive: true });
+  writeFileSync(join(gitTmp, '.shots/żółć.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]));
+  writeFileSync(join(gitTmp, 'src/żółć.tsx'), '<<<<<<< HEAD\na\n=======\nb\n>>>>>>> main\n', 'utf8');
+  execFileSync('git', ['add', '--', '.shots/żółć.png', 'src/żółć.tsx'], { cwd: gitTmp });
+  const gitRes = await runGuards({ root: gitTmp, tests: [], checkFiles: [] });
+  record(
+    gitRes.shots.length === 1 &&
+      gitRes.shots[0].includes('.shots/żółć.png') &&
+      gitRes.conflicts.length === 3 &&
+      gitRes.conflicts.every((p) => p.includes('src/żółć.tsx')),
+    'git ls-files -z: catches non-ASCII .shots/żółć.png and conflict markers in src/żółć.tsx in a real git repo',
+  );
+} finally {
+  rmSync(gitTmp, { recursive: true, force: true });
+}
 
 // ------------------------------------------------------------------- summary
 
