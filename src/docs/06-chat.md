@@ -334,7 +334,13 @@ identical otherwise.
 Recording is converted to 16 kHz mono WAV in the browser before it is sent,
 because that is what transcription servers actually decode.
 
-The microphone appears only once the workspace has a transcription model.
+What you said is written into the message box and not sent: read it, mend a word,
+then press Send. Speaking again adds to what is there. The same microphone is in
+a channel's message box and in a thread's.
+
+The microphone appears only once the workspace has a transcription model. A
+browser opens it only on an https address or on the computer Orknux runs on; the
+desktop app has no such limit.
 
 ## Talking to it
 
