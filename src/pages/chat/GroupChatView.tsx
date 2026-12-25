@@ -1147,6 +1147,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           failures += 1;
         }
         if (gone) return;
+        // Stream disconnected: suppress visibility read receipts until the next catch-up fetch succeeds (#89).
+        pendingCatchupRef.current = true;
         // Longer each time it fails in a row, so a server that is down is not asked twice a second.
         const wait = Math.min(FOLLOW_AGAIN_MS * 2 ** failures, FOLLOW_MOST_MS);
         await new Promise((resolve) => window.setTimeout(resolve, wait));

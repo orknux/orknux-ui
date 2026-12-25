@@ -193,6 +193,66 @@ try {
     return text.includes(retryText) && markReadAfterDelivery > 0;
   }, 10_000);
   record(recoveredOnRetry, 'channel catches up on retry and marks read only after messages arrive');
+
+  // 8. Regression (#1895): a dropped live stream followed by hide/show during reconnect backoff
+  //    must not prematurely call markGroupChatRead before the reconnect catch-up succeeds.
+  const dropTab = await context.newPage();
+  extraPages.push(dropTab);
+  await dropTab.addInitScript(() => {
+    let state = 'visible';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' });
+    window.__setVisibility = (next) => {
+      state = next;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  let followCount = 0;
+  let droppedFirstFollow = false;
+  let dropCatchupSeen = false;
+  let dropMarkReadDuringBackoff = 0;
+  let dropMarkReadAfterCatchup = 0;
+  await dropTab.route(`**/api/group-chats/${channelIds[3]}/follow`, async (route) => {
+    followCount += 1;
+    if (followCount === 1) {
+      droppedFirstFollow = true;
+      // Immediately terminate the first live stream to trigger reconnect backoff.
+      await route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' });
+      return;
+    }
+    await route.continue();
+  });
+  await dropTab.route('**/graphql', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (droppedFirstFollow && body.includes('markGroupChatRead')) {
+      if (!dropCatchupSeen) dropMarkReadDuringBackoff += 1;
+      else dropMarkReadAfterCatchup += 1;
+    }
+    if (droppedFirstFollow && body.includes('groupChatMessages')) {
+      dropCatchupSeen = true;
+    }
+    await route.continue();
+  });
+  await dropTab.goto(`${BASE}/chat/group/${channelIds[3]}`, { waitUntil: 'domcontentloaded', timeout: 10_000 });
+  await dropTab.locator('[data-testid="group-chat-title"]').waitFor({ state: 'visible', timeout: 10_000 });
+  const followDropped = await until(() => droppedFirstFollow, 5_000);
+  // Hide/show during reconnect backoff before the catch-up fetch runs.
+  await dropTab.evaluate(() => {
+    window.__setVisibility('hidden');
+    window.__setVisibility('visible');
+  });
+  await dropTab.waitForTimeout(200);
+  const backoffMsg = `sent-during-backoff-${stamp}`;
+  await graphql(
+    'mutation ($id: ID!, $text: String!) { sendGroupChatMessage(id: $id, text: $text) { index } }',
+    { id: channelIds[3], text: backoffMsg },
+  );
+  record(followDropped && dropMarkReadDuringBackoff === 0, 'hide/show during disconnect backoff does not prematurely call markGroupChatRead');
+  const recoveredAfterDrop = await until(async () => {
+    const text = (await dropTab.locator('main').textContent()) ?? '';
+    return text.includes(backoffMsg) && dropMarkReadAfterCatchup > 0;
+  }, 10_000);
+  record(recoveredAfterDrop, 'channel catches up after disconnect backoff and marks read only after messages arrive');
 } finally {
   for (const p of extraPages) {
     await p.close().catch(() => undefined);
