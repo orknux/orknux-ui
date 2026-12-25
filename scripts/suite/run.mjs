@@ -10,6 +10,19 @@
  *   docker exec orknux-ui-dev-1 node scripts/suite/run.mjs --any-workspace
  *   docker exec orknux-ui-dev-1 node scripts/suite/run.mjs --jobs 4
  *   docker exec orknux-ui-dev-1 node scripts/suite/run.mjs --once
+ *   docker exec orknux-ui-dev-1 node scripts/suite/run.mjs --shard 2/4
+ *   docker exec orknux-ui-dev-1 node scripts/suite/run.mjs --prioritize-changed origin/main
+ *   docker exec orknux-ui-dev-1 node scripts/suite/run.mjs --progress /tmp/progress.json --skip-passed --unseen-first
+ *
+ * Issue #112 is why the three planning flags are here: one process walking
+ * every check costs up to two hours, a push pays it whether or not the push
+ * could have touched the checks, and a cancelled run pays for what it had
+ * already finished a second time. `--shard` cuts the list into lanes that CI
+ * runs beside each other; `--prioritize-changed` (or `--changed-files`) puts
+ * the checks the diff could have touched at the front; `--progress` writes
+ * what finished after every single check, atomically, so a kill mid-run
+ * leaves a book the rerun reads with `--skip-passed` / `--unseen-first`.
+ * `--list` shows the exact planned lane and order under any of them.
  *
  * Against the shipped image rather than the dev server - the way CI runs it -
  * reach it as localhost and not as host.docker.internal: Chromium trusts the
@@ -67,6 +80,15 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TESTS, inCi } from './suite.mjs';
+import {
+  applyProgressOrdering,
+  changedPathsFromGit,
+  parseShard,
+  partitionShard,
+  prioritizeChanged,
+  readProgress,
+  writeProgressAtomic,
+} from './plan.mjs';
 import { fixtureTrouble } from './fixture-check.mjs';
 import { fixtureEnv } from './fixture.mjs';
 import { workflowKeeper } from './workflow-keeper.mjs';
@@ -141,19 +163,6 @@ if (needs !== null) {
   chosen = chosen.filter((test) => test.needs.some((need) => wanted.has(need)));
 }
 
-if (argv.includes('--list')) {
-  for (const test of chosen) {
-    const held = inCi(test) ? '' : '[not in CI] ';
-    console.log(`${test.name.padEnd(26)} ${test.needs.join(',').padEnd(12)} ${held}${test.what}`);
-  }
-  process.exit(0);
-}
-
-if (chosen.length === 0) {
-  console.error('Nothing to run.');
-  process.exit(2);
-}
-
 /* ------------------------------------------------------------------ ordering */
 
 /**
@@ -180,6 +189,107 @@ try {
 const inOrder = argv.includes('--in-order');
 if (!inOrder) {
   chosen = [...chosen].sort((one, two) => (timings[one.name] ?? Infinity) - (timings[two.name] ?? Infinity));
+}
+
+/* ------------------------------------------------------------------ planning */
+
+/**
+ * The three cuts, in the order they apply:
+ *
+ * 1. `--shard` decides *membership* - which checks this run owns at all -
+ *    and is taken from the cheapest-first list, so every lane inherits the
+ *    cheap-first order and starts answering fast questions first.
+ * 2. `--prioritize-changed` / `--changed-files` move whole checks ahead of
+ *    the rest without re-sorting inside either bucket, so a changed check
+ *    that is also a cheap one is still ahead of a changed expensive one.
+ * 3. `--skip-passed` / `--unseen-first` filter and reorder around what a
+ *    previous run of the same key already finished.
+ *
+ * `--list` sits below all three, on purpose: what it prints is the plan this
+ * run will actually carry out, which is what an operator typing a shard into
+ * a CI matrix needs to see and what issue #112's parallel lanes need to
+ * agree on.
+ */
+const progressKey = flag('--progress-key') ?? process.env.GITHUB_SHA ?? '';
+
+const shardSpec = flag('--shard');
+if (shardSpec !== null) {
+  const { index, total } = parseShard(shardSpec);
+  chosen = partitionShard(chosen, timings, index, total);
+}
+
+const changedPaths = [];
+const changedFilesPath = flag('--changed-files');
+if (changedFilesPath !== null && changedFilesPath !== '') {
+  try {
+    changedPaths.push(
+      ...readFileSync(changedFilesPath, 'utf8')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line !== ''),
+    );
+  } catch (unreadable) {
+    console.error(`Could not read --changed-files ${changedFilesPath}: ${unreadable.message}`);
+    process.exit(2);
+  }
+}
+const baseRef = flag('--prioritize-changed');
+if (baseRef !== null && baseRef !== '') {
+  changedPaths.push(...changedPathsFromGit(baseRef, ROOT));
+}
+if (changedPaths.length > 0) chosen = prioritizeChanged(chosen, changedPaths);
+
+/*
+ * The book this run writes to, and reads back what a previous run of the
+ * same key left. The default is next to the JUnit report, where the results
+ * of a run already live; `--progress ''` switches it off for a run that must
+ * not write one. A book under another key - another commit - is replaced
+ * rather than extended: a pass of an older commit is not a pass of this one.
+ */
+const progressSpec = flag('--progress');
+const progressFile =
+  progressSpec === null
+    ? resolve(RESULTS, 'progress.json')
+    : progressSpec === ''
+      ? null
+      : resolve(progressSpec);
+
+let progressState = { key: progressKey, passed: [], failed: [], updatedAt: null };
+if (progressFile !== null) {
+  const onDisk = readProgress(progressFile);
+  if (onDisk.key === progressKey) progressState = onDisk;
+}
+
+/*
+ * The ordering flags take an optional path - a book to consult that this run
+ * does not write to, which is how a lane reruns against the book a whole-suite
+ * run kept. A bare `--skip-passed` / `--unseen-first` uses this run's own book.
+ */
+const skipPassedSpec = flag('--skip-passed');
+const unseenFirstSpec = flag('--unseen-first');
+const orderingProgress =
+  skipPassedSpec !== null && skipPassedSpec !== ''
+    ? readProgress(skipPassedSpec)
+    : unseenFirstSpec !== null && unseenFirstSpec !== ''
+      ? readProgress(unseenFirstSpec)
+      : progressState;
+chosen = applyProgressOrdering(chosen, orderingProgress, {
+  unseenFirst: unseenFirstSpec !== null,
+  skipPassed: skipPassedSpec !== null,
+  progressKey,
+});
+
+if (argv.includes('--list')) {
+  for (const test of chosen) {
+    const held = inCi(test) ? '' : '[not in CI] ';
+    console.log(`${test.name.padEnd(26)} ${test.needs.join(',').padEnd(12)} ${held}${test.what}`);
+  }
+  process.exit(0);
+}
+
+if (chosen.length === 0) {
+  console.error('Nothing to run.');
+  process.exit(2);
 }
 
 /**
@@ -315,6 +425,32 @@ function run(test, worker = 0) {
 
 console.log(`${chosen.length} checks against ${process.env.ORKNUX_UI_URL ?? 'http://localhost:5173'}\n`);
 
+/**
+ * One check finished, written down at once.
+ *
+ * After every single check rather than at the end of the run: the point of
+ * the book is that a run cancelled an hour in keeps the hour it did. The
+ * write is atomic (`writeProgressAtomic`), so a SIGTERM that lands in the
+ * middle of it leaves the previous page whole - the worst case is one check
+ * repeated, never a book that cannot be read.
+ *
+ * Kept in a `try` and swallowed: a book that cannot be written - a read-only
+ * disk, a directory that went away - must not turn a green run red.
+ */
+function recordProgress(result) {
+  if (progressFile === null) return;
+  const page = result.code === 0 ? progressState.passed : progressState.failed;
+  const other = result.code === 0 ? progressState.failed : progressState.passed;
+  if (!page.includes(result.test.name)) page.push(result.test.name);
+  const wasThere = other.indexOf(result.test.name);
+  if (wasThere !== -1) other.splice(wasThere, 1);
+  try {
+    writeProgressAtomic(progressFile, { ...progressState, key: progressKey });
+  } catch {
+    // The run's answer does not depend on the book; the next check tries again.
+  }
+}
+
 const done = [];
 let stoppedAt = null;
 
@@ -425,6 +561,7 @@ async function worker(at) {
       result.output += `\nThe fixture workflow could not be put back: ${unkept.message}\n`;
     }
     done.push(result);
+    recordProgress(result);
     report(result, at);
     if (result.code !== 0 && failFast) {
       stoppedAt = result.test.name;
@@ -485,6 +622,7 @@ if (secondGoesDue) {
     }
     again.first = first;
     done[done.indexOf(first)] = again;
+    recordProgress(again);
     if (again.code === 0) secondGoes.push(again);
     report(again, 0);
   }
