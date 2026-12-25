@@ -16,8 +16,15 @@ await page.route('**/graphql', async (route) => {
   const answered = await route.fetch();
   const body = await answered.json();
   const content = body.data?.workspaceTasks?.content;
-  if (Array.isArray(content) && content.length > 0) {
-    const first = content[0];
+  if (Array.isArray(content)) {
+    // A row of the check's own where the installation has no task, or it would measure nothing.
+    const first = content[0] ?? {
+      id: '99999930', workspaceId: WORKSPACE, title: 'Line up the columns of the tasks list', prompt: '', agentId: null, agentName: 'Report writer', modelId: null,
+      sessionId: null, issueId: null, createdBy: 'alice', createdAt: new Date().toISOString(), startedAt: new Date().toISOString(), turnsSpent: 1, turnsAllowed: 40,
+      roundsThisTurn: null, lastStepAt: null, workedSeconds: 60, secondsAllowed: 7200, waitingUntil: null, queuedAt: null, queuedBecause: null, queuePosition: null,
+      outcome: null, endedBecause: null, requests: [], grants: [], messages: [], paused: null, lastActivity: null,
+      spent: { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, cost: null, partlyUnpriced: false },
+    };
     content.push({ ...first, id: '99999931', status: 'RUNNING', finishedAt: null }, { ...first, id: '99999932', status: 'DONE', finishedAt: new Date().toISOString(), workedSecondsInAll: 4_350, timesCarriedOn: 3 });
   }
   return route.fulfill({ response: answered, json: body });
