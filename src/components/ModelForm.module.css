@@ -247,9 +247,12 @@
   color: var(--color-text-primary);
 }
 
-/* A list of words, wider than the numbers beside it. */
+/* A row of its own under the numbers, no wider than a list of levels needs. */
 .levelsField {
-  flex: 2 0 200px;
+  flex: none;
+  width: 100%;
+  max-width: 420px;
+  margin-top: var(--space-16);
 }
 
 .levelsNote {

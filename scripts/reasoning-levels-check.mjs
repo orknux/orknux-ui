@@ -46,6 +46,13 @@ try {
   record((await box.inputValue()) === '' && (await box.getAttribute('placeholder'))?.includes('minimal') === true, 'empty to begin with, showing what its provider takes');
   const note = page.locator('[data-testid="model-level-unlisted"]');
   record((await note.count()) === 0, 'and nothing is said of the level it is set to');
+  // On a row of its own: beside the numbers it took their room, and one label ran over the next.
+  const over = await page.locator('#context-window').evaluate((input) => {
+    const labels = [...input.closest('section, form, div[class*="card"], main').querySelectorAll('label')].map((one) => one.getBoundingClientRect()).filter((one) => one.width > 0);
+    return labels.filter((a, i) => labels.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)).length;
+  });
+  const width = await page.locator('#context-window').evaluate((input) => Math.round(input.getBoundingClientRect().width));
+  record(over === 0 && width >= 60, `no label runs over another, and the numbers keep their room (${over} over, ${width}px)`);
   await box.fill('low, high, max, low');
   record((await note.innerText().catch(() => '')).includes('Medium'), 'a list without the level it is set to says so');
   await page.screenshot({ path: shot('reasoning-levels-model.png') });
@@ -79,6 +86,8 @@ try {
   record(same(onTask, ['', ...LEVELS]), `with one it offers its model's levels (${onTask.join(',')})`);
   record((await chosenOption(page, select('task-reasoning-effort'))) === '', 'on Default to begin with');
   record((await select('task-reasoning-effort').innerText()).includes('High'), "which says what the agent's own level is");
+  const lines = await page.locator('label[for="task-reasoning-effort"]').evaluate((label) => Math.round(label.getBoundingClientRect().height));
+  record(lines <= 22, `and its label stands on one line (${lines}px)`);
   await chooseOption(page, select('task-reasoning-effort'), 'max');
   await page.fill('#task-prompt', `zz levels task ${stamp}`);
   await page.screenshot({ path: shot('reasoning-levels-tasks.png') });
