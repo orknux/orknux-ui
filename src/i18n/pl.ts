@@ -248,6 +248,8 @@ export const PL: Record<string, string> = {
   "Unread": "Nieprzeczytane",
   "Could not mark them as read.": "Nie udało się oznaczyć jako przeczytane.",
   "No unread notifications.": "Brak nieprzeczytanych powiadomień.",
+  "No notifications.": "Brak powiadomień.",
+  "Unread messages in channels: {count}": "Nieprzeczytane wiadomości w kanałach: {count}",
   "Replying to an agent's message asks it to answer": "Odpowiedź na wiadomość agenta prosi go o odpowiedź",
   "With this off, an agent answers a reply only where the reply names it with @": "Gdy wyłączone, agent odpowiada tylko na odpowiedź, która wymienia go przez @",
   "@all and @online also ask the agents here to answer": "@all i @online proszą też tutejszych agentów o odpowiedź",

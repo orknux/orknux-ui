@@ -156,10 +156,10 @@ import { NewGroupChatDialog } from './NewGroupChatDialog';
 import { ImportClaudeChatDialog } from './ImportClaudeChatDialog';
 import { fetchDirectChats, fetchGroupChat, fetchGroupChatCandidates, fetchGroupChats, startDirectChat } from '../../api/groupChats';
 import type { GroupChat } from '../../api/groupChats';
-import { fetchNotificationCounts, fetchNotifications, NOTIFICATIONS_READ, readNotification, readNotifications, type Notification as AppNotification, type NotificationCounts } from '../../api/notifications';
+import { noticeOfNews } from '../../session/desktopNews';
+import { fetchNotificationCounts, fetchNotificationList, NOTIFICATIONS_READ, readNotification, readNotifications, type Notification as AppNotification, type NotificationCounts } from '../../api/notifications';
 import {
   countBadgeNotifications,
-  isChatNotification,
   NOTIFICATION_BADGE_PREFS_CHANGED,
   readBadgePrefs,
   type NotificationBadgePrefs,
@@ -399,57 +399,40 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     return () => window.removeEventListener(NOTIFICATION_BADGE_PREFS_CHANGED, syncPrefs);
   }, [session.username]);
 
-  // Read here or from the bell: either way none of these is unread any more.
-  useEffect(() => {
-    const read = (event: Event) => {
-      const one = (event as CustomEvent<string | null>).detail ?? null;
-      setChatNotifications((held) => held?.map((note) => (one === null || note.id === one ? { ...note, unread: false } : note)) ?? null);
-    };
-    window.addEventListener(NOTIFICATIONS_READ, read);
-    return () => window.removeEventListener(NOTIFICATIONS_READ, read);
-  }, []);
   const shownNotifications = chatNotifications?.filter((note) => !unreadOnly || note.unread) ?? null;
 
-  // Keep authoritative unread counts fresh for the Notifications tab badge even while on Chats (#96).
+  /*
+   * The number on the tab, kept fresh even while on Chats (#96), and with the tab open the list it counts. Asked for
+   * together, at every change: what was read may have been one of them or all, and only the server knows which (#128).
+   */
   useEffect(() => {
     let cancelled = false;
-    const loadCounts = () => {
-      fetchNotificationCounts()
-        .then((counts) => {
-          if (!cancelled) setNotifCounts(counts);
-        })
-        .catch(() => {
-          if (!cancelled) setNotifCounts({ total: 0, chatMentions: 0, chatMessages: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
-        });
+    let asked = 0;
+    const load = () => {
+      const mine = ++asked;
+      const listed = sidebarView === 'notifications' ? fetchNotificationList() : Promise.resolve(null);
+      void Promise.allSettled([fetchNotificationCounts(), listed]).then(([counts, list]) => {
+        if (cancelled || mine !== asked) return;
+        setNotifCounts(counts.status === 'fulfilled' ? counts.value : { total: 0, chatMentions: 0, chatMessages: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
+        if (list.status === 'rejected') setChatNotifications((held) => held ?? []);
+        else if (list.value !== null) setChatNotifications(list.value);
+      });
     };
-    loadCounts();
-    const timer = window.setInterval(loadCounts, ASK_EVERY_MS);
-    window.addEventListener('focus', loadCounts);
-    window.addEventListener(NOTIFICATIONS_READ, loadCounts);
+    load();
+    const timer = window.setInterval(load, ASK_EVERY_MS);
+    window.addEventListener('focus', load);
+    window.addEventListener(NOTIFICATIONS_READ, load);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
-      window.removeEventListener('focus', loadCounts);
-      window.removeEventListener(NOTIFICATIONS_READ, loadCounts);
+      window.removeEventListener('focus', load);
+      window.removeEventListener(NOTIFICATIONS_READ, load);
     };
   }, [sidebarView]);
 
-  useEffect(() => {
-    if (sidebarView !== 'notifications') return;
-    let cancelled = false;
-    fetchNotifications(50)
-      .then((all) => {
-        if (!cancelled) {
-          setChatNotifications(all.filter((n) => isChatNotification(n)));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setChatNotifications([]);
-      });
-    return () => { cancelled = true; };
-  }, [sidebarView]);
-
   const chatTabUnread = countBadgeNotifications(notifCounts, badgePrefs);
+  /** With "All channel messages" counted, the messages that are in the number and are no notification, so in no row. */
+  const messagesCounted = badgePrefs.anyMessage ? (badgePrefs.mentions ? notifCounts.chatMessagesOrMentions - notifCounts.chatMentions : notifCounts.chatMessages) : 0;
   /** What is attached to the message being written, and the menu that adds to it. */
   const [attached, setAttached] = useState<Attachment[]>([]);
   /** The timers and stopwatches the agent keeps in this chat, drawn above the composer. */
@@ -4814,7 +4797,12 @@ ${named}`;
           {markFailed && <p className={styles.sidebarNotice} role="alert">{t('Could not mark them as read.')}</p>}
           {shownNotifications === null && <p className={styles.sidebarNotice}><Loader /></p>}
           {shownNotifications !== null && shownNotifications.length === 0 && (
-            <p className={styles.sidebarNotice}>{unreadOnly ? t('No unread notifications.') : t('No notifications from chats or channels.')}</p>
+            <p className={styles.sidebarNotice}>{unreadOnly ? t('No unread notifications.') : t('No notifications.')}</p>
+          )}
+          {shownNotifications !== null && messagesCounted > 0 && (
+            <button type="button" className={styles.notifItem} data-testid="chat-notifications-messages" onClick={() => setSidebarView('chats')}>
+              <span className={styles.notifText}>{tf('Unread messages in channels: {count}', { count: messagesCounted })}</span>
+            </button>
           )}
           {shownNotifications !== null && shownNotifications.map((note) => (
             <button
@@ -4823,7 +4811,7 @@ ${named}`;
               className={note.unread ? styles.notifItemUnread : styles.notifItem}
               data-testid="chat-sidebar-notification-item"
               onClick={() => {
-                if (note.link) navigate(note.link);
+                navigate(noticeOfNews(note).url ?? '/chat');
                 if (note.unread) readNotification(note.id).catch(() => undefined);
               }}
             >
@@ -4831,7 +4819,14 @@ ${named}`;
                 <strong>{note.actor}</strong>
                 <span className={styles.notifTime}>{new Date(note.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
               </span>
-              {note.says && <span className={styles.notifText}>{note.says}</span>}
+              {note.kind === 'NOTE' ? (
+                note.says && <span className={styles.notifText}>{note.says}</span>
+              ) : (
+                <>
+                  <span className={styles.notifText}>{noticeOfNews(note).title}</span>
+                  <span className={styles.notifText}>{noticeOfNews(note).body.slice(note.actor.length + 3)}</span>
+                </>
+              )}
             </button>
           ))}
         </div>

@@ -57,6 +57,18 @@ export async function fetchNotifications(limit?: number): Promise<Notification[]
   return data.myNotifications;
 }
 
+/**
+ * What a list of them shows: the newest, and every unread one however old it is. The newest alone left out an
+ * unread one that fifty read ones came after, and the number beside the list still counted it (#128).
+ */
+export async function fetchNotificationList(): Promise<Notification[]> {
+  const data = await graphql<{ latest: Notification[]; unread: Notification[] }>(
+    `query { latest: myNotifications(limit: 50) { ${FIELDS} } unread: myNotifications(unread: true) { ${FIELDS} } }`,
+  );
+  const held = new Map([...data.latest, ...data.unread].map((one) => [one.id, one]));
+  return [...held.values()].sort((a, b) => Number(b.id) - Number(a.id));
+}
+
 /** Just the number, which is all the bell itself needs and is asked for often. */
 export async function fetchNotificationCount(): Promise<number> {
   const data = await graphql<{ myNotificationCount: number }>(`query { myNotificationCount }`);
