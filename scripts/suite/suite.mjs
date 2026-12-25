@@ -4478,6 +4478,12 @@ export const TESTS = [
     // Makes a channel and deletes it; the chat message is stopped as it leaves, so no model is asked.
   },
   {
+    name: 'chat-lost-message-check',
+    what: 'when a chat send disconnects before the server stores the message, typed text and code blocks return to the composer with an error; when the server already stored it, it stays in history and the composer stays empty',
+    needs: ['workspace'],
+    // Makes one chat session and deletes it in finally; stream requests are aborted, so no model is asked.
+  },
+  {
     name: 'group-chat-scroll-hold-check',
     what: 'a channel scrolled up to read older messages stays where it is when a message arrives; at the end it follows; what the reader sends is followed down',
     needs: ['workspace'],
