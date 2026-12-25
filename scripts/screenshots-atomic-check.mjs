@@ -338,6 +338,52 @@ async function captured(stagingDir, name, body = 'a freshly taken picture') {
   );
 }
 
+/*
+ * 8. Notifications setup failure (navigation/timeout before shutter) is caught by
+ *    runGuardedCapture, names `notifications`, cleans staging, and preserves existing files.
+ */
+{
+  const target = await servedFolder();
+  await writeFile(join(target, 'notifications.png'), 'existing published notifications image');
+  const before = await snapshot(target);
+  const staging = await makeStagingDir();
+  const failedShots = [];
+
+  const ok = await runGuardedCapture({
+    name: 'notifications',
+    stagingDir: staging,
+    failedShots,
+    readText: async () => {
+      throw new Error('page.waitForSelector: Timeout 15000ms exceeded waiting for main');
+    },
+    capture: async () => undefined,
+  });
+  await captured(staging, 'workflows', 'fresh workflows');
+
+  const verdict = await finalizeCaptures({
+    stagingDir: staging,
+    target,
+    expected: ['workflows', 'notifications'],
+    failed: failedShots,
+  });
+
+  record(ok === false && verdict.ok === false, 'a notifications setup failure fails the run via finalizeCaptures');
+  record(
+    verdict.missing.length === 1 &&
+      verdict.missing[0].name === 'notifications' &&
+      verdict.missing[0].reason.includes('Timeout 15000ms'),
+    'notifications setup failure is named with its timeout reason',
+  );
+  record(
+    JSON.stringify(await snapshot(target)) === JSON.stringify(before),
+    'existing published notifications.png and other files are completely unchanged',
+  );
+  record(
+    !(await stat(staging).then(() => true, () => false)),
+    'staging directory is cleaned up after notifications setup failure',
+  );
+}
+
 const failed = results.filter((one) => !one.passed);
 console.log(`\n${results.length - failed.length} of ${results.length} held.`);
 if (failed.length > 0) process.exit(1);

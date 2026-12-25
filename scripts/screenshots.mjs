@@ -1496,87 +1496,92 @@ for (const shot of CHOSEN) {
  * makes that guard pass honestly instead of by emptying somebody's bell.
  */
 if (only.length === 0 || only.includes('notifications')) {
-  const colleagueContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-  const signedInAs = await colleagueContext.request.post(`${BASE}/api/session`, {
-    data: { username: COLLEAGUE, password: process.env.ORKNUX_DEMO_COLLEAGUE_PASSWORD ?? 'demo-password' },
-  });
-  if (!signedInAs.ok()) {
-    console.warn(`  notifications: could not sign in as ${COLLEAGUE}, so the bell was not photographed`);
-    failures += 1;
-    failedShots.push(['notifications', `could not sign in as ${COLLEAGUE}`]);
-  } else {
-    const bell = await colleagueContext.newPage();
-    await bell.goto(`${BASE}/workspace/${ws}/issues`, { waitUntil: 'domcontentloaded' });
-    await bell.waitForSelector('main', { timeout: 15_000 });
-    await bell.waitForTimeout(600);
-    try {
-      await bell.route('**/graphql', async (route) => {
-        if ((route.request().postData() ?? '').includes('readMyNotifications')) {
-          await route.fulfill({
+  let colleagueContext = null;
+  let bell = null;
+  try {
+    const ok = await runGuardedCapture({
+      name: 'notifications',
+      stagingDir: STAGING,
+      failedShots,
+      readText: async () => {
+        colleagueContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+        const signedInAs = await colleagueContext.request.post(`${BASE}/api/session`, {
+          data: { username: COLLEAGUE, password: process.env.ORKNUX_DEMO_COLLEAGUE_PASSWORD ?? 'demo-password' },
+        });
+        if (!signedInAs.ok()) {
+          throw new Error(`could not sign in as ${COLLEAGUE}`);
+        }
+        bell = await colleagueContext.newPage();
+        await bell.goto(`${BASE}/workspace/${ws}/issues`, { waitUntil: 'domcontentloaded' });
+        await bell.waitForSelector('main', { timeout: 15_000 });
+        await bell.waitForTimeout(600);
+        await bell.route('**/graphql', async (route) => {
+          if ((route.request().postData() ?? '').includes('readMyNotifications')) {
+            await route.fulfill({
               status: 200,
               contentType: 'application/json',
               body: JSON.stringify({ data: { readMyNotifications: 0 } }),
-          });
-          return;
+            });
+            return;
+          }
+          await route.continue();
+        });
+        await bell.click('button[aria-label^="Notifications"]');
+        // The panel appears before its contents do, so the wait is for a row.
+        const rows = 'div[role="dialog"][aria-label="Notifications"] a';
+        try {
+          await bell.waitForSelector(rows, { timeout: 10_000 });
+        } catch {
+          /*
+           * Nothing waiting. Not a failure - the panel is still the panel - but
+           * it is a picture of an empty box, so it is said out loud rather than
+           * quietly shipped as documentation of the feature.
+           */
+          console.warn('  notifications: nothing is waiting, so the panel is empty');
         }
-        await route.continue();
-      });
-      await bell.click('button[aria-label^="Notifications"]');
-      // The panel appears before its contents do, so the wait is for a row.
-      const rows = 'div[role="dialog"][aria-label="Notifications"] a';
-      try {
-        await bell.waitForSelector(rows, { timeout: 10_000 });
-      } catch {
-        /*
-         * Nothing waiting. Not a failure - the panel is still the panel - but
-         * it is a picture of an empty box, so it is said out loud rather than
-         * quietly shipped as documentation of the feature.
-         */
-        console.warn('  notifications: nothing is waiting, so the panel is empty');
-      }
-      await bell.waitForTimeout(400);
+        await bell.waitForTimeout(400);
 
-      /*
-       * And the one check in this file that stops a picture being taken.
-       *
-       * The bell is not a workspace's. It lists what is waiting for whoever is
-       * signed in, across every workspace they can see - so on the machine that
-       * takes these pictures it can hold the titles of somebody's real issues,
-       * from a tracker that has nothing to do with the demonstration. Every
-       * other page here is reached by a path with the demo workspace's id in
-       * it; this one is the exception, and it is the exception on the page most
-       * likely to be full of sentences somebody wrote about their own work.
-       *
-       * Each row links to the issue it is about, so the workspace it belongs to
-       * is in the link. If any of them is from somewhere else the shot fails
-       * and is reported, rather than being written and looked at later.
-       */
-      const strays = await bell.evaluate((prefix) => {
-        const links = [...document.querySelectorAll('div[role="dialog"][aria-label="Notifications"] a')];
-        return links.map((link) => link.getAttribute('href') ?? '').filter((href) => !href.startsWith(prefix));
-      }, `/workspace/${ws}/`);
-      if (strays.length > 0) {
-        throw new Error(
-          `the bell is holding ${strays.length} notification(s) from outside ${WORKSPACE_NAME} — ` +
+        /*
+         * And the one check in this file that stops a picture being taken.
+         *
+         * The bell is not a workspace's. It lists what is waiting for whoever is
+         * signed in, across every workspace they can see - so on the machine that
+         * takes these pictures it can hold the titles of somebody's real issues,
+         * from a tracker that has nothing to do with the demonstration. Every
+         * other page here is reached by a path with the demo workspace's id in
+         * it; this one is the exception, and it is the exception on the page most
+         * likely to be full of sentences somebody wrote about their own work.
+         *
+         * Each row links to the issue it is about, so the workspace it belongs to
+         * is in the link. If any of them is from somewhere else the shot fails
+         * and is reported, rather than being written and looked at later.
+         */
+        const strays = await bell.evaluate((prefix) => {
+          const links = [...document.querySelectorAll('div[role="dialog"][aria-label="Notifications"] a')];
+          return links.map((link) => link.getAttribute('href') ?? '').filter((href) => !href.startsWith(prefix));
+        }, `/workspace/${ws}/`);
+        if (strays.length > 0) {
+          throw new Error(
+            `the bell is holding ${strays.length} notification(s) from outside ${WORKSPACE_NAME} — ` +
               'they belong to whoever uses this installation, so this is not a picture that can be published',
-        );
-      }
-      await bell.evaluate(hideEverywhere, { real: REAL_ENDPOINT, shown: SHOWN_ENDPOINT });
-      await bell.evaluate(hideEverywhere, { real: REAL_EMAIL, shown: SHOWN_EMAIL });
-      const bellText = await bell.evaluate(() => document.body?.innerText ?? '');
-      if (pageShowsModelFallback(bellText)) {
-        throw new Error(`the page shows the scripted model's fallback (${MODEL_FALLBACK_TEXT})`);
-      }
-      await bell.screenshot({ path: `${STAGING}/notifications.png` });
+          );
+        }
+        await bell.evaluate(hideEverywhere, { real: REAL_ENDPOINT, shown: SHOWN_ENDPOINT });
+        await bell.evaluate(hideEverywhere, { real: REAL_EMAIL, shown: SHOWN_EMAIL });
+        return bell.evaluate(() => document.body?.innerText ?? '');
+      },
+      capture: (path) => bell.screenshot({ path }),
+    });
+    if (ok) {
       console.log('notifications');
       taken += 1;
-    } catch (refused) {
-      console.warn(`  notifications: ${refused.message}`);
+    } else {
       failures += 1;
-      failedShots.push(['notifications', refused.message]);
+      console.warn(`  notifications: ${failedShots[failedShots.length - 1]?.[1]}`);
     }
+  } finally {
+    await colleagueContext?.close().catch(() => undefined);
   }
-  await colleagueContext.close();
 }
 
 await browser.close();
