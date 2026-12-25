@@ -14,7 +14,7 @@ import { fetchSharedConnections, fetchSharedModels, fetchSharesReceived } from '
 import { fetchVariableCatalogs, type VariableCatalog } from '../api/variables';
 import { fetchWorkspace } from '../api/workspaces';
 import type { MemoryCatalog } from '../api/memory';
-import { answers, fetchChatModelParameters, fetchModels, fetchProviders } from '../api/models';
+import { answers, fetchModels, fetchProviders } from '../api/models';
 import { effortLabel } from './ModelForm';
 import type { Model, ModelProvider } from '../api/models';
 import {
@@ -1872,29 +1872,11 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
    * needed, a round each. Null while unknown, and then nothing is said.
    */
   /**
-   * The efforts the chosen model's provider takes, asked for again when the
-   * model changes; null while unknown or where it takes none, and then the
-   * field is not drawn - a word nothing would send is not a setting.
+   * The levels the chosen model can be asked for - the ones listed on its page,
+   * else its provider's own; null where it takes none, and then the field is
+   * not drawn: a word nothing would send is not a setting.
    */
-  const [effortChoices, setEffortChoices] = useState<string[] | null>(null);
-  const effortProvider = modelCatalogue.items.find((one) => one.id === modelId)?.providerId ?? null;
-  useEffect(() => {
-    if (effortProvider === null) {
-      setEffortChoices(null);
-      return;
-    }
-    let left = false;
-    fetchChatModelParameters(effortProvider)
-      .then((held) => {
-        if (!left) setEffortChoices(held.find((one) => one.name === 'reasoningEffort')?.choices ?? null);
-      })
-      .catch(() => {
-        if (!left) setEffortChoices(null);
-      });
-    return () => {
-      left = true;
-    };
-  }, [effortProvider]);
+  const effortChoices = modelCatalogue.items.find((one) => one.id === modelId)?.reasoningEfforts ?? null;
 
   const capOfModel = (() => {
     const model = modelCatalogue.items.find((one) => one.id === modelId);

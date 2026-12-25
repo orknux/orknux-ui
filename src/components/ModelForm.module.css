@@ -246,3 +246,29 @@
   font-size: var(--text-md);
   color: var(--color-text-primary);
 }
+
+/* A row of its own under the numbers, no wider than a list of levels needs. */
+.levelsField {
+  flex: none;
+  width: 100%;
+  max-width: 420px;
+  margin-top: var(--space-16);
+}
+
+.levelsNote {
+  font-size: var(--text-xs);
+  color: var(--color-amber);
+}
+
+.levelsClear {
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: var(--color-accent-brand);
+  cursor: pointer;
+}
+
+.levelsClear:hover {
+  text-decoration: underline;
+}

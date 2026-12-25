@@ -6508,6 +6508,12 @@ export const TESTS = [
   },
 
   {
+    name: 'reasoning-levels-check',
+    what: "the levels listed on a model's page are the only ones offered for it - on an agent, in a chat, on the Tasks page and by an issue's Start by AI, which begin on Default and say what it is - and a task keeps and shows the one it was started at",
+    needs: ['workspace'],
+  },
+
+  {
     name: 'model-reasoning-effort-check',
     what: "a chat model's page draws only the sampling settings its provider reads, and an agent on it offers the reasoning efforts that provider takes and stores the one chosen",
     needs: [],

@@ -74,7 +74,7 @@ import type { WorkspaceFunction } from '../../api/functions';
 import { fetchWorkspaceConnections } from '../../api/integrations';
 import type { WorkspaceConnection } from '../../api/integrations';
 import { createObject, createObjectFromSchema, fetchObject, fetchWorkspaceObjects, updateObject } from '../../api/objects';
-import { fetchChatModelParameters, fetchModels } from '../../api/models';
+import { fetchModels } from '../../api/models';
 import { effortLabel } from '../../components/ModelForm';
 import type { Model } from '../../api/models';
 import { fetchImageSizePresets } from '../../api/imagePresets';
@@ -3498,12 +3498,10 @@ function WorkflowEditor({ session, onSignOut }: WorkflowEditorPageProps) {
   const [imageModels, setImageModels] = useState<Model[]>([]);
   /** The workspace's decision models, for a decision node's model picker. Issue #577. */
   const [decisionModels, setDecisionModels] = useState<Model[]>([]);
-  /** The workspace's chat models, whose providers say which reasoning efforts an agent node may ask for. Issue #674. */
+  /** The workspace's chat models, which say which reasoning efforts an agent node may ask for. Issue #674. */
   const [chatModels, setChatModels] = useState<Model[]>([]);
   /** The reasoning efforts the open agent node's model takes; empty where it takes none. */
   const [effortChoices, setEffortChoices] = useState<string[]>([]);
-  /** What each provider was found to take, so moving between nodes does not ask again. */
-  const effortsByProvider = useRef(new Map<string, Promise<string[]>>());
   /** The workspace's other workflows, which a Workflow node may run. */
   const [callable, setCallable] = useState<{ id: string; name: string }[]>([]);
   /**
@@ -3532,25 +3530,7 @@ function WorkflowEditor({ session, onSignOut }: WorkflowEditorPageProps) {
   useEffect(() => {
     if (draft?.kind !== 'AGENT') return;
     const considered = nodeModelKnown ? chatModels.filter((model) => model.id === nodeModelId) : chatModels;
-    const providers = [...new Set(considered.map((model) => model.providerId))];
-    let live = true;
-    Promise.all(
-      providers.map((providerId) => {
-        let held = effortsByProvider.current.get(providerId);
-        if (held === undefined) {
-          held = fetchChatModelParameters(providerId)
-            .then((specs) => specs.find((spec) => spec.name === 'reasoningEffort')?.choices ?? [])
-            .catch(() => []);
-          effortsByProvider.current.set(providerId, held);
-        }
-        return held;
-      }),
-    ).then((lists) => {
-      if (live) setEffortChoices([...new Set(lists.flat())]);
-    });
-    return () => {
-      live = false;
-    };
+    setEffortChoices([...new Set(considered.flatMap((model) => model.reasoningEfforts))]);
   }, [draft?.kind, nodeModelId, nodeModelKnown, chatModels]);
 
   /*

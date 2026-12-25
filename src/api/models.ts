@@ -155,6 +155,10 @@ export interface Model {
   parallelToolCalls: boolean | null;
   /** How hard a reasoning model thinks; null sends nothing. Only where `fetchChatModelParameters` lists it. */
   reasoningEffort: string | null;
+  /** The levels somebody listed for it on its page, least thinking first; empty where nobody did. Issue #149. */
+  reasoningLevels: string[];
+  /** The levels it can be asked for wherever one is chosen: the listed ones, else its provider's own. */
+  reasoningEfforts: string[];
   /** How the model picks its words; null sends nothing. Issue #533. */
   temperature: number | null;
   topP: number | null;
@@ -266,7 +270,7 @@ const PROVIDER_FIELDS =
   'status lastCheckMessage lastCheckedAt secretSet ' +
   'secretVariableId secretVariableName secretVariableCatalog secretVariableMissing';
 export const MODEL_FIELDS =
-  'id providerId workspaceId providerName providerType name modelId kind contextWindow maxOutput parallelToolCalls reasoningEffort temperature topP topK minP repeatPenalty enabled ' +
+  'id providerId workspaceId providerName providerType name modelId kind contextWindow maxOutput parallelToolCalls reasoningEffort reasoningLevels reasoningEfforts temperature topP topK minP repeatPenalty enabled ' +
   'tokenLimit resetInterval requestsPerMinute answerLimitMinutes answerLimitMinutesInherited throttleTokensPerSecond throttleRequestsPerSecond acceptRetryAfter ' +
   'inputCostPerMillion outputCostPerMillion cachedInputCostPerMillion cacheWriteCostPerMillion voice skipEmptyLines ' +
   'imageCostPerImage takesVideo takesAudio negativePrompt takesNegativePrompt';
@@ -498,6 +502,8 @@ export interface ModelDetailsInput {
   parallelToolCalls?: boolean | null;
   /** Refused by the server where the provider's type does not declare it. */
   reasoningEffort?: string | null;
+  /** Empty clears the list; left out, it stays as it is. */
+  reasoningLevels?: string[];
   temperature?: number | null;
   topP?: number | null;
   topK?: number | null;

@@ -120,6 +120,19 @@
   min-width: 0;
 }
 
+.levelPair {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.levelPair .label {
+  flex: none;
+  white-space: nowrap;
+}
+
 .select:hover,
 .sortSelect:hover {
   border-color: var(--color-text-muted);
@@ -286,6 +299,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.level {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .colState {

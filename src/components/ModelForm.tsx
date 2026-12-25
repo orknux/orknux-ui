@@ -19,7 +19,7 @@ import toggleOffIcon from '../assets/toggle-off.svg';
 import toggleOnIcon from '../assets/toggle-on.svg';
 import { FieldHint } from './FieldHint';
 import styles from './ModelForm.module.css';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
 import { useDirty } from './useDirty';
 import { Select } from './Select';
 
@@ -73,6 +73,11 @@ function toNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** The levels in the box, in order, each once. */
+function levelsTyped(typed: string): string[] {
+  return [...new Set(typed.split(/[,\s]+/).filter((one) => one !== ''))];
+}
+
 /** Everything the form holds and does, for whichever frame draws it. */
 export function useModelForm(workspaceId: string, modelId: string) {
   const [model, setModel] = useState<Model | null>(null);
@@ -89,6 +94,8 @@ export function useModelForm(workspaceId: string, modelId: string) {
   const [parallel, setParallel] = useState<'' | 'one' | 'several'>('');
   /** '' sends nothing and the deployment decides; only drawn where the provider's type declares it. */
   const [reasoningEffort, setReasoningEffort] = useState('');
+  /** The levels the model has, as typed: words with commas between. Empty is the provider's own list. Issue #149. */
+  const [levels, setLevels] = useState('');
   /**
    * What a chat model on the selected provider's type takes beyond the shared
    * settings, as the server declares it; null until known, and while it is
@@ -227,6 +234,7 @@ export function useModelForm(workspaceId: string, modelId: string) {
     setMaxOutput(found.maxOutput === null ? '' : String(found.maxOutput));
     setParallel(found.parallelToolCalls === null ? '' : found.parallelToolCalls ? 'several' : 'one');
     setReasoningEffort(found.reasoningEffort ?? '');
+    setLevels(found.reasoningLevels.join(', '));
     setTemperature(found.temperature === null ? '' : String(found.temperature));
     setTopP(found.topP === null ? '' : String(found.topP));
     setTopK(found.topK === null ? '' : String(found.topK));
@@ -341,8 +349,10 @@ export function useModelForm(workspaceId: string, modelId: string) {
         maxOutput: toNumber(maxOutput),
         parallelToolCalls: parallel === '' ? null : parallel === 'several',
         // Not yet known is sent back as stored; known and not taken is nothing, which the server requires.
-        // Not on this page any more (see the agent's); sent back as stored, so a save changes nothing of it.
-        reasoningEffort: model.reasoningEffort,
+        // The level itself is the agent's now. One the model still holds is sent back as stored, or cleared from the note
+        // that says it is not on the list below.
+        reasoningEffort: reasoningEffort === '' ? null : reasoningEffort,
+        reasoningLevels: chatParameters === null ? model.reasoningLevels : offered('reasoningEffort') ? levelsTyped(levels) : [],
         temperature: sampled('temperature', temperature, model.temperature),
         topP: sampled('topP', topP, model.topP),
         topK: sampled('topK', topK, model.topK),
@@ -390,7 +400,7 @@ export function useModelForm(workspaceId: string, modelId: string) {
   const changed = useDirty(
     {
       name, modelIdDraft, kind, providerId, contextWindow, maxOutput, parallel, reasoningEffort,
-      temperature, topP, topK, minP, repeatPenalty, voice, skipEmptyLines, takesVideo, takesAudio, imageCost, inputCost, outputCost, cachedCost, writeCost,
+      levels, temperature, topP, topK, minP, repeatPenalty, voice, skipEmptyLines, takesVideo, takesAudio, imageCost, inputCost, outputCost, cachedCost, writeCost,
       negativePrompt, tokenLimit, resetInterval, requestsPerMinute, answerLimit, throttleTokens, throttleRequests, retryAfter,
     },
     [model],
@@ -425,6 +435,7 @@ export function useModelForm(workspaceId: string, modelId: string) {
       maxOutput, setMaxOutput,
       parallel, setParallel,
       reasoningEffort, setReasoningEffort,
+      levels, setLevels,
       temperature, setTemperature,
       topP, setTopP,
       topK, setTopK,
@@ -572,267 +583,298 @@ export function ModelWindowFields({ form }: SectionProps) {
   const { draws, reads, takesNegative, offered, fields } = form;
   if (form.model === null || form.makesVideo) return null;
   return (
-    <div className={styles.fieldRow}>
-      {draws ? (
-        <div className={styles.field}>
-          <span className={styles.labelWithHint}>
-            <label className={styles.label} htmlFor="image-cost">{t('$ / picture')}</label>
-            <FieldHint label={t('$ / picture')}>
-              {t('What the provider charges for one picture at the size this model draws. It is asked for here rather than as a price per million tokens because that is how these models are billed, and because an image call reports no tokens at all — costed the ordinary way, every picture would come out free. Empty means not recorded, and a drawing then reports no cost rather than nought.')}
-            </FieldHint>
-          </span>
-          <input
-            id="image-cost"
-            className={`${styles.input} ${styles.inputMono}`}
-            value={fields.imageCost}
-            onChange={(event) => fields.setImageCost(event.target.value)}
-            placeholder={t('Not recorded')}
-            inputMode="decimal"
-          />
-        </div>
-      ) : (
-        <>
+    <>
+      <div className={styles.fieldRow}>
+        {draws ? (
           <div className={styles.field}>
             <span className={styles.labelWithHint}>
-              <label className={styles.label} htmlFor="context-window">
-                {t('Context Window')}
-              </label>
-              <FieldHint label={t('Context Window')}>
-                {t('How many tokens this model reads at once, as its provider states it. Nothing here asks the model: it is what the workspace records, and it is what a share of a session’s memory is worked out from — an agent given a share of a model with no window recorded falls back to a fixed built-in allowance. Empty means not recorded.')}
+              <label className={styles.label} htmlFor="image-cost">{t('$ / picture')}</label>
+              <FieldHint label={t('$ / picture')}>
+                {t('What the provider charges for one picture at the size this model draws. It is asked for here rather than as a price per million tokens because that is how these models are billed, and because an image call reports no tokens at all — costed the ordinary way, every picture would come out free. Empty means not recorded, and a drawing then reports no cost rather than nought.')}
               </FieldHint>
             </span>
             <input
-              id="context-window"
+              id="image-cost"
               className={`${styles.input} ${styles.inputMono}`}
-              value={fields.contextWindow}
-              onChange={(event) => fields.setContextWindow(event.target.value)}
+              value={fields.imageCost}
+              onChange={(event) => fields.setImageCost(event.target.value)}
               placeholder={t('Not recorded')}
-              inputMode="numeric"
+              inputMode="decimal"
             />
           </div>
-          <div className={styles.field}>
-            <span className={styles.labelWithHint}>
-              <label className={styles.label} htmlFor="max-output">{t('Max Output')}</label>
-              <FieldHint label={t('Max Output')}>
-                {t('The most this model will write in one answer. It comes out of the window above, so it is the other half of what a session may be given: a model that reserves most of its window for its answer can carry very little conversation.')}
-              </FieldHint>
-            </span>
-            <input
-              id="max-output"
-              className={`${styles.input} ${styles.inputMono}`}
-              value={fields.maxOutput}
-              onChange={(event) => fields.setMaxOutput(event.target.value)}
-              placeholder={t('Not recorded')}
-              inputMode="numeric"
-            />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.labelWithHint}>
-              <label className={styles.label} htmlFor="parallel-tool-calls">{t('Tool Calls Per Reply')}</label>
-              <FieldHint label={t('Tool Calls Per Reply')}>
-                {t('Whether one reply may ask for several tools at once. Server default sends nothing and the model server decides - llama.cpp allows several. One per reply sends parallel_tool_calls false, which a local server such as llama.cpp enforces in its grammar - a model that starts repeating the same calls in one reply then cannot, where otherwise it can write a hundred of them before its output runs out.')}
-              </FieldHint>
-            </span>
-            <Select
-              id="parallel-tool-calls"
-              className={styles.input}
-              value={fields.parallel}
-              onChange={(picked) => fields.setParallel(picked as '' | 'one' | 'several')}
-            >
-              <option value="">{t('Server default')}</option>
-              <option value="one">{t('One per reply')}</option>
-              <option value="several">{t('Several allowed')}</option>
-            </Select>
-          </div>
-          {/*
-            No reasoning effort here any more: it is the agent's, on its own
-            page, since agents sharing a model want to think differently.
-            V653 moved each model's onto the agents that used it.
-          */}
-          {offered('temperature') && (
+        ) : (
+          <>
             <div className={styles.field}>
               <span className={styles.labelWithHint}>
-                <label className={styles.label} htmlFor="temperature">{t('Temperature')}</label>
-                <FieldHint label={t('Temperature')}>
-                  {t('How freely the model picks its words: 0 always takes the likeliest, higher is looser. Empty sends nothing and the server uses its own default - a local model often runs at the 1.0 stored in its file. Between 0 and 2.')}
-                </FieldHint>
-              </span>
-              <input
-                id="temperature"
-                className={`${styles.input} ${styles.inputMono}`}
-                value={fields.temperature}
-                onChange={(event) => fields.setTemperature(event.target.value)}
-                placeholder={t('Server default')}
-                inputMode="decimal"
-              />
-            </div>
-          )}
-          {offered('topP') && (
-            <div className={styles.field}>
-              <span className={styles.labelWithHint}>
-                <label className={styles.label} htmlFor="top-p">{t('Top P')}</label>
-                <FieldHint label={t('Top P')}>
-                  {t('Only the likeliest words that together make up this share are considered. Empty sends nothing. Between 0 and 1.')}
-                </FieldHint>
-              </span>
-              <input
-                id="top-p"
-                className={`${styles.input} ${styles.inputMono}`}
-                value={fields.topP}
-                onChange={(event) => fields.setTopP(event.target.value)}
-                placeholder={t('Server default')}
-                inputMode="decimal"
-              />
-            </div>
-          )}
-          {offered('topK') && (
-            <div className={styles.field}>
-              <span className={styles.labelWithHint}>
-                <label className={styles.label} htmlFor="top-k">{t('Top K')}</label>
-                <FieldHint label={t('Top K')}>
-                  {t('Only this many of the likeliest words are considered. Empty sends nothing.')}
-                </FieldHint>
-              </span>
-              <input
-                id="top-k"
-                className={`${styles.input} ${styles.inputMono}`}
-                value={fields.topK}
-                onChange={(event) => fields.setTopK(event.target.value)}
-                placeholder={t('Server default')}
-                inputMode="decimal"
-              />
-            </div>
-          )}
-          {offered('minP') && (
-            <div className={styles.field}>
-              <span className={styles.labelWithHint}>
-                <label className={styles.label} htmlFor="min-p">{t('Min P')}</label>
-                <FieldHint label={t('Min P')}>
-                  {t('A word is dropped when it is less than this share as likely as the likeliest one. Empty sends nothing. Between 0 and 1.')}
-                </FieldHint>
-              </span>
-              <input
-                id="min-p"
-                className={`${styles.input} ${styles.inputMono}`}
-                value={fields.minP}
-                onChange={(event) => fields.setMinP(event.target.value)}
-                placeholder={t('Server default')}
-                inputMode="decimal"
-              />
-            </div>
-          )}
-          {offered('repeatPenalty') && (
-            <div className={styles.field}>
-              <span className={styles.labelWithHint}>
-                <label className={styles.label} htmlFor="repeat-penalty">{t('Repeat Penalty')}</label>
-                <FieldHint label={t('Repeat Penalty')}>
-                  {t('Makes words the model has just written less likely again; 1 is off, and a light 1.05 discourages repetition. Empty sends nothing. Between 0 and 2.')}
-                </FieldHint>
-              </span>
-              <input
-                id="repeat-penalty"
-                className={`${styles.input} ${styles.inputMono}`}
-                value={fields.repeatPenalty}
-                onChange={(event) => fields.setRepeatPenalty(event.target.value)}
-                placeholder={t('Server default')}
-                inputMode="decimal"
-              />
-            </div>
-          )}
-          {offered('takesVideo') && (
-            <div className={styles.field}>
-              <span className={styles.checkboxWithHint}>
-                <label className={styles.checkboxField}>
-                  <input
-                    type="checkbox"
-                    checked={fields.takesVideo}
-                    onChange={(event) => fields.setTakesVideo(event.target.checked)}
-                    data-testid="model-takes-video"
-                  />
-                  <span>{t('Takes video')}</span>
+                <label className={styles.label} htmlFor="context-window">
+                  {t('Context Window')}
                 </label>
-                <FieldHint label={t('Takes video')}>
-                  {t('Send a video attached in a chat to this model itself; off, a message with a video is refused.')}
+                <FieldHint label={t('Context Window')}>
+                  {t('How many tokens this model reads at once, as its provider states it. Nothing here asks the model: it is what the workspace records, and it is what a share of a session’s memory is worked out from — an agent given a share of a model with no window recorded falls back to a fixed built-in allowance. Empty means not recorded.')}
                 </FieldHint>
               </span>
-            </div>
-          )}
-          {offered('takesAudio') && (
-            <div className={styles.field}>
-              <span className={styles.checkboxWithHint}>
-                <label className={styles.checkboxField}>
-                  <input
-                    type="checkbox"
-                    checked={fields.takesAudio}
-                    onChange={(event) => fields.setTakesAudio(event.target.checked)}
-                    data-testid="model-takes-audio"
-                  />
-                  <span>{t('Takes audio')}</span>
-                </label>
-                <FieldHint label={t('Takes audio')}>
-                  {t('Send an mp3, wav or flac attached in a chat to this model itself; off, a message with one is refused.')}
-                </FieldHint>
-              </span>
-            </div>
-          )}
-        </>
-      )}
-      {reads && (
-        <div className={styles.field}>
-          <span className={styles.labelWithHint}>
-            <label className={styles.label} htmlFor="model-voice">{t('Voice')}</label>
-            <FieldHint label={t('Voice')}>
-              {t('Which voice reads. The names belong to the provider: OpenAI knows alloy and nova, a self-hosted reader knows the voice pack it loaded. Left empty, alloy is sent, which a reader that has never heard of it refuses.')}
-            </FieldHint>
-          </span>
-          <input
-            id="model-voice"
-            className={`${styles.input} ${styles.inputMono}`}
-            value={fields.voice}
-            onChange={(event) => fields.setVoice(event.target.value)}
-            placeholder="alloy"
-          />
-        </div>
-      )}
-      {reads && (
-        <div className={styles.field}>
-          <span className={styles.checkboxWithHint}>
-            <label className={styles.checkboxField}>
               <input
-                type="checkbox"
-                checked={fields.skipEmptyLines}
-                onChange={(event) => fields.setSkipEmptyLines(event.target.checked)}
+                id="context-window"
+                className={`${styles.input} ${styles.inputMono}`}
+                value={fields.contextWindow}
+                onChange={(event) => fields.setContextWindow(event.target.value)}
+                placeholder={t('Not recorded')}
+                inputMode="numeric"
               />
-              <span>{t('Skip empty lines when reading')}</span>
-            </label>
+            </div>
+            <div className={styles.field}>
+              <span className={styles.labelWithHint}>
+                <label className={styles.label} htmlFor="max-output">{t('Max Output')}</label>
+                <FieldHint label={t('Max Output')}>
+                  {t('The most this model will write in one answer. It comes out of the window above, so it is the other half of what a session may be given: a model that reserves most of its window for its answer can carry very little conversation.')}
+                </FieldHint>
+              </span>
+              <input
+                id="max-output"
+                className={`${styles.input} ${styles.inputMono}`}
+                value={fields.maxOutput}
+                onChange={(event) => fields.setMaxOutput(event.target.value)}
+                placeholder={t('Not recorded')}
+                inputMode="numeric"
+              />
+            </div>
+            <div className={styles.field}>
+              <span className={styles.labelWithHint}>
+                <label className={styles.label} htmlFor="parallel-tool-calls">{t('Tool Calls Per Reply')}</label>
+                <FieldHint label={t('Tool Calls Per Reply')}>
+                  {t('Whether one reply may ask for several tools at once. Server default sends nothing and the model server decides - llama.cpp allows several. One per reply sends parallel_tool_calls false, which a local server such as llama.cpp enforces in its grammar - a model that starts repeating the same calls in one reply then cannot, where otherwise it can write a hundred of them before its output runs out.')}
+                </FieldHint>
+              </span>
+              <Select
+                id="parallel-tool-calls"
+                className={styles.input}
+                value={fields.parallel}
+                onChange={(picked) => fields.setParallel(picked as '' | 'one' | 'several')}
+              >
+                <option value="">{t('Server default')}</option>
+                <option value="one">{t('One per reply')}</option>
+                <option value="several">{t('Several allowed')}</option>
+              </Select>
+            </div>
             {/*
-              Beside the box, not inside its label: the (?) is a button, and a
-              button inside a <label> would tick the box on its way to opening.
+              No reasoning effort here any more: it is the agent's, on its own
+              page, since agents sharing a model want to think differently.
+              V653 moved each model's onto the agents that used it. Which levels
+              there are to choose from is the model's, and is said here (#149).
             */}
-            <FieldHint label={t('Skip empty lines when reading')}>
-              {t('A blank line is something the eye reads and the ear cannot, and readers differ on it: some pause far too long, some treat it as the end and clip what follows. Turn this on where yours does. It changes the text handed over, never where an answer is cut.')}
-            </FieldHint>
-          </span>
-        </div>
-      )}
-      {takesNegative && (
-        <div className={styles.field}>
+            {offered('temperature') && (
+              <div className={styles.field}>
+                <span className={styles.labelWithHint}>
+                  <label className={styles.label} htmlFor="temperature">{t('Temperature')}</label>
+                  <FieldHint label={t('Temperature')}>
+                    {t('How freely the model picks its words: 0 always takes the likeliest, higher is looser. Empty sends nothing and the server uses its own default - a local model often runs at the 1.0 stored in its file. Between 0 and 2.')}
+                  </FieldHint>
+                </span>
+                <input
+                  id="temperature"
+                  className={`${styles.input} ${styles.inputMono}`}
+                  value={fields.temperature}
+                  onChange={(event) => fields.setTemperature(event.target.value)}
+                  placeholder={t('Server default')}
+                  inputMode="decimal"
+                />
+              </div>
+            )}
+            {offered('topP') && (
+              <div className={styles.field}>
+                <span className={styles.labelWithHint}>
+                  <label className={styles.label} htmlFor="top-p">{t('Top P')}</label>
+                  <FieldHint label={t('Top P')}>
+                    {t('Only the likeliest words that together make up this share are considered. Empty sends nothing. Between 0 and 1.')}
+                  </FieldHint>
+                </span>
+                <input
+                  id="top-p"
+                  className={`${styles.input} ${styles.inputMono}`}
+                  value={fields.topP}
+                  onChange={(event) => fields.setTopP(event.target.value)}
+                  placeholder={t('Server default')}
+                  inputMode="decimal"
+                />
+              </div>
+            )}
+            {offered('topK') && (
+              <div className={styles.field}>
+                <span className={styles.labelWithHint}>
+                  <label className={styles.label} htmlFor="top-k">{t('Top K')}</label>
+                  <FieldHint label={t('Top K')}>
+                    {t('Only this many of the likeliest words are considered. Empty sends nothing.')}
+                  </FieldHint>
+                </span>
+                <input
+                  id="top-k"
+                  className={`${styles.input} ${styles.inputMono}`}
+                  value={fields.topK}
+                  onChange={(event) => fields.setTopK(event.target.value)}
+                  placeholder={t('Server default')}
+                  inputMode="decimal"
+                />
+              </div>
+            )}
+            {offered('minP') && (
+              <div className={styles.field}>
+                <span className={styles.labelWithHint}>
+                  <label className={styles.label} htmlFor="min-p">{t('Min P')}</label>
+                  <FieldHint label={t('Min P')}>
+                    {t('A word is dropped when it is less than this share as likely as the likeliest one. Empty sends nothing. Between 0 and 1.')}
+                  </FieldHint>
+                </span>
+                <input
+                  id="min-p"
+                  className={`${styles.input} ${styles.inputMono}`}
+                  value={fields.minP}
+                  onChange={(event) => fields.setMinP(event.target.value)}
+                  placeholder={t('Server default')}
+                  inputMode="decimal"
+                />
+              </div>
+            )}
+            {offered('repeatPenalty') && (
+              <div className={styles.field}>
+                <span className={styles.labelWithHint}>
+                  <label className={styles.label} htmlFor="repeat-penalty">{t('Repeat Penalty')}</label>
+                  <FieldHint label={t('Repeat Penalty')}>
+                    {t('Makes words the model has just written less likely again; 1 is off, and a light 1.05 discourages repetition. Empty sends nothing. Between 0 and 2.')}
+                  </FieldHint>
+                </span>
+                <input
+                  id="repeat-penalty"
+                  className={`${styles.input} ${styles.inputMono}`}
+                  value={fields.repeatPenalty}
+                  onChange={(event) => fields.setRepeatPenalty(event.target.value)}
+                  placeholder={t('Server default')}
+                  inputMode="decimal"
+                />
+              </div>
+            )}
+            {offered('takesVideo') && (
+              <div className={styles.field}>
+                <span className={styles.checkboxWithHint}>
+                  <label className={styles.checkboxField}>
+                    <input
+                      type="checkbox"
+                      checked={fields.takesVideo}
+                      onChange={(event) => fields.setTakesVideo(event.target.checked)}
+                      data-testid="model-takes-video"
+                    />
+                    <span>{t('Takes video')}</span>
+                  </label>
+                  <FieldHint label={t('Takes video')}>
+                    {t('Send a video attached in a chat to this model itself; off, a message with a video is refused.')}
+                  </FieldHint>
+                </span>
+              </div>
+            )}
+            {offered('takesAudio') && (
+              <div className={styles.field}>
+                <span className={styles.checkboxWithHint}>
+                  <label className={styles.checkboxField}>
+                    <input
+                      type="checkbox"
+                      checked={fields.takesAudio}
+                      onChange={(event) => fields.setTakesAudio(event.target.checked)}
+                      data-testid="model-takes-audio"
+                    />
+                    <span>{t('Takes audio')}</span>
+                  </label>
+                  <FieldHint label={t('Takes audio')}>
+                    {t('Send an mp3, wav or flac attached in a chat to this model itself; off, a message with one is refused.')}
+                  </FieldHint>
+                </span>
+              </div>
+            )}
+          </>
+        )}
+        {reads && (
+          <div className={styles.field}>
+            <span className={styles.labelWithHint}>
+              <label className={styles.label} htmlFor="model-voice">{t('Voice')}</label>
+              <FieldHint label={t('Voice')}>
+                {t('Which voice reads. The names belong to the provider: OpenAI knows alloy and nova, a self-hosted reader knows the voice pack it loaded. Left empty, alloy is sent, which a reader that has never heard of it refuses.')}
+              </FieldHint>
+            </span>
+            <input
+              id="model-voice"
+              className={`${styles.input} ${styles.inputMono}`}
+              value={fields.voice}
+              onChange={(event) => fields.setVoice(event.target.value)}
+              placeholder="alloy"
+            />
+          </div>
+        )}
+        {reads && (
+          <div className={styles.field}>
+            <span className={styles.checkboxWithHint}>
+              <label className={styles.checkboxField}>
+                <input
+                  type="checkbox"
+                  checked={fields.skipEmptyLines}
+                  onChange={(event) => fields.setSkipEmptyLines(event.target.checked)}
+                />
+                <span>{t('Skip empty lines when reading')}</span>
+              </label>
+              {/*
+                Beside the box, not inside its label: the (?) is a button, and a
+                button inside a <label> would tick the box on its way to opening.
+              */}
+              <FieldHint label={t('Skip empty lines when reading')}>
+                {t('A blank line is something the eye reads and the ear cannot, and readers differ on it: some pause far too long, some treat it as the end and clip what follows. Turn this on where yours does. It changes the text handed over, never where an answer is cut.')}
+              </FieldHint>
+            </span>
+          </div>
+        )}
+        {takesNegative && (
+          <div className={styles.field}>
+            <span className={styles.labelWithHint}>
+              <label className={styles.label} htmlFor="model-negative-prompt">{t('Default negative prompt')}</label>
+              <FieldHint label={t('Default negative prompt')}>
+                {t('What a picture this model draws must not contain, sent whenever a drawing names no negative prompt of its own.')}
+              </FieldHint>
+            </span>
+            <input
+              id="model-negative-prompt"
+              className={styles.input}
+              value={fields.negativePrompt}
+              onChange={(event) => fields.setNegativePrompt(event.target.value)}
+              data-testid="model-negative-prompt"
+            />
+          </div>
+        )}
+      </div>
+      {/* A row of its own: beside eight narrow numbers a list of words left none of them room. */}
+      {offered('reasoningEffort') && (
+        <div className={`${styles.field} ${styles.levelsField}`} data-testid="model-levels">
           <span className={styles.labelWithHint}>
-            <label className={styles.label} htmlFor="model-negative-prompt">{t('Default negative prompt')}</label>
-            <FieldHint label={t('Default negative prompt')}>
-              {t('What a picture this model draws must not contain, sent whenever a drawing names no negative prompt of its own.')}
+            <label className={styles.label} htmlFor="reasoning-levels">{t('Reasoning effort levels')}</label>
+            <FieldHint label={t('Reasoning effort levels')}>
+              {t('The levels this model really has, from the least thinking to the most, with commas between: low, high, max. Only these are then offered for it - in a chat, on an agent, when a task is started, and to agents that start one. Model servers do not say which they know, and some take a word they do not know as the most thinking there is. Empty offers every level its provider takes.')}
             </FieldHint>
           </span>
           <input
-            id="model-negative-prompt"
-            className={styles.input}
-            value={fields.negativePrompt}
-            onChange={(event) => fields.setNegativePrompt(event.target.value)}
-            data-testid="model-negative-prompt"
+            id="reasoning-levels"
+            className={`${styles.input} ${styles.inputMono}`}
+            value={fields.levels}
+            onChange={(event) => fields.setLevels(event.target.value)}
+            placeholder={(form.effortChoices ?? []).join(', ')}
+            autoCapitalize="none"
+            spellCheck={false}
           />
+          {levelsTyped(fields.levels).length > 0 && fields.reasoningEffort !== '' && !levelsTyped(fields.levels).includes(fields.reasoningEffort) && (
+            <span className={styles.levelsNote} data-testid="model-level-unlisted">
+              {tf('This model is set to {level}, which is not on the list.', { level: effortLabel(fields.reasoningEffort) })}{' '}
+              <button type="button" className={styles.levelsClear} onClick={() => fields.setReasoningEffort('')}>
+                {t('Clear it')}
+              </button>
+            </span>
+          )}
         </div>
       )}
-    </div>
+    </>
   );
 }
 
