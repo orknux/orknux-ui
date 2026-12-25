@@ -3,14 +3,13 @@ import { Link } from 'react-router-dom';
 
 import { fetchDirectChats, fetchGroupChats } from '../api/groupChats';
 import { readRelation } from '../api/issues';
-import { fetchNotificationCount, fetchNotifications, NOTIFICATIONS_READ, readNotifications } from '../api/notifications';
+import { fetchNotificationCounts, fetchNotifications, NOTIFICATIONS_READ, readNotifications } from '../api/notifications';
 import type { Notification } from '../api/notifications';
 import { timeAgo } from '../api/tools';
 import bellIcon from '../assets/bell.svg';
 import { useLastWorkspaceId } from '../session/lastWorkspace';
 import {
-  countBellNotifications,
-  isDefaultBadgePrefs,
+  countBadgeNotifications,
   NOTIFICATION_BADGE_PREFS_CHANGED,
   readBadgePrefs,
 } from '../session/notificationBadgePrefs';
@@ -65,13 +64,10 @@ export function NotificationBell({ username }: { username?: string } = {}) {
     async function ask() {
       const prefs = readBadgePrefs(username);
       try {
-        if (isDefaultBadgePrefs(prefs)) {
-          const count = await fetchNotificationCount();
-          if (current) setWaiting(count);
-          return;
-        }
-        const [notes, channelUnread] = await Promise.all([
-          prefs.mentions || prefs.issuesAndTasks ? fetchNotifications(50) : Promise.resolve<Notification[]>([]),
+        const [counts, channelUnread] = await Promise.all([
+          prefs.mentions || prefs.issuesAndTasks || prefs.anyMessage
+            ? fetchNotificationCounts()
+            : Promise.resolve({ total: 0, chatMentions: 0, issuesAndTasks: 0 }),
           prefs.anyMessage && lastWorkspaceId
             ? Promise.all([
                 fetchGroupChats(lastWorkspaceId).catch(() => []),
@@ -82,7 +78,7 @@ export function NotificationBell({ username }: { username?: string } = {}) {
               )
             : Promise.resolve(0),
         ]);
-        if (current) setWaiting(countBellNotifications(notes, prefs, channelUnread));
+        if (current) setWaiting(countBadgeNotifications(counts, prefs, channelUnread));
       } catch {
         // A bell that cannot be counted is a bell that shows nothing, not an
         // error over the page: whatever is wrong, it is not this person's

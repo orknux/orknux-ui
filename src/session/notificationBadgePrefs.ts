@@ -1,4 +1,4 @@
-import type { Notification } from '../api/notifications';
+import type { Notification, NotificationCounts } from '../api/notifications';
 
 /**
  * User-configurable preferences for what counts toward the unread badge in the
@@ -11,7 +11,7 @@ export interface NotificationBadgePrefs {
   mentions: boolean;
   /** Count any unread message in channels and direct chats (sum of GroupChat.unreadCount). */
   anyMessage: boolean;
-  /** Count issue comments, assignments, status changes, and task notifications in the bell. */
+  /** Count issue comments, assignments, status changes, and task notifications. */
   issuesAndTasks: boolean;
 }
 
@@ -52,45 +52,31 @@ export function saveBadgePrefs(username: string, prefs: NotificationBadgePrefs):
   window.dispatchEvent(new Event(NOTIFICATION_BADGE_PREFS_CHANGED));
 }
 
-export function isDefaultBadgePrefs(prefs: NotificationBadgePrefs): boolean {
-  return (
-    prefs.mentions === DEFAULT_BADGE_PREFS.mentions &&
-    prefs.anyMessage === DEFAULT_BADGE_PREFS.anyMessage &&
-    prefs.issuesAndTasks === DEFAULT_BADGE_PREFS.issuesAndTasks
-  );
-}
-
 export function isChatNotification(note: Pick<Notification, 'link' | 'kind'>): boolean {
   return (note.link?.startsWith('/chat') ?? false) || note.kind === 'NOTE';
 }
 
-export function countBellNotifications(
-  notifications: Notification[],
+/**
+ * Computes the unified unread badge count used by BOTH the top-bar NotificationBell
+ * and the Chat/Channels Notifications tab (#96).
+ *
+ * When `anyMessage` is enabled, `channelUnreadTotal` already includes any unread
+ * mention messages, so we take `Math.max(channelUnreadTotal, counts.chatMentions)`
+ * instead of summing them (preventing double-counting).
+ */
+export function countBadgeNotifications(
+  counts: NotificationCounts,
   prefs: NotificationBadgePrefs,
   channelUnreadTotal: number,
 ): number {
-  let total = 0;
-  for (const note of notifications) {
-    if (!note.unread) continue;
-    const chat = isChatNotification(note);
-    if (chat && prefs.mentions) total += 1;
-    else if (!chat && prefs.issuesAndTasks) total += 1;
-  }
-  if (prefs.anyMessage) total += Math.max(0, channelUnreadTotal);
-  return total;
-}
-
-export function countChatTabNotifications(
-  notifications: Notification[],
-  prefs: NotificationBadgePrefs,
-  channelUnreadTotal: number,
-): number {
-  let total = 0;
-  if (prefs.mentions) {
-    for (const note of notifications) {
-      if (note.unread && isChatNotification(note)) total += 1;
-    }
-  }
-  if (prefs.anyMessage) total += Math.max(0, channelUnreadTotal);
-  return total;
+  const safeChannelUnread = Math.max(0, channelUnreadTotal);
+  const safeMentions = Math.max(0, counts.chatMentions);
+  const safeIssues = Math.max(0, counts.issuesAndTasks);
+  const chatPart = prefs.anyMessage
+    ? Math.max(safeChannelUnread, safeMentions)
+    : prefs.mentions
+      ? safeMentions
+      : 0;
+  const issuesPart = prefs.issuesAndTasks ? safeIssues : 0;
+  return chatPart + issuesPart;
 }

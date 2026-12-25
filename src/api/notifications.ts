@@ -63,6 +63,20 @@ export async function fetchNotificationCount(): Promise<number> {
   return data.myNotificationCount;
 }
 
+export interface NotificationCounts {
+  total: number;
+  chatMentions: number;
+  issuesAndTasks: number;
+}
+
+/** Authoritative unread counts by category across all visible workspaces, without the 50-item feed cap (#96). */
+export async function fetchNotificationCounts(): Promise<NotificationCounts> {
+  const data = await graphql<{ myNotificationCounts: NotificationCounts }>(
+    `query { myNotificationCounts { total chatMentions issuesAndTasks } }`,
+  );
+  return data.myNotificationCounts;
+}
+
 /** Said on the window once they are read, wherever that was done: the bell and the chat page's list each hold a copy. Its detail is the one that was, or none for all of them. */
 export const NOTIFICATIONS_READ = 'orknux:notifications-read';
 

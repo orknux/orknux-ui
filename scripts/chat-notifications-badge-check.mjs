@@ -33,6 +33,7 @@ let testWorkspaceId = null;
 let viewerId = null;
 let mateId = null;
 let channelId = null;
+let issueId = null;
 let viewerContext = null;
 let mateContext = null;
 let page = null;
@@ -139,7 +140,7 @@ try {
   record(tabShows1, 'Notifications tab badge shows 1 unread mention');
   record(bellShows1, 'top-bar notification bell shows 1 unread mention');
 
-  // Enable "All channel messages" in Preferences -> both badges include the 2 unread channel messages (1 + 2 = 3)
+  // Enable "All channel messages" in Preferences -> both badges count each unread message once (2, NOT 3)
   await page.goto(`${BASE}/preferences`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="notification-badge-prefs"]', { state: 'visible', timeout: 20_000 });
   await page.locator('[data-testid="badge-pref-any-message"]').click();
@@ -148,18 +149,18 @@ try {
 
   await page.goto(`${BASE}/chat`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="chat-sidebar-tab-notifications"]', { state: 'visible', timeout: 25_000 });
-  const tabShows3 = await until(
-    async () => (await page.locator('[data-testid="chat-sidebar-notifications-count"]').textContent())?.trim() === '3',
+  const tabShows2 = await until(
+    async () => (await page.locator('[data-testid="chat-sidebar-notifications-count"]').textContent())?.trim() === '2',
     10_000,
   );
-  const bellShows3 = await until(
-    async () => (await page.locator('[data-testid="notification-bell-count"]').textContent())?.trim() === '3',
+  const bellShows2 = await until(
+    async () => (await page.locator('[data-testid="notification-bell-count"]').textContent())?.trim() === '2',
     10_000,
   );
-  record(tabShows3, 'with All channel messages enabled, Notifications tab badge counts mention + unread channel messages (3)');
-  record(bellShows3, 'with All channel messages enabled, top-bar bell counts mention + unread channel messages (3)');
+  record(tabShows2, 'with All channel messages enabled, Notifications tab badge counts each unread message once (2)');
+  record(bellShows2, 'with All channel messages enabled, top-bar bell counts each unread message once (2)');
 
-  // Disable both Mentions & replies and All channel messages -> Notifications tab badge disappears
+  // Disable Mentions & replies and All channel messages (leaving Issues & tasks ON) -> both badges clear when no issues are unread
   await page.goto(`${BASE}/preferences`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="notification-badge-prefs"]', { state: 'visible', timeout: 20_000 });
   await page.locator('[data-testid="badge-pref-mentions"]').click();
@@ -174,6 +175,42 @@ try {
   const bellCleared = (await page.locator('[data-testid="notification-bell-count"]').count()) === 0;
   record(tabCleared, 'disabling mentions and channel messages hides the Notifications tab badge');
   record(bellCleared, 'disabling mentions and channel messages hides the top-bar bell badge when no issue/task notifications exist');
+
+  // Isolated unread issue comment: with Issues & tasks ON, BOTH badges show 1; disabling Issues & tasks hides BOTH
+  const issue = (await viewerGql(
+    'mutation ($w: ID!, $t: String!) { createIssue(input: { workspaceId: $w, title: $t }) { id number } }',
+    { w: testWorkspaceId, t: `zzBadgeIssue ${stamp.slice(-6)}` },
+  )).createIssue;
+  issueId = issue.id;
+  await mateGql(
+    'mutation ($id: ID!, $c: String!) { commentOnIssue(id: $id, content: $c) { id } }',
+    { id: issueId, c: 'unread issue comment for badge consistency' },
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="chat-sidebar-tab-notifications"]', { state: 'visible', timeout: 25_000 });
+  const tabIssue1 = await until(
+    async () => (await page.locator('[data-testid="chat-sidebar-notifications-count"]').textContent())?.trim() === '1',
+    10_000,
+  );
+  const bellIssue1 = await until(
+    async () => (await page.locator('[data-testid="notification-bell-count"]').textContent())?.trim() === '1',
+    10_000,
+  );
+  record(tabIssue1 && bellIssue1, 'unread issue notification counts consistently as 1 in both Notifications tab badge and top-bar bell');
+
+  await page.goto(`${BASE}/preferences`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="notification-badge-prefs"]', { state: 'visible', timeout: 20_000 });
+  await page.locator('[data-testid="badge-pref-issues-tasks"]').click();
+  await page.getByTestId('save-bar').getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForTimeout(500);
+
+  await page.goto(`${BASE}/chat`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="chat-sidebar-tab-notifications"]', { state: 'visible', timeout: 25_000 });
+  await page.waitForTimeout(500);
+  const bothClearedForIssue =
+    (await page.locator('[data-testid="chat-sidebar-notifications-count"]').count()) === 0 &&
+    (await page.locator('[data-testid="notification-bell-count"]').count()) === 0;
+  record(bothClearedForIssue, 'disabling Issues & tasks hides both the Notifications tab badge and the top-bar bell');
 } catch (cause) {
   record(false, `check failed: ${cause?.message ?? cause}`);
 } finally {
@@ -185,6 +222,9 @@ try {
       const b = await r.json();
       if (b.errors?.length) cleanupErrors.push(JSON.stringify(b.errors));
     }).catch((e) => cleanupErrors.push(String(e)));
+  }
+  if (issueId !== null) {
+    await adminGql('mutation ($id: ID!) { deleteIssue(id: $id) }', { id: issueId }).catch((e) => cleanupErrors.push(String(e)));
   }
   if (viewerContext !== null) await viewerContext.close().catch((e) => cleanupErrors.push(String(e)));
   if (mateContext !== null) await mateContext.close().catch((e) => cleanupErrors.push(String(e)));
