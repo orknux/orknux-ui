@@ -57,6 +57,8 @@ export function Dictation({ workspaceId, value, onChange, onDone, onError, testI
   const opening = useRef(false);
   /** Whether anything has been written since the microphone opened: an empty box before that is only an empty box. */
   const wrote = useRef(false);
+  /** The box as this last left it, to tell its own writing from the person's. */
+  const written = useRef(value);
 
   // What it is heard by then is what the box is now, not what it was as the recording started.
   const latest = useRef({ value, onChange, onDone, onError });
@@ -81,6 +83,9 @@ export function Dictation({ workspaceId, value, onChange, onDone, onError, testI
   // Sent with the microphone still open, or cleared to start over: what was being said belongs to that message.
   useEffect(() => {
     if (value === '' && wrote.current && live.current !== null) drop();
+    // Changed by hand: what is said from here on is written after that, and not lost with the words it changed.
+    else if (value !== written.current) live.current?.settle();
+    written.current = value;
   }, [value, drop]);
 
   /** The microphone closes, and the last words follow. */
@@ -112,16 +117,17 @@ export function Dictation({ workspaceId, value, onChange, onDone, onError, testI
       }
       wrote.current = false;
       /** What is in the box for each phrase, and null once the person has changed it themselves. */
-      const written = new Map<number, string | null>();
+      const said = new Map<number, string | null>();
       live.current = dictateLive(workspaceId, stream, {
         onWords: (phrase, words) => {
-          const before = written.get(phrase);
+          const before = said.get(phrase);
           if (before === null) return;
           const box = dictatedInto(latest.current.value, before ?? '', words);
-          written.set(phrase, box === null ? null : words);
+          said.set(phrase, box === null ? null : words);
           if (box === null) return;
           wrote.current = true;
           latest.current.value = box;
+          written.current = box;
           latest.current.onChange(box);
         },
         onEnd: (failed) => {
