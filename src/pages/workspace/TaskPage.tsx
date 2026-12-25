@@ -34,6 +34,7 @@ import { CallLine } from '../../components/CallLine';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DeleteTaskDialog } from '../../components/DeleteTaskDialog';
 import { FieldHint } from '../../components/FieldHint';
+import { effortLabel } from '../../components/ModelForm';
 import { Loader } from '../../components/Loader';
 import { TaskProgress } from '../../components/TaskProgress';
 import { Markdown } from '../../components/Markdown';
@@ -516,6 +517,10 @@ export function TaskPage({ session, onSignOut }: TaskPageProps) {
                 {t('and copied onto the task when it starts, the same way the turn ceiling is.')}
               </FieldHint>
             </span>
+            {/* The level it was started at, which is the one it ends at; `default` is a model nobody set one for. #149. */}
+            {task.reasoningEffort !== null && task.reasoningEffort !== 'default' && (
+              <span data-testid="task-level"> · {tf('Reasoning effort: {level}', { level: effortLabel(task.reasoningEffort) })}</span>
+            )}
             {carriedOnText(task) !== null && <span data-testid="task-carried-on"> · {carriedOnText(task)}</span>}
             {task.startedAt !== null && ` · started ${timeAgo(task.startedAt)}`}
             {/*

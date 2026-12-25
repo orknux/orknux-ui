@@ -113,6 +113,8 @@ export interface Task {
   agentId: string | null;
   agentName: string | null;
   modelId: string | null;
+  /** The level it thinks at from start to end, `default` where nobody chose one; null for a task from before this. Issue #149. */
+  reasoningEffort: string | null;
   status: TaskStatus;
   /** Where the event log is. Null only on a task whose log was thrown away. */
   sessionId: string | null;
@@ -342,7 +344,7 @@ const GRANT_FIELDS = 'id capability subject grantedBy grantedAt';
 const MESSAGE_FIELDS = 'id saidBy body sentAt readAt';
 
 const TASK_FIELDS = `
-  id workspaceId title prompt agentId agentName modelId status sessionId issueId
+  id workspaceId title prompt agentId agentName modelId reasoningEffort status sessionId issueId
   createdBy createdAt startedAt finishedAt
   turnsSpent turnsAllowed roundsThisTurn lastStepAt workedSeconds workedSecondsInAll timesCarriedOn secondsAllowed waitingUntil queuedAt queuedBecause queuePosition outcome endedBecause
   requests { ${REQUEST_FIELDS} }
@@ -447,6 +449,8 @@ export async function startTask(input: {
   agentId: string;
   title?: string;
   issueId?: string | null;
+  /** Empty is the agent's own level, then its model's. */
+  reasoningEffort?: string;
 }): Promise<Task> {
   const data = await taskGraphql<{ startTask: Task }>(
     `mutation ($input: StartTaskInput!) { startTask(input: $input) { ${TASK_FIELDS} } }`,
@@ -457,6 +461,7 @@ export async function startTask(input: {
         title: input.title ?? null,
         agentId: input.agentId,
         issueId: input.issueId ?? null,
+        reasoningEffort: input.reasoningEffort || null,
       },
     },
   );
@@ -471,10 +476,10 @@ export async function startTask(input: {
  * decision and not a page's. The issue moves to In progress; nothing moves it
  * back afterwards.
  */
-export async function startIssueTask(issueId: string): Promise<Task> {
+export async function startIssueTask(issueId: string, reasoningEffort = ''): Promise<Task> {
   const data = await taskGraphql<{ startIssueTask: Task }>(
-    `mutation ($issueId: ID!) { startIssueTask(issueId: $issueId) { ${TASK_FIELDS} } }`,
-    { issueId },
+    `mutation ($issueId: ID!, $effort: String) { startIssueTask(issueId: $issueId, reasoningEffort: $effort) { ${TASK_FIELDS} } }`,
+    { issueId, effort: reasoningEffort || null },
   );
   return data.startIssueTask;
 }

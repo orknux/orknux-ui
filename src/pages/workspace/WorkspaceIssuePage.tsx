@@ -45,7 +45,10 @@ import type {
 } from '../../api/issues';
 import { fetchIssueProjects, lastProjectOf, rememberProject } from '../../api/projects';
 import type { IssueProject } from '../../api/projects';
+import { fetchAgent } from '../../api/agents';
+import { fetchModels } from '../../api/models';
 import type { SessionUser } from '../../api/session';
+import chevronDown12Icon from '../../assets/chevron-down-12.svg';
 import { TASK_STATUS_LABEL, fetchIssueTasks, pausedLine, startIssueTask, stillGoing } from '../../api/tasks';
 import type { Task } from '../../api/tasks';
 import { timeAgo } from '../../api/tools';
@@ -64,6 +67,7 @@ import { BackLink } from '../../components/BackLink';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DeleteIssueDialog } from '../../components/DeleteIssueDialog';
 import { FieldHint } from '../../components/FieldHint';
+import { ReasoningLevel } from '../../components/ReasoningLevel';
 import { IssueRelationList } from '../../components/IssueRelationList';
 import { Loader } from '../../components/Loader';
 import { Markdown } from '../../components/Markdown';
@@ -394,6 +398,25 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
   );
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  /** The levels the assigned agent's model can be asked for, and its own; empty until known, and then nothing is offered. #149. */
+  const [levels, setLevels] = useState<{ of: string; all: string[]; own: string | null } | null>(null);
+  const [level, setLevel] = useState('');
+  const workingAgent = assignee?.kind === 'AGENT' ? assignee.id : null;
+  useEffect(() => {
+    if (workingAgent === null) return;
+    let live = true;
+    Promise.all([fetchAgent(workingAgent), fetchModels(workspaceId)])
+      .then(([agent, models]) => {
+        const model = models.find((one) => one.id === agent?.modelId);
+        if (live) setLevels({ of: workingAgent, all: model?.reasoningEfforts ?? [], own: agent?.reasoningEffort ?? model?.reasoningEffort ?? null });
+      })
+      // Not known: it is started at the agent's own level, as it was before there was a choice.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [workingAgent, workspaceId]);
+  const offeredLevels = levels !== null && levels.of === workingAgent ? levels.all : [];
 
   /*
    * Which half of the issue is being read: what it says, or how it got here.
@@ -1064,7 +1087,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
     try {
       // Saved first, so the agent is handed the issue as it is on the screen - the agent picked included.
       if (unsaved && !(await save(false))) return;
-      const started = await startIssueTask(issue.id);
+      const started = await startIssueTask(issue.id, offeredLevels.includes(level) ? level : '');
       setIssueTasks((before) => [started, ...before]);
       // The server moved the issue to In progress, so the page has to say so.
       setStatus('IN_PROGRESS');
@@ -2210,6 +2233,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                         })()}
                       </Link>
                     ) : (
+                      <span className={styles.aiRow}>
                       <button
                         type="button"
                         className={styles.aiStart}
@@ -2219,6 +2243,22 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                       >
                         {starting ? 'Starting…' : t('Start by AI')}
                       </button>
+                      {offeredLevels.length > 0 && (
+                        <span className={styles.aiLevel} title={t('How long its model thinks, for the whole task: it does not change once the task runs. More is slower, and worth it for the hardest work. Default is the agent’s own level.')}>
+                          <ReasoningLevel
+                            id="issue-reasoning-effort"
+                            className={styles.aiLevelSelect}
+                            levels={offeredLevels}
+                            own={levels?.own ?? null}
+                            value={level}
+                            onChange={setLevel}
+                            disabled={starting || saving}
+                            label={t('Reasoning effort')}
+                          />
+                          <img src={chevronDown12Icon} alt="" width={12} height={12} />
+                        </span>
+                      )}
+                      </span>
                     )}
                     {stillGoing(issueTasks) === null && issueTasks.length > 0 && (
                       <Link

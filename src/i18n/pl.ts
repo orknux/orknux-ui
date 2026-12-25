@@ -3651,6 +3651,13 @@ export const PL: Record<string, string> = {
     "Jak pewna musi być odpowiedź, od 0 do 1, żeby ją przyjąć. Poniżej progu jest oznaczana jako niepewna, a rozgałęziający węzeł wychodzi linią dla niepewnych. Puste przyjmuje każdą odpowiedź.",
   "Every answer is taken": "Każda odpowiedź jest przyjmowana",
   "Reasoning effort": "Wysiłek rozumowania",
+  // The level a task is started at, and the levels a model has. Issue #149.
+  "Default ({level})": "Domyślny ({level})",
+  "How long its model thinks, for the whole task: it does not change once the task runs. More is slower, and worth it for the hardest work. Default is the agent’s own level.": "Jak długo myśli jego model, przez całe zadanie: poziomu nie zmienia się po starcie. Wyższy jest wolniejszy i opłaca się przy najtrudniejszej pracy. Domyślny to poziom ustawiony w agencie.",
+  "Reasoning effort levels": "Poziomy wysiłku rozumowania",
+  "The levels this model really has, from the least thinking to the most, with commas between: low, high, max. Only these are then offered for it - in a chat, on an agent, when a task is started, and to agents that start one. Model servers do not say which they know, and some take a word they do not know as the most thinking there is. Empty offers every level its provider takes.": "Poziomy, które ten model naprawdę ma, od najkrótszego myślenia do najdłuższego, oddzielone przecinkami: low, high, max. Tylko one są potem dla niego dostępne - w czacie, w agencie, przy uruchamianiu zadania i dla agentów, które je uruchamiają. Serwery modeli nie mówią, które poziomy znają, a niektóre nieznane słowo biorą za najdłuższe myślenie. Puste pole daje wszystkie poziomy dostawcy.",
+  "This model is set to {level}, which is not on the list.": "Ten model ma ustawiony poziom {level}, którego nie ma na liście.",
+  "Clear it": "Wyczyść",
   // The chat composer's effort control, beside the microphone. Issue #654.
   "Reasoning effort: {level}": "Wysiłek rozumowania: {level}",
   "Minimal": "Minimalny",

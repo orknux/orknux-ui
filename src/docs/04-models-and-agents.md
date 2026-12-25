@@ -149,7 +149,7 @@ Picking a model a **llama.cpp** server offers fills its Context Window in for
 you - the window the server actually runs it with - and puts 0 in both its
 prices, since a model on your own machine costs nothing per token.
 
-**Reasoning effort**, on a chat model's page, is how long a reasoning model
+**Reasoning effort**, on an agent's page, is how long a reasoning model
 thinks before it answers: **None**, **Minimal**, **Low**, **Medium**, **High**,
 **Extra high** or **Max**, offered for OpenAI, OpenAI-compatible, llama.cpp,
 Ollama, Azure and Google Gemini models - Gemini without **Max**, which Google
@@ -158,7 +158,17 @@ thinks. Left at the default nothing is sent and the model does
 what it always did. A llama.cpp server hands the word to the model's own chat
 template, where **None** turns thinking off; Ollama maps it onto its own thinking
 levels. Anthropic models take none. A chat can choose another for its own turns
-(see Chat), and so can an agent node (see Workflows).
+(see Chat), an agent node can (see Workflows), and so can a task when it is
+started (see Tasks).
+
+**Reasoning effort levels**, on the model's page, is the list of levels this
+model really has, from the least thinking to the most, with commas between:
+`low, high, max`. Fill it in where the model has fewer than its provider takes:
+only those are then offered for it, everywhere one is chosen. A model server does
+not say which levels it knows, and some take a word they do not know as the
+longest thinking there is - GLM 5.3 Flash knows `low`, `high` and `max`, and
+thinks as long as it can at any other. Empty offers every level the provider
+takes.
 
 ### What a provider is sent
 
@@ -1898,6 +1908,12 @@ advance; a task is the other bargain — you say what you want, the agent decide
 what to do, and what you get is the working.
 
 Start one from the **Tasks** section, or from an issue with **Start by AI**.
+
+**Reasoning effort**, beside the agent, is how long its model thinks on this
+task. It begins on **Default**, which names the agent's own level, and stays as
+it was chosen until the task ends: its page and the list show it. More thinking
+is slower, and worth it for the hardest work. An agent that starts a task for you
+has to choose it as well.
 
 ![A task being worked on: what it is thinking, what it called, what came back](/screens/task.png)
 

@@ -246,3 +246,26 @@
   font-size: var(--text-md);
   color: var(--color-text-primary);
 }
+
+/* A list of words, wider than the numbers beside it. */
+.levelsField {
+  flex: 2 0 200px;
+}
+
+.levelsNote {
+  font-size: var(--text-xs);
+  color: var(--color-amber);
+}
+
+.levelsClear {
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: var(--color-accent-brand);
+  cursor: pointer;
+}
+
+.levelsClear:hover {
+  text-decoration: underline;
+}

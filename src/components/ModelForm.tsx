@@ -19,7 +19,7 @@ import toggleOffIcon from '../assets/toggle-off.svg';
 import toggleOnIcon from '../assets/toggle-on.svg';
 import { FieldHint } from './FieldHint';
 import styles from './ModelForm.module.css';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
 import { useDirty } from './useDirty';
 import { Select } from './Select';
 
@@ -73,6 +73,11 @@ function toNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** The levels in the box, in order, each once. */
+function levelsTyped(typed: string): string[] {
+  return [...new Set(typed.split(/[,\s]+/).filter((one) => one !== ''))];
+}
+
 /** Everything the form holds and does, for whichever frame draws it. */
 export function useModelForm(workspaceId: string, modelId: string) {
   const [model, setModel] = useState<Model | null>(null);
@@ -89,6 +94,8 @@ export function useModelForm(workspaceId: string, modelId: string) {
   const [parallel, setParallel] = useState<'' | 'one' | 'several'>('');
   /** '' sends nothing and the deployment decides; only drawn where the provider's type declares it. */
   const [reasoningEffort, setReasoningEffort] = useState('');
+  /** The levels the model has, as typed: words with commas between. Empty is the provider's own list. Issue #149. */
+  const [levels, setLevels] = useState('');
   /**
    * What a chat model on the selected provider's type takes beyond the shared
    * settings, as the server declares it; null until known, and while it is
@@ -227,6 +234,7 @@ export function useModelForm(workspaceId: string, modelId: string) {
     setMaxOutput(found.maxOutput === null ? '' : String(found.maxOutput));
     setParallel(found.parallelToolCalls === null ? '' : found.parallelToolCalls ? 'several' : 'one');
     setReasoningEffort(found.reasoningEffort ?? '');
+    setLevels(found.reasoningLevels.join(', '));
     setTemperature(found.temperature === null ? '' : String(found.temperature));
     setTopP(found.topP === null ? '' : String(found.topP));
     setTopK(found.topK === null ? '' : String(found.topK));
@@ -341,8 +349,10 @@ export function useModelForm(workspaceId: string, modelId: string) {
         maxOutput: toNumber(maxOutput),
         parallelToolCalls: parallel === '' ? null : parallel === 'several',
         // Not yet known is sent back as stored; known and not taken is nothing, which the server requires.
-        // Not on this page any more (see the agent's); sent back as stored, so a save changes nothing of it.
-        reasoningEffort: model.reasoningEffort,
+        // The level itself is the agent's now. One the model still holds is sent back as stored, or cleared from the note
+        // that says it is not on the list below.
+        reasoningEffort: reasoningEffort === '' ? null : reasoningEffort,
+        reasoningLevels: chatParameters === null ? model.reasoningLevels : offered('reasoningEffort') ? levelsTyped(levels) : [],
         temperature: sampled('temperature', temperature, model.temperature),
         topP: sampled('topP', topP, model.topP),
         topK: sampled('topK', topK, model.topK),
@@ -390,7 +400,7 @@ export function useModelForm(workspaceId: string, modelId: string) {
   const changed = useDirty(
     {
       name, modelIdDraft, kind, providerId, contextWindow, maxOutput, parallel, reasoningEffort,
-      temperature, topP, topK, minP, repeatPenalty, voice, skipEmptyLines, takesVideo, takesAudio, imageCost, inputCost, outputCost, cachedCost, writeCost,
+      levels, temperature, topP, topK, minP, repeatPenalty, voice, skipEmptyLines, takesVideo, takesAudio, imageCost, inputCost, outputCost, cachedCost, writeCost,
       negativePrompt, tokenLimit, resetInterval, requestsPerMinute, answerLimit, throttleTokens, throttleRequests, retryAfter,
     },
     [model],
@@ -425,6 +435,7 @@ export function useModelForm(workspaceId: string, modelId: string) {
       maxOutput, setMaxOutput,
       parallel, setParallel,
       reasoningEffort, setReasoningEffort,
+      levels, setLevels,
       temperature, setTemperature,
       topP, setTopP,
       topK, setTopK,
@@ -647,8 +658,36 @@ export function ModelWindowFields({ form }: SectionProps) {
           {/*
             No reasoning effort here any more: it is the agent's, on its own
             page, since agents sharing a model want to think differently.
-            V653 moved each model's onto the agents that used it.
+            V653 moved each model's onto the agents that used it. Which levels
+            there are to choose from is the model's, and is said here (#149).
           */}
+          {offered('reasoningEffort') && (
+            <div className={`${styles.field} ${styles.levelsField}`} data-testid="model-levels">
+              <span className={styles.labelWithHint}>
+                <label className={styles.label} htmlFor="reasoning-levels">{t('Reasoning effort levels')}</label>
+                <FieldHint label={t('Reasoning effort levels')}>
+                  {t('The levels this model really has, from the least thinking to the most, with commas between: low, high, max. Only these are then offered for it - in a chat, on an agent, when a task is started, and to agents that start one. Model servers do not say which they know, and some take a word they do not know as the most thinking there is. Empty offers every level its provider takes.')}
+                </FieldHint>
+              </span>
+              <input
+                id="reasoning-levels"
+                className={`${styles.input} ${styles.inputMono}`}
+                value={fields.levels}
+                onChange={(event) => fields.setLevels(event.target.value)}
+                placeholder={(form.effortChoices ?? []).join(', ')}
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+              {levelsTyped(fields.levels).length > 0 && fields.reasoningEffort !== '' && !levelsTyped(fields.levels).includes(fields.reasoningEffort) && (
+                <span className={styles.levelsNote} data-testid="model-level-unlisted">
+                  {tf('This model is set to {level}, which is not on the list.', { level: effortLabel(fields.reasoningEffort) })}{' '}
+                  <button type="button" className={styles.levelsClear} onClick={() => fields.setReasoningEffort('')}>
+                    {t('Clear it')}
+                  </button>
+                </span>
+              )}
+            </div>
+          )}
           {offered('temperature') && (
             <div className={styles.field}>
               <span className={styles.labelWithHint}>

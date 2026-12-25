@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { fetchWorkspaceAgents } from '../../api/agents';
 import type { Agent } from '../../api/agents';
+import { fetchModels } from '../../api/models';
+import type { Model } from '../../api/models';
 import type { SessionUser } from '../../api/session';
 import {
   startTask,
@@ -27,6 +29,8 @@ import { CompactPagination } from '../../components/CompactPagination';
 import { DeleteTaskDialog } from '../../components/DeleteTaskDialog';
 import { FieldHint } from '../../components/FieldHint';
 import { Loader } from '../../components/Loader';
+import { effortLabel } from '../../components/ModelForm';
+import { ReasoningLevel } from '../../components/ReasoningLevel';
 import { TaskProgress } from '../../components/TaskProgress';
 import { SearchBox } from '../../components/SearchBox';
 import { useSearch } from '../../components/useSearch';
@@ -37,7 +41,7 @@ import { usePageWithin } from '../../components/pageWithin';
 import { shellUser } from '../../session/user';
 import styles from './WorkspaceTasksPage.module.css';
 import refreshIcon from '../../assets/refresh-cw.svg';
-import { t } from '../../i18n';
+import { t, tf } from '../../i18n';
 import { Select } from '../../components/Select';
 
 export interface WorkspaceTasksPageProps {
@@ -102,6 +106,9 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
   const [everyAgent, setEveryAgent] = useState<Agent[]>([]);
   const [prompt, setPrompt] = useState('');
   const [worker, setWorker] = useState('');
+  /* Whose levels are offered beside the agent; a workspace whose models cannot be read offers none. */
+  const [models, setModels] = useState<Model[]>([]);
+  const [level, setLevel] = useState('');
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   /** The task whose Delete was pressed, asked about before anything goes. */
@@ -156,10 +163,18 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
         setEveryAgent(found.content);
       })
       .catch(() => undefined);
+    void fetchModels(workspaceId)
+      .then((found) => {
+        if (current) setModels(found);
+      })
+      .catch(() => undefined);
     return () => {
       current = false;
     };
   }, [workspaceId]);
+
+  const working = agents?.find((one) => one.id === worker);
+  const thinksWith = models.find((one) => one.id === working?.modelId);
 
   async function start() {
     const said = prompt.trim();
@@ -167,7 +182,12 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
     setStarting(true);
     setStartError(null);
     try {
-      const made = await startTask({ workspaceId, prompt: said, agentId: worker });
+      const made = await startTask({
+        workspaceId,
+        prompt: said,
+        agentId: worker,
+        reasoningEffort: thinksWith?.reasoningEfforts.includes(level) ? level : '',
+      });
       setPrompt('');
       navigate(`/workspace/${workspaceId}/tasks/${made.id}`, { state: { listSearch: searchParams.toString() } });
     } catch (cause: unknown) {
@@ -237,6 +257,31 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
             </Select>
             <img src={chevronDown12Icon} alt="" width={12} height={12} />
           </span>
+
+          {thinksWith !== undefined && thinksWith.reasoningEfforts.length > 0 && (
+            <span className={styles.levelPair} data-testid="task-level">
+              <label className={styles.label} htmlFor="task-reasoning-effort">
+                <span className={styles.labelWithHint}>
+                  {t('Reasoning effort')}
+                  <FieldHint label={t('Reasoning effort')}>
+                    {t('How long its model thinks, for the whole task: it does not change once the task runs. More is slower, and worth it for the hardest work. Default is the agent’s own level.')}
+                  </FieldHint>
+                </span>
+              </label>
+              <span className={styles.selectWrapper}>
+                <ReasoningLevel
+                  id="task-reasoning-effort"
+                  className={styles.select}
+                  levels={thinksWith.reasoningEfforts}
+                  own={working?.reasoningEffort ?? thinksWith.reasoningEffort}
+                  value={level}
+                  onChange={setLevel}
+                  label={t('Reasoning effort')}
+                />
+                <img src={chevronDown12Icon} alt="" width={12} height={12} />
+              </span>
+            </span>
+          )}
 
           <button
             type="button"
@@ -437,6 +482,16 @@ export function WorkspaceTasksPage({ session, onSignOut }: WorkspaceTasksPagePro
               </span>
               <span className={`${styles.colWorker} ${styles.muted}`}>
                 {one.agentName ?? <span className={styles.nothing}>{t('a model')}</span>}
+                {/* The level it was started at, so two runs of the same work can be told apart. #149. */}
+                {one.reasoningEffort !== null && one.reasoningEffort !== 'default' && (
+                  <span
+                    className={styles.level}
+                    data-testid="task-row-level"
+                    title={tf('Reasoning effort: {level}', { level: effortLabel(one.reasoningEffort) })}
+                  >
+                    {effortLabel(one.reasoningEffort)}
+                  </span>
+                )}
               </span>
               <span className={styles.colState}>
                 <span className={styles.state} data-state={taskState(one)} data-testid="task-row-state">

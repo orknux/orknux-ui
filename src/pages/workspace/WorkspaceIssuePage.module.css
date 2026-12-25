@@ -871,6 +871,44 @@ button.attachmentName {
   cursor: pointer;
 }
 
+.aiRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.aiLevel {
+  position: relative;
+  display: inline-flex;
+  flex: 1 1 110px;
+  align-items: center;
+  min-width: 0;
+}
+
+.aiLevel > img {
+  position: absolute;
+  right: var(--space-8);
+  pointer-events: none;
+}
+
+.aiLevelSelect {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-4) var(--space-24) var(--space-4) var(--space-8);
+  overflow: hidden;
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .aiStart:disabled {
   opacity: 0.6;
   cursor: default;
