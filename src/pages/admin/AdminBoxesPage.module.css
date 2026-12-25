@@ -71,7 +71,8 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-8);
-  overflow: clip;
+  overflow-x: auto;
+  overflow-y: clip;
 }
 
 .tableHeader,
@@ -80,6 +81,11 @@
   align-items: center;
   gap: var(--space-16);
   width: 100%;
+  /* Fixed columns + gaps + padding sum to 870px; keeping rows at >= 1050px
+     guarantees at least 180px for Name and keeps header and rows aligned while
+     the card scrolls horizontally on narrow screens (#145). */
+  min-width: 1050px;
+  box-sizing: border-box;
 }
 
 .tableHeader {
@@ -101,12 +107,12 @@
 
 .colName {
   display: flex;
-  flex: 1 0 0;
+  flex: 1 0 180px;
   flex-direction: column;
   /* Not stretched: the header's sort button would fill the column and centre its label. */
   align-items: flex-start;
   gap: var(--space-4);
-  min-width: 0;
+  min-width: 180px;
 }
 
 .colKind {
