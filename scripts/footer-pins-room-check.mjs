@@ -24,10 +24,19 @@ await page.addInitScript(() => {
 // Read first, and not guessed: a failed read taken for "no pins" would have the cleanup unpin them all and put none back.
 const kept = (await graphql('{ pagePins { id address title } }')).pagePins;
 
+const runId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 /** The ids of the pins this run created, and only these are unpinned at the end. */
 const mine = [];
 /** A pin made during the run by "somebody else": the cleanup must leave it where it is. */
 let concurrent = null;
+/** Temporary pins created by the 30-pin full-capacity regression (tracked so finally always removes them). */
+const capTracked = new Set();
+
+const pinOne = async (address, title) => {
+  const made = await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id address } }', { a: address, t: title });
+  return made.pinPage.find((one) => one.address === address)?.id ?? null;
+};
+const unpinOne = (id) => graphql('mutation ($id: ID!) { unpinPage(id: $id) { id } }', { id });
 
 /** Every drawn box in the pinned row and in the attribution, and whether any of them cross. */
 const measure = () =>
@@ -57,12 +66,11 @@ const measure = () =>
   });
 
 try {
-  for (const pin of kept) await graphql('mutation ($id: ID!) { unpinPage(id: $id) { id } }', { id: pin.id });
+  for (const pin of kept) await unpinOne(pin.id);
   for (let n = 1; n <= 4; n += 1) {
-    const address = `/admin/workspaces?room-check=${n}`;
-    const made = await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id address } }', { a: address, t: `Room check pinned page ${n}` });
-    const pin = made.pinPage.find((one) => one.address === address);
-    if (pin?.id) mine.push(pin.id);
+    const address = `/admin/workspaces?room-check=${runId}-${n}`;
+    const id = await pinOne(address, `Room check pinned page ${n}`);
+    if (id) mine.push(id);
   }
   for (const width of [1411, 1280, 1100, 1600]) {
     await page.setViewportSize({ width, height: 900 });
@@ -78,24 +86,73 @@ try {
   /* ---- a pin that arrives during the run, for the cleanup below to leave alone (issue #110) ---- */
   // Made after the top-of-run read, through the same GraphQL a person or another check would
   // use, so it stands for a pin the check never created and must not erase.
-  const concurrentAddress = `/admin/workspaces?room-check-concurrent=${Date.now()}`;
-  const madeConcurrent = await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id address } }', { a: concurrentAddress, t: 'Room check concurrent pin' });
-  concurrent = madeConcurrent.pinPage.find((one) => one.address === concurrentAddress)?.id ?? null;
+  const concurrentAddress = `/admin/workspaces?room-check-concurrent=${runId}`;
+  concurrent = await pinOne(concurrentAddress, 'Room check concurrent pin');
   record(mine.length === 4 && concurrent !== null && !mine.includes(concurrent), `a pin made during the run is on the account and is not one of this check's (${mine.length} made, concurrent ${concurrent})`);
-} finally {
-  // Only this run's own pins come off: the list was read once at the top, and unpinning every
-  // current pin took other people's and other checks' pins down with it (issue #110).
-  for (const id of mine) await graphql('mutation ($id: ID!) { unpinPage(id: $id) { id } }', { id }).catch(() => undefined);
-  for (const pin of kept) await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id } }', { a: pin.address, t: pin.title });
-}
 
-/* After the cleanup, and only there, the concurrent pin can be judged: it must still be on the
- * account, then it is taken off again in its own finally, so a failure above it cannot leave it behind. */
-try {
+  // Unpin only this run's own pins and verify the concurrent pin survived BEFORE taking it off
+  // and restoring `kept` (so the synthetic concurrent pin never occupies a slot when restoring
+  // a full 30-pin account).
+  for (const id of mine.splice(0)) await unpinOne(id);
   const stillThere = concurrent !== null && (await graphql('{ pagePins { id } }')).pagePins.some((pin) => pin.id === concurrent);
   record(stillThere, `the check's cleanup left the concurrent pin on the account (${concurrent ?? 'never made'})`);
+  if (concurrent !== null) {
+    const id = concurrent;
+    concurrent = null;
+    await unpinOne(id);
+  }
+
+  /* ---- full-capacity (30-pin) cleanup regression ---- */
+  // PagePins enforces a 30-pin limit; removing the synthetic concurrent pin before restoring
+  // saved pins guarantees an account starting at 30 pins does not lose its last saved pin.
+  const existingCount = (await graphql('{ pagePins { id } }')).pagePins.length;
+  const fillCount = Math.max(0, 30 - existingCount);
+  const fullSaved = [];
+  for (let i = 1; i <= fillCount; i += 1) {
+    const address = `/admin/workspaces?room-check-cap=${runId}-${i}`;
+    const title = `Room check cap ${i}`;
+    const id = await pinOne(address, title);
+    if (id) {
+      capTracked.add(id);
+      fullSaved.push({ id, address, title });
+    }
+  }
+  const atCap = (await graphql('{ pagePins { id } }')).pagePins.length;
+  for (const pin of fullSaved) {
+    await unpinOne(pin.id);
+    capTracked.delete(pin.id);
+  }
+  const capRunId = await pinOne(`/admin/workspaces?room-check-cap-run=${runId}`, 'Room check cap run');
+  if (capRunId) capTracked.add(capRunId);
+  const capConcId = await pinOne(`/admin/workspaces?room-check-cap-conc=${runId}`, 'Room check cap concurrent');
+  if (capConcId) capTracked.add(capConcId);
+  if (capRunId) {
+    await unpinOne(capRunId);
+    capTracked.delete(capRunId);
+  }
+  const capConcSurvived = capConcId !== null && (await graphql('{ pagePins { id } }')).pagePins.some((pin) => pin.id === capConcId);
+  if (capConcId) {
+    await unpinOne(capConcId);
+    capTracked.delete(capConcId);
+  }
+  let restoredAll = true;
+  for (const pin of fullSaved) {
+    const id = await pinOne(pin.address, pin.title);
+    if (id) capTracked.add(id);
+    else restoredAll = false;
+  }
+  const afterRestore = (await graphql('{ pagePins { id } }')).pagePins.length;
+  record(
+    atCap === 30 && capConcSurvived && restoredAll && afterRestore === 30,
+    `a full 30-pin account keeps the concurrent pin during cleanup and restores all 30 saved pins without hitting the cap (atCap=${atCap}, concSurvived=${capConcSurvived}, restoredAll=${restoredAll}, afterRestore=${afterRestore})`,
+  );
 } finally {
-  if (concurrent !== null) await graphql('mutation ($id: ID!) { unpinPage(id: $id) { id } }', { id: concurrent }).catch(() => undefined);
+  // Always remove any remaining pins created by this run (including on failure) BEFORE restoring `kept`,
+  // so no synthetic pin is ever left behind or steals a slot from a full 30-pin account.
+  for (const id of mine) await unpinOne(id).catch(() => undefined);
+  if (concurrent !== null) await unpinOne(concurrent).catch(() => undefined);
+  for (const id of capTracked) await unpinOne(id).catch(() => undefined);
+  for (const pin of kept) await graphql('mutation ($a: String!, $t: String!) { pinPage(address: $a, title: $t) { id } }', { a: pin.address, t: pin.title }).catch(() => undefined);
 }
 
 await finish(browser);
