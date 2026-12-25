@@ -85,9 +85,29 @@ try {
   await quotedRow.hover();
   const quoteButton = quotedRow.locator('[data-testid="group-chat-thread-quote"]');
   record(await quoteButton.isVisible(), 'a reply in the panel offers Quote on hover');
+  // It stands with the message's other buttons, at its bottom right corner, and not by its time (alice #2058).
+  const quoteStands = (row) =>
+    row.evaluate((element) => {
+      const box = (id) => element.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
+      const quote = box('group-chat-thread-quote');
+      const other = box('group-chat-thread-delete');
+      const whole = element.getBoundingClientRect();
+      return {
+        level: Math.abs(quote.top - other.top) < 1,
+        low: Math.round(whole.bottom - quote.bottom),
+        apart: Math.round(other.left - quote.right),
+        right: Math.round(whole.right - other.right),
+      };
+    });
+  const beside = (at) => at.level && at.low < 12 && at.apart >= 0 && at.apart < 60 && at.right < 40;
+  const onReply = await quoteStands(quotedRow);
+  record(beside(onReply), `a reply's Quote is at its bottom right, beside its other buttons (${JSON.stringify(onReply)})`);
+  await page.screenshot({ path: shot('group-chat-thread-quote-button.png') });
   const rootInPanel = panel.locator('[data-testid="group-chat-thread-message"][data-root="true"]').first();
   await rootInPanel.hover();
   record(await rootInPanel.locator('[data-testid="group-chat-thread-quote"]').isVisible(), 'the thread root offers it too');
+  const onRoot = await quoteStands(rootInPanel);
+  record(beside(onRoot), `and the root's is at its bottom right as well (${JSON.stringify(onRoot)})`);
 
   // Delete the spare reply and the tombstone that replaces it draws no Quote.
   // Pinned by index, not words: the tombstone drops the text, so a text filter would drop the row with it.

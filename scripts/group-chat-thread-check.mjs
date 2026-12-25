@@ -254,11 +254,16 @@ try {
         const box = el.getBoundingClientRect();
         const button = el.querySelector('[data-testid="group-chat-thread-react"]');
         const at = button.parentElement.getBoundingClientRect();
+        // Every button of the bar is the one under the pointer at its own middle: none lies under another or another message.
+        const reached = [...button.parentElement.querySelectorAll(':scope > button')].every((one) => {
+          const own = one.getBoundingClientRect();
+          return document.elementFromPoint(own.left + own.width / 2, own.top + own.height / 2)?.closest('button') === one;
+        });
         const words = [...el.querySelectorAll('p')].at(-1).getBoundingClientRect();
         const chips = [...el.querySelectorAll('[data-testid="group-chat-reaction"]')].map((one) => one.getBoundingClientRect());
         const chip = chips.at(-1) ?? null;
         return {
-          seen: getComputedStyle(button).opacity === '1' && document.elementFromPoint(at.left + 6, at.top + at.height / 2)?.closest('[data-testid="group-chat-thread-react"]') === button,
+          seen: getComputedStyle(button).opacity === '1' && reached,
           right: Math.round(box.right - at.right), under: Math.round(at.top - words.bottom), below: Math.round(at.top - box.bottom),
           level: chip === null ? null : Math.round(at.top - chip.top), clear: chip === null || chip.right <= at.left, inside: at.bottom <= list.bottom + 0.5,
         };
