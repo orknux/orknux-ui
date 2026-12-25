@@ -86,7 +86,6 @@ import { fetchSessionRequests, type InteractionRequest } from '../../api/interac
 import { Thinking } from '../../components/Thinking';
 import { CHUNKING_DEFAULT, readAloud } from '../../components/readAloud';
 import type { Reading, SpeechChunking } from '../../components/readAloud';
-import { transcribe } from '../../api/transcription';
 import { fetchWorkspace } from '../../api/workspaces';
 import type { Workspace } from '../../api/workspaces';
 import { fetchModels } from '../../api/models';
@@ -110,7 +109,6 @@ import copyIcon from '../../assets/copy.svg';
 import cpuIcon from '../../assets/cpu.svg';
 import penIcon from '../../assets/pen.svg';
 import plusIcon from '../../assets/plus.svg';
-import micIcon from '../../assets/mic.svg';
 import refreshCwIcon from '../../assets/refresh-cw.svg';
 import searchIcon from '../../assets/search.svg';
 import pinIcon from '../../assets/pin.svg';
@@ -123,7 +121,7 @@ import volume2Icon from '../../assets/volume-2.svg';
 import xIcon from '../../assets/x.svg';
 import { AppShell } from '../../components/AppShell';
 import { CatalogueNote, useCatalogue } from '../../components/Catalogue';
-import { VoiceMeter } from '../../components/VoiceMeter';
+import { Dictation, dictatedAfter } from '../../components/Dictation';
 import { VoiceMode } from '../../components/VoiceMode';
 import { voicedTurn } from '../../components/voicedTurn';
 import type { VoicedTurn } from '../../components/voicedTurn';
@@ -409,21 +407,6 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       });
     return () => { cancelled = true; };
   }, [sidebarView]);
-  /** The recorder while something is being said, and null the rest of the time. */
-  const recorder = useRef<MediaRecorder | null>(null);
-  const [recording, setRecording] = useState(false);
-  /** The open microphone, for the meter to draw from while it is open. */
-  const [listening, setListening] = useState<MediaStream | null>(null);
-  /**
-   * The same microphone, in a ref.
-   *
-   * Closing it has to be possible from a cleanup that runs as this page leaves,
-   * and state read in a cleanup is whatever it was when that cleanup was made.
-   */
-  const microphone = useRef<MediaStream | null>(null);
-  /** True once this page is on its way out, so nothing lands in it afterwards. */
-  const leaving = useRef(false);
-  const [transcribing, setTranscribing] = useState(false);
   /** What is attached to the message being written, and the menu that adds to it. */
   const [attached, setAttached] = useState<Attachment[]>([]);
   /** The timers and stopwatches the agent keeps in this chat, drawn above the composer. */
@@ -2728,99 +2711,6 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
         (holding instanceof HTMLElement && holding.isContentEditable));
     if (!elsewhere) box.focus();
   });
-
-  /**
-   * Closes the composer's microphone, wherever the closing came from.
-   *
-   * The one place it is given back — pressing stop, a recording that ended by
-   * itself, or this page going away underneath it. The light on the machine
-   * goes out when the tracks do, not when the recorder stops and not when the
-   * last reference is dropped, so both happen here rather than in each caller.
-   *
-   * Safe to call twice, and safe to call when nothing is open.
-   */
-  const releaseMicrophone = useCallback(() => {
-    const held = recorder.current;
-    recorder.current = null;
-    if (held !== null && held.state !== 'inactive') held.stop();
-    microphone.current?.getTracks().forEach((track) => track.stop());
-    microphone.current = null;
-    setRecording(false);
-    setListening(null);
-  }, []);
-
-  /*
-   * Leaving the page closes the microphone.
-   *
-   * Stopping is a button somebody presses, and somebody who walks away
-   * mid-sentence never presses it: without this the device stays open, with the
-   * browser saying so, until the page is reloaded.
-   */
-  useEffect(() => {
-    leaving.current = false;
-    return () => {
-      leaving.current = true;
-      releaseMicrophone();
-    };
-  }, [releaseMicrophone]);
-
-  /**
-   * Starts recording, or stops and sends what was said to be transcribed.
-   *
-   * The transcript is put into the box rather than sent: speech is how the
-   * message was typed, not a decision to send it, and anything misheard is
-   * fixed before anybody else sees it.
-   */
-  async function handleMicrophone() {
-    if (recording) {
-      // The same closing as every other way out, so the transcript still
-      // arrives — stopping the recorder is what produces it.
-      releaseMicrophone();
-      return;
-    }
-    if (workspaceId === null) return;
-
-    setError(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const held = new MediaRecorder(stream);
-      const pieces: Blob[] = [];
-
-      held.ondataavailable = (event) => {
-        if (event.data.size > 0) pieces.push(event.data);
-      };
-      held.onstop = () => {
-        releaseMicrophone();
-        // Stopped on the way out rather than by anybody pressing anything:
-        // there is no box left to put a transcript in.
-        if (leaving.current) return;
-
-        const said = new Blob(pieces, { type: held.mimeType });
-        if (said.size === 0) return;
-
-        setTranscribing(true);
-        transcribe(workspaceId, said)
-          .then((text) => {
-            if (text.trim() === '') return;
-            // Appended, so speaking twice adds to what is there rather than
-            // replacing it, and so does speaking after typing.
-            setDraft((current) => (current.trim() === '' ? text : `${current.trim()} ${text}`));
-          })
-          .catch((cause: unknown) =>
-            setError(cause instanceof Error ? cause.message : t('That could not be transcribed.')),
-          )
-          .finally(() => setTranscribing(false));
-      };
-
-      recorder.current = held;
-      microphone.current = stream;
-      setRecording(true);
-      setListening(stream);
-      held.start();
-    } catch {
-      setError(t('The microphone could not be opened. The browser may have refused it.'));
-    }
-  }
 
   /**
    * Uploads what was picked and keeps it beside the message being written.
@@ -6796,26 +6686,14 @@ ${named}`;
                   }
                 />
               )}
-              {/* What the microphone is hearing, while it hears it. */}
-              {listening !== null && <VoiceMeter stream={listening} />}
-              {hears && (
-                <button
-                  type="button"
-                  className={recording ? `${styles.micButton} ${styles.micRecording}` : styles.micButton}
-                  onClick={() => void handleMicrophone()}
-                  disabled={transcribing}
-                  aria-pressed={recording}
-                  aria-label={recording ? t('Stop recording') : t('Record a message')}
-                  title={
-                    transcribing
-                      ? t('Transcribing…')
-                      : recording
-                        ? t('Stop and transcribe')
-                        : t('Record a message')
-                  }
-                >
-                  <img src={micIcon} alt="" width={16} height={16} />
-                </button>
+              {hears && workspaceId !== null && (
+                <Dictation
+                  key={currentId}
+                  workspaceId={workspaceId}
+                  onText={(said) => setDraft((held) => dictatedAfter(held, said))}
+                  onError={setError}
+                  testId="chat-dictate"
+                />
               )}
               {/*
                 Voice mode is always on the bar: it is too much of the product

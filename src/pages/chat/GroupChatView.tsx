@@ -73,6 +73,7 @@ import { Markdown } from '../../components/Markdown';
 import { keepComposerFocus } from '../../components/keepComposerFocus';
 import { splitMentions } from '../../components/mentionMarks';
 import type { MentionMarks } from '../../components/mentionMarks';
+import { Dictation, dictatedAfter } from '../../components/Dictation';
 import { CodeBoxes, useCodeBoxes } from '../../components/CodeBoxes';
 import type { CodePart } from '../../components/codeParts';
 import { commandAnswer } from './commandAnswer';
@@ -887,6 +888,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   /** The workspace's command marker, and how long a pause in the typing asks for a completion (null: never). */
   const [marker, setMarker] = useState<string | null>(null);
   const [completionPause, setCompletionPause] = useState<number | null>(null);
+  /** Whether the workspace has a transcription model, which is what puts a microphone in the message boxes (#92). */
+  const [hears, setHears] = useState(false);
   /** A menu put away with Escape stays away until something more is typed. */
   const [commandsShut, setCommandsShut] = useState(false);
   const [caret, setCaret] = useState(0);
@@ -1203,6 +1206,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setWorkspaceAgents([]);
     setMarker(null);
     setCompletionPause(null);
+    setHears(false);
     if (workspaceId === null) return undefined;
     let abandoned = false;
     fetchChatCommands(workspaceId).then((held) => !abandoned && setCommands(held)).catch(() => undefined);
@@ -1213,6 +1217,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         if (abandoned || held === null) return;
         setMarker(held.commandMarker ?? held.commandMarkerDefault);
         setCompletionPause(held.completionAvailable ? held.completionPauseMillis : null);
+        setHears(held.transcriptionModelId != null);
       })
       .catch(() => undefined);
     return () => {
@@ -2852,6 +2857,19 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           }}
           onBlur={() => window.setTimeout(() => setSuggest(null), 150)}
         />
+        {/* Dictation, as in a one-to-one chat: into the box, and Send is still pressed (#92). */}
+        {hears && (
+          <Dictation
+            key={groupId}
+            workspaceId={group.workspaceId}
+            onText={(said) => {
+              setDraft((held) => dictatedAfter(held, said));
+              composer.current?.focus();
+            }}
+            onError={setError}
+            testId="group-chat-dictate"
+          />
+        )}
         <button
           type="submit"
           className={chat.sendButton}
@@ -3134,6 +3152,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             threadInput.current?.focus();
           }}
           onClose={() => setThread(null)}
+          hears={hears}
+          onError={setError}
         />
       </aside>
     )}
@@ -3696,6 +3716,8 @@ const ThreadComposer = memo(function ThreadComposer({
   replyingTo,
   onCancelReply,
   onClose,
+  hears,
+  onError,
 }: {
   groupId: string;
   group: GroupChat;
@@ -3719,6 +3741,9 @@ const ThreadComposer = memo(function ThreadComposer({
   replyingTo: GroupChatMessage | null;
   onCancelReply: () => void;
   onClose: () => void;
+  /** Whether there is a model to dictate to. */
+  hears: boolean;
+  onError: (reason: string | null) => void;
 }) {
   const [draft, setDraft] = useState(() => (draftCache.current.groupId === groupId ? draftCache.current.draft : ''));
   const [suggest, setSuggest] = useState<{ start: number; query: string; at: number } | null>(null);
@@ -4052,6 +4077,18 @@ const ThreadComposer = memo(function ThreadComposer({
             }
           }}
         />
+        {hears && (
+          <Dictation
+            key={thread}
+            workspaceId={group.workspaceId}
+            onText={(said) => {
+              setDraft((held) => dictatedAfter(held, said));
+              inputRef.current?.focus();
+            }}
+            onError={onError}
+            testId="group-chat-thread-dictate"
+          />
+        )}
         <button type="submit" className={chat.sendButton} disabled={sending || uploading.length > 0 || (draft.trim() === '' && !boxes.filled && attached.length === 0)} data-testid="group-chat-thread-send">{t('Send')}</button>
       </div>
     </form>

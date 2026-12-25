@@ -2216,6 +2216,7 @@ export const PL: Record<string, string> = {
   "That turn did not work.": "Ta tura nie zadziałała.",
   "The model could not answer.": "Model nie mógł odpowiedzieć.",
   "The model did not answer.": "Model nie odpowiedział.",
+  "The browser only opens the microphone on an https address or on this computer. The Orknux desktop app has no such limit.": "Przeglądarka otwiera mikrofon tylko pod adresem https albo na tym komputerze. Aplikacja Orknux na komputer nie ma tego ograniczenia.",
   "The microphone could not be opened. The browser may have refused it.": "Nie udało się otworzyć mikrofonu. Przeglądarka mogła go odmówić.",
   "Those files could not be uploaded.": "Nie udało się wysłać tych plików.",
   "Not attached: {files}": "Nie dołączono: {files}",
