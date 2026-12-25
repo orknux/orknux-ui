@@ -7,7 +7,7 @@
  * - When the viewport is wide enough that the board no longer overflows horizontally, the
  *   sticky bar hides automatically, and reappears when narrowed again.
  */
-import { BASE, WORKSPACE, open, record, finish } from './suite/harness.mjs';
+import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';
 
 const stamp = Date.now();
 const PREFIX = `zzFloatScroll-${stamp}`;
@@ -81,6 +81,22 @@ try {
     geometry !== null && geometry.barTop >= 0 && geometry.barBottom <= geometry.innerHeight + 1,
     `sticky horizontal scrollbar sits inside the visible viewport at scrollY=0 (barTop=${Math.round(geometry?.barTop ?? -1)}, barBottom=${Math.round(geometry?.barBottom ?? -1)}, vh=${geometry?.innerHeight ?? 0})`,
   );
+
+  // It is the last thing on the page: a card going on under it had its title cut in two (#150).
+  const under = await page.evaluate(() => {
+    const bar = document.querySelector('[data-testid="board-hscroll"]').getBoundingClientRect();
+    const seen = new Set();
+    for (const column of document.querySelectorAll('[data-board-column]')) {
+      const box = column.getBoundingClientRect();
+      for (let y = bar.bottom + 1; y < window.innerHeight; y += 4) {
+        const at = document.elementFromPoint(box.left + 40, y)?.closest('[data-board-column]');
+        if (at) seen.add(at.getAttribute('data-board-column'));
+      }
+    }
+    return { columns: [...seen], room: Math.round(window.innerHeight - bar.bottom) };
+  });
+  record(under.columns.length === 0, `no column shows below it (${JSON.stringify(under)})`);
+  await page.screenshot({ path: shot('board-floating-scrollbar.png') });
 
   // 2. Scrolling the sticky bar scrolls the board columns in sync.
   await page.evaluate(() => {

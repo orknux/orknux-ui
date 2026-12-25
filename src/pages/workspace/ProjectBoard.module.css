@@ -193,7 +193,8 @@
   gap: var(--space-12);
   overflow-x: auto;
   padding-bottom: var(--space-8);
-  align-items: flex-start;
+  /* Every column reaches the bottom of the board, so a card can be dropped at any height of a short one. #151 */
+  align-items: stretch;
 }
 
 .columnsHiddenBar {
@@ -210,7 +211,8 @@
  */
 .hScrollSticky {
   position: sticky;
-  bottom: 0;
+  /* A sticky box is held inside its scroller's padding; the page's bottom one is room for the quick chat, and cards showed under the bar in it. #150 */
+  bottom: calc(-1 * var(--quick-chat-clearance));
   z-index: 4;
   overflow-x: auto;
   overflow-y: hidden;
@@ -920,10 +922,15 @@
  * The card whose issue is open: the accent border that a card being dropped on
  * wears, so one colour means "this is the one" wherever it is drawn.
  */
+/*
+ * The card open beside the board: a bar at its edge and a lighter card, and not the accent's border and tint,
+ * which are a selected card's. Drawn alike, one of each read as two selected cards. #152
+ */
 .cardOpen,
 .cardOpen:hover {
-  border-color: var(--color-accent-brand);
-  background: var(--color-accent-brand-soft);
+  border-color: var(--color-text-muted);
+  background: var(--color-surface-raised);
+  box-shadow: inset 3px 0 0 var(--color-text-secondary);
 }
 
 /*
