@@ -76,6 +76,7 @@ await svg.waitFor({ timeout: 15_000 }).catch(() => undefined);
 await page.waitForTimeout(400);
 const box = await svg.boundingBox();
 
+// Nothing about the first stroke moves the canvas under the pointer: Unsaved, appearing, used to wrap the bar.
 // The rectangle tool draws a box by dragging.
 await page.getByTestId('wireframe-tool-rect').click();
 await page.mouse.move(box.x + 300, box.y + 200);
@@ -83,6 +84,8 @@ await page.mouse.down();
 await page.mouse.move(box.x + 420, box.y + 260, { steps: 6 });
 await page.mouse.move(box.x + 500, box.y + 320, { steps: 6 });
 await page.mouse.up();
+const settled = await svg.boundingBox();
+record(settled.y === box.y && (await page.getByTestId('wireframe-unsaved').isVisible()), `the canvas stays where it was as Unsaved appears (top ${box.y}px, then ${settled.y}px)`);
 const rects = page.locator('[data-element-type="rect"]');
 const drawn = await rects.first().locator('rect').first().boundingBox().catch(() => null);
 record((await rects.count()) === 1 && drawn !== null && drawn.width > 150 && drawn.height > 90,

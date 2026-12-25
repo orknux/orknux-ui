@@ -14,6 +14,8 @@ import phoneIcon from '../../assets/smartphone.svg';
 import polishIcon from '../../assets/wand-sparkles.svg';
 import settingsIcon from '../../assets/sliders-horizontal.svg';
 import buttonIcon from '../../assets/rectangle-button.svg';
+import copyIcon from '../../assets/copy.svg';
+import trashIcon from '../../assets/trash-2.svg';
 import checkboxIcon from '../../assets/square-check-big.svg';
 import radioIcon from '../../assets/circle-dot.svg';
 import toggleIcon from '../../assets/toggle-right.svg';
@@ -1087,17 +1089,19 @@ export function WireframeEditorPage({ session, onSignOut }: WireframeEditorPageP
           <span className={shell.toolbarGap} aria-hidden="true" />
           <button
             type="button"
-            className={form.ghost}
+            className={shell.tool}
             onClick={duplicate}
             disabled={selected.length === 0}
             title={`${t('Duplicate')} (${duplicateKey})`}
+            aria-label={t('Duplicate')}
             data-testid="wireframe-duplicate"
           >
-            {t('Duplicate')}
+            <img src={copyIcon} alt="" width={16} height={16} />
           </button>
-          <button type="button" className={form.ghost} onClick={remove} disabled={selected.length === 0} title={t('Delete')} data-testid="wireframe-delete">
-            {t('Delete')}
+          <button type="button" className={shell.tool} onClick={remove} disabled={selected.length === 0} title={t('Delete')} aria-label={t('Delete')} data-testid="wireframe-delete">
+            <img src={trashIcon} alt="" width={16} height={16} />
           </button>
+          <span className={shell.toolbarGap} aria-hidden="true" />
           <WireframeImportMenu
             workspaceId={workspaceId}
             wireframeId={wireframe?.id ?? null}
