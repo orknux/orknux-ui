@@ -51,7 +51,6 @@ import shell from './DesignImageEditorPage.module.css';
 import styles from './WireframeEditorPage.module.css';
 import { boundsOf, WireframeShapes } from './WireframeDrawing';
 import { WireframeExport } from './WireframeExport';
-import { SharePopover } from '../../components/SharePopover';
 import { CLAUDE_CODE_MODEL, DesignChat, askThroughClaudeCode, claudeCodeModel, useChatFiles } from './DesignChat';
 import { fetchClaudeCodeChat } from '../../api/chat';
 import { placedPicture, WireframeImportMenu } from './WireframeImportMenu';
@@ -1104,12 +1103,6 @@ export function WireframeEditorPage({ session, onSignOut }: WireframeEditorPageP
             }}
           />
           <WireframeExport id={wireframe?.id ?? null} name={wireframe?.name ?? ''} elements={elements} workspaceId={workspaceId} />
-          <SharePopover
-            url={wireframe === null ? null : `${window.location.origin}/workspace/${workspaceId}/design/wireframes/${wireframe.id}`}
-            disabled={wireframe === null}
-            buttonClassName={`${form.ghost} ${shell.toolbarButton}`}
-            testIdPrefix="wireframe"
-          />
           <WireframeHost wireframe={wireframe} onChanged={setWireframe} />
         </div>
       </div>

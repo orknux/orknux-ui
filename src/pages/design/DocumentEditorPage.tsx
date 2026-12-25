@@ -73,7 +73,6 @@ import type { ChatIdea } from './DesignChat';
 import { DesignPicturePickerDialog } from './DesignPicturePickerDialog';
 import { DocumentColour } from './DocumentColour';
 import { DocumentExportMenu } from './DocumentExportMenu';
-import { SharePopover } from '../../components/SharePopover';
 import { DocumentImportMenu } from './DocumentImportMenu';
 import { DocumentFind } from './DocumentFind';
 import { DocumentHistory, DocumentVersionView } from './DocumentHistory';
@@ -1178,12 +1177,6 @@ export function DocumentEditorPage({ session, onSignOut }: DocumentEditorPagePro
           </button>
           <DocumentImportMenu documentId={held?.id ?? null} editor={answering ? null : editor} onImported={() => (imported.current = true)} />
           <DocumentExportMenu documentId={held?.id ?? null} name={held?.name ?? ''} beforeExport={save} />
-          <SharePopover
-            url={held === null ? null : `${window.location.origin}/workspace/${workspaceId}/design/documents/${held.id}`}
-            disabled={held === null}
-            buttonClassName={`${form.ghost} ${shell.toolbarButton}`}
-            testIdPrefix="document"
-          />
           {/* A new document, and this one saved as a new one, beside Save as the image editor has them; each asked about first. */}
           <button type="button" className={form.ghost} onClick={() => (unsaved ? setStarting('new') : void startNew())} disabled={held === null || answering} title={t('Start a new document')} data-testid="document-new">
             {t('New')}
