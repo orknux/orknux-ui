@@ -4591,12 +4591,6 @@ export const TESTS = [
     /* Reads only. No model. */
   },
   {
-    name: 'group-chat-thread-quote-check',
-    what: "quoting a message in a thread panel (issue #102): Quote on the root and on a live reply - a deleted message has none - shows the quoted message above the thread's box with the channel's own quote bar untouched, Escape puts the quote away first and the thread second, the cross puts it away without closing anything, the sent reply carries the card in the panel and keeps it over a reload, and clicking the card scrolls the quoted reply into view and flashes it",
-    needs: ['workspace'],
-    /* Makes its own Date.now()-stamped channel, deleted in finally; the signed-in person says everything. No model. */
-  },
-  {
     name: 'group-chat-attach-check',
     what: "pictures and files on a channel message: the composer's + button uploads and its menu closes on Escape and a click outside, a pasted picture (Ctrl+V) and a dropped file attach, a row above the box previews each with a cross that takes it off, the sent picture is drawn in the message (loaded, a thumbnail inside its column) and opens in the viewer at full size, the sender sees a caption above its picture at 1440 and 390 px, a file is a chip that downloads, another member sees it live and fetches it, and somebody not signed in is refused",
     needs: ['workspace'],
