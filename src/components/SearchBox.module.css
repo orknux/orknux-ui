@@ -51,6 +51,8 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  /* Where the filters do not fit they take a further line, at any window width: the page's menu takes its share. */
+  flex-wrap: wrap;
   /*
    * A gap, for the rows that hold more than the box.
    *
@@ -81,11 +83,4 @@
 .rowInset {
   padding: var(--space-16) var(--space-24) 0;
   margin-bottom: var(--space-12);
-}
-
-/* A narrow window: the filters wrap onto further lines rather than running off the window. */
-@media (max-width: 900px) {
-  .row {
-    flex-wrap: wrap;
-  }
 }

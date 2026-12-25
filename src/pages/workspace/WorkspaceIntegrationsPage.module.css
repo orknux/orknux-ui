@@ -299,17 +299,20 @@
   color: var(--color-accent-brand);
 }
 
-/* A narrow window: the table keeps the width its columns need and scrolls sideways inside its own box, not the page. */
-@media (max-width: 900px) {
-  :has(> .tableHeader) {
-    overflow-x: auto;
-  }
-
-  :has(> .tableHeader) > .tableHeader,
-  :has(> .tableHeader) .row:not(.row .row) {
-    min-width: 980px;
-  }
+/*
+ * The table keeps the width its columns need and scrolls sideways inside its own card. Not under a window's width:
+ * the page's menu takes its share, so a table can run out of room in a window that is wide enough (#144).
+ */
+:has(> .tableHeader) {
+  flex-shrink: 0;
+  overflow-x: auto;
 }
+
+:has(> .tableHeader) > .tableHeader,
+:has(> .tableHeader) .row:not(.row .row) {
+  min-width: 1100px;
+}
+
 
 /* A narrow window: a card's heading and its buttons wrap rather than run past the card. */
 @media (max-width: 900px) {
