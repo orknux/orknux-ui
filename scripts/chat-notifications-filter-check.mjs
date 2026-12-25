@@ -14,6 +14,8 @@ const note = (id, unread) => ({
 
 let read = false;
 let opened = null;
+/** Set for the part about the number: what the server holds, newest first, instead of the two notes. */
+let listed = null;
 
 try {
   await page.route('**/graphql', async (route) => {
@@ -29,11 +31,19 @@ try {
     }
     // The bell and the tab's badge count by category; the one number is what the page asked for before that.
     if (asked.includes('myNotificationCounts')) {
+      if (listed !== null) {
+        const chat = listed.filter((one) => one.unread && one.kind === 'NOTE').length;
+        const issues = listed.filter((one) => one.unread && one.kind !== 'NOTE').length;
+        return answer({ myNotificationCounts: { total: chat + issues, chatMentions: chat, chatMessages: 0, chatMessagesOrMentions: chat, issuesAndTasks: issues } });
+      }
       const waiting = read || opened !== null ? 0 : 1;
       return answer({ myNotificationCounts: { total: waiting, chatMentions: waiting, chatMessages: 0, chatMessagesOrMentions: waiting, issuesAndTasks: 0 } });
     }
     if (asked.includes('myNotificationCount')) return answer({ myNotificationCount: read || opened !== null ? 0 : 1 });
-    if (asked.includes('myNotifications(')) return answer({ myNotifications: [note('901', !read && opened === null), note('902', false)] });
+    if (asked.includes('myNotifications(')) {
+      const all = listed ?? [note('901', !read && opened === null), note('902', false)];
+      return answer({ latest: all.slice(0, 50), unread: all.filter((one) => one.unread) });
+    }
     return route.continue();
   });
   const items = page.getByTestId('chat-sidebar-notification-item');
@@ -82,6 +92,26 @@ try {
   await page.waitForTimeout(800);
   record(opened === '901' && (await items.count()) === 0, `pressing one marks it read, and it leaves Unread (${opened})`);
   record((await page.getByRole('button', { name: /Notifications, \d+ waiting/ }).count()) === 0, 'and the bell counts one less');
+
+  // The number on the tab and the list under it are the same news (alice #2080: 5 beside two rows, 3 beside none).
+  const aboutIssue = { ...note('800', true), kind: 'COMMENT', issueNumber: 7, issueTitle: 'The late reply', link: null, says: 'have a look' };
+  listed = [note('999', true), aboutIssue, ...Array.from({ length: 60 }, (_, at) => note(String(700 - at), false)), note('100', true)];
+  await visit();
+  await page.getByTestId('chat-notifications-unread').click();
+  const badge = async () => (await page.getByTestId('chat-sidebar-notifications-count').textContent({ timeout: 3_000 }).catch(() => '0')).trim();
+  await page.waitForTimeout(500);
+  record((await badge()) === '3' && (await items.count()) === 3, `what is counted is listed: one in a chat, one on an issue, one older than the newest fifty (${await badge()} counted, ${await items.count()} listed)`);
+  const said = await items.nth(1).innerText();
+  record(said.includes('#7 The late reply') && said.includes('new comment: have a look'), `the one on an issue says which, and what (${JSON.stringify(said)})`);
+  await page.screenshot({ path: shot('chat-notifications-counted.png'), clip: { x: 0, y: 0, width: 640, height: 500 } });
+  // One is read somewhere in the page - a message seen in its channel: the others stay unread.
+  listed = listed.map((one) => (one.id === '999' ? { ...one, unread: false } : one));
+  await page.evaluate(() => window.dispatchEvent(new Event('orknux:notifications-read')));
+  await page.waitForTimeout(800);
+  record((await badge()) === '2' && (await items.count()) === 2, `one of them read leaves the other two (${await badge()} counted, ${await items.count()} listed)`);
+  await items.first().click();
+  await page.waitForURL((url) => url.pathname === '/workspace/1/issues/7', { timeout: 5_000 }).catch(() => undefined);
+  record(new URL(page.url()).pathname === '/workspace/1/issues/7', 'pressing the one on an issue opens the issue');
 } catch (cause) {
   record(false, `the check stopped: ${cause?.message ?? cause}`);
 } finally {

@@ -259,8 +259,8 @@ try {
     if (body.includes('myNotifications(')) {
       const answered = await route.fetch();
       const parsed = JSON.parse(await answered.text());
-      if (Array.isArray(parsed?.data?.myNotifications)) {
-        parsed.data.myNotifications = parsed.data.myNotifications.map((item) => ({ ...item, unread: false }));
+      for (const list of ['latest', 'unread']) {
+        if (Array.isArray(parsed?.data?.[list])) parsed.data[list] = parsed.data[list].map((item) => ({ ...item, unread: false }));
       }
       return route.fulfill({ response: answered, body: JSON.stringify(parsed) }).catch(() => undefined);
     }
@@ -276,7 +276,7 @@ try {
       (await page.locator('[data-testid="chat-sidebar-notifications-count"]').count()) === 0,
     10_000,
   );
-  record(clearedBeyondCap, 'opening the bell clears older unread notifications even when myNotifications(50) holds only read items');
+  record(clearedBeyondCap, 'opening the bell clears older unread notifications even when the list holds only read items');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 } catch (cause) {
   record(false, `check failed: ${cause?.message ?? cause}`);

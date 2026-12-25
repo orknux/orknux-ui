@@ -21,7 +21,7 @@ const NOTE = {
 await page.route('**/graphql', async (route) => {
   const sent = route.request().postData() ?? '';
   if (sent.includes('myNotifications(')) {
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { myNotifications: [NOTE] } }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { latest: [NOTE], unread: [NOTE] } }) });
   }
   if (sent.includes('myNotificationCount')) {
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { myNotificationCount: 1 } }) });

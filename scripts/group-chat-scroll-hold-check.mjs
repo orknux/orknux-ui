@@ -87,7 +87,7 @@ try {
     if (asked.includes('readMyNotification(')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { readMyNotification: true } }) });
     if (!asked.includes('myNotifications(')) return route.continue();
     const note = { id: '9001', workspaceId: WORKSPACE, issueNumber: null, issueTitle: null, taskId: null, taskTitle: null, kind: 'NOTE', actor: 'Somebody', says: 'mentioned you', at: new Date().toISOString(), unread: true, link: `/chat/group/${id}?message=3` };
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { myNotifications: [note] } }) });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { latest: [note], unread: [note] } }) });
   });
   await page.getByTestId('chat-sidebar-tab-notifications').click();
   const note = page.getByTestId('chat-sidebar-notification-item').first();

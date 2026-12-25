@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { readRelation } from '../api/issues';
-import { fetchNotificationCounts, fetchNotifications, NOTIFICATIONS_READ, readNotifications } from '../api/notifications';
+import { fetchNotificationCounts, fetchNotificationList, NOTIFICATIONS_READ, readNotifications } from '../api/notifications';
 import type { Notification } from '../api/notifications';
 import { timeAgo } from '../api/tools';
 import bellIcon from '../assets/bell.svg';
@@ -120,7 +120,7 @@ export function NotificationBell({ username }: { username?: string } = {}) {
     setItems(null);
     setFailed(false);
     try {
-      const found = await fetchNotifications();
+      const found = await fetchNotificationList();
       setItems(found);
       /*
        * Opening the panel is what says they have been seen, and the count goes

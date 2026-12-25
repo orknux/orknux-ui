@@ -1,4 +1,4 @@
-import type { Notification, NotificationCounts } from '../api/notifications';
+import type { NotificationCounts } from '../api/notifications';
 
 /**
  * User-configurable preferences for what counts toward the unread badge in the
@@ -50,10 +50,6 @@ export function saveBadgePrefs(username: string, prefs: NotificationBadgePrefs):
     // Ignore storage quota / privacy mode errors.
   }
   window.dispatchEvent(new Event(NOTIFICATION_BADGE_PREFS_CHANGED));
-}
-
-export function isChatNotification(note: Pick<Notification, 'link' | 'kind'>): boolean {
-  return (note.link?.startsWith('/chat') ?? false) || note.kind === 'NOTE';
 }
 
 /**
