@@ -144,22 +144,29 @@ try {
   });
   let initialSnapshotDone = false;
   let failedFirstCatchup = false;
-  let catchupRetryStarted = false;
-  let markReadBeforeCatchup = 0;
-  let markReadAfterCatchup = 0;
+  let retryHeld = false;
+  let retryReleased = false;
+  let releaseRetry = () => undefined;
+  const retryGate = new Promise((resolve) => {
+    releaseRetry = resolve;
+  });
+  let markReadBeforeDelivery = 0;
+  let markReadAfterDelivery = 0;
   await failCatchupTab.route('**/graphql', async (route) => {
     const body = route.request().postData() ?? '';
     if (body.includes('markGroupChatRead')) {
-      if (!catchupRetryStarted) markReadBeforeCatchup += 1;
-      else markReadAfterCatchup += 1;
+      if (!retryReleased) markReadBeforeDelivery += 1;
+      else markReadAfterDelivery += 1;
     }
     if (initialSnapshotDone && !failedFirstCatchup && body.includes('groupChatMessages')) {
       failedFirstCatchup = true;
       await route.fulfill({ status: 500, contentType: 'application/json', body: '{"errors":[{"message":"injected catch-up failure"}]}' });
       return;
     }
-    if (failedFirstCatchup && body.includes('groupChatMessages')) {
-      catchupRetryStarted = true;
+    if (failedFirstCatchup && !retryHeld && body.includes('groupChatMessages')) {
+      retryHeld = true;
+      await retryGate;
+      retryReleased = true;
     }
     await route.continue();
   });
@@ -172,13 +179,19 @@ try {
     { id: channelIds[2], text: retryText },
   );
   await failCatchupTab.evaluate(() => window.__setVisibility('visible'));
-  const rejectedOnce = await until(() => failedFirstCatchup, 5_000);
-  const unreadSurvivedFailure = rejectedOnce && markReadBeforeCatchup === 0;
-  record(unreadSurvivedFailure, 'failed first catch-up does not prematurely call markGroupChatRead');
-  const recoveredOnRetry = await until(
-    () => failCatchupTab.locator('main').textContent().then((t) => (t ?? '').includes(retryText)) && markReadAfterCatchup > 0,
-    10_000,
-  );
+  const heldOnRetry = await until(() => retryHeld, 8_000);
+  // Simulate another hide/show within the grace period while catch-up retry is still pending (#1892).
+  await failCatchupTab.evaluate(() => {
+    window.__setVisibility('hidden');
+    window.__setVisibility('visible');
+  });
+  await failCatchupTab.waitForTimeout(300);
+  record(heldOnRetry && markReadBeforeDelivery === 0, 'failed catch-up and hide/show during retry do not prematurely call markGroupChatRead');
+  releaseRetry();
+  const recoveredOnRetry = await until(async () => {
+    const text = (await failCatchupTab.locator('main').textContent()) ?? '';
+    return text.includes(retryText) && markReadAfterDelivery > 0;
+  }, 10_000);
   record(recoveredOnRetry, 'channel catches up on retry and marks read only after messages arrive');
 } finally {
   for (const p of extraPages) {

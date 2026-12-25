@@ -1024,8 +1024,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const lookedRef = useRef(looked);
   lookedRef.current = looked;
   const hadFollow = useRef(false);
+  /** True while a catch-up fetch is owed or in flight/retrying; suppresses premature markGroupChatRead (#89). */
+  const pendingCatchupRef = useRef(false);
   useEffect(() => {
     hadFollow.current = false;
+    pendingCatchupRef.current = false;
   }, [groupId]);
 
   // Followed while looked at, and followed again whenever the stream ends.
@@ -1034,22 +1037,26 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       // Opened hidden (or went away before following): force a catch-up fetch on first focus
       // so messages sent between the initial snapshot and first focus are never missed (#89).
       hadFollow.current = true;
+      pendingCatchupRef.current = true;
       return;
     }
     const stop = new AbortController();
     let first = !hadFollow.current;
     hadFollow.current = true;
+    if (!first) pendingCatchupRef.current = true;
     let failures = 0;
     const follow = async () => {
       while (!stop.signal.aborted) {
         let gone = false;
         try {
           if (!first) {
+            pendingCatchupRef.current = true;
             // What was said while this page was not listening.
             const [said, notices] = await Promise.all([fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)]);
             if (stop.signal.aborted) return;
             setMessages(said);
             setHappened(inOrder(notices));
+            pendingCatchupRef.current = false;
             if (document.visibilityState === 'visible') {
               void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
             }
@@ -1150,10 +1157,11 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   }, [groupId, loadGroup, note, looked]);
 
   // What arrived while the tab was hidden is read once it is looked at — only when the
-  // live stream stayed connected; otherwise catch-up marks read after fetching messages (#89).
+  // live stream stayed connected and no catch-up is pending; otherwise catch-up marks read
+  // after fetching messages (#89).
   useEffect(() => {
     const seen = () => {
-      if (document.visibilityState !== 'visible' || !lookedRef.current) return;
+      if (document.visibilityState !== 'visible' || !lookedRef.current || pendingCatchupRef.current) return;
       void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
     };
     document.addEventListener('visibilitychange', seen);
