@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Whether this tab is being looked at, for what holds a connection open.
@@ -187,9 +187,10 @@ function hidden(): boolean {
  * Calls [onAway] once the page has been out of sight for [AWAY_AFTER_MS] (or
  * immediately if opened hidden, yielded by another Orknux tab, or evicted by
  * [MAX_LIVE_STREAMS]), and [onBack] when it is looked at or focused again.
- * Returns the way to stop.
+ * [holds] says whether the caller has a stream open at all; one that has not
+ * takes no place in the limit. Returns the way to stop.
  */
-export function whileLookedAt(onAway: () => void, onBack: () => void, after?: number): () => void {
+export function whileLookedAt(onAway: () => void, onBack: () => void, after?: number, holds: () => boolean = () => true): () => void {
   ensureBus();
   let timer: number | null = null;
   let away = false;
@@ -234,7 +235,7 @@ export function whileLookedAt(onAway: () => void, onBack: () => void, after?: nu
   const watcher: LocalWatcher = {
     yieldNow: goAwayNow,
     wakeUp,
-    isActive: () => !away,
+    isActive: () => !away && holds(),
   };
   localWatchers.add(watcher);
   document.addEventListener('visibilitychange', changed);
@@ -257,9 +258,25 @@ export function whileLookedAt(onAway: () => void, onBack: () => void, after?: nu
   };
 }
 
-/** The same as state: false once the page has been out of sight long enough (or yielded) to let go of its streams. */
-export function useLookedAt(): boolean {
+/**
+ * The same as state: false once the page has been out of sight long enough (or yielded) to let go of its streams.
+ *
+ * [holding] is whether this page has a stream open now. A channel is drawn inside the chat page, which holds
+ * none for it; counted all the same, one channel window took two of the three places, and a second window
+ * stopped the first from hearing anything while both were in plain sight.
+ */
+export function useLookedAt(holding = true): boolean {
   const [looked, setLooked] = useState(() => !hidden());
-  useEffect(() => whileLookedAt(() => setLooked(false), () => setLooked(true)), []);
+  const holds = useRef(holding);
+  holds.current = holding;
+  useEffect(() => whileLookedAt(() => setLooked(false), () => setLooked(true), undefined, () => holds.current), []);
+  const announced = useRef(holding);
+  useEffect(() => {
+    if (announced.current === holding) return;
+    announced.current = holding;
+    // A stream opened or let go of on a page already here: the other windows count it from now on.
+    if (holding) markActive();
+    else if (!hasActiveLocalStream()) postBus({ type: 'released', tabId: TAB_ID });
+  }, [holding]);
   return looked;
 }
