@@ -265,6 +265,11 @@ try {
   record(isStacked(phoneStack) && phoneStack.bubbleWidth >= 150, `and at 390 px too, the caption given the row's width rather than what the picture left (${JSON.stringify(phoneStack)})`);
   await page.screenshot({ path: shot('group-chat-attach-caption-390.png') });
   if (desk) await page.setViewportSize(desk);
+  // The panel covers the channel below 900 px, and the steps after this one dispatch events at the
+  // channel itself: closed for certain, not for however long a resize happens to take. The click is
+  // the same thing a person does - the panel's own close button - and a missing panel is fine.
+  await page.locator('[data-testid="group-chat-thread-close"]').click().catch(() => undefined);
+  await until(async () => (await page.locator('[data-testid="group-chat-thread"]').count()) === 0, 5_000);
   await page.waitForTimeout(400);
 
   /* ------------------------------------------------- opens in the viewer */
