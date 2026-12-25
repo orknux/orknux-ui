@@ -61,17 +61,21 @@ export function isChatNotification(note: Pick<Notification, 'link' | 'kind'>): b
  * and the Chat/Channels Notifications tab (#96).
  *
  * Uses the server's authoritative cross-workspace distinct union `chatMessagesOrMentions`
- * when `anyMessage` is enabled so mentions are neither double-counted nor undercounted.
+ * only when BOTH `anyMessage` and `mentions` are enabled; uses standalone `chatMessages`
+ * when only `anyMessage` is enabled, and `chatMentions` when only `mentions` is enabled.
  */
 export function countBadgeNotifications(
   counts: NotificationCounts,
   prefs: NotificationBadgePrefs,
 ): number {
-  const chatPart = prefs.anyMessage
-    ? Math.max(0, counts.chatMessagesOrMentions)
-    : prefs.mentions
-      ? Math.max(0, counts.chatMentions)
-      : 0;
+  const chatPart =
+    prefs.anyMessage && prefs.mentions
+      ? Math.max(0, counts.chatMessagesOrMentions)
+      : prefs.anyMessage
+        ? Math.max(0, counts.chatMessages)
+        : prefs.mentions
+          ? Math.max(0, counts.chatMentions)
+          : 0;
   const issuesPart = prefs.issuesAndTasks ? Math.max(0, counts.issuesAndTasks) : 0;
   return chatPart + issuesPart;
 }

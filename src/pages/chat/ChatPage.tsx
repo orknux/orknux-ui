@@ -388,7 +388,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const [searchInMessages, setSearchInMessages] = useState(false);
   const [sidebarView, setSidebarView] = useState<'chats' | 'notifications'>('chats');
   const [chatNotifications, setChatNotifications] = useState<AppNotification[] | null>(null);
-  const [notifCounts, setNotifCounts] = useState<NotificationCounts>({ total: 0, chatMentions: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
+  const [notifCounts, setNotifCounts] = useState<NotificationCounts>({ total: 0, chatMentions: 0, chatMessages: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
   const [badgePrefs, setBadgePrefs] = useState<NotificationBadgePrefs>(() => readBadgePrefs(session.username));
   /** All of them or only the unread, as this browser last chose. */
   const [unreadOnly, setUnreadOnly] = useState(rememberedUnreadOnly);
@@ -421,7 +421,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
           if (!cancelled) setNotifCounts(counts);
         })
         .catch(() => {
-          if (!cancelled) setNotifCounts({ total: 0, chatMentions: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
+          if (!cancelled) setNotifCounts({ total: 0, chatMentions: 0, chatMessages: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
         });
     };
     loadCounts();

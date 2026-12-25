@@ -160,6 +160,40 @@ try {
   record(tabShows2, 'with All channel messages enabled, Notifications tab badge counts each unread message once (2)');
   record(bellShows2, 'with All channel messages enabled, top-bar bell counts each unread message once (2)');
 
+  // Mark the channel read while its mention notification remains unread:
+  // with Mentions & replies OFF and All channel messages ON -> BOTH badges must show 0;
+  // re-enabling Mentions & replies -> BOTH badges must show 1 (#96).
+  await viewerGql('mutation ($id: ID!) { markGroupChatRead(id: $id) { id } }', { id: channelId });
+  await page.goto(`${BASE}/preferences`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="notification-badge-prefs"]', { state: 'visible', timeout: 20_000 });
+  await page.locator('[data-testid="badge-pref-mentions"]').click();
+  await page.getByTestId('save-bar').getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForTimeout(500);
+
+  await page.goto(`${BASE}/chat`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="chat-sidebar-tab-notifications"]', { state: 'visible', timeout: 25_000 });
+  await page.waitForTimeout(500);
+  const messagesOnlyZero =
+    (await page.locator('[data-testid="chat-sidebar-notifications-count"]').count()) === 0 &&
+    (await page.locator('[data-testid="notification-bell-count"]').count()) === 0;
+  record(messagesOnlyZero, 'with read channel message + unread mention: All channel messages alone shows 0 when Mentions & replies is disabled');
+
+  await page.goto(`${BASE}/preferences`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="notification-badge-prefs"]', { state: 'visible', timeout: 20_000 });
+  await page.locator('[data-testid="badge-pref-mentions"]').click();
+  await page.getByTestId('save-bar').getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForTimeout(500);
+
+  await page.goto(`${BASE}/chat`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-testid="chat-sidebar-tab-notifications"]', { state: 'visible', timeout: 25_000 });
+  const unionShows1 = await until(
+    async () =>
+      (await page.locator('[data-testid="chat-sidebar-notifications-count"]').textContent())?.trim() === '1' &&
+      (await page.locator('[data-testid="notification-bell-count"]').textContent())?.trim() === '1',
+    10_000,
+  );
+  record(unionShows1, 'with read channel message + unread mention: re-enabling Mentions & replies shows 1 in both badges');
+
   // Disable Mentions & replies and All channel messages (leaving Issues & tasks ON) -> both badges clear when no issues are unread
   await page.goto(`${BASE}/preferences`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="notification-badge-prefs"]', { state: 'visible', timeout: 20_000 });

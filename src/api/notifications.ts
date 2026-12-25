@@ -66,6 +66,7 @@ export async function fetchNotificationCount(): Promise<number> {
 export interface NotificationCounts {
   total: number;
   chatMentions: number;
+  chatMessages: number;
   chatMessagesOrMentions: number;
   issuesAndTasks: number;
 }
@@ -73,7 +74,7 @@ export interface NotificationCounts {
 /** Authoritative unread counts by category across all visible workspaces, without the 50-item feed cap (#96). */
 export async function fetchNotificationCounts(): Promise<NotificationCounts> {
   const data = await graphql<{ myNotificationCounts: NotificationCounts }>(
-    `query { myNotificationCounts { total chatMentions chatMessagesOrMentions issuesAndTasks } }`,
+    `query { myNotificationCounts { total chatMentions chatMessages chatMessagesOrMentions issuesAndTasks } }`,
   );
   return data.myNotificationCounts;
 }
