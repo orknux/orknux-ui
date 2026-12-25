@@ -1,8 +1,8 @@
 /**
  * The microphone in a message box writes what is said into the box while it is being said, and sends nothing (#92):
- * in a chat, in a channel and in a channel's thread. The words grow and are put right as more is heard, a pause
- * settles a phrase and the next goes on after it, what the person changes by hand stays, and what was typed before
- * is kept. Send works with the microphone open and closes it, with nothing written afterwards; leaving the
+ * in a chat, in a channel and in a channel's thread. The words grow and are put right as more is heard; sentences with
+ * a pause between them go up in one recording, as a model tells the language from that alone; what the person changes
+ * by hand stays and what they say next goes after it, and what was typed before is kept. Send works with the microphone open and closes it, with nothing written afterwards; leaving the
  * conversation closes it too. A failure is said once, and without a transcription model there is no microphone.
  *
  * The voice is a tone made in the page, switched on and off as somebody speaks and pauses, one pitch to a sentence.
@@ -44,28 +44,34 @@ await page.addInitScript(() => {
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, get: () => media });
 });
 
-/** What a model would hear in this WAV: the sentence its pitch names, as far as it had been said. */
+/** What a model would hear in this WAV: the sentences its pitches name, each as far as it had been said. */
 function heard(body) {
   const at = body.indexOf('RIFF');
   if (at < 0) return null;
-  const size = body.readUInt32LE(at + 40);
-  let voiced = 0;
-  let crossings = 0;
-  let last = 0;
-  for (let i = 0; i + 1 < size && at + 45 + i < body.length; i += 2) {
-    const sample = body.readInt16LE(at + 44 + i);
-    if (Math.abs(sample) > 1500) {
-      voiced += 1;
-      if (last !== 0 && Math.sign(sample) !== last) crossings += 1;
-      last = Math.sign(sample);
+  const end = Math.min(body.readUInt32LE(at + 40), body.length - at - 45);
+  /** Samples of voice to a sentence, in the order they were said; a pitch is read off a twentieth of a second. */
+  const said = new Map();
+  for (let from = 0; from < end; from += 1600) {
+    let voiced = 0;
+    let crossings = 0;
+    let last = 0;
+    for (let i = from; i < Math.min(end, from + 1600); i += 2) {
+      const sample = body.readInt16LE(at + 44 + i);
+      if (Math.abs(sample) > 1500) {
+        voiced += 1;
+        if (last !== 0 && Math.sign(sample) !== last) crossings += 1;
+        last = Math.sign(sample);
+      }
     }
-  }
-  const pitch = Object.keys(SENTENCES).map(Number).find((one) => {
     // A sine spends most of its time over the line, so the pitch reads a little high; the three are far apart.
-    const read = (crossings / 2 / (voiced / 16000)) || 0;
-    return read > one * 0.7 && read < one * 1.4;
-  });
-  if (pitch === undefined) return '[BLANK_AUDIO]';
+    const read = voiced < 400 ? 0 : crossings / 2 / (voiced / 16000);
+    const pitch = Object.keys(SENTENCES).map(Number).find((one) => read > one * 0.7 && read < one * 1.4);
+    if (pitch !== undefined) said.set(pitch, (said.get(pitch) ?? 0) + voiced);
+  }
+  if (said.size === 0) return '[BLANK_AUDIO]';
+  return [...said].map(([pitch, voiced]) => sentence(pitch, voiced)).join(' ');
+}
+function sentence(pitch, voiced) {
   const words = SENTENCES[pitch].split(' ');
   const said = words.slice(0, Math.max(1, Math.min(words.length, Math.round((voiced / 16000) * 4))));
   return said.length === 1 ? `${said[0]}r` : said.join(' ').replace(' the ', '\n the ');
@@ -150,11 +156,12 @@ try {
   const both = await until(async () => (await words(box)) === `Plan: ${SENTENCES[300]} ${SENTENCES[600]}`);
   clearInterval(watching);
   record(both, `the next sentence goes on after it ("${await words(box)}")`);
-  // Put right by hand while the sentence is still open.
-  await page.fill(box, `Plan: ${SENTENCES[300]} and the NOTES`);
-  await page.waitForTimeout(1_300);
+  record(uploads.some((one) => one?.replace(/\s+/g, ' ') === `${SENTENCES[300]} ${SENTENCES[600]}`), `both in one recording, so one language is heard in them (${JSON.stringify(uploads.at(-1))})`);
+  // Put right by hand while the recording it was heard in is still open.
   await say(0);
-  await page.waitForTimeout(1_200);
+  await page.waitForTimeout(600);
+  await page.fill(box, `Plan: ${SENTENCES[300]} and the NOTES`);
+  await page.waitForTimeout(1_800);
   record((await words(box)) === `Plan: ${SENTENCES[300]} and the NOTES`, `what the person put right stays (${JSON.stringify(await words(box))})`);
   record((await said()).length === 1, 'and nothing was sent');
   const row = await page.evaluate(() => {
@@ -169,6 +176,7 @@ try {
   await say(1200);
   await until(async () => (await words(box)).includes('thank'));
   const sending = await words(box);
+  record(sending.startsWith(`Plan: ${SENTENCES[300]} and the NOTES thank`), `what is said after that goes after it ("${sending}")`);
   await button('group-chat-send').click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="group-chat-message"]').length === 2, null, { timeout: 10_000 });
   await page.waitForTimeout(1_800);
