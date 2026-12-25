@@ -4603,6 +4603,12 @@ export const TESTS = [
     /* Reads only. No model. */
   },
   {
+    name: 'group-chat-thread-new-check',
+    what: "how many replies in a channel's thread are new, beside \"5 replies\" (issue #148): only other people's count, looking at the channel does not read them and opening the thread does, here and in another window; a reply to a closed thread raises the number without a reload and one to an open thread does not; it is kept over a reload, and drawn as a pill in the theme's colour level with the words at 1440 and 390 px, moving nothing when it goes",
+    needs: ['workspace'],
+    /* Makes its own channel and second person; the channel is deleted. No model. */
+  },
+  {
     name: 'group-chat-thread-quote-check',
     what: "quoting a message in a thread panel (issue #102): Quote on the root and on a live reply - a deleted message has none - shows the quoted message above the thread's box with the channel's own quote bar untouched, Escape puts the quote away first and the thread second, the cross puts it away without closing anything, the sent reply carries the card in the panel and keeps it over a reload, and clicking the card scrolls the quoted reply into view and flashes it",
     needs: ['workspace'],

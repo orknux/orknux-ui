@@ -23,6 +23,8 @@ import {
   leaveGroupChat,
   linkGroupChatToTracker,
   markGroupChatRead,
+  markGroupChatThreadRead,
+  fetchGroupChatThreadReads,
   reactToGroupChatMessage,
   removeGroupChatMember,
   renameGroupChat,
@@ -38,6 +40,7 @@ import type {
   GroupHeld,
   GroupChat,
   GroupChatRead,
+  GroupThreadReads,
   GroupChatCandidates,
   GroupChatGroupMention,
   GroupChatMember,
@@ -438,6 +441,29 @@ export function agentCount(count: number): string {
   return count === 1 ? tf('{count} agent', { count }, form) : tf('{count} agents', { count }, form);
 }
 
+/** "3 new replies", for whoever hears the number beside "5 replies" rather than sees its colour. */
+function newRepliesText(count: number): string {
+  const form = new Intl.PluralRules(currentLanguage()).select(count);
+  return count === 1 ? tf('{count} new reply', { count }, form) : tf('{count} new replies', { count }, form);
+}
+
+/** The reader has read the thread of the message at [root] up to [index]. Only ever forward; null where a server keeps no such thing. */
+function withThreadRead(held: GroupThreadReads | null, root: number, index: number): GroupThreadReads | null {
+  if (held === null || (held.through[root] ?? -1) >= index) return held;
+  return { ...held, through: { ...held.through, [root]: index } };
+}
+
+/** How many replies are new to [me] in each thread that has any, by the index of the message that opened it. */
+function newRepliesIn(messages: GroupChatMessage[] | null, reads: GroupThreadReads | null, me: string): Map<number, number> {
+  const counted = new Map<number, number>();
+  if (messages === null || reads === null) return counted;
+  for (const { parentIndex, index, username, deleted } of messages) {
+    if (parentIndex === null || deleted || username === me) continue;
+    if (index >= reads.from && index > (reads.through[parentIndex] ?? -1)) counted.set(parentIndex, (counted.get(parentIndex) ?? 0) + 1);
+  }
+  return counted;
+}
+
 /** "3 replies", in the plural form the language in force wants for the number. */
 export function replyCountText(count: number): string {
   const form = new Intl.PluralRules(currentLanguage()).select(count);
@@ -794,6 +820,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [queued, setQueued] = useState<GroupAgentRef[]>([]);
   /** Where each member - people and agents - has read up to: the receipts under the messages. */
   const [reads, setReads] = useState<GroupChatRead[]>([]);
+  /** How far the reader has read each thread; null until it is known, and from a server that does not keep it. */
+  const [threadReads, setThreadReads] = useState<GroupThreadReads | null>(null);
   const [notes, setNotes] = useState<{ id: number; text: string }[]>([]);
   /**
    * Agents named by an agent and not woken, the allowance spent. Kept, not a note that fades: a mention drawn as
@@ -1015,6 +1043,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setReading(null);
     setQueued([]);
     setReads([]);
+    setThreadReads(null);
     setFailures([]);
     setHeld([]);
     setError(null);
@@ -1060,6 +1089,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         if (document.visibilityState === 'visible' && lookedRef.current && !pendingCatchupRef.current) {
           void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
         }
+        void fetchGroupChatThreadReads(groupId).then((held) => {
+          if (live) setThreadReads(held);
+        });
         // A receipt the stream brought before this answer did is kept where it is further on.
         void fetchGroupChatReads(groupId)
           .then((held) => {
@@ -1144,6 +1176,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                   void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
                 }
                 void fetchGroupChatReads(groupId).then((held) => setReads((early) => early.reduce(withRead, held))).catch(() => undefined);
+                void fetchGroupChatThreadReads(groupId).then((held) => {
+                  if (!stop.signal.aborted) setThreadReads(held);
+                });
                 void loadGroup().catch(() => undefined);
               })
               .catch(() => {
@@ -1194,6 +1229,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               onReading: setReading,
               onQueued: setQueued,
               onRead: (one) => setReads((held) => withRead(held, one)),
+              onThreadRead: (root, index) => setThreadReads((held) => withThreadRead(held, root, index)),
               onReaction: (change) => {
                 if (pendingCatchupRef.current) reactionsDuringCatchup.push(change);
                 setMessages((held) => withReaction(held, change));
@@ -1267,6 +1303,16 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     void follow();
     return () => stop.abort();
   }, [groupId, loadGroup, note, looked]);
+
+  const newReplies = useMemo(() => newRepliesIn(messages, threadReads, me), [messages, threadReads, me]);
+  // The thread that is open and in front of the reader is read as far as it goes, and further with every reply that comes.
+  const unreadInOpen = thread === null ? 0 : (newReplies.get(thread) ?? 0);
+  useEffect(() => {
+    if (thread === null || unreadInOpen === 0 || !looked) return;
+    const through = Math.max(...(messages ?? []).filter((one) => one.parentIndex === thread).map((one) => one.index));
+    setThreadReads((held) => withThreadRead(held, thread, through));
+    void markGroupChatThreadRead(groupId, thread, through).catch(() => undefined);
+  }, [groupId, thread, unreadInOpen, looked, messages]);
 
   // What arrived while the tab was hidden is read once it is looked at — only when the
   // live stream stayed connected and no catch-up is pending; otherwise catch-up marks read
@@ -2593,7 +2639,14 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 data-testid="group-chat-thread-link"
                 data-index={message.index}
                 onClick={() => openThread(message.index)}
-              >{replyCountText(message.replyCount)}</button>
+              >
+                <span className={styles.threadLinkWords}>{replyCountText(message.replyCount)}</span>
+                {(newReplies.get(message.index) ?? 0) > 0 && (
+                  <span className={styles.newReplies} data-testid="group-chat-thread-new" aria-label={newRepliesText(newReplies.get(message.index) ?? 0)}>
+                    {newReplies.get(message.index)}
+                  </span>
+                )}
+              </button>
             )}
             <SeenBy reads={seen.get(message.index) ?? []} mine={mine} me={me} />
             </FragmentWithFailures>

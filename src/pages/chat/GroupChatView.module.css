@@ -1881,9 +1881,26 @@ button.quoteBody:focus-visible {
   right: calc(44px + 60px);
 }
 
-.threadLink:hover,
-.threadLinkMine:hover {
+.threadLink:hover .threadLinkWords,
+.threadLinkMine:hover .threadLinkWords {
   text-decoration: underline;
+}
+
+/* How many of the replies are new to the reader: a small pill in the theme's own colour, within the link's line so that it moves nothing. */
+.newReplies {
+  display: inline-block;
+  min-width: 16px;
+  margin-left: var(--space-6);
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--color-accent-brand);
+  color: var(--color-on-accent-brand);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Too narrow for two columns: the thread covers the channel until it is closed. */
