@@ -6,7 +6,7 @@
  *   1. A plain message (no mention) in a channel does NOT increment the Notifications tab badge or bell.
  *   2. A mention in the channel increments BOTH the Notifications tab badge (`1`) and the top-bar bell (`1`).
  *   3. Turning ON "All channel messages" in Preferences -> Notifications -> Count in unread badge makes BOTH
- *      badges include the unread channel messages (`1 mention + 2 unread channel messages = 3`).
+ *      badges count each distinct unread message once (`2`, without double-counting the mention).
  *   4. Turning OFF "Mentions & replies" and "All channel messages" clears the Notifications tab badge (`0`).
  *   5. Marking all notifications read clears the Notifications tab badge when "All channel messages" is OFF.
  */
