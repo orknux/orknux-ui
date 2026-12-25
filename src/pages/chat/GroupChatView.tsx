@@ -1,5 +1,6 @@
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatAt, moment } from '../../session/timeZone';
+import { useLookedAt } from '../../session/visibility';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
@@ -984,6 +985,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     threadSendingRef.current = false;
     setThreadSending(false);
     let live = true;
+    syncedEpochRef.current = 0;
+    const snapEpoch = 0;
     Promise.all([fetchGroupChat(groupId), fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
       .then(([held, said, notices]) => {
         if (!live) return;
@@ -992,13 +995,19 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
           return;
         }
         setGroup(held);
-        // A message the stream brought before this answer did is kept, not lost.
-        setMessages((early) => {
-          const extra = (early ?? []).filter((one) => !said.some((had) => had.index === one.index));
-          return extra.length === 0 ? said : [...said, ...extra].sort((a, b) => a.index - b.index);
-        });
+        // A message the stream brought before this answer did is kept, not lost —
+        // unless a newer reconnect catch-up has already completed, which is authoritative
+        // over this initial snapshot so edits/deletions are never overwritten (#89).
+        if (syncedEpochRef.current === snapEpoch) {
+          setMessages((early) => {
+            const extra = (early ?? []).filter((one) => !said.some((had) => had.index === one.index));
+            return extra.length === 0 ? said : [...said, ...extra].sort((a, b) => a.index - b.index);
+          });
+        }
         setHappened((early) => inOrder([...notices, ...early.filter((one) => !notices.some((had) => had.id === one.id))]));
-        void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+        if (document.visibilityState === 'visible' && lookedRef.current && !pendingCatchupRef.current) {
+          void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+        }
         // A receipt the stream brought before this answer did is kept where it is further on.
         void fetchGroupChatReads(groupId)
           .then((held) => {
@@ -1014,41 +1023,111 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     };
   }, [groupId]);
 
-  // Followed for as long as it is open, and followed again whenever the stream ends.
+  // Out of sight, the channel lets go of its live stream so background tabs do not
+  // exhaust the browser's six HTTP/1.1 connections to this server, and catches up
+  // when looked at again (see session/visibility, #89).
+  const looked = useLookedAt();
+  const lookedRef = useRef(looked);
+  lookedRef.current = looked;
+  const hadFollow = useRef(false);
+  /** Incremented whenever a reconnect catch-up succeeds so a delayed initial snapshot cannot overwrite it (#89). */
+  const syncedEpochRef = useRef(0);
+  /** True while a catch-up fetch is owed or in flight/retrying; suppresses premature markGroupChatRead (#89). */
+  const pendingCatchupRef = useRef(false);
   useEffect(() => {
+    hadFollow.current = false;
+    pendingCatchupRef.current = false;
+  }, [groupId]);
+
+  // Followed while looked at, and followed again whenever the stream ends.
+  useEffect(() => {
+    if (!looked) {
+      // Opened hidden (or went away before following): force a catch-up fetch on first focus
+      // so messages sent between the initial snapshot and first focus are never missed (#89).
+      hadFollow.current = true;
+      pendingCatchupRef.current = true;
+      return;
+    }
     const stop = new AbortController();
-    let first = true;
+    let first = !hadFollow.current;
+    hadFollow.current = true;
+    if (!first) pendingCatchupRef.current = true;
     let failures = 0;
     const follow = async () => {
       while (!stop.signal.aborted) {
         let gone = false;
+        let catchupFailed = false;
+        const attempt = new AbortController();
+        const abortAttempt = () => attempt.abort();
+        stop.signal.addEventListener('abort', abortAttempt, { once: true });
         try {
-          if (!first) {
-            // What was said while this page was not listening.
-            const [said, notices] = await Promise.all([fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)]);
-            if (stop.signal.aborted) return;
-            setMessages(said);
-            setHappened(inOrder(notices));
-            void fetchGroupChatReads(groupId).then((held) => setReads((early) => early.reduce(withRead, held))).catch(() => undefined);
-          }
+          const needsCatchup = !first;
           first = false;
+          let catchupStarted = false;
+          const liveDuringCatchup: GroupChatMessage[] = [];
+          const editedDuringCatchup: GroupChatMessage[] = [];
+          const deletedDuringCatchup: GroupChatMessage[] = [];
+          const reactionsDuringCatchup: GroupChatReactionChange[] = [];
+          if (needsCatchup) pendingCatchupRef.current = true;
+
+          const startCatchup = () => {
+            if (!needsCatchup || catchupStarted) return;
+            catchupStarted = true;
+            void Promise.all([fetchGroupChatMessages(groupId), fetchGroupChatNotices(groupId)])
+              .then(([said, notices]) => {
+                if (attempt.signal.aborted || stop.signal.aborted) return;
+                // Merge any live events that arrived after subscription was established
+                // while this snapshot was in flight so no message or reaction can fall in the gap (#89).
+                let merged: GroupChatMessage[] | null = liveDuringCatchup.reduce(withMessage, said);
+                merged = editedDuringCatchup.reduce(applyEditedMessage, merged);
+                merged = deletedDuringCatchup.reduce(applyDeletedMessage, merged);
+                merged = reactionsDuringCatchup.reduce(withReaction, merged);
+                syncedEpochRef.current += 1;
+                setMessages(merged ?? said);
+                setHappened((early) =>
+                  inOrder([...notices, ...early.filter((one) => !notices.some((had) => had.id === one.id))]),
+                );
+                pendingCatchupRef.current = false;
+                if (document.visibilityState === 'visible') {
+                  void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
+                }
+                void fetchGroupChatReads(groupId).then((held) => setReads((early) => early.reduce(withRead, held))).catch(() => undefined);
+                void loadGroup().catch(() => undefined);
+              })
+              .catch(() => {
+                // Keep pendingCatchupRef true and abort this attempt so the loop retries with backoff.
+                catchupFailed = true;
+                attempt.abort();
+              });
+          };
+
           await followGroupChat(
             groupId,
             {
-              onState: (now) => setWorking(now),
+              onState: (now) => {
+                setWorking(now);
+                // The server emits `state` right after registering this subscription; start catch-up now
+                // so every message sent after the snapshot is guaranteed to arrive on this stream (#89).
+                startCatchup();
+              },
               onMessage: (message) => {
+                if (pendingCatchupRef.current) liveDuringCatchup.push(message);
                 setMessages((held) => withMessage(held, message));
-                if (document.visibilityState === 'visible') void markGroupChatRead(groupId).catch(() => undefined);
+                if (document.visibilityState === 'visible' && !pendingCatchupRef.current) {
+                  void markGroupChatRead(groupId).catch(() => undefined);
+                }
                 // A person writing fills the agents' allowance again: what was held back is not any more.
                 if (message.username !== null) setHeld([]);
                 onChangedRef.current();
               },
               onMessageEdited: (updated) => {
+                if (pendingCatchupRef.current) editedDuringCatchup.push(updated);
                 setMessages((held) => applyEditedMessage(held, updated));
                 setReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
                 setThreadReplyingTo((held) => (held?.index === updated.index ? { ...updated, replyCount: held.replyCount } : held));
               },
               onMessageDeleted: (removed) => {
+                if (pendingCatchupRef.current) deletedDuringCatchup.push(removed);
                 setMessages((held) => applyDeletedMessage(held, removed));
                 setReplyingTo((held) => (held?.index === removed.index ? null : held));
                 setThreadReplyingTo((held) => (held?.index === removed.index ? null : held));
@@ -1063,7 +1142,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               onReading: setReading,
               onQueued: setQueued,
               onRead: (one) => setReads((held) => withRead(held, one)),
-              onReaction: (change) => setMessages((held) => withReaction(held, change)),
+              onReaction: (change) => {
+                if (pendingCatchupRef.current) reactionsDuringCatchup.push(change);
+                setMessages((held) => withReaction(held, change));
+              },
               onWork: (frame) =>
                 setWorking((held) =>
                   held.map((one) =>
@@ -1103,18 +1185,28 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 onGoneRef.current();
               },
             },
-            stop.signal,
+            attempt.signal,
           );
-          failures = 0;
+          failures = catchupFailed ? failures + 1 : 0;
         } catch (cause) {
-          if (givenUp(cause) || stop.signal.aborted) return;
-          if (cause instanceof FollowRefused) {
+          if (stop.signal.aborted) return;
+          if (catchupFailed) {
+            failures += 1;
+          } else if (givenUp(cause)) {
+            return;
+          } else if (cause instanceof FollowRefused) {
             setError(cause.message);
             return;
+          } else {
+            failures += 1;
           }
-          failures += 1;
+        } finally {
+          attempt.abort();
+          stop.signal.removeEventListener('abort', abortAttempt);
         }
         if (gone) return;
+        // Stream disconnected: suppress visibility read receipts until the next catch-up fetch succeeds (#89).
+        pendingCatchupRef.current = true;
         // Longer each time it fails in a row, so a server that is down is not asked twice a second.
         const wait = Math.min(FOLLOW_AGAIN_MS * 2 ** failures, FOLLOW_MOST_MS);
         await new Promise((resolve) => window.setTimeout(resolve, wait));
@@ -1122,12 +1214,14 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     };
     void follow();
     return () => stop.abort();
-  }, [groupId, loadGroup, note]);
+  }, [groupId, loadGroup, note, looked]);
 
-  // What arrived while the tab was hidden is read once it is looked at.
+  // What arrived while the tab was hidden is read once it is looked at — only when the
+  // live stream stayed connected and no catch-up is pending; otherwise catch-up marks read
+  // after fetching messages (#89).
   useEffect(() => {
     const seen = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible' || !lookedRef.current || pendingCatchupRef.current) return;
       void markGroupChatRead(groupId).then(() => onChangedRef.current()).catch(() => undefined);
     };
     document.addEventListener('visibilitychange', seen);
