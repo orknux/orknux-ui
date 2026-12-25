@@ -1035,8 +1035,14 @@ export function WireframeEditorPage({ session, onSignOut }: WireframeEditorPageP
             <img src={pencilIcon} alt="" width={14} height={14} />
           </button>
         )}
-        {unsaved && (
+        {/* Its place is kept while there is nothing to say: appearing at the first stroke, it wrapped the bar to a
+            second row and moved the canvas down under the pointer that was drawing. */}
+        {unsaved ? (
           <span className={shell.unsavedMark} data-testid="wireframe-unsaved">
+            {t('Unsaved')}
+          </span>
+        ) : (
+          <span className={shell.unsavedMark} style={{ visibility: 'hidden' }} aria-hidden="true">
             {t('Unsaved')}
           </span>
         )}
