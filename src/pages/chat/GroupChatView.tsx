@@ -1472,10 +1472,13 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     return () => window.clearTimeout(timer);
   }, [ready, groupId, jumpTo, place.search, place.key]);
 
-  // Clear any pending thread quote whenever the open thread changes or closes (including via jumpTo).
-  useEffect(() => {
+  // Clear any pending thread quote whenever the open thread changes or closes (including via jumpTo). While drawing
+  // and not in an effect, which would draw the new thread's box once with the old thread's quote above it.
+  const [quotedIn, setQuotedIn] = useState(thread);
+  if (quotedIn !== thread) {
+    setQuotedIn(thread);
     setThreadReplyingTo(null);
-  }, [thread]);
+  }
 
   /** Opens the thread of the message at [index] beside the channel, with the caret in its box. */
   function openThread(index: number) {
