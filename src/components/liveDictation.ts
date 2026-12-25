@@ -3,7 +3,11 @@ import { transcribe } from '../api/transcription';
 /**
  * Speech into words while it is being said, with a model that only takes whole recordings.
  *
- * What is said is kept in phrases, one recording each, ended by a short pause.
+ * What is said is kept in phrases, one recording each, of a few sentences: the
+ * model makes out the language from the recording alone, and a phrase cut at
+ * every pause had it guessed anew for three words - Polish in the middle of
+ * English. A phrase ends in a pause once it is long enough, never in a word
+ * unless nobody pauses at all.
  * The phrase being said is transcribed again and again as it grows, so its
  * words appear and are put right while the person goes on; once it has ended it
  * is transcribed once more, whole, and left alone. Transcribing everything said
@@ -18,10 +22,17 @@ import { transcribe } from '../api/transcription';
 const SPEECH_LEVEL = 0.02;
 const SPEECH_OVER_ROOM = 2.5;
 const LEAST_LEVEL = 0.01;
-/** Quiet for this long ends a phrase. Not a turn: the microphone stays open and the next phrase goes on after it. */
+/** Quiet for this long ends a phrase that has lasted {@link ENOUGH_MS}. Not a turn: the microphone stays open and the next one goes on after it. */
 const PAUSE_MS = 800;
-/** A phrase nobody pauses in is cut here, so that asking again stays quick. */
-const LONGEST_PHRASE_MS = 20_000;
+const ENOUGH_MS = 15_000;
+/** From here on the space between two words will do, and at the last it is cut wherever it is: Whisper reads 30 seconds at a time. */
+const LONG_MS = 21_000;
+const BREATH_MS = 240;
+const LONGEST_PHRASE_MS = 28_000;
+/** Somebody thinking: the phrase is over whatever its length, sooner where enough was said to tell the language by. */
+const THINKING_MS = 4_000;
+const LONG_THINKING_MS = 10_000;
+const TELLING_MS = 5_000;
 /** At least this long between two questions about the phrase being said. */
 const ASK_AGAIN_MS = 500;
 /** Less voice than this in a phrase is a click or a door. A model given only that makes words up. */
@@ -36,6 +47,8 @@ const HEARD_AFTER_MS = PIECE_MS + 200;
 export interface LiveDictation {
   /** The person is done: the microphone closes, and [LiveDictationHandlers.onEnd] follows once the last words are in. */
   stop: () => void;
+  /** What has been said so far is a phrase of its own: the person has changed it by hand, and what they say next goes after that. */
+  settle: () => void;
   /** Closes the microphone and drops whatever has not been written yet. */
   discard: () => void;
 }
@@ -118,6 +131,12 @@ export function dictateLive(workspaceId: string, stream: MediaStream, { onWords,
     stream.getTracks().forEach((track) => track.stop());
   }
 
+  function ended(phrase: Phrase, lasted: number, quiet: number): boolean {
+    if (lasted > LONGEST_PHRASE_MS || quiet > LONG_THINKING_MS) return true;
+    if (quiet > THINKING_MS && phrase.voiced >= TELLING_MS) return true;
+    return quiet > (lasted > LONG_MS ? BREATH_MS : PAUSE_MS) && lasted > ENOUGH_MS;
+  }
+
   function look() {
     const phrase = phrases[phrases.length - 1];
     if (phrase === undefined || phrase.closed) return;
@@ -136,9 +155,8 @@ export function dictateLive(workspaceId: string, stream: MediaStream, { onWords,
     if (spoke) everSpoke = true;
 
     // Recorded from the start until somebody is heard: a microphone too quiet for this to notice is still transcribed.
-    const over = spoke
-      ? now - phrase.spokeAt > PAUSE_MS || now - phrase.startedAt > LONGEST_PHRASE_MS
-      : everSpoke && now - phrase.startedAt > SILENCE_KEPT_MS;
+    const lasted = now - phrase.startedAt;
+    const over = spoke ? ended(phrase, lasted, now - phrase.spokeAt) : everSpoke && lasted > SILENCE_KEPT_MS;
     if (over) {
       begin();
       close(phrase);
@@ -203,6 +221,12 @@ export function dictateLive(workspaceId: string, stream: MediaStream, { onWords,
       stopped = true;
       shut();
       void ask();
+    },
+    settle: () => {
+      const phrase = phrases[phrases.length - 1];
+      if (stopped || gone || phrase === undefined || phrase.closed || phrase.voiced < LEAST_VOICE_MS) return;
+      begin();
+      close(phrase);
     },
     discard: () => {
       if (gone) return;
