@@ -8034,6 +8034,12 @@ export const TESTS = [
      * asked of the running server. Makes nothing and removes nothing.
      */
   },
+  {
+    name: 'tab-connection-limit-check',
+    what: 'opening ten channel tabs in one browser context still lets an eleventh page load promptly, and returning to an earlier channel tab catches up and resumes live delivery',
+    needs: ['workspace'],
+    /* Issue #89. Creates ten scratch channels in the workspace and deletes all ten in finally. */
+  },
 ];
 
 /** The ones the CI job runs. */

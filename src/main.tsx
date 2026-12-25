@@ -17,6 +17,7 @@ import { applyLanguage, currentLanguage } from './session/language';
 import { applyTheme, currentTheme } from './session/theme';
 import { applyAccent, currentAccent } from './session/accent';
 import { shareTabShortcuts } from './session/desktop';
+import { yieldHiddenStreams } from './session/visibility';
 import { t } from './i18n';
 
 // Before the first paint, so a light interface never flashes dark on its way in.
@@ -27,6 +28,8 @@ applyAccent(currentAccent());
 applyLanguage(currentLanguage());
 // In the desktop app, which keys move between its tabs; nothing in a browser.
 shareTabShortcuts();
+// Release live streams held by hidden tabs so opening a new tab never queues behind HTTP/1.1's 6-connection limit (#89).
+yieldHiddenStreams();
 // The code of the page asked for, fetched while the session is being read rather than after.
 preloadPage(window.location.pathname);
 

@@ -1,5 +1,6 @@
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatAt, moment } from '../../session/timeZone';
+import { useLookedAt } from '../../session/visibility';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
@@ -1014,10 +1015,21 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     };
   }, [groupId]);
 
-  // Followed for as long as it is open, and followed again whenever the stream ends.
+  // Out of sight, the channel lets go of its live stream so background tabs do not
+  // exhaust the browser's six HTTP/1.1 connections to this server, and catches up
+  // when looked at again (see session/visibility, #89).
+  const looked = useLookedAt();
+  const hadFollow = useRef(false);
   useEffect(() => {
+    hadFollow.current = false;
+  }, [groupId]);
+
+  // Followed while looked at, and followed again whenever the stream ends.
+  useEffect(() => {
+    if (!looked) return;
     const stop = new AbortController();
-    let first = true;
+    let first = !hadFollow.current;
+    hadFollow.current = true;
     let failures = 0;
     const follow = async () => {
       while (!stop.signal.aborted) {
@@ -1030,6 +1042,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             setMessages(said);
             setHappened(inOrder(notices));
             void fetchGroupChatReads(groupId).then((held) => setReads((early) => early.reduce(withRead, held))).catch(() => undefined);
+            void loadGroup().catch(() => undefined);
           }
           first = false;
           await followGroupChat(
@@ -1122,7 +1135,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     };
     void follow();
     return () => stop.abort();
-  }, [groupId, loadGroup, note]);
+  }, [groupId, loadGroup, note, looked]);
 
   // What arrived while the tab was hidden is read once it is looked at.
   useEffect(() => {

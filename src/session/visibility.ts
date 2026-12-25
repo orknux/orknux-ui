@@ -13,10 +13,142 @@ import { useEffect, useState } from 'react';
  * close a stream and open it again - and does not mark a person away in an
  * editor somebody else has open. How long is the installation's, under Admin ›
  * Settings › Limits; [AWAY_AFTER_MS] until the server has said.
+ *
+ * Across multiple Orknux tabs in the same browser, a `BroadcastChannel`
+ * coordinates live streams so hidden tabs yield immediately when another
+ * Orknux tab opens or focuses, and even when many windows/tabs are visible at
+ * once, at most [MAX_LIVE_STREAMS] most-recently-active tabs hold open streams
+ * — leaving free HTTP/1.1 connection slots for every other request (#89).
  */
 export const AWAY_AFTER_MS = 30_000;
 
+/**
+ * Maximum number of tabs in one browser profile that hold live SSE streams at
+ * the same time, leaving at least 3 of HTTP/1.1's 6 per-origin slots free for
+ * page loads, GraphQL queries, and assets (#89).
+ */
+const MAX_LIVE_STREAMS = 3;
+
 let awayAfter = AWAY_AFTER_MS;
+
+const STREAM_CHANNEL = 'orknux:live-streams';
+const TAB_ID = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+type BusMessage =
+  | { type: 'hello'; tabId: string; at: number; holding: boolean }
+  | { type: 'holding'; tabId: string; at: number }
+  | { type: 'released'; tabId: string };
+
+interface LocalWatcher {
+  yieldNow: () => void;
+  wakeUp: () => void;
+  isActive: () => boolean;
+}
+
+let streamBus: BroadcastChannel | null = null;
+let busInstalled = false;
+let lastActiveAt = Date.now();
+const peerHolders = new Map<string, number>();
+const localWatchers = new Set<LocalWatcher>();
+
+function hasActiveLocalStream(): boolean {
+  for (const w of localWatchers) {
+    if (w.isActive()) return true;
+  }
+  return false;
+}
+
+function postBus(msg: BusMessage): void {
+  try {
+    ensureBus()?.postMessage(msg);
+  } catch {
+    // A browser that refuses BroadcastChannel still falls back to the grace timer.
+  }
+}
+
+function yieldAllLocal(): void {
+  let yielded = false;
+  for (const w of localWatchers) {
+    if (w.isActive()) {
+      w.yieldNow();
+      yielded = true;
+    }
+  }
+  if (yielded) postBus({ type: 'released', tabId: TAB_ID });
+}
+
+function evictIfOverLimit(): void {
+  if (!hasActiveLocalStream()) return;
+  let newer = 0;
+  for (const [id, at] of peerHolders) {
+    if (at > lastActiveAt || (at === lastActiveAt && id > TAB_ID)) newer += 1;
+  }
+  if (newer >= MAX_LIVE_STREAMS) yieldAllLocal();
+}
+
+function markActive(): void {
+  if (hidden()) return;
+  lastActiveAt = Math.max(Date.now(), lastActiveAt + 1);
+  for (const w of localWatchers) w.wakeUp();
+  postBus({ type: 'hello', tabId: TAB_ID, at: lastActiveAt, holding: hasActiveLocalStream() });
+  evictIfOverLimit();
+}
+
+function ensureBus(): BroadcastChannel | null {
+  if (typeof BroadcastChannel === 'undefined') return null;
+  if (streamBus === null) streamBus = new BroadcastChannel(STREAM_CHANNEL);
+  if (!busInstalled) {
+    busInstalled = true;
+    streamBus.addEventListener('message', (event: MessageEvent<BusMessage>) => {
+      const msg = event.data;
+      if (!msg || typeof msg !== 'object' || msg.tabId === TAB_ID) return;
+      if (msg.type === 'hello') {
+        if (msg.holding) peerHolders.set(msg.tabId, msg.at);
+        else peerHolders.delete(msg.tabId);
+        if (hasActiveLocalStream()) {
+          if (hidden()) {
+            yieldAllLocal();
+          } else {
+            postBus({ type: 'holding', tabId: TAB_ID, at: lastActiveAt });
+            evictIfOverLimit();
+          }
+        }
+      } else if (msg.type === 'holding') {
+        peerHolders.set(msg.tabId, msg.at);
+        evictIfOverLimit();
+      } else if (msg.type === 'released') {
+        peerHolders.delete(msg.tabId);
+      }
+    });
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!hidden()) markActive();
+      });
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', markActive);
+      window.addEventListener('pointerdown', () => {
+        if (!hasActiveLocalStream() && localWatchers.size > 0) markActive();
+      });
+      window.addEventListener('pagehide', () => {
+        postBus({ type: 'released', tabId: TAB_ID });
+      });
+    }
+  }
+  return streamBus;
+}
+
+/**
+ * Announces this tab to other Orknux tabs in the same browser so hidden tabs
+ * release their live streams immediately and excess visible tabs respect
+ * [MAX_LIVE_STREAMS]. Issue #89.
+ */
+export function yieldHiddenStreams(): void {
+  ensureBus();
+  if (hidden()) return;
+  lastActiveAt = Math.max(Date.now(), lastActiveAt + 1);
+  postBus({ type: 'hello', tabId: TAB_ID, at: lastActiveAt, holding: hasActiveLocalStream() });
+}
 
 /** The installation's number, in seconds, as soon as the shell has it. A tab already away keeps the wait it began. */
 export function setAwayAfterSeconds(seconds: number): void {
@@ -29,12 +161,38 @@ function hidden(): boolean {
 }
 
 /**
- * Calls [onAway] once the page has been out of sight for [AWAY_AFTER_MS], and
- * [onBack] when it is looked at again after that. Returns the way to stop.
+ * Calls [onAway] once the page has been out of sight for [AWAY_AFTER_MS] (or
+ * immediately if opened hidden, yielded by another Orknux tab, or evicted by
+ * [MAX_LIVE_STREAMS]), and [onBack] when it is looked at or focused again.
+ * Returns the way to stop.
  */
 export function whileLookedAt(onAway: () => void, onBack: () => void, after?: number): () => void {
+  ensureBus();
   let timer: number | null = null;
   let away = false;
+
+  const goAwayNow = () => {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+    if (!away) {
+      away = true;
+      onAway();
+    }
+  };
+
+  const wakeUp = () => {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+    if (away) {
+      away = false;
+      onBack();
+    }
+  };
+
   const changed = () => {
     if (hidden()) {
       if (timer === null && !away) {
@@ -42,30 +200,41 @@ export function whileLookedAt(onAway: () => void, onBack: () => void, after?: nu
           timer = null;
           away = true;
           onAway();
+          if (!hasActiveLocalStream()) postBus({ type: 'released', tabId: TAB_ID });
         }, after ?? awayAfter);
       }
     } else {
-      if (timer !== null) {
-        window.clearTimeout(timer);
-        timer = null;
-      }
-      if (away) {
-        away = false;
-        onBack();
-      }
+      wakeUp();
     }
   };
+
+  const watcher: LocalWatcher = {
+    yieldNow: goAwayNow,
+    wakeUp,
+    isActive: () => !away,
+  };
+  localWatchers.add(watcher);
   document.addEventListener('visibilitychange', changed);
-  changed();
+
+  if (hidden()) {
+    goAwayNow();
+  } else {
+    lastActiveAt = Math.max(Date.now(), lastActiveAt + 1);
+    postBus({ type: 'hello', tabId: TAB_ID, at: lastActiveAt, holding: true });
+    evictIfOverLimit();
+  }
+
   return () => {
+    localWatchers.delete(watcher);
     document.removeEventListener('visibilitychange', changed);
     if (timer !== null) window.clearTimeout(timer);
+    if (!hasActiveLocalStream()) postBus({ type: 'released', tabId: TAB_ID });
   };
 }
 
-/** The same as state: false once the page has been out of sight long enough to let go of its streams. */
+/** The same as state: false once the page has been out of sight long enough (or yielded) to let go of its streams. */
 export function useLookedAt(): boolean {
-  const [looked, setLooked] = useState(true);
+  const [looked, setLooked] = useState(() => !hidden());
   useEffect(() => whileLookedAt(() => setLooked(false), () => setLooked(true)), []);
   return looked;
 }
