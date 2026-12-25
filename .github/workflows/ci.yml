@@ -25,6 +25,16 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # The collision guard, first of all: it needs nothing but node, no
+      # install and no build, so a pull request whose registration of checks
+      # collides with another branch's (a name in TESTS twice, a file both
+      # branches deleted, an unregistered *-check.mjs, a committed screenshot,
+      # a half-finished rebase) goes red in seconds rather than after the
+      # build. See scripts/ci-guard.mjs and issue #109.
+      - name: Collision guard
+        run: node scripts/ci-guard.mjs
+
       # Docker Hub takes 25,000 bytes of description and not one more. The
       # action that publishes it truncates silently past that and only warns,
       # which would leave the reference ending mid-sentence with the last two
