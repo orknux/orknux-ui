@@ -65,22 +65,28 @@ export function Dictation({ workspaceId, value, onChange, inputRef, onDone, onEr
   /** Whether a dictation auto-scroll animation frame is already queued. */
   const pendingScroll = useRef(false);
   const scrollFrame = useRef<number | null>(null);
+  const programmaticScroll = useRef(false);
+  const lastScrollTop = useRef(0);
 
   // What it is heard by then is what the box is now, not what it was as the recording started.
   const latest = useRef({ value, onChange, inputRef, onDone, onError });
   latest.current = { value, onChange, inputRef, onDone, onError };
 
-  const drop = useCallback(() => {
-    live.current?.discard();
-    live.current = null;
+  const cancelScroll = useCallback(() => {
     if (scrollFrame.current !== null) {
       window.cancelAnimationFrame(scrollFrame.current);
       scrollFrame.current = null;
     }
     pendingScroll.current = false;
+  }, []);
+
+  const drop = useCallback(() => {
+    live.current?.discard();
+    live.current = null;
+    cancelScroll();
     setListening(null);
     setTranscribing(false);
-  }, []);
+  }, [cancelScroll]);
 
   // Somebody who walks away mid-sentence never presses stop: without this the device stays open until a reload.
   useEffect(() => {
@@ -99,15 +105,43 @@ export function Dictation({ workspaceId, value, onChange, inputRef, onDone, onEr
     written.current = value;
   }, [value, drop]);
 
+  // If the user scrolls up while listening (even between a transcript update and the queued frame), cancel auto-scroll (#146).
+  // Require scrollTop to actually decrease so layout re-wraps (e.g. VoiceMeter narrowing the box) do not cancel a queued follow.
+  useEffect(() => {
+    if (listening === null) return;
+    const el = latest.current.inputRef?.current ?? null;
+    if (el === null) return;
+    lastScrollTop.current = el.scrollTop;
+    const onScroll = () => {
+      const currentTop = el.scrollTop;
+      const scrolledUp = currentTop < lastScrollTop.current;
+      lastScrollTop.current = currentTop;
+      if (programmaticScroll.current) return;
+      if (scrolledUp && el.scrollHeight - el.clientHeight - currentTop > 24) cancelScroll();
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [listening, cancelScroll]);
+
   // Scroll after React commits `value` or mounts VoiceMeter (which can narrow and re-wrap the textarea) (#146).
   useEffect(() => {
     if (!pendingScroll.current) return;
     if (scrollFrame.current !== null) window.cancelAnimationFrame(scrollFrame.current);
     scrollFrame.current = window.requestAnimationFrame(() => {
       scrollFrame.current = null;
+      if (!pendingScroll.current) return;
       pendingScroll.current = false;
       const target = latest.current.inputRef?.current;
-      if (target) target.scrollTop = target.scrollHeight;
+      if (!target) return;
+      const editingEarlier =
+        document.activeElement === target &&
+        target.scrollHeight > target.clientHeight &&
+        target.selectionStart < latest.current.value.length;
+      if (editingEarlier) return;
+      programmaticScroll.current = true;
+      target.scrollTop = target.scrollHeight;
+      lastScrollTop.current = target.scrollTop;
+      programmaticScroll.current = false;
     });
   }, [value, listening]);
 
@@ -161,6 +195,7 @@ export function Dictation({ workspaceId, value, onChange, inputRef, onDone, onEr
             !editingEarlier &&
             (pendingScroll.current || el.scrollHeight - el.clientHeight - el.scrollTop <= 24);
           if (shouldFollow) pendingScroll.current = true;
+          else cancelScroll();
           latest.current.value = box;
           written.current = box;
           latest.current.onChange(box);

@@ -129,6 +129,45 @@ try {
   await button('chat-dictate').click();
   record(await until(async () => (await words('#chat-composer')) === SENTENCES[300]), `and after the second press the sentence is whole ("${await words('#chat-composer')}")`);
 
+  /* Ordinary chat composer (#146): dictation itself pushes a non-overflowing draft past max-height and scrolls to bottom. */
+  await page.fill('#chat-composer', Array.from({ length: 60 }, (_, i) => `Probe ${i + 1}`).join('\n'));
+  const maxChatLines = await page.evaluate(() => {
+    const el = document.querySelector('#chat-composer');
+    const lh = el ? parseFloat(getComputedStyle(el).lineHeight) || 20 : 20;
+    return el ? Math.max(2, Math.floor(el.clientHeight / lh)) : 15;
+  });
+  const nearEdge = [
+    ...Array.from({ length: maxChatLines - 1 }, (_, i) => `Chat line ${i + 1}: filling to the height edge`),
+    `Chat line ${maxChatLines}: ${'word '.repeat(15).trim()}`,
+  ].join('\n');
+  await page.fill('#chat-composer', nearEdge);
+  const beforeChatOverflow = await page.evaluate(() => {
+    const el = document.querySelector('#chat-composer');
+    return el ? { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight } : null;
+  });
+  await listen('chat-dictate');
+  await say(300);
+  const chatOverflowed = await until(async () => (await words('#chat-composer')).includes('tests pass'));
+  await page.waitForTimeout(150);
+  const chatScroll = await page.evaluate(() => {
+    const el = document.querySelector('#chat-composer');
+    return el ? { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight } : null;
+  });
+  record(
+    chatOverflowed &&
+      beforeChatOverflow !== null &&
+      beforeChatOverflow.scrollHeight === beforeChatOverflow.clientHeight &&
+      beforeChatOverflow.scrollTop === 0 &&
+      chatScroll !== null &&
+      chatScroll.scrollHeight > chatScroll.clientHeight &&
+      chatScroll.scrollTop > 0 &&
+      chatScroll.scrollHeight - chatScroll.clientHeight - chatScroll.scrollTop <= 4,
+    `in a chat composer, dictation crossing into overflow auto-scrolls to bottom (before=${JSON.stringify(beforeChatOverflow)}, after=${JSON.stringify(chatScroll)})`,
+  );
+  await say(0);
+  await button('chat-dictate').click();
+  await until(async () => (await button('chat-dictate').isEnabled()));
+
   /* ------------------------------------------------ a channel */
   await page.goto(`${BASE}/chat/group/${channels[0]}`, { waitUntil: 'domcontentloaded' });
   await button('group-chat-dictate').waitFor({ timeout: 25_000 });
@@ -224,6 +263,36 @@ try {
   record(
     grewWhileUp && afterUp !== null && afterUp.scrollTop === 0,
     `when scrolled up to read earlier text, live dictation preserves scrollTop (${JSON.stringify(afterUp)})`,
+  );
+  // Scrolling up between a transcript update and its queued animation frame cancels the follow (#146).
+  await say(0);
+  await page.waitForTimeout(1_300);
+  await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    window.__interruptedFrame = false;
+    const origRaf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) => {
+      if (!window.__interruptedFrame && el.value.includes('thank')) {
+        window.__interruptedFrame = true;
+        window.requestAnimationFrame = origRaf;
+        return origRaf((ts) => {
+          el.scrollTop = 0;
+          el.dispatchEvent(new Event('scroll'));
+          cb(ts);
+        });
+      }
+      return origRaf(cb);
+    };
+  }, box);
+  await say(1200);
+  const grewMidFrame = await until(async () => (await words(box)).includes('thank'));
+  await page.waitForTimeout(150);
+  const afterMidFrame = await scrollOf(box);
+  record(
+    grewMidFrame && afterMidFrame !== null && afterMidFrame.scrollTop === 0,
+    `scrolling up between transcript update and animation frame cancels queued auto-scroll (${JSON.stringify(afterMidFrame)})`,
   );
   await say(0);
   await button('group-chat-dictate').click();
