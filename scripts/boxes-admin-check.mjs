@@ -131,6 +131,44 @@ const row = page.locator(`[data-box-row="${made.id}"]`);
 record((await row.locator('[data-box-cell="kind"]').innerText().catch(() => '')).trim() === 'Remote', 'the remote box reads Remote');
 record((await row.locator('[data-box-cell="label"]').innerText().catch(() => '')).trim() === 'boxes-check', 'and shows its label');
 
+/* On narrow viewports (#145), Name keeps a readable width and the table scrolls horizontally so Edit stays reachable. */
+for (const narrow of [
+  { width: 820, height: 900, label: 'narrow desktop (820px)' },
+  { width: 390, height: 844, label: 'mobile (390px)' },
+]) {
+  await page.setViewportSize({ width: narrow.width, height: narrow.height });
+  const narrowMetrics = await row.evaluate((rowEl) => {
+    const card = rowEl.closest('section');
+    if (!card) return null;
+    card.scrollLeft = 0;
+    const cardRect = card.getBoundingClientRect();
+    const nameLink = rowEl.querySelector('a');
+    const nameRect = nameLink ? nameLink.getBoundingClientRect() : null;
+    const canScroll = card.scrollWidth > card.clientWidth;
+    card.scrollLeft = card.scrollWidth;
+    const editLink = rowEl.querySelector('a[aria-label^="Edit "]');
+    const editRect = editLink ? editLink.getBoundingClientRect() : null;
+    const afterCardRect = card.getBoundingClientRect();
+    card.scrollLeft = 0;
+    return {
+      canScroll,
+      nameWidth: nameRect?.width ?? 0,
+      nameInCard: Boolean(nameRect && nameRect.left >= cardRect.left - 1 && nameRect.right <= cardRect.right + 1),
+      editWidth: editRect?.width ?? 0,
+      editInCard: Boolean(editRect && editRect.left >= afterCardRect.left - 1 && editRect.right <= afterCardRect.right + 1),
+    };
+  });
+  record(
+    narrowMetrics !== null && narrowMetrics.nameWidth >= 80 && narrowMetrics.nameInCard,
+    `at ${narrow.label}, the box Name link stays visible and clickable (${JSON.stringify(narrowMetrics)})`,
+  );
+  record(
+    narrowMetrics !== null && narrowMetrics.canScroll && narrowMetrics.editWidth >= 14 && narrowMetrics.editInCard,
+    `at ${narrow.label}, scrolling the boxes table horizontally reaches the Edit link unclipped (${JSON.stringify(narrowMetrics)})`,
+  );
+}
+await page.setViewportSize({ width: 1440, height: 1000 });
+
 const health = row.locator('[data-box-health]');
 const status = await health.getAttribute('data-box-health').catch(() => null);
 record(status === 'UP' || status === 'DOWN', `its health is a dot (${status})`);

@@ -4591,6 +4591,12 @@ export const TESTS = [
     /* Makes its own channel and second person, as group-chat-reactions-check does. No model. */
   },
   {
+    name: 'message-dictation-check',
+    what: "the microphone in a message box (issue #92), in a chat, a channel and a thread: what was said is written into the box beside it and not sent, speaking again adds to it, the microphone closes when stopped and when the conversation is left, a failed transcription says why, and without a transcription model there is none",
+    needs: ['workspace'],
+    /* Makes one chat and two channels, deleted in finally. The microphone and the transcription are stand-ins in the page: no model. */
+  },
+  {
     name: 'group-chat-thread-quote-check',
     what: "quoting a message in a thread panel (issue #102): Quote on the root and on a live reply - a deleted message has none - shows the quoted message above the thread's box with the channel's own quote bar untouched, Escape puts the quote away first and the thread second, the cross puts it away without closing anything, the sent reply carries the card in the panel and keeps it over a reload, and clicking the card scrolls the quoted reply into view and flashes it",
     needs: ['workspace'],
