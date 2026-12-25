@@ -43,8 +43,10 @@ try {
           if (past > 1 && !scrolls) bad.push(`cut off by ${past}px`);
           const thin = cells.find((one) => /name|grow/i.test(String(one.className)) && one.getBoundingClientRect().width < 60);
           if (thin) bad.push(`${String(thin.className).split(' ')[0]} is ${Math.round(thin.getBoundingClientRect().width)}px wide`);
-          const spill = Math.max(0, ...rows.map((one) => one.scrollWidth - one.clientWidth));
-          if (spill > 1) bad.push(`a cell is ${spill}px past its row`);
+          const over = (one) => one.scrollWidth - one.clientWidth;
+          const widest = [...rows].sort((a, b) => over(b) - over(a))[0];
+          const spill = widest ? Math.max(0, over(widest)) : 0;
+          if (spill > 1) bad.push(`a cell is ${spill}px past its row (${String(widest.className).split(' ')[0]}, ${widest.clientWidth}px, "${widest.textContent.slice(0, 60)}")`);
         }
         const doc = document.documentElement.scrollWidth - window.innerWidth;
         if (doc > 1) bad.push(`the page scrolls sideways by ${doc}px`);
