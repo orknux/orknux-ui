@@ -10,7 +10,7 @@
  * the wait can be read.
  *
  * And the answer's icon is who answers: a chat whose model is on Anthropic
- * draws Anthropic's mark in its avatar rather than the chip every agent had.
+ * draws Anthropic's badge in its avatar rather than the chip every agent had.
  * The chat's provider is answered in the browser too, and every agent is
  * given the robot node icon most agents carry: the provider's mark wins over
  * it, since that icon is what a workflow node starts with, not who answers.
@@ -73,7 +73,7 @@ if (await drawn(page, 'the chat log')) {
     return {
       waits: document.querySelectorAll('[data-waiting]').length,
       rowsAfter: after.length,
-      icons: after.filter((row) => row.querySelector('[class*="assistantAvatar"] img, [class*="assistantAvatar"] svg') !== null).length,
+      icons: after.filter((row) => row.querySelector('[class*="assistantAvatar"] img, [class*="assistantAvatar"] [data-provider-logo]') !== null).length,
       named: after.some((row) => row.querySelector('[data-turn-header]') !== null && row.querySelector('[data-waiting]') !== null),
     };
   });
@@ -89,14 +89,14 @@ if (await drawn(page, 'the chat log')) {
   const marks = await page.evaluate(() =>
     [...document.querySelectorAll('[class*="assistantAvatar"][data-agent-avatar]')].map((one) => ({
       kind: one.getAttribute('data-agent-avatar'),
-      anthropic: one.querySelector('[data-provider-logo="ANTHROPIC"] svg path') !== null,
+      anthropic: one.querySelector('[data-provider-logo="ANTHROPIC"]') !== null,
       round: getComputedStyle(one).borderRadius,
       size: Math.round(one.getBoundingClientRect().width),
     })),
   );
   record(
     marks.length > 0 && marks.every((one) => one.kind === 'provider' && one.anthropic && one.size === 32),
-    `every answer of a chat on Anthropic draws Anthropic's mark in its 32px avatar, not the chip (${JSON.stringify(marks)})`,
+    `every answer of a chat on Anthropic draws Anthropic's badge in its 32px avatar, not the chip (${JSON.stringify(marks)})`,
   );
   releaseSend?.();
   await page.getByText('Done.').first().waitFor({ timeout: 5_000 }).catch(() => {});

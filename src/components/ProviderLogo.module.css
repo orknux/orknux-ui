@@ -16,15 +16,46 @@
   display: none;
 }
 
+/* Our own letters, each provider's in a colour of its own on a faint wash of it - the colours AgentAvatar gives its face. */
 .badge {
+  --tint: var(--color-text-secondary);
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
-  border: 1px solid var(--color-border);
-  color: var(--color-text-secondary);
-  font-weight: 600;
+  border-radius: 25%;
+  background: color-mix(in srgb, var(--tint) 20%, transparent);
+  color: var(--tint);
+  font-weight: 700;
   line-height: 1;
   vertical-align: middle;
+}
+
+.badge[data-provider-logo='OPENAI'] {
+  --tint: #8b8ff5;
+}
+
+.badge[data-provider-logo='ANTHROPIC'] {
+  --tint: #d97757;
+}
+
+.badge[data-provider-logo='GEMINI'] {
+  --tint: #4c8df6;
+}
+
+.badge[data-provider-logo='AZURE_OPENAI'] {
+  --tint: #3b9bea;
+}
+
+.badge[data-provider-logo='LLAMA_CPP'] {
+  --tint: #f0a04b;
+}
+
+.badge[data-provider-logo='STABLE_DIFFUSION_CPP'],
+.badge[data-provider-logo='STABLE_DIFFUSION_WEBUI'] {
+  --tint: #a78bfa;
+}
+
+.badge[data-provider-logo='SYSTEM_ONE'] {
+  --tint: #34d399;
 }

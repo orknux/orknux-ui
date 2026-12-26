@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { useMyDevices } from '../api/devices';
 import chromeLogo from '../assets/chrome-logo.svg';
-import claudeLogo from '../assets/claude-logo.svg';
+import claudeCodeMark from '../assets/claude-code-mark.svg';
 import windowsLogo from '../assets/windows-logo.svg';
 import linuxLogo from '../assets/linux-logo.svg';
 import type { DeviceStatus } from '../api/devices';
@@ -88,7 +88,7 @@ export function DeviceIndicators({ admin = false, compact = false }: { admin?: b
             data-testid="device-claude"
             data-connected={devices.claude.connected ? 'true' : 'false'}
           >
-            <img src={claudeLogo} alt="" className={styles.mark} aria-hidden="true" />
+            <img src={claudeCodeMark} alt="" className={styles.mark} aria-hidden="true" />
             {/* Products' own names, the same in every language. */}
             Claude Code
             <Light on={devices.claude.connected} />

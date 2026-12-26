@@ -59,11 +59,13 @@ export async function fetchNotifications(limit?: number): Promise<Notification[]
 
 /**
  * What a list of them shows: the newest, and every unread one however old it is. The newest alone left out an
- * unread one that fifty read ones came after, and the number beside the list still counted it (#128).
+ * unread one that fifty read ones came after, and the number beside the list still counted it (#128). With [chat]
+ * only what is about chats and channels, which is all the chat page's own list is for (#155).
  */
-export async function fetchNotificationList(): Promise<Notification[]> {
+export async function fetchNotificationList(chat?: true): Promise<Notification[]> {
   const data = await graphql<{ latest: Notification[]; unread: Notification[] }>(
-    `query { latest: myNotifications(limit: 50) { ${FIELDS} } unread: myNotifications(unread: true) { ${FIELDS} } }`,
+    `query ($chat: Boolean) { latest: myNotifications(limit: 50, chat: $chat) { ${FIELDS} } unread: myNotifications(unread: true, chat: $chat) { ${FIELDS} } }`,
+    { chat: chat ?? null },
   );
   const held = new Map([...data.latest, ...data.unread].map((one) => [one.id, one]));
   return [...held.values()].sort((a, b) => Number(b.id) - Number(a.id));
@@ -102,9 +104,9 @@ export async function readNotification(id: string): Promise<void> {
   window.dispatchEvent(new CustomEvent(NOTIFICATIONS_READ, { detail: id }));
 }
 
-/** Says they have been seen. Separate from reading them, or the count would never show. */
-export async function readNotifications(): Promise<number> {
-  const data = await graphql<{ readMyNotifications: number }>(`mutation { readMyNotifications }`);
+/** Says they have been seen - with [chat] only those about chats. Separate from reading them, or the count would never show. */
+export async function readNotifications(chat?: true): Promise<number> {
+  const data = await graphql<{ readMyNotifications: number }>(`mutation ($chat: Boolean) { readMyNotifications(chat: $chat) }`, { chat: chat ?? null });
   window.dispatchEvent(new Event(NOTIFICATIONS_READ));
   return data.readMyNotifications;
 }

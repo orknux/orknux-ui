@@ -1,6 +1,6 @@
 /*
- * An agent's face: round, on the surface with a ring, so a vendor's mark - drawn
- * in the text's colour - reads on either theme as the chip it replaced did.
+ * An agent's face: round, on the surface with a ring, so a provider's letter - drawn
+ * in its colour - reads on either theme as the chip it replaced did.
  */
 .frame {
   display: inline-flex;
@@ -18,20 +18,25 @@
   color: var(--color-text-primary);
 }
 
-/* A provider with no mark of its own draws its initials; inside a round face, without the badge's square. */
+/* A provider's letters inside a round face: without the badge's square, which the face takes the place of. */
 .frame > [data-provider-logo],
 .ink > [data-provider-logo] {
-  border: none;
-  font-weight: 600;
+  background: none;
+  color: inherit;
 }
 
 /*
- * Each vendor in its own colour, the mark drawn in it on a faint wash of it, so a list of chats reads at a
- * glance by who answers. Gemini's mark brings its own gradient; a vendor not named here keeps the text's colour.
+ * Each provider in a colour, its letters drawn in it on a faint wash of it, so a list of chats reads at a
+ * glance by who answers. a provider not named here keeps the text's colour.
  */
 .frame:has([data-provider-logo]),
 .ink:has([data-provider-logo]) {
   --brand: var(--color-text-primary);
+}
+
+.frame:has([data-provider-logo='OPENAI']),
+.ink:has([data-provider-logo='OPENAI']) {
+  --brand: #8b8ff5;
 }
 
 .frame:has([data-provider-logo='ANTHROPIC']),

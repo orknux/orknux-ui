@@ -14,6 +14,8 @@ const note = (id, unread) => ({
 
 let read = false;
 let opened = null;
+/** Which ones Mark all as read asked for. */
+let readChat = null;
 /** Set for the part about the number: what the server holds, newest first, instead of the two notes. */
 let listed = null;
 
@@ -23,6 +25,7 @@ try {
     const answer = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data }) });
     if (asked.includes('readMyNotifications')) {
       read = true;
+      readChat = JSON.parse(asked).variables?.chat ?? null;
       return answer({ readMyNotifications: 1 });
     }
     if (asked.includes('readMyNotification(')) {
@@ -41,7 +44,8 @@ try {
     }
     if (asked.includes('myNotificationCount')) return answer({ myNotificationCount: read || opened !== null ? 0 : 1 });
     if (asked.includes('myNotifications(')) {
-      const all = listed ?? [note('901', !read && opened === null), note('902', false)];
+      const wanted = JSON.parse(asked).variables?.chat;
+      const all = (listed ?? [note('901', !read && opened === null), note('902', false)]).filter((one) => wanted == null || (one.kind === 'NOTE') === wanted);
       return answer({ latest: all.slice(0, 50), unread: all.filter((one) => one.unread) });
     }
     return route.continue();
@@ -93,25 +97,29 @@ try {
   record(opened === '901' && (await items.count()) === 0, `pressing one marks it read, and it leaves Unread (${opened})`);
   record((await page.getByRole('button', { name: /Notifications, \d+ waiting/ }).count()) === 0, 'and the bell counts one less');
 
-  // The number on the tab and the list under it are the same news (alice #2080: 5 beside two rows, 3 beside none).
+  // The number on the tab and the list under it are the same news (alice #2080: 5 beside two rows, 3 beside none),
+  // and both are about chats alone: an issue's is the bell's (alice #2097).
   const aboutIssue = { ...note('800', true), kind: 'COMMENT', issueNumber: 7, issueTitle: 'The late reply', link: null, says: 'have a look' };
   listed = [note('999', true), aboutIssue, ...Array.from({ length: 60 }, (_, at) => note(String(700 - at), false)), note('100', true)];
   await visit();
   await page.getByTestId('chat-notifications-unread').click();
   const badge = async () => (await page.getByTestId('chat-sidebar-notifications-count').textContent({ timeout: 3_000 }).catch(() => '0')).trim();
   await page.waitForTimeout(500);
-  record((await badge()) === '3' && (await items.count()) === 3, `what is counted is listed: one in a chat, one on an issue, one older than the newest fifty (${await badge()} counted, ${await items.count()} listed)`);
-  const said = await items.nth(1).innerText();
-  record(said.includes('#7 The late reply') && said.includes('new comment: have a look'), `the one on an issue says which, and what (${JSON.stringify(said)})`);
+  record((await badge()) === '2' && (await items.count()) === 2, `what is counted is listed: one in a chat, and one older than the newest fifty (${await badge()} counted, ${await items.count()} listed)`);
+  record(!(await page.getByTestId('chat-sidebar-notifications').innerText()).includes('The late reply'), 'the one on an issue is not in it');
+  const bell = () => page.getByRole('button', { name: 'Notifications, 3 waiting' }).count();
+  record((await bell()) === 1, 'and is still counted by the bell');
+  // The bell's own list holds all three, the issue's among them. Opening it is not done here: that reads them all.
   await page.screenshot({ path: shot('chat-notifications-counted.png'), clip: { x: 0, y: 0, width: 640, height: 500 } });
   // One is read somewhere in the page - a message seen in its channel: the others stay unread.
   listed = listed.map((one) => (one.id === '999' ? { ...one, unread: false } : one));
   await page.evaluate(() => window.dispatchEvent(new Event('orknux:notifications-read')));
   await page.waitForTimeout(800);
-  record((await badge()) === '2' && (await items.count()) === 2, `one of them read leaves the other two (${await badge()} counted, ${await items.count()} listed)`);
-  await items.first().click();
-  await page.waitForURL((url) => url.pathname === '/workspace/1/issues/7', { timeout: 5_000 }).catch(() => undefined);
-  record(new URL(page.url()).pathname === '/workspace/1/issues/7', 'pressing the one on an issue opens the issue');
+  record((await badge()) === '1' && (await items.count()) === 1, `one of them read leaves the other (${await badge()} counted, ${await items.count()} listed)`);
+  readChat = null;
+  await page.getByTestId('chat-notifications-mark-read').click();
+  await page.waitForTimeout(500);
+  record(readChat === true, `Mark all as read here asks for the chats' own alone (${JSON.stringify(readChat)})`);
 } catch (cause) {
   record(false, `the check stopped: ${cause?.message ?? cause}`);
 } finally {

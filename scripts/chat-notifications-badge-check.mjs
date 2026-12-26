@@ -194,7 +194,7 @@ try {
   );
   record(unionShows1, 'with read channel message + unread mention: re-enabling Mentions & replies shows 1 in both badges');
 
-  // Disable Mentions & replies and All channel messages (leaving Issues & tasks ON) -> both badges clear when no issues are unread
+  // Disable Mentions & replies and All channel messages (leaving Issues & tasks ON) -> both badges clear
   await page.goto(`${BASE}/preferences`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="notification-badge-prefs"]', { state: 'visible', timeout: 20_000 });
   await page.locator('[data-testid="badge-pref-mentions"]').click();
@@ -210,7 +210,7 @@ try {
   record(tabCleared, 'disabling mentions and channel messages hides the Notifications tab badge');
   record(bellCleared, 'disabling mentions and channel messages hides the top-bar bell badge when no issue/task notifications exist');
 
-  // Isolated unread issue comment: with Issues & tasks ON, BOTH badges show 1; disabling Issues & tasks hides BOTH
+  // Isolated unread issue comment: with Issues & tasks ON the bell shows 1 and the tab nothing; disabling Issues & tasks hides the bell's
   const issue = (await viewerGql(
     'mutation ($w: ID!, $t: String!) { createIssue(input: { workspaceId: $w, title: $t }) { id number } }',
     { w: testWorkspaceId, t: `zzBadgeIssue ${stamp.slice(-6)}` },
@@ -222,15 +222,12 @@ try {
   );
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="chat-sidebar-tab-notifications"]', { state: 'visible', timeout: 25_000 });
-  const tabIssue1 = await until(
-    async () => (await page.locator('[data-testid="chat-sidebar-notifications-count"]').textContent())?.trim() === '1',
-    10_000,
-  );
   const bellIssue1 = await until(
     async () => (await page.locator('[data-testid="notification-bell-count"]').textContent())?.trim() === '1',
     10_000,
   );
-  record(tabIssue1 && bellIssue1, 'unread issue notification counts consistently as 1 in both Notifications tab badge and top-bar bell');
+  const tabWithout = (await page.locator('[data-testid="chat-sidebar-notifications-count"]').count()) === 0;
+  record(bellIssue1 && tabWithout, 'an unread issue notification is counted by the top-bar bell and not by the Notifications tab, which is about chats (#155)');
 
   await page.goto(`${BASE}/preferences`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="notification-badge-prefs"]', { state: 'visible', timeout: 20_000 });
@@ -244,7 +241,7 @@ try {
   const bothClearedForIssue =
     (await page.locator('[data-testid="chat-sidebar-notifications-count"]').count()) === 0 &&
     (await page.locator('[data-testid="notification-bell-count"]').count()) === 0;
-  record(bothClearedForIssue, 'disabling Issues & tasks hides both the Notifications tab badge and the top-bar bell');
+  record(bothClearedForIssue, 'disabling Issues & tasks hides the top-bar bell number too');
 
   // Re-enable Issues & tasks and simulate the 50-item feed cap (myNotifications returns only read items while
   // myNotificationCounts.total > 0) -> opening the bell still calls readMyNotifications and clears BOTH badges (#96).

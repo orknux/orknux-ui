@@ -104,7 +104,7 @@ import type { SessionUser } from '../../api/session';
 import { fetchWorkspaces } from '../../api/workspaces';
 import audioLinesIcon from '../../assets/audio-lines.svg';
 import chevronDown12Icon from '../../assets/chevron-down-12.svg';
-import claudeLogo from '../../assets/claude-logo.svg';
+import claudeCodeMark from '../../assets/claude-code-mark.svg';
 import copyIcon from '../../assets/copy.svg';
 import cpuIcon from '../../assets/cpu.svg';
 import penIcon from '../../assets/pen.svg';
@@ -159,7 +159,7 @@ import type { GroupChat } from '../../api/groupChats';
 import { noticeOfNews } from '../../session/desktopNews';
 import { fetchNotificationCounts, fetchNotificationList, NOTIFICATIONS_READ, readNotification, readNotifications, type Notification as AppNotification, type NotificationCounts } from '../../api/notifications';
 import {
-  countBadgeNotifications,
+  countChatNotifications,
   NOTIFICATION_BADGE_PREFS_CHANGED,
   readBadgePrefs,
   type NotificationBadgePrefs,
@@ -410,7 +410,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     let asked = 0;
     const load = () => {
       const mine = ++asked;
-      const listed = sidebarView === 'notifications' ? fetchNotificationList() : Promise.resolve(null);
+      const listed = sidebarView === 'notifications' ? fetchNotificationList(true) : Promise.resolve(null);
       void Promise.allSettled([fetchNotificationCounts(), listed]).then(([counts, list]) => {
         if (cancelled || mine !== asked) return;
         setNotifCounts(counts.status === 'fulfilled' ? counts.value : { total: 0, chatMentions: 0, chatMessages: 0, chatMessagesOrMentions: 0, issuesAndTasks: 0 });
@@ -430,7 +430,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     };
   }, [sidebarView]);
 
-  const chatTabUnread = countBadgeNotifications(notifCounts, badgePrefs);
+  const chatTabUnread = countChatNotifications(notifCounts, badgePrefs);
   /** With "All channel messages" counted, the messages that are in the number and are no notification, so in no row. */
   const messagesCounted = badgePrefs.anyMessage ? (badgePrefs.mentions ? notifCounts.chatMessagesOrMentions - notifCounts.chatMentions : notifCounts.chatMessages) : 0;
   /** What is attached to the message being written, and the menu that adds to it. */
@@ -1872,7 +1872,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    */
   const answeringRow = (id: string) => (id === currentId && looked ? sending : answeringIds.has(id));
   /*
-   * Who answers, drawn as who it is: a chat with the person's own Claude Code shows Claude's mark, an agent
+   * Who answers, drawn as who it is: a chat with the person's own Claude Code shows its mark, an agent
    * its own icon where it chose one, and otherwise the mark of the provider its model is on - a plain
    * model's chat included - with the chip only where none of that is known.
    */
@@ -4787,7 +4787,7 @@ ${named}`;
                 data-testid="chat-notifications-mark-read"
                 onClick={() => {
                   setMarkFailed(false);
-                  readNotifications().catch(() => setMarkFailed(true));
+                  readNotifications(true).catch(() => setMarkFailed(true));
                 }}
               >
                 {t('Mark all as read')}
@@ -5291,9 +5291,9 @@ ${named}`;
                 aria-expanded={pickerOpen}
                 data-testid="chat-picker"
               >
-                {/* Claude Code's own mark: this chat is answered by the person's Claude Code, not by one of the workspace's agents. */}
+                {/* Our mark for Claude Code: this chat is answered by the person's Claude Code, not by one of the workspace's agents. */}
                 {current.answeredBy === 'CLAUDE_CODE' && (
-                  <img src={claudeLogo} alt="" width={16} height={16} className={styles.claudeMark} data-testid="chat-claude-mark" />
+                  <img src={claudeCodeMark} alt="" width={16} height={16} className={styles.claudeMark} data-testid="chat-claude-mark" />
                 )}
                 {/* A chat on a model, with no agent: the mark of the provider it is on, beside its name. */}
                 {current.answeredBy !== 'CLAUDE_CODE' && current.agentId === null && current.providerType && (
@@ -5436,7 +5436,7 @@ ${named}`;
                         title={entry.enabled ? undefined : t('Not active')}
                         onClick={() => void handleChoose(entry.id)}
                       >
-                        {entry.id === CLAUDE_CODE_ENTRY && <img src={claudeLogo} alt="" width={14} height={14} className={styles.claudeMark} />}
+                        {entry.id === CLAUDE_CODE_ENTRY && <img src={claudeCodeMark} alt="" width={14} height={14} className={styles.claudeMark} />}
                         {entry.face !== undefined && <AgentAvatar size={22} {...entry.face} />}
                         {entry.label}
                         {entry.kind === 'person' && entry.hint !== undefined && entry.hint !== entry.label && (
@@ -5450,7 +5450,7 @@ ${named}`;
                         <span className={styles.pickerKind} data-testid="chat-picker-kind">
                           {entry.kind === 'claude' ? (
                             <span className={styles.pickerClaudeTag} data-kind-tag="CLAUDE_CODE">
-                              <img src={claudeLogo} alt="" width={12} height={12} />
+                              <img src={claudeCodeMark} alt="" width={12} height={12} />
                               Claude Code
                             </span>
                           ) : entry.kind === 'model' ? (

@@ -17,7 +17,7 @@
  *   since what a model suggests cannot be known here.
  *
  * - An agent in it is drawn in the header's faces as its model's provider:
- *   the provider here is an Anthropic one, so Anthropic's mark, not the chip.
+ *   the provider here is an Anthropic one, so Anthropic's badge, not the chip.
  *
  * Makes its own channel, its own model provider (at a `.invalid` address,
  * which nothing here ever calls) and its own agent, and posts into nothing
@@ -171,13 +171,13 @@ try {
   const faces = await page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="group-chat-faces"] [data-agent-avatar]')].map((one) => ({
       kind: one.getAttribute('data-agent-avatar'),
-      anthropic: one.querySelector('[data-provider-logo="ANTHROPIC"] svg path') !== null,
+      anthropic: one.querySelector('[data-provider-logo="ANTHROPIC"]') !== null,
       size: Math.round(one.getBoundingClientRect().width),
     })),
   );
   record(
     faces.length === 1 && faces[0].kind === 'provider' && faces[0].anthropic && faces[0].size >= 24,
-    `the agent's face in the header is Anthropic's mark (${JSON.stringify(faces)})`,
+    `the agent's face in the header is Anthropic's badge (${JSON.stringify(faces)})`,
   );
 
   await typeFresh(`see ${marker}`);

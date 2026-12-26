@@ -133,8 +133,8 @@ record(/d93025|chrome-logo/.test(both.chrome?.logo?.src ?? '') && both.chrome.lo
   `Chrome is shown with its own logo, drawn (${JSON.stringify(both.chrome?.logo)})`);
 record(/0078d4|windows-logo/.test(both.windows?.logo?.src ?? '') && both.windows.logo.loaded && both.windows.logo.size === 14,
   `Windows is shown with its own logo, drawn (${JSON.stringify(both.windows?.logo)})`);
-record(/hsl\(14.8|claude-logo/.test(both.claude?.logo?.src ?? '') && both.claude.logo.loaded && both.claude.logo.size === 14,
-  `Claude Code is shown with its own logo, drawn (${JSON.stringify(both.claude?.logo)})`);
+record(/7C3AED|claude-code-mark/i.test(both.claude?.logo?.src ?? '') && both.claude.logo.loaded && both.claude.logo.size === 14,
+  `Claude Code is shown with a mark of ours, not Anthropic's logo, drawn (${JSON.stringify(both.claude?.logo)})`);
 record(both.hint !== null && both.title === null && both.hint.text.includes('Orknux for Windows'),
   `hovering a pill shows the application's own hint, not the browser's title (${JSON.stringify(both.hint?.text)})`);
 record(both.hint?.box != null && both.hint.box.x >= 0 && both.hint.box.y >= 0

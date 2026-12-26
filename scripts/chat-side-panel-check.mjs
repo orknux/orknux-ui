@@ -146,14 +146,14 @@ try {
   await chatOpen();
   record((await panel.count()) === 1, 'with a subagent and a box, at 1600px the panel is open without being asked');
 
-  /* ---- an asked agent is drawn as its model's provider: Anthropic's mark, not the chip ---- */
+  /* ---- an asked agent is drawn as its model's provider: Anthropic's badge, not the chip ---- */
   {
     const face = page.locator('[data-chat-subagent-row="900"] [data-testid="chat-subagent-avatar"]');
-    const drawn = await face.locator('[data-provider-logo="ANTHROPIC"] svg path').count();
+    const drawn = await face.locator('[data-provider-logo="ANTHROPIC"]').count();
     const box = await face.boundingBox();
     record(
       drawn > 0 && box !== null && Math.abs(box.width - 24) <= 1 && Math.abs(box.height - 24) <= 1,
-      `the subagent on an Anthropic model draws Anthropic's mark as its 24px face (${drawn} paths, ${Math.round(box?.width ?? -1)}x${Math.round(box?.height ?? -1)})`,
+      `the subagent on an Anthropic model draws Anthropic's badge as its 24px face (${drawn} drawn, ${Math.round(box?.width ?? -1)}x${Math.round(box?.height ?? -1)})`,
     );
   }
   record((await headerToggle.count()) === 1, "and the header's toggle is drawn");
