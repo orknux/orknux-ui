@@ -3209,7 +3209,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             value={draft}
             onChange={setDraft}
             inputRef={composer}
-            onDone={() => composer.current?.focus()}
+            // Without the scroll to the caret: somebody who has scrolled up to read is left where they are (#146).
+            onDone={() => composer.current?.focus({ preventScroll: true })}
             onError={setError}
             testId="group-chat-dictate"
           />
@@ -4453,7 +4454,7 @@ const ThreadComposer = memo(function ThreadComposer({
             value={draft}
             onChange={setDraft}
             inputRef={inputRef}
-            onDone={() => inputRef.current?.focus()}
+            onDone={() => inputRef.current?.focus({ preventScroll: true })}
             onError={onError}
             testId="group-chat-thread-dictate"
           />

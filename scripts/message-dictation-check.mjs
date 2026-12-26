@@ -296,6 +296,44 @@ try {
     grewMidFrame && afterMidFrame !== null && afterMidFrame.scrollTop === 0,
     `scrolling up between transcript update and animation frame cancels queued auto-scroll (${JSON.stringify(afterMidFrame)})`,
   );
+  // Scrolled up after Stop, before the last words: giving the box the focus back does not scroll it to the caret.
+  const scrolledAfterStop = async () => {
+    await say(0);
+    await page.waitForTimeout(1_300);
+    let release = null;
+    transcriptionGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await say(300);
+    await page.waitForTimeout(700);
+    await button('group-chat-dictate').click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="group-chat-dictate"]')?.getAttribute('aria-pressed') === 'false', null, { timeout: 5_000 });
+    await page.evaluate((s) => {
+      const el = document.querySelector(s);
+      el.setSelectionRange(el.value.length, el.value.length);
+      el.scrollTop = 0;
+      el.dispatchEvent(new Event('scroll'));
+    }, box);
+    await page.waitForTimeout(100);
+    transcriptionGate = null;
+    release();
+    const over = await until(async () => await button('group-chat-dictate').isEnabled());
+    await page.waitForTimeout(150);
+    const after = await scrollOf(box);
+    record(
+      over && after !== null && after.scrollTop === 0 && after.scrollHeight > after.clientHeight,
+      `scrolled up after Stop, the box stays there when the last words land and it gets the focus back (${JSON.stringify(after)})`,
+    );
+    // Open again, at the end of the box, for what follows.
+    await say(0);
+    await button('group-chat-dictate').click();
+    await until(async () => (await button('group-chat-dictate').getAttribute('aria-pressed')) === 'true');
+    await page.evaluate((s) => {
+      const el = document.querySelector(s);
+      el.scrollTop = el.scrollHeight;
+    }, box);
+  };
+  await scrolledAfterStop();
   // Interrupting the final transcript's queued frame AFTER pressing Stop also cancels auto-scroll (#146).
   await say(0);
   await page.waitForTimeout(1_300);
