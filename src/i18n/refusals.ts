@@ -657,6 +657,13 @@ const PL: Record<string, string> = {
   IssueProjectIconInvalid: 'Ikona projektu to nazwa, na przykład folder albo rocket',
   IssueProjectArchived: 'Projekt {key} jest zarchiwizowany, więc nic się w nim nie zgłasza. Przywróć go albo wybierz inny projekt',
   IssueProjectLast: 'Projekt {key} jest jedynym otwartym na zgłoszenia, a przestrzeń robocza potrzebuje jednego. Najpierw utwórz lub przywróć inny',
+  IssueSprintNotFound: 'W tym projekcie nie ma sprintu o identyfikatorze {id}',
+  IssueSprintNameInvalid: 'Sprint potrzebuje nazwy, najwyżej 120 znaków',
+  IssueSprintNameTaken: 'Ten projekt ma już otwarty sprint o nazwie {name}',
+  IssueSprintDates: 'Sprint nie może skończyć się przed początkiem',
+  IssueSprintDateInvalid: '„{date}” to nie data; napisz 2026-12-31',
+  IssueSprintClosed: 'Sprint {name} jest zamknięty, więc nic się do niego nie dodaje. Otwórz go ponownie albo wybierz inny',
+  IssueSprintMoveToMissing: 'Wybierz inny otwarty sprint tego projektu, do którego trafią niezakończone zgłoszenia',
   IssueProjectInUse: 'Projekt {key} ma zgłoszenia: {issues}, tablice: {boards}, więc nie można go usunąć. Przenieś je do innego projektu albo zarchiwizuj ten',
 };
 

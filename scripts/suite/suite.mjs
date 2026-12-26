@@ -1668,6 +1668,12 @@ export const TESTS = [
     /* A card and a board are made for the check and removed at the end. */
   },
   {
+    name: 'issue-sprints-check',
+    what: "sprints (#100): a project's Issues tab lists issues under their sprint and the rest under Backlog, an issue is dragged between them, a sprint is made, started and closed with its unfinished issues moved, the project's settings send new issues to a sprint, the issue page changes it, and nothing runs off a phone",
+    needs: ['workspace'],
+    /* Makes its own project, sprints and issues; the issues are deleted and then the project. No model. */
+  },
+  {
     name: 'issue-projects-check',
     what: 'the tracker menu is All issues and the projects (no boards), a project has Issues / Board / Automation / Settings tabs, an issue is filed in a project and shows ORK #n, the list filters by project, a move keeps the number, a board shows only its project and its old address goes on to it, and Quick actions finds a project',
     needs: ['workspace'],
@@ -4641,6 +4647,12 @@ export const TESTS = [
      * nothing calls. The completion half is skipped where the workspace has
      * no Completion model.
      */
+  },
+  {
+    name: 'composer-undo-check',
+    what: "Ctrl+Z takes back what was picked from a composer's menu and what was typed before it (#157): a mention and @all in a channel, a command, and a mention in an issue; and redo puts a mention back",
+    needs: ['workspace'],
+    /* Makes its own channel and issue and deletes both. No model: nothing is sent. */
   },
   {
     name: 'group-chat-mention-caret-check',

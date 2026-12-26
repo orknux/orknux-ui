@@ -38,6 +38,7 @@ import { PAGE_SIZES, usePageSize } from '../../components/pageSize';
 import { shellUser } from '../../session/user';
 import { IssuesNav, useArrivedWithinIssues } from './IssuesNav';
 import navStyles from './IssuesNav.module.css';
+import { ProjectSprints } from './ProjectSprints';
 import styles from './WorkspaceIssuesPage.module.css';
 import { t } from '../../i18n';
 import { Select } from '../../components/Select';
@@ -152,13 +153,18 @@ export interface IssuesListProps {
    * filter of its own.
    */
   project?: IssueProject;
+  /** On a project's page, whether its "New sprint" dialog is open; the button is in that page's header. */
+  creatingSprint?: boolean;
+  onCreatingSprintDone?: () => void;
+  /** Told after a sprint changed something the project itself says. */
+  onProjectChanged?: () => void;
 }
 
 /**
  * The tracker's list: filters, search, sort, rows and paging. All issues draws
  * it over the whole workspace and a project's Issues tab over that project.
  */
-export function IssuesList({ workspaceId, project }: IssuesListProps) {
+export function IssuesList({ workspaceId, project, creatingSprint = false, onCreatingSprintDone, onProjectChanged }: IssuesListProps) {
   const navigate = useNavigate();
   /** Where the list lives: the way back from an issue opened out of it. */
   const listPath = project === undefined ? `/workspace/${workspaceId}/issues` : `/workspace/${workspaceId}/issues/projects/${project.id}`;
@@ -192,7 +198,12 @@ export function IssuesList({ workspaceId, project }: IssuesListProps) {
    */
   const wanted = params.get('status');
   const opening = initialStatus(definitions);
-  const status: IssueStatus | null = wanted === null ? opening : wanted === 'all' ? null : wanted;
+  /*
+   * A project's page opens on everything not closed: its issues are listed under
+   * their sprints, and a sprint showing only what nobody has started is not one.
+   */
+  const unfinished = project !== undefined && wanted === null;
+  const status: IssueStatus | null = unfinished || wanted === 'all' ? null : wanted ?? opening;
   /*
    * The type filter, in the address like the rest, and with three states
    * rather than two: absent is every issue, the word `untyped` is the ones
@@ -332,7 +343,8 @@ export function IssuesList({ workspaceId, project }: IssuesListProps) {
   }, [typed, search]);
 
   useEffect(() => {
-    if (workspaceId === '') return;
+    // A project's issues are read by its sprints, each its own.
+    if (workspaceId === '' || project !== undefined) return;
     let current = true;
     if (quietly.current) {
       quietly.current = false;
@@ -368,7 +380,7 @@ export function IssuesList({ workspaceId, project }: IssuesListProps) {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [workspaceId, status, typeFilter, search, labelsKey, projectId, page, pageSize, order, ascending, asked]);
+  }, [workspaceId, status, typeFilter, search, labelsKey, project, projectId, page, pageSize, order, ascending, asked]);
 
   /*
    * Coming back to the window catches the list up, quietly and not always.
@@ -384,6 +396,7 @@ export function IssuesList({ workspaceId, project }: IssuesListProps) {
       if (document.visibilityState !== 'visible') return;
       if (Date.now() - loadedAt.current < STALE_AFTER_MS) return;
       quietly.current = true;
+      loadedAt.current = Date.now();
       setAsked((count) => count + 1);
     }
     window.addEventListener('focus', again);
@@ -434,6 +447,8 @@ export function IssuesList({ workspaceId, project }: IssuesListProps) {
       .catch(() => setDefinitions([]));
   }, [workspaceId]);
 
+  const rowProps = { workspaceId, definitions, order, filters, listPath, inProject: project !== undefined };
+
   return (
       <section className={styles.card}>
         {project === undefined && (
@@ -458,11 +473,16 @@ export function IssuesList({ workspaceId, project }: IssuesListProps) {
 
         <div className={styles.filters}>
           <div className={styles.tabs} role="group" aria-label={t('Filter by status')}>
+            {project !== undefined && (
+              <button type="button" className={unfinished ? styles.tabActive : styles.tab} onClick={() => filterBy({ status: null })}>
+                {t('Not closed')}
+              </button>
+            )}
             {filtersOf(definitions).map((filter) => (
               <button
                 key={filter.status ?? 'all'}
                 type="button"
-                className={status === filter.status ? styles.tabActive : styles.tab}
+                className={!unfinished && status === filter.status ? styles.tabActive : styles.tab}
                 onClick={() => filterBy({ status: filter.status ?? 'all' })}
               >
                 {filter.label}
@@ -563,7 +583,28 @@ export function IssuesList({ workspaceId, project }: IssuesListProps) {
           </p>
         )}
 
-        <div className={styles.list}>
+        {project !== undefined && (
+          <ProjectSprints
+            workspaceId={workspaceId}
+            project={project}
+            query={{
+              status: status ?? undefined,
+              unfinished: unfinished || undefined,
+              typeId: typeFilter,
+              search: search.trim() || undefined,
+              labels: labelsWanted.length === 0 ? undefined : labelsWanted,
+              order,
+              ascending,
+            }}
+            asked={asked}
+            row={(issue) => <IssueRow {...rowProps} issue={issue} />}
+            creating={creatingSprint}
+            onCreatingDone={() => onCreatingSprintDone?.()}
+            onChanged={onProjectChanged}
+          />
+        )}
+
+        {project === undefined && <div className={styles.list}>
           {loading && (
             <p className={styles.notice}>
               <Loader />
@@ -579,109 +620,9 @@ export function IssuesList({ workspaceId, project }: IssuesListProps) {
 
           {!loading &&
             issues?.content.map((issue) => (
-              <Link
-                key={issue.id}
-                className={styles.row}
-                to={`/workspace/${workspaceId}/issues/${issue.number}`}
-                /*
-                 * The filters go with the click, so the arrow back comes back
-                 * to this list rather than to Open, newest first.
-                 *
-                 * On the history entry rather than in the address of the issue
-                 * itself: an issue's URL is the thing people paste to each
-                 * other, and hanging somebody else's filters off it would make
-                 * two links to the same issue look like two different pages.
-                 * Carried on the state react-router keeps in history, which is
-                 * why a reload of the issue still knows the way back. Issue
-                 * #317.
-                 */
-                state={{ from: filters, list: listPath }}
-              >
-                <span className={styles.rowMain}>
-                  <span className={styles.rowTitle}>
-                    <span
-                      className={styles.dot}
-                      style={statusStyle(issue.status, definitions)}
-                      aria-hidden="true"
-                      title={statusLabel(issue.status, definitions)}
-                    />
-                    <span className={styles.issueTitle}>{issue.title}</span>
-                  </span>
-                  <span className={styles.rowMeta}>
-                    {/*
-                      Said in words as well as in the dot. A colour is a legend
-                      somebody has to have learnt, and the one thing a row is
-                      most often scanned for should not depend on remembering
-                      what amber meant.
-                    */}
-                    <span className={styles.state} style={statusStyle(issue.status, definitions)}>
-                      {statusLabel(issue.status, definitions)}
-                    </span>
-                    {/*
-                      The time it says it is showing.
-
-                      This read `opened by alice - 18 minutes ago` beside the
-                      time the issue last *changed*, which on a list of closed
-                      ones is when each was closed. Sorted by number, the times
-                      down the page then ran in no order at all, and the list
-                      looked like sorting had failed - which is exactly what it
-                      was reported as.
-                    */}
-                    {issue.project !== null && <><span className={styles.projectKey} data-issue-project-key>{issue.project.key}</span>{' '}</>}
-                    #{issue.number} opened by {issue.reporter} · {timeAgo(issue.createdAt)}
-                    {/*
-                      And when the sort is by last change, the thing sorted on
-                      is shown as well. A list ordered by something invisible is
-                      a list nobody can check.
-                    */}
-                    {order === 'UPDATED' && <> · changed {timeAgo(issue.lastModifiedAt)}</>}
-                    {order === 'LAST_COMMENT' && (
-                      <>
-                        {' · '}
-                        {issue.lastCommentAt === null
-                          ? 'nothing said yet'
-                          : `last comment ${timeAgo(issue.lastCommentAt)}`}
-                      </>
-                    )}
-                  </span>
-                </span>
-
-                <span className={styles.rowLabels}>
-                  {/*
-                    The type first and drawn differently, because it is not one
-                    of the labels beside it: an issue has one, and it says what
-                    the thing is rather than something about it.
-                  */}
-                  {issue.type !== null && <IssueTypeBadge name={issue.type.name} />}
-                  {issue.labels.map((label) => (
-                    <span key={label} className={styles.labelTag}>
-                      {label}
-                    </span>
-                  ))}
-                </span>
-
-                <span className={styles.rowAssignee}>
-                  {issue.assignee === null ? (
-                    <span className={styles.nobody}>—</span>
-                  ) : (
-                    issue.assignee.kind === 'USER' ? (
-                      /* On the colour a board's card gives the same person, keyed by username, so they are recognised across the two. */
-                      <span
-                        className={`${styles.avatar} ${styles.personAvatar}`}
-                        style={{ background: colourOf(issue.assignee.hint) }}
-                        title={`${issue.assignee.name} · ${issue.assignee.hint}`}
-                        data-face="person"
-                      >
-                        {initialsOf(issue.assignee.name)}
-                      </span>
-                    ) : (
-                      <AssigneeFace who={issue.assignee} className={styles.avatar} />
-                    )
-                  )}
-                </span>
-              </Link>
+              <IssueRow key={issue.id} {...rowProps} issue={issue} />
             ))}
-        </div>
+        </div>}
 
         {/*
           Shown whenever there is anything at all, not only when there is a
@@ -690,7 +631,7 @@ export function IssuesList({ workspaceId, project }: IssuesListProps) {
           otherwise disappear exactly when somebody had just chosen a size big
           enough to fit everything, leaving no way to choose a smaller one.
         */}
-        {issues !== null && issues.totalElements > 0 && (
+        {project === undefined && issues !== null && issues.totalElements > 0 && (
           <CompactPagination
             page={page}
             pageSize={pageSize}
@@ -708,6 +649,125 @@ export function IssuesList({ workspaceId, project }: IssuesListProps) {
           />
         )}
       </section>
+  );
+}
+
+interface IssueRowProps {
+  issue: Issue;
+  workspaceId: string;
+  definitions: IssueStatusDefinition[];
+  order: IssueOrder;
+  /** The list's filters as a query string, and where the list lives: the way back from the issue. */
+  filters: string;
+  listPath: string;
+  /** Under its sprint already, on its project's page; elsewhere the row says which sprint it is in. */
+  inProject: boolean;
+}
+
+/** One issue in a list, the whole row a link to it. */
+function IssueRow({ issue, workspaceId, definitions, order, filters, listPath, inProject }: IssueRowProps) {
+  return (
+    <Link
+      className={styles.row}
+      to={`/workspace/${workspaceId}/issues/${issue.number}`}
+      /*
+       * The filters go with the click, so the arrow back comes back
+       * to this list rather than to Open, newest first.
+       *
+       * On the history entry rather than in the address of the issue
+       * itself: an issue's URL is the thing people paste to each
+       * other, and hanging somebody else's filters off it would make
+       * two links to the same issue look like two different pages.
+       * Carried on the state react-router keeps in history, which is
+       * why a reload of the issue still knows the way back. Issue
+       * #317.
+       */
+      state={{ from: filters, list: listPath }}
+    >
+      <span className={styles.rowMain}>
+        <span className={styles.rowTitle}>
+          <span
+            className={styles.dot}
+            style={statusStyle(issue.status, definitions)}
+            aria-hidden="true"
+            title={statusLabel(issue.status, definitions)}
+          />
+          <span className={styles.issueTitle}>{issue.title}</span>
+        </span>
+        <span className={styles.rowMeta}>
+          {/*
+            Said in words as well as in the dot. A colour is a legend
+            somebody has to have learnt, and the one thing a row is
+            most often scanned for should not depend on remembering
+            what amber meant.
+          */}
+          <span className={styles.state} style={statusStyle(issue.status, definitions)}>
+            {statusLabel(issue.status, definitions)}
+          </span>
+          {/*
+            The time it says it is showing.
+
+            This read `opened by alice - 18 minutes ago` beside the
+            time the issue last *changed*, which on a list of closed
+            ones is when each was closed. Sorted by number, the times
+            down the page then ran in no order at all, and the list
+            looked like sorting had failed - which is exactly what it
+            was reported as.
+          */}
+          {issue.project !== null && <><span className={styles.projectKey} data-issue-project-key>{issue.project.key}</span>{' '}</>}
+          #{issue.number} opened by {issue.reporter} · {timeAgo(issue.createdAt)}
+          {/*
+            And when the sort is by last change, the thing sorted on
+            is shown as well. A list ordered by something invisible is
+            a list nobody can check.
+          */}
+          {order === 'UPDATED' && <> · changed {timeAgo(issue.lastModifiedAt)}</>}
+          {!inProject && issue.sprint !== null && <> · {issue.sprint.name}</>}
+          {order === 'LAST_COMMENT' && (
+            <>
+              {' · '}
+              {issue.lastCommentAt === null
+                ? 'nothing said yet'
+                : `last comment ${timeAgo(issue.lastCommentAt)}`}
+            </>
+          )}
+        </span>
+      </span>
+
+      <span className={styles.rowLabels}>
+        {/*
+          The type first and drawn differently, because it is not one
+          of the labels beside it: an issue has one, and it says what
+          the thing is rather than something about it.
+        */}
+        {issue.type !== null && <IssueTypeBadge name={issue.type.name} />}
+        {issue.labels.map((label) => (
+          <span key={label} className={styles.labelTag}>
+            {label}
+          </span>
+        ))}
+      </span>
+
+      <span className={styles.rowAssignee}>
+        {issue.assignee === null ? (
+          <span className={styles.nobody}>—</span>
+        ) : (
+          issue.assignee.kind === 'USER' ? (
+            /* On the colour a board's card gives the same person, keyed by username, so they are recognised across the two. */
+            <span
+              className={`${styles.avatar} ${styles.personAvatar}`}
+              style={{ background: colourOf(issue.assignee.hint) }}
+              title={`${issue.assignee.name} · ${issue.assignee.hint}`}
+              data-face="person"
+            >
+              {initialsOf(issue.assignee.name)}
+            </span>
+          ) : (
+            <AssigneeFace who={issue.assignee} className={styles.avatar} />
+          )
+        )}
+      </span>
+    </Link>
   );
 }
 

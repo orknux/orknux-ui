@@ -1,0 +1,232 @@
+.sprints {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.section {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+  overflow: hidden;
+}
+
+/* An issue is held over it, and would land here. */
+.sectionOver {
+  border-color: var(--color-accent-brand);
+  box-shadow: 0 0 0 1px var(--color-accent-brand);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  min-height: 48px;
+  padding: var(--space-8) var(--space-12);
+  background: var(--color-surface-raised);
+}
+
+.fold {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.chevronFolded {
+  transform: rotate(-90deg);
+}
+
+.name {
+  overflow: hidden;
+  font-weight: 600;
+  font-size: var(--text-md);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.state,
+.stateActive {
+  padding: 1px var(--space-8);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-4);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.stateActive {
+  background: color-mix(in srgb, var(--color-success) 18%, transparent);
+  border-color: transparent;
+  color: var(--color-success);
+}
+
+.muted {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.gap {
+  flex: 1 1 0;
+}
+
+.bar {
+  flex: 0 0 120px;
+  height: 4px;
+  background: var(--color-border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--color-accent-brand);
+}
+
+.edit {
+  display: flex;
+  padding: var(--space-6);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-4);
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.edit:hover {
+  background: var(--color-bg);
+  opacity: 1;
+}
+
+.action {
+  padding: var(--space-4) var(--space-12);
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.action:hover {
+  border-color: var(--color-text-muted);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-12);
+}
+
+.draggable[draggable='true'] {
+  cursor: grab;
+}
+
+.goal,
+.empty {
+  margin: 0;
+  padding: var(--space-12) var(--space-8);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.empty {
+  color: var(--color-text-muted);
+}
+
+.add,
+.showClosed {
+  padding: var(--space-8);
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.add:hover,
+.showClosed:hover {
+  color: var(--color-text-primary);
+}
+
+.showClosed {
+  align-self: flex-start;
+  padding-left: 0;
+}
+
+.notice {
+  margin: 0;
+  padding: var(--space-16) 0;
+  text-align: center;
+}
+
+.error {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--color-danger);
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.choiceRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.choice input {
+  accent-color: var(--color-accent-brand);
+}
+
+.pick {
+  min-width: 140px;
+  padding: var(--space-4) var(--space-8);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+}
+
+.date {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .bar {
+    display: none;
+  }
+
+  .rows {
+    padding: 0 var(--space-4);
+  }
+}

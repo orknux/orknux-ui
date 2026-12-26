@@ -30,6 +30,7 @@ function fieldLabel(field: string): string {
     case 'status': return t('Status');
     case 'type': return t('Type');
     case 'project': return t('Project');
+    case 'sprint': return t('Sprint');
     case 'labels': return t('Labels');
     case 'assignee': return t('Assignee');
     case 'reporter': return t('Reporter');
@@ -50,6 +51,7 @@ const OPERATORS: Record<string, string[]> = {
   status: ['=', '!=', 'in', 'not in'],
   type: ['=', '!=', 'in', 'not in', 'is', 'is not'],
   project: ['=', '!=', 'in', 'not in'],
+  sprint: ['=', '!=', 'in', 'not in', 'is', 'is not'],
   labels: ['=', '!=', 'in', 'not in', '~', '!~', 'is', 'is not'],
   assignee: ['=', '!=', 'in', 'not in', 'is', 'is not'],
   reporter: ['=', '!=', 'in', 'not in'],
@@ -114,6 +116,7 @@ function suggestionsFor(field: string, words: ConditionWords): string[] {
     case 'status': return words.statuses;
     case 'type': return words.types;
     case 'project': return words.projects;
+    case 'sprint': return ['activeSprints()'];
     case 'labels': return words.labels;
     case 'assignee':
     case 'reporter': return ['currentUser()', ...words.people];

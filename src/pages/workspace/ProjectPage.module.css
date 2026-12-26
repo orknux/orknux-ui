@@ -50,6 +50,7 @@
 
 .titleRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-16);
@@ -79,6 +80,31 @@
   font-size: var(--text-md);
   color: var(--color-text-primary);
   cursor: pointer;
+}
+
+.titleActions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
+
+.createSprint {
+  padding: var(--space-8) var(--space-16);
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font: inherit;
+  font-weight: 600;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.createSprint:hover {
+  border-color: var(--color-text-muted);
 }
 
 .badge {
