@@ -36,7 +36,6 @@ async function undoTo(selector, wanted, most = 40) {
 let groupId;
 let issueId;
 try {
-  const me = process.env.ORKNUX_USERNAME ?? 'alice';
   groupId = (
     await graphql('mutation ($input: CreateGroupChatInput!) { createGroupChat(input: $input) { id } }', {
       input: { workspaceId: WORKSPACE, title: `zzUndo ${stamp}` },
@@ -95,14 +94,17 @@ try {
   await page.waitForSelector(box, { state: 'visible', timeout: 25_000 });
   await page.waitForTimeout(800);
   await page.locator(box).first().click();
-  await page.keyboard.type(`ask @${me.slice(0, 3)}`);
+  // Somebody the server offers here: who is signed in may not be, where people come from a directory.
+  const offered = (await graphql('query ($w: ID!) { issueAssignees(workspaceId: $w) { name } }', { w: WORKSPACE })).issueAssignees;
+  const asked = `ask @${offered[0].name.split(/\s/)[0].slice(0, 3)}`;
+  await page.keyboard.type(asked);
   // The list comes from the server, and Enter before it is there is a new line.
   await page.waitForSelector('[role="option"]', { timeout: 15_000 });
   await page.keyboard.press('Enter');
   const named = await value(box);
   await page.keyboard.press('Control+z');
   record(
-    named !== `ask @${me.slice(0, 3)}` && !named.includes('\n') && (await until(async () => (await value(box)) === `ask @${me.slice(0, 3)}`)),
+    named !== asked && !named.includes('\n') && (await until(async () => (await value(box)) === asked)),
     `a mention in an issue is undone ("${named}" to "${await value(box)}")`,
   );
 } catch (cause) {
