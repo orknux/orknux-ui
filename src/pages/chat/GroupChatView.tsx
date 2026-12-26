@@ -79,6 +79,7 @@ import { Markdown } from '../../components/Markdown';
 import { keepComposerFocus } from '../../components/keepComposerFocus';
 import { splitMentions } from '../../components/mentionMarks';
 import type { MentionMarks } from '../../components/mentionMarks';
+import { typeOver } from '../../components/typeOver';
 import { Dictation } from '../../components/Dictation';
 import { CodeBoxes, useCodeBoxes } from '../../components/CodeBoxes';
 import type { CodePart } from '../../components/codeParts';
@@ -964,6 +965,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [threadDraftVersion, setThreadDraftVersion] = useState(0);
   /** Where the caret goes once the text a mention was put into is drawn. */
   const caretAfter = useRef<number | null>(null);
+  /** The name of somebody just added through @, to be written over the token typed for them. */
+  const inviteName = useRef<{ start: number; token: string; text: string } | null>(null);
   /**
    * The stop that looks again for a placement held back behind the invite's
    * dialog, should its close never arrive.
@@ -1670,7 +1673,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     if (skillWord === null || marker === null) return;
     const word = `${marker}${skill.key} `;
     const after = draft.slice(skillWord.end).replace(/^[ \t]/, '');
-    setDraft(draft.slice(0, skillWord.start) + word + after);
+    if (!typeOver(composer.current, skillWord.start, draft.length - after.length, word)) setDraft(draft.slice(0, skillWord.start) + word + after);
     caretAfter.current = skillWord.start + word.length;
     setCaret(caretAfter.current);
     setSkillAt(-1);
@@ -1679,7 +1682,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   /** Fills the box with the command, to be read and then sent: one that acts acts on the second Enter. */
   function completeCommand(command: ChatCommand) {
     const next = `/${command.name}${command.argument === null ? '' : ' '}`;
-    setDraft(next);
+    if (!typeOver(composer.current, 0, draft.length, next)) setDraft(next);
     caretAfter.current = next.length;
     setCaret(next.length);
     setCommandAt(-1);
@@ -1726,7 +1729,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       // A group names nobody to add: it is written as it is, and the server reads it.
       const word = GROUP_WORDS[offer.reach.mention];
       const caret = composer.current?.selectionStart ?? draft.length;
-      setDraft(`${draft.slice(0, suggest.start)}@${word} ${draft.slice(caret)}`);
+      if (!typeOver(composer.current, suggest.start, caret, `@${word} `)) setDraft(`${draft.slice(0, suggest.start)}@${word} ${draft.slice(caret)}`);
       setSuggest(null);
       caretAfter.current = suggest.start + word.length + 2;
       return;
@@ -1739,8 +1742,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     }
     const member = offer.member;
     const caret = composer.current?.selectionStart ?? draft.length;
-    const next = `${draft.slice(0, suggest.start)}@${member.mention} ${draft.slice(caret)}`;
-    setDraft(next);
+    if (!typeOver(composer.current, suggest.start, caret, `@${member.mention} `)) {
+      setDraft(`${draft.slice(0, suggest.start)}@${member.mention} ${draft.slice(caret)}`);
+    }
     setSuggest(null);
     // Placed as the new text is committed, not a frame later: keys typed in between went in where the caret
     // had been put back from, and "are you there?" arrived as "there?are you".
@@ -1761,13 +1765,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     onChangedRef.current();
     const joined = next.members.find((one) => (offer.kind === 'person' ? one.username === offer.username : one.agentId === offer.agentId));
     const mention = joined?.mention ?? (offer.kind === 'person' ? offer.username : offer.name);
-    setDraft((now) => {
-      // The token typed may have moved on while the change went; it is replaced only where it still is.
-      const token = `@${query}`;
-      const end = now.slice(start, start + token.length) === token ? start + token.length : start;
-      return `${now.slice(0, start)}@${mention} ${now.slice(end)}`;
-    });
+    // Written once the dialog has closed and the box can be typed in again: see where the caret is placed.
+    inviteName.current = { start, token: `@${query}`, text: `@${mention} ` };
     caretAfter.current = start + mention.length + 2;
+    setTick((tick) => tick + 1);
   }
 
   const seenNotifiedRef = useRef<Set<number>>(new Set());
@@ -1907,6 +1908,20 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         setTick((tick) => tick + 1);
       }, RETRY_MS);
       return;
+    }
+    const named = inviteName.current;
+    inviteName.current = null;
+    if (named !== null) {
+      // The token typed may have moved on while the change went; it is replaced only where it still is.
+      const { start, token, text } = named;
+      const end = box.value.slice(start, start + token.length) === token ? start + token.length : start;
+      if (!typeOver(box, start, end, text)) {
+        setDraft(`${box.value.slice(0, start)}${text}${box.value.slice(end)}`);
+        caretAfter.current = place;
+        return;
+      }
+      // Typing the @name again opened the list for it, and it is chosen already.
+      setSuggest(null);
     }
     composer.current?.focus();
     composer.current?.setSelectionRange(place, place);
@@ -4113,7 +4128,7 @@ const ThreadComposer = memo(function ThreadComposer({
     const word = offer.kind === 'group' ? GROUP_WORDS[offer.reach.mention] : offer.kind === 'member' ? offer.member.mention : null;
     if (word === null) return;
     const caret = inputRef.current?.selectionStart ?? draft.length;
-    setDraft(`${draft.slice(0, suggest.start)}@${word} ${draft.slice(caret)}`);
+    if (!typeOver(inputRef.current, suggest.start, caret, `@${word} `)) setDraft(`${draft.slice(0, suggest.start)}@${word} ${draft.slice(caret)}`);
     caretAfter.current = suggest.start + word.length + 2;
     setSuggest(null);
   }

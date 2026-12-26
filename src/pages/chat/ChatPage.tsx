@@ -73,6 +73,7 @@ import {
 } from '../../api/attachments';
 import type { Attachment } from '../../api/attachments';
 import { AgentAvatar, type AgentFace } from '../../components/AgentAvatar';
+import { typeOver } from '../../components/typeOver';
 import { ProviderLogo } from '../../components/ProviderLogo';
 import { AttachmentSound } from '../../components/AttachmentSound';
 import { AttachmentViewer } from '../../components/AttachmentViewer';
@@ -4131,7 +4132,7 @@ ${named}`;
     if (skillWord === null || marker === null) return;
     const word = `${marker}${skill.key} `;
     const after = draft.slice(skillWord.end).replace(/^[ \t]/, '');
-    setDraft(draft.slice(0, skillWord.start) + word + after);
+    if (!typeOver(composerRef.current, skillWord.start, draft.length - after.length, word)) setDraft(draft.slice(0, skillWord.start) + word + after);
     caretAfter.current = skillWord.start + word.length;
     setCaret(caretAfter.current);
     setSkillAt(-1);
@@ -4314,7 +4315,8 @@ ${named}`;
          * second, on a line the person has read, is the one that acts.
          */
         event.preventDefault();
-        setDraft(`/${chosen.name}${chosen.argument === null ? '' : ' '}`);
+        const command = `/${chosen.name}${chosen.argument === null ? '' : ' '}`;
+        if (!typeOver(composerRef.current, 0, draft.length, command)) setDraft(command);
         setCommandAt(-1);
         return;
       }
@@ -4329,7 +4331,7 @@ ${named}`;
       const completed = completeGoal(draft, goalModels.map((one) => one.name));
       if (completed !== null) {
         event.preventDefault();
-        setDraft(completed);
+        if (!typeOver(composerRef.current, 0, draft.length, completed)) setDraft(completed);
         return;
       }
     }
@@ -6642,7 +6644,8 @@ ${named}`;
                       // otherwise, and the menu is gone before the click lands.
                       onMouseDown={(event) => {
                         event.preventDefault();
-                        setDraft(`/${one.name}${one.argument === null ? '' : ' '}`);
+                        const command = `/${one.name}${one.argument === null ? '' : ' '}`;
+                        if (!typeOver(composerRef.current, 0, draft.length, command)) setDraft(command);
                         setCommandAt(-1);
                         composerRef.current?.focus();
                       }}

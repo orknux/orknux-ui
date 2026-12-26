@@ -5,6 +5,7 @@ import { fetchAssignees } from '../api/issues';
 import type { Assignee } from '../api/issues';
 import styles from './MarkdownEditor.module.css';
 import { splitMentions } from './mentionMarks';
+import { typeOver } from './typeOver';
 import { pasteAsCode } from './pastedCode';
 import { t } from '../i18n';
 
@@ -267,8 +268,9 @@ export function MarkdownEditor({
     if (mentioning === null) return;
     const box = area.current;
     const caret = box?.selectionStart ?? value.length;
-    const next = `${value.slice(0, mentioning.at)}@${chosen.name} ${value.slice(caret)}`;
-    onChange(next);
+    if (!typeOver(box, mentioning.at, caret, `@${chosen.name} `)) {
+      onChange(`${value.slice(0, mentioning.at)}@${chosen.name} ${value.slice(caret)}`);
+    }
     setMentioning(null);
     const landed = mentioning.at + chosen.name.length + 2;
     window.setTimeout(() => {
