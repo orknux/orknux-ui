@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import type { ProviderType } from './models';
 import { graphql } from './client';
 import type { IssueProjectRef } from './projects';
+import type { IssueSprintRef } from './sprints';
 import { t } from '../i18n';
 import { refuseOversized, sendUpload } from './uploads';
 
@@ -341,6 +342,8 @@ export interface Issue {
   number: number;
   /** The project it belongs to; its key is drawn beside the number, `ORK #3`. Every issue has one. */
   project: IssueProjectRef | null;
+  /** The sprint it is in, or null for its project's backlog. */
+  sprint: IssueSprintRef | null;
   title: string;
   description: string | null;
   status: IssueStatus;
@@ -385,6 +388,8 @@ export type IssueEventKind =
   | 'TYPE'
   /** It was moved to another project; `was` and `became` are the project keys at the time. */
   | 'PROJECT'
+  /** It was put in a sprint or taken out of one; both are the sprint names at the time, and null is the backlog. */
+  | 'SPRINT'
   | 'LABEL'
   | 'ASSIGNEE'
   | 'OBSERVER'
@@ -456,7 +461,7 @@ export async function fetchIssueHistory(
  * the more the tracker is used.
  */
 const ROW_FIELDS =
-  'id workspaceId number project { id key name color icon archived } title status type { id workspaceId name issues } reporter ' +
+  'id workspaceId number project { id key name color icon archived } sprint { id name state } title status type { id workspaceId name issues } reporter ' +
   'assignee { kind id name hint providerType icon } labels createdAt lastModifiedAt lastCommentAt lastModifiedBy';
 
 const ATTACHMENT_FIELDS = 'id filename contentType sizeBytes uploadedBy uploadedAt mine';
@@ -468,7 +473,7 @@ const OBSERVER_FIELDS = 'kind id name hint addedBy addedAt mine';
 const RELATION_FIELDS = 'id kind issueId number title status linkedBy linkedAt';
 
 const FULL_FIELDS = `
-  id workspaceId number project { id key name color icon archived } title description status reporter
+  id workspaceId number project { id key name color icon archived } sprint { id name state } title description status reporter
   type { id workspaceId name issues }
   assignee { kind id name hint providerType icon }
   labels
@@ -480,37 +485,41 @@ const FULL_FIELDS = `
   createdAt lastModifiedAt lastCommentAt lastModifiedBy
 `;
 
-export async function fetchIssues(
-  workspaceId: string,
-  options: {
-    status?: IssueStatus;
-    /**
-     * Which type. Absent is every issue; `''` is the untyped ones; an id is
-     * that type. Passed through as it stands, because the server reads the
-     * same three states off the same one argument.
-     */
-    typeId?: IssueTypeFilter;
-    search?: string;
-    /**
-     * Labels every issue must carry, matched exactly and in any case. Kept
-     * apart from the search, which also reads the title and the description:
-     * a label clicked used to be searched for, and an issue that only
-     * mentioned it came back under it. Issue #610.
-     */
-    labels?: string[];
-    /** Only the issues in these projects, by id; absent is every project of the workspace. */
-    projectIds?: string[];
-    page?: number;
-    size?: number;
-    order?: IssueOrder;
-    ascending?: boolean;
-  } = {},
-): Promise<IssuePage> {
+/** What a list of issues is asked for. */
+export interface IssueListQuery {
+  status?: IssueStatus;
+  /**
+   * Which type. Absent is every issue; `''` is the untyped ones; an id is
+   * that type. Passed through as it stands, because the server reads the
+   * same three states off the same one argument.
+   */
+  typeId?: IssueTypeFilter;
+  search?: string;
+  /**
+   * Labels every issue must carry, matched exactly and in any case. Kept
+   * apart from the search, which also reads the title and the description:
+   * a label clicked used to be searched for, and an issue that only
+   * mentioned it came back under it. Issue #610.
+   */
+  labels?: string[];
+  /** Only the issues in these projects, by id; absent is every project of the workspace. */
+  projectIds?: string[];
+  /** Which sprint. Absent is every issue; `''` is the ones in no sprint - the backlog; an id is that sprint. */
+  sprintId?: string;
+  /** Only the issues whose status does not count as closed. */
+  unfinished?: boolean;
+  page?: number;
+  size?: number;
+  order?: IssueOrder;
+  ascending?: boolean;
+}
+
+export async function fetchIssues(workspaceId: string, options: IssueListQuery = {}): Promise<IssuePage> {
   const data = await graphql<{ workspaceIssues: IssuePage }>(
-    `query ($workspaceId: ID!, $status: String, $typeId: ID, $search: String, $labels: [String!], $projectIds: [ID!], $page: Int,
+    `query ($workspaceId: ID!, $status: String, $typeId: ID, $search: String, $labels: [String!], $projectIds: [ID!], $sprintId: ID, $unfinished: Boolean, $page: Int,
             $size: Int, $order: IssueOrder, $ascending: Boolean) {
        workspaceIssues(workspaceId: $workspaceId, status: $status, typeId: $typeId, search: $search,
-                       labels: $labels, projectIds: $projectIds, page: $page, size: $size, order: $order, ascending: $ascending) {
+                       labels: $labels, projectIds: $projectIds, sprintId: $sprintId, unfinished: $unfinished, page: $page, size: $size, order: $order, ascending: $ascending) {
          totalElements
          content { ${ROW_FIELDS} }
        }
@@ -524,6 +533,8 @@ export async function fetchIssues(
       search: options.search || null,
       labels: options.labels && options.labels.length > 0 ? options.labels : null,
       projectIds: options.projectIds && options.projectIds.length > 0 ? options.projectIds : null,
+      sprintId: options.sprintId ?? null,
+      unfinished: options.unfinished ?? null,
       page: options.page ?? 0,
       size: options.size ?? 20,
     },
@@ -695,6 +706,11 @@ export interface IssueInput {
    * absent leaves it where it is and an id moves it - the number stays.
    */
   projectId?: string | null;
+  /**
+   * The sprint, an open one of the project's. Empty is the backlog; absent leaves it
+   * alone, and on creation files it where the project sends new issues.
+   */
+  sprintId?: string | null;
   labels?: string[];
   /**
    * Both together, or neither.

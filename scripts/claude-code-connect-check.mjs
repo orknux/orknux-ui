@@ -48,7 +48,7 @@ try {
     record(got.trim() === START, `and its Copy copies it (${JSON.stringify(got.trim())})`);
   }
 
-  const setup = page.locator('[data-testid="chat-claude-setup"]');
+  const setup = page.locator('[data-testid="chat-own-setup"]');
   record(await setup.waitFor({ timeout: 5_000 }).then(() => true, () => false), 'the setup is drawn under the answer');
   if ((await setup.count()) === 1) {
     for (const [tab, os, install] of [

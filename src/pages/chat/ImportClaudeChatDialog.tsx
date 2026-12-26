@@ -331,7 +331,7 @@ export function ImportClaudeChatDialog({
 
     const answererInput =
       answerer === 'claude-code'
-        ? { claudeCode: true }
+        ? { own: 'CLAUDE_CODE' as const }
         : answerer.startsWith('agent:')
           ? { agentId: answerer.slice('agent:'.length) }
           : answerer.startsWith('model:')

@@ -41,6 +41,7 @@ import { DiscardButton, SaveRefusal } from './SaveBar';
 import { useDirty } from './useDirty';
 import { Select } from './Select';
 import { bindingInput, RecipeVariablesField } from './RecipeVariablesField';
+import { AdvisorsField } from './AdvisorsField';
 import { AgentBoxRecipesField } from './AgentBoxRecipesField';
 import type { RecipeVariableBinding } from './RecipeVariablesField';
 
@@ -324,6 +325,8 @@ function fixedBecause(governance: BuiltInToolGovernance | null): string | null {
       return t('Granted by May ask for more tools — switch it there.');
     case 'CREATABLE_MODELS':
       return t('Granted by Dynamic subagents models — switch it there.');
+    case 'ADVISORS':
+      return t('Granted with an advisor — add one under Advisors.');
     case 'MAIL_CONNECTIONS':
       return t('Granted with an email inbox (IMAP) connection — grant one under Connections.');
     case 'SMS_CONNECTIONS':
@@ -1420,6 +1423,9 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
   const [connectionIds, setConnectionIds] = useState<string[]>(agent.connectionIds);
   /** Which other agents this one may ask; see `ask_agent`. Issue #350. */
   const [agentIds, setAgentIds] = useState<string[]>(agent.agentIds);
+  /** Which it may ask for advice, and on what terms; see `ask_advisor`. Issue #87. */
+  const [advisors, setAdvisors] = useState(agent.advisors);
+  const [advisorQuestions, setAdvisorQuestions] = useState(String(agent.maxAdvisorQuestions));
   /** How many tools it carries at once, as typed; empty is the provider's. #372. */
   const [maxTools, setMaxTools] = useState(agent.maxTools === null ? '' : String(agent.maxTools));
   /** Which granted tools always travel rather than being found. #372. */
@@ -1795,6 +1801,8 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
         return mayAskForTools;
       case 'CREATABLE_MODELS':
         return creatableModelIds.length > 0;
+      case 'ADVISORS':
+        return advisors.length > 0;
       case 'MAIL_CONNECTIONS':
         return connectionCatalogue.items.some((one) => one.type === 'IMAP' && connectionIds.includes(one.id));
       case 'SMS_CONNECTIONS':
@@ -2075,6 +2083,8 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
     tools,
     connectionIds,
     agentIds,
+    advisors,
+    maxAdvisorQuestions: Number(advisorQuestions) || undefined,
     maxTools: maxTools.trim() === '' ? null : Number(maxTools),
     // Emptied means every tool again; a null maxTools alone would leave the old number standing.
     carryAllTools: maxTools.trim() === '',
@@ -2132,6 +2142,8 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
       setTools(updated.tools);
       setConnectionIds(updated.connectionIds);
       setAgentIds(updated.agentIds);
+      setAdvisors(updated.advisors);
+      setAdvisorQuestions(String(updated.maxAdvisorQuestions));
       setMaxTools(updated.maxTools === null ? '' : String(updated.maxTools));
       setRequiredTools(updated.requiredTools);
       setDelegatedTools(updated.delegatedTools ?? []);
@@ -2891,6 +2903,18 @@ export function AgentForm({ workspaceId, agent, styles, heading, onSaved, onCanc
               ),
             )
           }
+        />
+
+        <AdvisorsField
+          workspaceId={workspaceId}
+          catalogue={agentCatalogue}
+          models={modelCatalogue.items}
+          advisors={advisors}
+          onChange={setAdvisors}
+          questions={advisorQuestions}
+          onQuestions={setAdvisorQuestions}
+          labelClass={styles.label}
+          fieldClass={styles.field}
         />
 
         {/*

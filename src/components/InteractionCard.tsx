@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { answerRequest, answerRequestWith, dismissRequest, CONNECTION_OFFER_KIND, type InteractionRequest } from '../api/interactions';
+import { CODEX_APPROVAL_KIND, CodexApprovalCard } from './CodexApprovalCard';
 import { ConnectionOfferCard } from './ConnectionOfferCard';
 import { t } from '../i18n';
 import { Markdown } from './Markdown';
@@ -78,6 +79,7 @@ export function InteractionCard({ request, onAnswered }: InteractionCardProps) {
   if (request.kind === CONNECTION_OFFER_KIND && request.connectionOffer !== null && request.connectionOffer !== undefined) {
     return <ConnectionOfferCard request={request} offer={request.connectionOffer} onAnswered={onAnswered} />;
   }
+  if (request.kind === CODEX_APPROVAL_KIND) return <CodexApprovalCard request={request} onAnswered={onAnswered} />;
   return <QuestionCard request={request} onAnswered={onAnswered} />;
 }
 

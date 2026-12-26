@@ -1,0 +1,154 @@
+/* My GPT on Preferences, in the desktop app: a line per thing, its value, and what can be done about it. */
+.rows {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-8);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: var(--space-8) var(--space-12);
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-border);
+}
+
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-weight: 500;
+  font-size: var(--text-md);
+  color: var(--color-text-primary);
+}
+
+.value {
+  min-width: 0;
+  font-size: var(--text-md);
+  color: var(--color-text-body);
+  overflow-wrap: anywhere;
+}
+
+.path {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.light {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-8);
+  border-radius: 50%;
+  background: var(--color-text-muted);
+}
+
+.on {
+  background: var(--color-success);
+}
+
+.button {
+  padding: var(--space-6) var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  background: none;
+  font-family: inherit;
+  font-weight: 500;
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--color-surface-raised);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.choice {
+  justify-self: start;
+  box-sizing: border-box;
+  width: 320px;
+  max-width: 100%;
+}
+
+.rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.rows + .rules {
+  margin-top: var(--space-16);
+}
+
+.rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px auto;
+  gap: var(--space-8);
+  align-items: center;
+}
+
+.pattern {
+  min-width: 0;
+  padding: var(--space-8) var(--space-12);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-6);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+}
+
+.pattern:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+.pattern[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+}
+
+.start {
+  align-self: flex-start;
+}
+
+@media (max-width: 700px) {
+  .row,
+  .rule {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .rule > * {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .choice {
+    width: 100%;
+  }
+}

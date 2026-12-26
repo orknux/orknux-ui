@@ -44,6 +44,8 @@ const FIELD_LABELS: Record<string, string> = {
   tools: 'Tools',
   connectionIds: 'Connections',
   agentIds: 'Agents',
+  advisors: 'Advisors',
+  maxAdvisorQuestions: 'Questions in one turn, at most',
   hiddenSkills: 'Hidden skills',
   requiredSkills: 'Skills always shown',
   embeddedSkills: 'Skills written out',

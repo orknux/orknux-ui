@@ -50,6 +50,9 @@ try {
   await page.waitForTimeout(600);
   const marked = (await menu.locator('a[aria-current="location"]').textContent().catch(() => ''))?.trim();
   record(marked === 'Used by', `pressing Used by near the foot marks Used by (${marked})`);
+  // At the foot of the page the menu still has its top in view: it is cut to the room left rather than pushed up out of the frame.
+  const menuAtFoot = await menu.boundingBox();
+  record(menuAtFoot !== null && frame !== null && menuAtFoot.y >= frame.y, `the menu's top stays in view at the foot of the page (${menuAtFoot && frame ? Math.round(menuAtFoot.y - frame.y) : '?'}px under the frame's top)`);
   // And scrolling by hand lets go of it.
   await page.mouse.move(700, 400);
   await page.mouse.wheel(0, -3000);

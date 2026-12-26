@@ -377,8 +377,18 @@ export function SectionMenu({ within, entries: selector, nested }: SectionMenuPr
       const bar = [...document.querySelectorAll<HTMLElement>('[data-save-bar]')]
         .map((one) => one.getBoundingClientRect().top)
         .filter((top) => top > 0);
-      const floor = Math.min(frame?.bottom ?? window.innerHeight, ...bar);
-      held.style.maxHeight = `${Math.max(120, floor - held.getBoundingClientRect().top - MENU_FOOT_GAP_PX)}px`;
+      const floor = Math.min(frame?.bottom ?? window.innerHeight, ...bar) - MENU_FOOT_GAP_PX;
+      /*
+       * Where it rests while the page scrolls under it. At the end of a page the sections stop above the
+       * floor, and a menu reaching to the floor was pushed up out of the frame by its own height, its search
+       * and first entries with it: there it ends where the sections do.
+       */
+      const inset = scroller === null ? 0 : parseFloat(getComputedStyle(scroller).paddingTop) || 0;
+      const rest = (frame?.top ?? 0) + inset + (parseFloat(getComputedStyle(column).top) || 0);
+      const top = held.getBoundingClientRect().top;
+      const ends = within.current?.getBoundingClientRect().bottom ?? floor;
+      const room = top <= rest + 1 ? Math.min(floor, ends) - rest : floor - top;
+      held.style.maxHeight = `${Math.max(120, room)}px`;
     };
     fit();
     window.addEventListener('scroll', fit, { passive: true, capture: true });
@@ -387,7 +397,7 @@ export function SectionMenu({ within, entries: selector, nested }: SectionMenuPr
       window.removeEventListener('scroll', fit, { capture: true });
       window.removeEventListener('resize', fit);
     };
-  }, [shownCount]);
+  }, [within, shownCount]);
 
   /*
    * The marked entry kept in the menu's view. Three levels deep the menu is

@@ -1734,6 +1734,12 @@ button.quoteBody:focus-visible {
   margin-top: 0;
 }
 
+/* Who has seen the replies: under the words of the last one they read, and not over the buttons at its right. */
+.threadSeen > div {
+  margin-top: 0;
+  padding-left: calc(24px + var(--space-8));
+}
+
 /* Pictures and files line up with the words, not with the face. */
 .threadMessage > [data-message-files] {
   padding-left: calc(24px + var(--space-8));

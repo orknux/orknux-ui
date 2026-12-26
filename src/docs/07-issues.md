@@ -401,7 +401,8 @@ number, `ORK #28`. The number itself is counted per workspace and not per
 project, so `#28` means the same issue wherever it is said, and an issue moved to
 another project keeps it.
 
-Opening a project shows its own issues, and beside them:
+Opening a project shows its own issues, listed under their sprints, and beside
+them:
 
 - **Automation**, the rules that run when one of its issues changes, below;
 - **Settings**, where it is renamed, archived or deleted.
@@ -418,6 +419,33 @@ has to go somewhere.
 
 When a workspace from an earlier version is upgraded, all its issues go into one
 project named after the workspace. Nothing else about them changes.
+
+## Sprints
+
+A project's **Issues** tab lists its issues under the sprint they are in: the
+active sprints first, then the planned ones, then the **Backlog**, which is every
+issue in no sprint. It opens on everything not closed; the filters above it
+apply to every section.
+
+**New sprint** makes one, with a name and, if you like, a goal and dates. The
+dates are only shown: a sprint starts when somebody presses **Start sprint** and
+ends when somebody presses **Close sprint**. Several can be active at once.
+
+Drag an issue from one section to another to move it, or choose the **Sprint** on
+the issue's own page. **+ Add issue** under a section files a new one there.
+
+Closing a sprint asks what happens to the issues that are not done: move them to
+another sprint, move them to the Backlog, or keep them where they are. Closed
+sprints are kept behind **Show closed sprints**, and **Reopen** makes one active
+again.
+
+**New issues go to**, in the project's settings, says where an issue lands when
+nobody names a sprint for it, whether a person, an agent or an automation filed
+it. It is the Backlog until you choose a sprint. When that sprint is closed, new
+issues go where its unfinished ones went, or to the Backlog.
+
+Agents see a project's sprints and can file into one or move an issue between
+them. Only people make, start and close them.
 
 ## Boards
 
@@ -441,6 +469,7 @@ The query is written the way Jira's **JQL** is:
 | --- | --- | --- |
 | `status` | a status, by its name or key | `status != Closed` |
 | `type` | an issue type | `type in (Bug, Feature)` |
+| `sprint` | the sprint it is in; empty is the Backlog | `sprint = activeSprints()`, `sprint is EMPTY` |
 | `labels` | a label it carries | `labels = p1` |
 | `assignee` | who has it: a person, an agent or a model | `assignee = currentUser()`, `assignee is EMPTY` |
 | `reporter` | who filed it | `reporter = alice` |

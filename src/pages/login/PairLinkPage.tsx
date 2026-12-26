@@ -46,6 +46,7 @@ export function PairLinkPage() {
           <li data-pair-chrome="">{t('Chrome extension: click its icon in the toolbar and press Connect - from version 1.0.10 it fills the link in itself. Or open its side panel, paste the link into Server, and press Connect.')}</li>
           <li>{t('Orknux for Windows: paste the link into Server, and press Connect.')}</li>
           <li>{t('Claude Code: paste the link into the conversation and ask it to connect to Orknux.')}</li>
+          <li>{t('My GPT: run npx @orknux/codex with the link, in the folder Codex should work in.')}</li>
           <li>{t('Orknux Shell: run orknux with the link, or paste it where it asks for a server.')}</li>
         </ul>
         <p className={styles.subtitle}>{t('It works once, for a few minutes. If it has run out, make a new one in Orknux: Preferences › Connected clients › Connect a client.')}</p>

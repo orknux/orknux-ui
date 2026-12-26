@@ -45,6 +45,8 @@ import type {
 } from '../../api/issues';
 import { fetchIssueProjects, lastProjectOf, rememberProject } from '../../api/projects';
 import type { IssueProject } from '../../api/projects';
+import { fetchIssueSprints } from '../../api/sprints';
+import type { IssueSprint } from '../../api/sprints';
 import { fetchAgent } from '../../api/agents';
 import { fetchModels } from '../../api/models';
 import type { SessionUser } from '../../api/session';
@@ -311,6 +313,13 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
    */
   const [projects, setProjects] = useState<IssueProject[]>([]);
   const [projectId, setProjectId] = useState<string>('');
+  /*
+   * The sprint of that project, '' being its backlog. A new issue opens on the one the
+   * address names (`?sprint=`, from "Add issue" under a sprint), else where the project
+   * sends its new issues.
+   */
+  const [sprints, setSprints] = useState<IssueSprint[]>([]);
+  const [sprintId, setSprintId] = useState<string>('');
   /**
    * The workspace's statuses, in order: what the button walks, what each is
    * called and coloured, and which of them count as done. Empty until they
@@ -540,6 +549,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
         setLabels(found.labels);
         setTypeId(found.type?.id ?? '');
         setProjectId(found.project?.id ?? '');
+        setSprintId(found.sprint?.id ?? '');
         setAssignee(found.assignee);
         setStatus(found.status);
       })
@@ -744,6 +754,23 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
       .catch(() => setProjects([]));
   }, [workspaceId, creating, askedProject]);
 
+  const askedSprint = new URLSearchParams(search).get('sprint');
+  const landsIn = projects.find((one) => one.id === projectId)?.newIssuesSprintId ?? '';
+  useEffect(() => {
+    if (projectId === '') return;
+    let current = true;
+    fetchIssueSprints(projectId)
+      .then((held) => {
+        if (!current) return;
+        setSprints(held);
+        if (!creating) return;
+        const open = held.filter((one) => one.state !== 'CLOSED');
+        setSprintId(askedSprint === 'backlog' ? '' : open.find((one) => one.id === askedSprint)?.id ?? landsIn);
+      })
+      .catch(() => { if (current) setSprints([]); });
+    return () => { current = false; };
+  }, [projectId, creating, askedSprint, landsIn]);
+
   useEffect(() => {
     if (workspaceId === '') return;
     fetchIssueStatuses(workspaceId)
@@ -815,7 +842,7 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
         // page posts what its boxes show, and an absent field means untouched.
         typeId,
         // Where it is filed; an issue already filed is moved by its own picker, at once.
-        ...(creating && projectId !== '' ? { projectId } : {}),
+        ...(creating && projectId !== '' ? { projectId, sprintId } : {}),
         assigneeKind: assignee?.kind ?? null,
         /*
          * "No one" is an empty id, not an absent one.
@@ -946,9 +973,30 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
       const held = await updateIssue(issue.id, { projectId: wanted });
       setIssue(held);
       setProjectId(held.project?.id ?? '');
+      setSprintId(held.sprint?.id ?? '');
       if (held.project !== null) rememberProject(workspaceId, held.project.id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Could not move the issue to that project.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Puts the issue in another sprint of its project, or in the backlog, at once. */
+  async function moveToSprint(wanted: string) {
+    if (creating) {
+      setSprintId(wanted);
+      return;
+    }
+    if (issue === null || saving || wanted === (issue.sprint?.id ?? '')) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const held = await updateIssue(issue.id, { sprintId: wanted });
+      setIssue(held);
+      setSprintId(held.sprint?.id ?? '');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Could not move the issue to that sprint.'));
     } finally {
       setSaving(false);
     }
@@ -2163,6 +2211,30 @@ function Issue({ session, onSignOut, workspaceId, number, panel }: IssueProps) {
                 </div>
               )}
 
+              {/* Which of the project's sprints it is in. Nothing to choose until the project has one. */}
+              {(sprintId !== '' || sprints.some((one) => one.state !== 'CLOSED')) && (
+                <div className={styles.sideField}>
+                  <span className={styles.label}>{t('Sprint')}</span>
+                  <Select
+                    className={styles.typeSelect}
+                    aria-label={t('Issue sprint')}
+                    value={sprintId}
+                    onChange={(picked) => void moveToSprint(picked)}
+                    disabled={saving}
+                    data-testid="issue-sprint"
+                  >
+                    <option value="">{t('Backlog')}</option>
+                    {sprints
+                      .filter((one) => one.state !== 'CLOSED' || one.id === sprintId)
+                      .map((one) => (
+                        <option key={one.id} value={one.id}>
+                          {one.state === 'CLOSED' ? tf('{name} (closed)', { name: one.name }) : one.name}
+                        </option>
+                      ))}
+                  </Select>
+                </div>
+              )}
+
               <AssigneePicker workspaceId={workspaceId} chosen={assignee} onChoose={changeAssignee} />
 
               {/*
@@ -2832,6 +2904,13 @@ function said(event: IssueEvent, statuses: IssueStatusDefinition[]) {
           <span className={styles.historyChip}>{event.became}</span>
         </>
       );
+    case 'SPRINT':
+      return (
+        <>
+          {who} moved this from <span className={styles.historyChip}>{event.was ?? 'Backlog'}</span> to{' '}
+          <span className={styles.historyChip}>{event.became ?? 'Backlog'}</span>
+        </>
+      );
     case 'LABEL':
       return event.became !== null ? (
         <>
@@ -2932,7 +3011,7 @@ function IssueFace({ name, faces, testId }: { name: string; faces: IssueFaces; t
 }
 
 /** What the Issue tab draws among its comments: the changes the history holds, by time. */
-const TIMELINE_KINDS: ReadonlySet<string> = new Set(['STATUS', 'TYPE', 'PROJECT', 'LABEL', 'ASSIGNEE', 'OBSERVER', 'LINK', 'COMMENT_REMOVED']);
+const TIMELINE_KINDS: ReadonlySet<string> = new Set(['STATUS', 'TYPE', 'PROJECT', 'SPRINT', 'LABEL', 'ASSIGNEE', 'OBSERVER', 'LINK', 'COMMENT_REMOVED']);
 
 type TimelineEntry = { at: string; event?: IssueEvent; comment: IssueComment };
 

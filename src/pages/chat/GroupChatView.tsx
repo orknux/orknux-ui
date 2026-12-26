@@ -27,6 +27,7 @@ import {
   markGroupChatRead,
   markGroupChatThreadRead,
   fetchGroupChatThreadReads,
+  fetchGroupChatThreadSeen,
   reactToGroupChatMessage,
   removeGroupChatMember,
   renameGroupChat,
@@ -34,6 +35,7 @@ import {
   sendGroupChatMessage,
   setGroupChatGroupMentionsAskAgents,
   setGroupChatRepliesWakeAgents,
+  setGroupChatThreadReceipts,
   stopGroupChatAgent,
   uploadGroupChatAttachments,
 } from '../../api/groupChats';
@@ -43,6 +45,7 @@ import type {
   GroupChat,
   GroupChatRead,
   GroupThreadReads,
+  GroupThreadSeen,
   GroupChatCandidates,
   GroupChatGroupMention,
   GroupChatMember,
@@ -79,6 +82,7 @@ import { Markdown } from '../../components/Markdown';
 import { keepComposerFocus } from '../../components/keepComposerFocus';
 import { splitMentions } from '../../components/mentionMarks';
 import type { MentionMarks } from '../../components/mentionMarks';
+import { typeOver } from '../../components/typeOver';
 import { Dictation } from '../../components/Dictation';
 import { CodeBoxes, useCodeBoxes } from '../../components/CodeBoxes';
 import type { CodePart } from '../../components/codeParts';
@@ -455,6 +459,13 @@ function withThreadRead(held: GroupThreadReads | null, root: number, index: numb
   return { ...held, through: { ...held.through, [root]: index } };
 }
 
+/** [one]'s reading of a thread, in place of what was held for them there; a frame that came late moves nothing back. */
+function withThreadSeen(held: GroupThreadSeen[], one: GroupThreadSeen): GroupThreadSeen[] {
+  const was = held.find((had) => had.memberId === one.memberId && had.parentIndex === one.parentIndex);
+  if (was !== undefined && was.index >= one.index) return held;
+  return [...held.filter((had) => had !== was), one];
+}
+
 /** How many replies are new to [me] in each thread that has any, by the index of the message that opened it. */
 function newRepliesIn(messages: GroupChatMessage[] | null, reads: GroupThreadReads | null, me: string): Map<number, number> {
   const counted = new Map<number, number>();
@@ -824,6 +835,21 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [reads, setReads] = useState<GroupChatRead[]>([]);
   /** How far the reader has read each thread; null until it is known, and from a server that does not keep it. */
   const [threadReads, setThreadReads] = useState<GroupThreadReads | null>(null);
+  /** Who has read which thread, how far: held only where the channel shows it. */
+  const [threadSeen, setThreadSeen] = useState<GroupThreadSeen[]>([]);
+  const threadReceipts = group?.threadReceipts === true;
+  useEffect(() => {
+    if (!threadReceipts) {
+      setThreadSeen([]);
+      return;
+    }
+    let live = true;
+    // What the stream brought before this answer did is kept where it is further on.
+    fetchGroupChatThreadSeen(groupId)
+      .then((held) => { if (live) setThreadSeen((early) => early.reduce(withThreadSeen, held)); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [groupId, threadReceipts]);
   const [notes, setNotes] = useState<{ id: number; text: string }[]>([]);
   /**
    * Agents named by an agent and not woken, the allowance spent. Kept, not a note that fades: a mention drawn as
@@ -964,6 +990,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [threadDraftVersion, setThreadDraftVersion] = useState(0);
   /** Where the caret goes once the text a mention was put into is drawn. */
   const caretAfter = useRef<number | null>(null);
+  /** The name of somebody just added through @, to be written over the token typed for them. */
+  const inviteName = useRef<{ start: number; token: string; text: string } | null>(null);
   /**
    * The stop that looks again for a placement held back behind the invite's
    * dialog, should its close never arrive.
@@ -1027,8 +1055,12 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setPreviewId(null);
   }, [groupId]);
 
+  // Two changes in a row read the channel twice, and the first answer coming last put back what the second had changed.
+  const loadsRef = useRef(0);
   const loadGroup = useCallback(async () => {
+    const mine = ++loadsRef.current;
     const held = await fetchGroupChat(groupId);
+    if (mine !== loadsRef.current) return;
     if (held === null) {
       onGoneRef.current();
       return;
@@ -1046,6 +1078,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setQueued([]);
     setReads([]);
     setThreadReads(null);
+    setThreadSeen([]);
     setFailures([]);
     setHeld([]);
     setError(null);
@@ -1181,6 +1214,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 void fetchGroupChatThreadReads(groupId).then((held) => {
                   if (!stop.signal.aborted) setThreadReads(held);
                 });
+                void fetchGroupChatThreadSeen(groupId).then((held) => {
+                  if (!stop.signal.aborted) setThreadSeen((early) => early.reduce(withThreadSeen, held));
+                }).catch(() => undefined);
                 void loadGroup().catch(() => undefined);
               })
               .catch(() => {
@@ -1231,6 +1267,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               onReading: setReading,
               onQueued: setQueued,
               onRead: (one) => setReads((held) => withRead(held, one)),
+              onThreadSeen: (one) => setThreadSeen((held) => withThreadSeen(held, one)),
               onThreadRead: (root, index) => setThreadReads((held) => withThreadRead(held, root, index)),
               onReaction: (change) => {
                 if (pendingCatchupRef.current) reactionsDuringCatchup.push(change);
@@ -1670,7 +1707,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     if (skillWord === null || marker === null) return;
     const word = `${marker}${skill.key} `;
     const after = draft.slice(skillWord.end).replace(/^[ \t]/, '');
-    setDraft(draft.slice(0, skillWord.start) + word + after);
+    if (!typeOver(composer.current, skillWord.start, draft.length - after.length, word)) setDraft(draft.slice(0, skillWord.start) + word + after);
     caretAfter.current = skillWord.start + word.length;
     setCaret(caretAfter.current);
     setSkillAt(-1);
@@ -1679,7 +1716,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   /** Fills the box with the command, to be read and then sent: one that acts acts on the second Enter. */
   function completeCommand(command: ChatCommand) {
     const next = `/${command.name}${command.argument === null ? '' : ' '}`;
-    setDraft(next);
+    if (!typeOver(composer.current, 0, draft.length, next)) setDraft(next);
     caretAfter.current = next.length;
     setCaret(next.length);
     setCommandAt(-1);
@@ -1726,7 +1763,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
       // A group names nobody to add: it is written as it is, and the server reads it.
       const word = GROUP_WORDS[offer.reach.mention];
       const caret = composer.current?.selectionStart ?? draft.length;
-      setDraft(`${draft.slice(0, suggest.start)}@${word} ${draft.slice(caret)}`);
+      if (!typeOver(composer.current, suggest.start, caret, `@${word} `)) setDraft(`${draft.slice(0, suggest.start)}@${word} ${draft.slice(caret)}`);
       setSuggest(null);
       caretAfter.current = suggest.start + word.length + 2;
       return;
@@ -1739,8 +1776,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     }
     const member = offer.member;
     const caret = composer.current?.selectionStart ?? draft.length;
-    const next = `${draft.slice(0, suggest.start)}@${member.mention} ${draft.slice(caret)}`;
-    setDraft(next);
+    if (!typeOver(composer.current, suggest.start, caret, `@${member.mention} `)) {
+      setDraft(`${draft.slice(0, suggest.start)}@${member.mention} ${draft.slice(caret)}`);
+    }
     setSuggest(null);
     // Placed as the new text is committed, not a frame later: keys typed in between went in where the caret
     // had been put back from, and "are you there?" arrived as "there?are you".
@@ -1761,13 +1799,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     onChangedRef.current();
     const joined = next.members.find((one) => (offer.kind === 'person' ? one.username === offer.username : one.agentId === offer.agentId));
     const mention = joined?.mention ?? (offer.kind === 'person' ? offer.username : offer.name);
-    setDraft((now) => {
-      // The token typed may have moved on while the change went; it is replaced only where it still is.
-      const token = `@${query}`;
-      const end = now.slice(start, start + token.length) === token ? start + token.length : start;
-      return `${now.slice(0, start)}@${mention} ${now.slice(end)}`;
-    });
+    // Written once the dialog has closed and the box can be typed in again: see where the caret is placed.
+    inviteName.current = { start, token: `@${query}`, text: `@${mention} ` };
     caretAfter.current = start + mention.length + 2;
+    setTick((tick) => tick + 1);
   }
 
   const seenNotifiedRef = useRef<Set<number>>(new Set());
@@ -1907,6 +1942,20 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
         setTick((tick) => tick + 1);
       }, RETRY_MS);
       return;
+    }
+    const named = inviteName.current;
+    inviteName.current = null;
+    if (named !== null) {
+      // The token typed may have moved on while the change went; it is replaced only where it still is.
+      const { start, token, text } = named;
+      const end = box.value.slice(start, start + token.length) === token ? start + token.length : start;
+      if (!typeOver(box, start, end, text)) {
+        setDraft(`${box.value.slice(0, start)}${text}${box.value.slice(end)}`);
+        caretAfter.current = place;
+        return;
+      }
+      // Typing the @name again opened the list for it, and it is chosen already.
+      setSuggest(null);
     }
     composer.current?.focus();
     composer.current?.setSelectionRange(place, place);
@@ -2221,6 +2270,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const channelMessages = messages.filter((one) => one.parentIndex === null);
   const undrawn = channelMessages.filter((one) => one.index < drawnFrom).length;
   const seen = seenAt(reads, channelMessages, me);
+  // Under the replies of the open thread and not under the message it is about, which has the channel's.
+  const seenInThread = threadReceipts && thread !== null
+    ? seenAt(threadSeen.filter((one) => one.parentIndex === thread), messages.filter((one) => one.parentIndex === thread), me)
+    : null;
   /*
    * What the viewer steps through: the pictures of what is being written when one of those is open, and
    * otherwise the pictures of the whole channel - arrowing out of one row into the other would be a surprise.
@@ -3156,7 +3209,8 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
             value={draft}
             onChange={setDraft}
             inputRef={composer}
-            onDone={() => composer.current?.focus()}
+            // Without the scroll to the caret: somebody who has scrolled up to read is left where they are (#146).
+            onDone={() => composer.current?.focus({ preventScroll: true })}
             onError={setError}
             testId="group-chat-dictate"
           />
@@ -3423,6 +3477,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                     )}
                   </>
                 )}
+                {seenInThread?.has(one.index) === true && (
+                  <div className={styles.threadSeen}><SeenBy reads={seenInThread.get(one.index) ?? []} mine={false} me={me} /></div>
+                )}
               </div>
             );
           })}
@@ -3616,6 +3673,17 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
             onChange={(event) => void act(() => setGroupChatRepliesWakeAgents(group.id, event.target.checked))}
           />
           <span>{t("Replying to an agent's message asks it to answer")}</span>
+        </label>
+      )}
+      {!group.direct && (
+        <label className={styles.settingRow} title={t('With this off, nobody in the channel sees who has read the replies in its threads')}>
+          <input
+            type="checkbox"
+            checked={group.threadReceipts === true}
+            data-testid="group-chat-thread-receipts"
+            onChange={(event) => void act(() => setGroupChatThreadReceipts(group.id, event.target.checked))}
+          />
+          <span>{t('Show who has seen the replies in threads')}</span>
         </label>
       )}
       {/* One field for both: what is typed narrows the workspace's people and agents who are not in it yet, and a click adds one. */}
@@ -4113,7 +4181,7 @@ const ThreadComposer = memo(function ThreadComposer({
     const word = offer.kind === 'group' ? GROUP_WORDS[offer.reach.mention] : offer.kind === 'member' ? offer.member.mention : null;
     if (word === null) return;
     const caret = inputRef.current?.selectionStart ?? draft.length;
-    setDraft(`${draft.slice(0, suggest.start)}@${word} ${draft.slice(caret)}`);
+    if (!typeOver(inputRef.current, suggest.start, caret, `@${word} `)) setDraft(`${draft.slice(0, suggest.start)}@${word} ${draft.slice(caret)}`);
     caretAfter.current = suggest.start + word.length + 2;
     setSuggest(null);
   }
@@ -4386,7 +4454,7 @@ const ThreadComposer = memo(function ThreadComposer({
             value={draft}
             onChange={setDraft}
             inputRef={inputRef}
-            onDone={() => inputRef.current?.focus()}
+            onDone={() => inputRef.current?.focus({ preventScroll: true })}
             onError={onError}
             testId="group-chat-thread-dictate"
           />

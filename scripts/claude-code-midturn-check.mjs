@@ -101,16 +101,16 @@ await page.waitForFunction(() => window.__cc.send !== null, null, { timeout: 10_
 
 /* Not picked up yet: said under the turn, and gone once it is. */
 await say('claudeCodeUnread', { unread: true });
-await page.locator('[data-claude-unread]').waitFor({ timeout: 5_000 }).catch(() => {});
-record((await shown('[data-claude-unread]')) === 1, 'a message Claude Code has not picked up is said to be waiting for it');
+await page.locator('[data-own-unread]').waitFor({ timeout: 5_000 }).catch(() => {});
+record((await shown('[data-own-unread]')) === 1, 'a message Claude Code has not picked up is said to be waiting for it');
 await say('claudeCodeUnread', { unread: false });
 await page.waitForTimeout(300);
-record((await shown('[data-claude-unread]')) === 0, 'and the notice goes once Claude Code has it');
+record((await shown('[data-own-unread]')) === 0, 'and the notice goes once Claude Code has it');
 
 /* A tool it is running, from its hooks. */
 await say('call', { at: 0, tool: 'Bash', arguments: 'ls -la' });
-await page.locator('[data-claude-activity]').waitFor({ timeout: 5_000 }).catch(() => {});
-const activity = (await page.locator('[data-claude-activity]').innerText().catch(() => '')).trim();
+await page.locator('[data-own-activity]').waitFor({ timeout: 5_000 }).catch(() => {});
+const activity = (await page.locator('[data-own-activity]').innerText().catch(() => '')).trim();
 record(activity.includes('Claude Code is running Bash'), `the tool Claude Code is running is drawn under the turn ("${activity}")`);
 
 /* Written mid-turn: Send is live, the message goes to Claude Code at once, and is drawn in the turn. */
@@ -158,7 +158,7 @@ await composer.fill('');
 /* The tool ends: nothing is running now. */
 await say('called', { at: 0, result: '', failed: false, link: null });
 await page.waitForTimeout(300);
-record((await shown('[data-claude-activity]')) === 0, 'once the tool has ended, nothing is said to be running');
+record((await shown('[data-own-activity]')) === 0, 'once the tool has ended, nothing is said to be running');
 
 /* The first reply ends the turn; the second, written as it ended, is read back without a reload. */
 await page.evaluate(
@@ -176,7 +176,7 @@ record((await page.getByText(FIRST).count()) > 0, 'the first reply ends the turn
 await page.getByText(LATE).first().waitFor({ timeout: 10_000 }).catch(() => {});
 record((await page.getByText(LATE).count()) === 1, 'and a second reply that landed as the turn ended appears without a reload');
 record((await page.locator('[data-person-in-turn]').filter({ hasText: ALSO }).count()) === 0 && (await page.getByText(ALSO).count()) === 1, 'and the message written mid-turn is drawn once, where the thread holds it');
-record((await shown('[data-claude-unread], [data-claude-activity]')) === 0, 'and nothing says Claude Code is busy any more');
+record((await shown('[data-own-unread], [data-own-activity]')) === 0, 'and nothing says Claude Code is busy any more');
 
 /*
  * A turn Claude Code finished without replying says so, rather than waiting out the clock - and the reply it

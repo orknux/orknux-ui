@@ -377,9 +377,35 @@ function describedCall(tool: string | null, content: string | null): string | nu
   }
 }
 
+/**
+ * A question to an advisor, read out of the call: who, how it went, what was
+ * asked and what came back. Two people talking, so it is drawn as their words
+ * rather than as the JSON around them. Null for anything else.
+ */
+function advisorCall(event: LlmSessionEvent): { said: string; question: string; advice: string } | null {
+  if (event.kind !== 'TOOL' || event.actor !== 'ask_advisor') return null;
+  try {
+    const asked = JSON.parse(event.content ?? '') as { advisor?: string; question?: string };
+    const got = JSON.parse(event.result ?? '{}') as {
+      advisor?: string; advice?: string; error?: string; asked?: number; atMost?: number; seconds?: number; tokens?: number;
+    };
+    if (typeof asked.question !== 'string') return null;
+    const said = [
+      got.advisor ?? asked.advisor,
+      got.asked !== undefined && got.atMost !== undefined ? tf('{asked} of {most}', { asked: got.asked, most: got.atMost }) : undefined,
+      got.seconds !== undefined ? tf('{seconds} s', { seconds: got.seconds }) : undefined,
+      got.tokens !== undefined ? tf('{tokens} tokens', { tokens: got.tokens.toLocaleString() }) : undefined,
+    ];
+    return { said: said.filter(Boolean).join(' · '), question: asked.question, advice: got.advice ?? got.error ?? '' };
+  } catch {
+    return null;
+  }
+}
+
 /** One line of the transcript: what happened, and for a tool, what came back. */
 function EventLine({ event, workspaceId }: { event: LlmSessionEvent; workspaceId: string }) {
-  const text = readable(event.kind, event.content);
+  const advice = advisorCall(event);
+  const text = advice?.question ?? readable(event.kind, event.content);
   const [open, setOpen] = useState(false);
   /* A turn summarised to fit its window: the settings that decide how are a press away. */
   const compacted = event.kind === 'SYSTEM' && (event.content ?? '').startsWith("The turn outgrew the model's window");
@@ -397,8 +423,8 @@ function EventLine({ event, workspaceId }: { event: LlmSessionEvent; workspaceId
    * Only for TOOL. The other kinds have nothing on the far side of them: an
    * agent's line is what it said, and there is no second half to show.
    */
-  const answered = event.kind === 'TOOL' ? readable(event.kind, event.result) : '';
-  const described = event.kind === 'TOOL' ? describedCall(event.actor, event.content) : null;
+  const answered = advice?.advice ?? (event.kind === 'TOOL' ? readable(event.kind, event.result) : '');
+  const described = advice?.said ?? (event.kind === 'TOOL' ? describedCall(event.actor, event.content) : null);
   /*
    * A line with one long block says its size and folds from its own head, on
    * the line with the time and "still thinking", rather than on a row of its

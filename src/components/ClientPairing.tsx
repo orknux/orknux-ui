@@ -25,6 +25,8 @@ export interface ClientPairingButtonProps {
    * sends Claude to this server's setup guide. Wins over [forClaudeCode].
    */
   setupForClaude?: boolean;
+  /** For My GPT: the link inside the command that starts its bridge. */
+  forCodex?: boolean;
   /** What the button says before a code is made; "Connect a client" otherwise. */
   startLabel?: string;
   /** Told when a code is shown and when it is gone, so a list beside it can watch for the client arriving. */
@@ -37,8 +39,8 @@ export interface ClientPairingButtonProps {
  * any account may do, a directory's included. The code is shown with how long
  * it has left; the client trades it once for a credential of its own.
  */
-export function ClientPairingButton({ className, onPairing, forClaudeCode = false, setupForClaude = false, startLabel }: ClientPairingButtonProps) {
-  const said = (link: string) => (setupForClaude ? claudeSetupSentence(link) : forClaudeCode ? claudeCodeSentence(link) : link);
+export function ClientPairingButton({ className, onPairing, forClaudeCode = false, setupForClaude = false, forCodex = false, startLabel }: ClientPairingButtonProps) {
+  const said = (link: string) => (forCodex ? `npx @orknux/codex ${link}` : setupForClaude ? claudeSetupSentence(link) : forClaudeCode ? claudeCodeSentence(link) : link);
   const intoClaude = forClaudeCode || setupForClaude;
   const [issued, setIssued] = useState<ClientPairingCode | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -82,11 +84,16 @@ export function ClientPairingButton({ className, onPairing, forClaudeCode = fals
             </code>
             <CopyButton
               text={said(linkOf(issued.code))}
-              label={intoClaude ? t('Copy it') : t('Copy the link')}
+              label={intoClaude || forCodex ? t('Copy it') : t('Copy the link')}
             />
           </span>
           <span className={styles.left}>
-            {intoClaude
+            {forCodex
+              ? tf('Run it within {minutes}:{seconds}. The link works once.', {
+                  minutes: Math.floor(left / 60),
+                  seconds: String(left % 60).padStart(2, '0'),
+                })
+              : intoClaude
               ? tf('Paste it into Claude Code within {minutes}:{seconds}. It works once.', {
                   minutes: Math.floor(left / 60),
                   seconds: String(left % 60).padStart(2, '0'),
@@ -101,11 +108,13 @@ export function ClientPairingButton({ className, onPairing, forClaudeCode = fals
             code in a field of its own - the Chrome extension, Orknux for Windows -
             wants it alone, not the link around it.
           */}
+          {!forCodex && (
           <span className={styles.codeRow}>
             <span className={styles.left}>{t('Code')}</span>
             <code className={styles.codeAlone} data-testid="client-pairing-code">{issued.code}</code>
             <CopyButton text={issued.code} label={t('Copy the code')} testId="client-pairing-copy-code" />
           </span>
+          )}
         </>
       ) : (
         // Its own width whatever look it is given: the column it sits in stretches a child that does not say.

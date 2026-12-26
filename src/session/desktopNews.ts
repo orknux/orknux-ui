@@ -1,3 +1,4 @@
+import { ownAssistant } from './ownAssistants';
 import { graphql } from '../api/client';
 import { currentSession } from '../api/session';
 import { fetchFocusedChannels, fetchNotifications } from '../api/notifications';
@@ -125,7 +126,8 @@ interface OpenQuestion {
 /** Who answers in a chat, as a person would name them. */
 function answererOf(chat: WatchedChat): string {
   if (chat.agentName !== null) return chat.agentName;
-  if (chat.answeredBy === 'CLAUDE_CODE') return 'Claude Code';
+  const own = ownAssistant(chat.answeredBy);
+  if (own !== null) return own.program;
   return chat.modelName ?? 'Orknux';
 }
 

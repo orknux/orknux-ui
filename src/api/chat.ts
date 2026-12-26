@@ -25,7 +25,7 @@ export interface ChatSession {
   lastMessageAt: string | null;
   /** Answers that arrived since its owner last had it open; nought where there are none. */
   unreadCount: number;
-  /** CLAUDE_CODE where the person's own Claude Code answers ("My Claude Code"); null for a model or an agent. */
+  /** CLAUDE_CODE where the person's own Claude Code answers ("My Claude Code"), CODEX for their own Codex ("My GPT"); null for a model or an agent. */
   answeredBy?: string | null;
   /** Set when an agent is answering rather than a bare model. */
   agentId: string | null;
@@ -512,6 +512,21 @@ export async function askClaudeCode(
 export async function fetchClaudeCodeChat(): Promise<ClaudeCodeChatStatus> {
   const data = await graphql<{ claudeCodeChat: ClaudeCodeChatStatus }>('query { claudeCodeChat { available reason connected files } }');
   return data.claudeCodeChat;
+}
+
+/** The same of My GPT: whether it is offered, and whether the caller's Codex is connected now. */
+export async function fetchCodexChat(): Promise<ClaudeCodeChatStatus> {
+  const data = await graphql<{ codexChat: ClaudeCodeChatStatus }>('query { codexChat { available reason connected files } }');
+  return data.codexChat;
+}
+
+/** Hands the chat to the person's own Codex, "My GPT". */
+export async function chooseChatCodex(id: string): Promise<ChatSession> {
+  const data = await graphql<{ chooseChatCodex: ChatSession }>(
+    `mutation ChooseChatCodex($id: ID!) { chooseChatCodex(id: $id) { ${SESSION_FIELDS} } }`,
+    { id },
+  );
+  return data.chooseChatCodex;
 }
 
 /**

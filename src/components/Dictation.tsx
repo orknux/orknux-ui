@@ -4,8 +4,9 @@ import type { RefObject } from 'react';
 import { dictateLive } from './liveDictation';
 import type { LiveDictation } from './liveDictation';
 import micIcon from '../assets/mic.svg';
-import { t } from '../i18n';
+import { t, tf } from '../i18n';
 import chat from '../pages/chat/ChatPage.module.css';
+import { matches, microphoneShortcut, useMicrophoneShortcut } from '../session/shortcut';
 import { VoiceMeter } from './VoiceMeter';
 
 export interface DictationProps {
@@ -32,6 +33,67 @@ export function dictatedInto(box: string, before: string, words: string): string
   if (before === '') return box.trim() === '' ? words : `${box.trimEnd()} ${words}`;
   const at = box.lastIndexOf(before);
   return at < 0 ? null : box.slice(0, at) + words + box.slice(at + before.length);
+}
+
+/** A message box's microphone, as the shortcut reaches it. */
+interface Microphone {
+  /** The box it writes into, where the page gave it. */
+  box: () => HTMLTextAreaElement | null;
+  button: () => HTMLButtonElement | null;
+  recording: () => boolean;
+  press: () => void;
+}
+
+/** Every microphone on the page: a channel and its thread, and each pane of a split, have their own. */
+const microphones = new Set<Microphone>();
+
+/** The one whose box had the caret last, or whose button was pressed last. */
+let lastUsed: Microphone | null = null;
+
+/**
+ * Which microphone the shortcut means: one that is open is stopped wherever the caret is; otherwise the box with
+ * the caret, then the last one used, then the first one in view.
+ */
+function meant(): Microphone | null {
+  const inView = [...microphones].filter((one) => one.button()?.checkVisibility() === true);
+  return (
+    inView.find((one) => one.recording()) ??
+    inView.find((one) => one.box() !== null && one.box() === document.activeElement) ??
+    inView.find((one) => one === lastUsed) ??
+    inView[0] ??
+    null
+  );
+}
+
+function onShortcut(event: KeyboardEvent) {
+  if (event.repeat || !matches(event, microphoneShortcut())) return;
+  // A dialog is in front: the box behind it is not what the person is at.
+  if (document.querySelector('dialog[open]') !== null) return;
+  const one = meant();
+  if (one === null) return;
+  event.preventDefault();
+  one.press();
+}
+
+function onFocus(event: FocusEvent) {
+  lastUsed = [...microphones].find((one) => one.box() === event.target) ?? lastUsed;
+}
+
+/** One pair of listeners for all of them, so that a press reaches one microphone and not each. */
+function join(one: Microphone): () => void {
+  if (microphones.size === 0) {
+    window.addEventListener('keydown', onShortcut);
+    window.addEventListener('focusin', onFocus);
+  }
+  microphones.add(one);
+  if (one.box() !== null && one.box() === document.activeElement) lastUsed = one;
+  return () => {
+    microphones.delete(one);
+    if (lastUsed === one) lastUsed = null;
+    if (microphones.size > 0) return;
+    window.removeEventListener('keydown', onShortcut);
+    window.removeEventListener('focusin', onFocus);
+  };
 }
 
 /**
@@ -227,19 +289,37 @@ export function Dictation({ workspaceId, value, onChange, inputRef, onDone, onEr
   }
 
   const recording = listening !== null;
+  const shortcut = useMicrophoneShortcut();
+  const button = useRef<HTMLButtonElement>(null);
+  const now = useRef({ press, recording });
+  now.current = { press, recording };
+  /** This one, as the shortcut knows it: made once, and read through refs so it is never stale. */
+  const self = useRef<Microphone>({
+    box: () => latest.current.inputRef?.current ?? null,
+    button: () => button.current,
+    recording: () => now.current.recording,
+    press: () => void now.current.press(),
+  });
+  useEffect(() => join(self.current), []);
+
+  const says = tf('{action} ({shortcut})', { action: recording ? t('Stop recording') : t('Record a message'), shortcut });
 
   return (
     <>
       {/* What the microphone is hearing, while it hears it. */}
       {listening !== null && <VoiceMeter stream={listening} />}
       <button
+        ref={button}
         type="button"
         className={recording ? `${chat.micButton} ${chat.micRecording}` : chat.micButton}
-        onClick={() => void press()}
+        onClick={() => {
+          lastUsed = self.current;
+          void press();
+        }}
         disabled={transcribing}
         aria-pressed={recording}
         aria-label={recording ? t('Stop recording') : t('Record a message')}
-        title={transcribing ? t('Transcribing…') : recording ? t('Stop recording') : t('Record a message')}
+        title={transcribing ? t('Transcribing…') : says}
         data-testid={testId}
       >
         <img src={micIcon} alt="" width={16} height={16} />

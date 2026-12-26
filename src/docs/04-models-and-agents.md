@@ -1089,6 +1089,32 @@ default, set in Admin Settings or a workspace's own settings. What an asked
 agent spends is booked in the usage report to whoever prompted the conversation
 that asked it (see Reports).
 
+### Advisors
+
+An agent can have advisors: other agents of the workspace whose opinion it asks while it works, with
+`ask_advisor`. An agent asked with `ask_agent` takes the work over and does it with its own tools; an advisor
+only answers. It is given its own instructions and the question, and no tools, and it has nobody to ask itself.
+The agent that asked does the work and decides what to do with the advice.
+
+They are under **Advisors** on the agent's settings page, below the agents it may ask. Each has:
+
+- **When to ask** - a sentence in your own words, such as *before changing the database, or when the same error
+  comes back twice*. The agent reads it and judges for itself whether it applies.
+- **Must ask** - the part Orknux checks. *When it decides* leaves it to the sentence. *Before finishing a task*
+  refuses to mark the task done, and *Before opening a pull request* refuses a `git push` or `gh pr create`
+  made in a box, until the advisor was asked; the agent is told why and asks. Once in the conversation is
+  enough. It has to ask, not to agree. A push is recognised by the command, so one hidden inside a script
+  the agent runs is not noticed.
+- **Sees the conversation** - on, the advisor is given what was said and what the tools returned, as much as its
+  model has room for, which means that text goes to the advisor's provider. Off, it is given the question alone.
+
+**Questions in one turn, at most** keeps an agent from asking instead of working; it starts at 3. An advisor it
+must ask is never refused for that.
+
+Nothing in a chat or a channel says an advisor was asked. The question and the advice are in the agent's session,
+on the `ask_advisor` line, with the time it took and its tokens, which count in that conversation. An advisor that
+is switched off or has no model is not offered and holds nothing up, and one whose provider is down counts as asked.
+
 ### Agents that make agents
 
 An agent allowed to - **Models it may create agents with** on its settings
