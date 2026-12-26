@@ -1,6 +1,6 @@
 /**
- * Who has seen the replies in a channel's threads (issue #160): nothing until a member switches it on in the
- * members list; then an eye under the newest reply each member has read, moving as they read on, never back.
+ * Who has seen the replies in a channel's threads (issue #160): on until a member switches it off in the
+ * members list: an eye under the newest reply each member has read, moving as they read on, never back.
  *
  * Makes its own channel and second person; the channel is deleted. No model.
  */
@@ -63,15 +63,16 @@ try {
   await page.goto(`${BASE}/chat/group/${chatId}`, { waitUntil: 'domcontentloaded' });
   await page.locator(`[data-testid="group-chat-thread-link"][data-index="${asked}"]`).click({ timeout: 25_000 });
   await panel.getByText('And the notes.').waitFor({ timeout: 10_000 });
-  await page.waitForTimeout(700);
-  record((await eyes()).length === 0, 'a channel shows nothing under its threads until it is asked to');
+  record(await until(async () => under(first)), `the reply they had read has an eye (${JSON.stringify(await eyes())})`);
+  record(!(await under(second)) && !(await under(asked)), 'the one they had not read has none, nor the message the thread is about');
 
   await page.getByTestId('group-chat-members-toggle').click();
   const box = page.getByTestId('group-chat-thread-receipts');
-  record(!(await box.isChecked()), 'the setting is among the members, and off');
+  record(await box.isChecked(), 'the setting is among the members, and on');
   await box.click();
-  record(await until(async () => under(first)), `switched on, the reply they had read has an eye, with no reload (${JSON.stringify(await eyes())})`);
-  record(!(await under(second)) && !(await under(asked)), 'the one they had not read has none, nor the message the thread is about');
+  record(await until(async () => (await eyes()).length === 0), 'switched off, nothing is shown under the replies');
+  await box.click();
+  record(await until(async () => under(first)), 'and on again, it is back with no reload');
   await page.keyboard.press('Escape');
 
   await theyRead(asked, second);

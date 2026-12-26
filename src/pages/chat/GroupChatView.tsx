@@ -3671,7 +3671,7 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
         </label>
       )}
       {!group.direct && (
-        <label className={styles.settingRow} title={t('With this on, everybody in the channel sees who has read the replies in its threads, those read before included')}>
+        <label className={styles.settingRow} title={t('With this off, nobody in the channel sees who has read the replies in its threads')}>
           <input
             type="checkbox"
             checked={group.threadReceipts === true}

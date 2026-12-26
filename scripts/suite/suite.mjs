@@ -4628,7 +4628,7 @@ export const TESTS = [
   },
   {
     name: 'group-chat-thread-seen-check',
-    what: "who has seen the replies in a channel's threads (issue #160): nothing until it is switched on among the channel's members, then an eye under the newest reply each has read, without a reload; it moves on as they read and never back, its list is whole and uncovered at 1440 and 390 px, a reload keeps it and a thread nobody opened has none",
+    what: "who has seen the replies in a channel's threads (issue #160): an eye under the newest reply each has read, until it is switched off among the channel's members; it moves on as they read and never back, its list is whole and uncovered at 1440 and 390 px, a reload keeps it and a thread nobody opened has none",
     needs: ['workspace'],
     /* Makes its own channel and second person; the channel is deleted. No model. */
   },
