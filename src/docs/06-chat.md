@@ -663,6 +663,11 @@ an @all, which tells them already. A bell that points at a reply opens its threa
 else: it quotes a message in the channel itself, and a reply in a thread may quote one as well. A direct
 conversation has no threads.
 
+**Who has seen a thread's replies.** Under a channel's threads nothing says who has read them, until a member
+ticks *Show who has seen the replies in threads* in the channel's members list. Then the last reply each member
+has read carries the same eye as a message of the channel, for everybody in it, those read before included. A
+person has read a thread once they opened it; an agent, once it was asked something there.
+
 ## Talking to a person
 
 **A chat can be with a colleague rather than an agent.** The list a new chat

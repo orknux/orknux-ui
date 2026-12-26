@@ -27,6 +27,7 @@ import {
   markGroupChatRead,
   markGroupChatThreadRead,
   fetchGroupChatThreadReads,
+  fetchGroupChatThreadSeen,
   reactToGroupChatMessage,
   removeGroupChatMember,
   renameGroupChat,
@@ -34,6 +35,7 @@ import {
   sendGroupChatMessage,
   setGroupChatGroupMentionsAskAgents,
   setGroupChatRepliesWakeAgents,
+  setGroupChatThreadReceipts,
   stopGroupChatAgent,
   uploadGroupChatAttachments,
 } from '../../api/groupChats';
@@ -43,6 +45,7 @@ import type {
   GroupChat,
   GroupChatRead,
   GroupThreadReads,
+  GroupThreadSeen,
   GroupChatCandidates,
   GroupChatGroupMention,
   GroupChatMember,
@@ -456,6 +459,13 @@ function withThreadRead(held: GroupThreadReads | null, root: number, index: numb
   return { ...held, through: { ...held.through, [root]: index } };
 }
 
+/** [one]'s reading of a thread, in place of what was held for them there; a frame that came late moves nothing back. */
+function withThreadSeen(held: GroupThreadSeen[], one: GroupThreadSeen): GroupThreadSeen[] {
+  const was = held.find((had) => had.memberId === one.memberId && had.parentIndex === one.parentIndex);
+  if (was !== undefined && was.index >= one.index) return held;
+  return [...held.filter((had) => had !== was), one];
+}
+
 /** How many replies are new to [me] in each thread that has any, by the index of the message that opened it. */
 function newRepliesIn(messages: GroupChatMessage[] | null, reads: GroupThreadReads | null, me: string): Map<number, number> {
   const counted = new Map<number, number>();
@@ -825,6 +835,21 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const [reads, setReads] = useState<GroupChatRead[]>([]);
   /** How far the reader has read each thread; null until it is known, and from a server that does not keep it. */
   const [threadReads, setThreadReads] = useState<GroupThreadReads | null>(null);
+  /** Who has read which thread, how far: held only where the channel shows it. */
+  const [threadSeen, setThreadSeen] = useState<GroupThreadSeen[]>([]);
+  const threadReceipts = group?.threadReceipts === true;
+  useEffect(() => {
+    if (!threadReceipts) {
+      setThreadSeen([]);
+      return;
+    }
+    let live = true;
+    // What the stream brought before this answer did is kept where it is further on.
+    fetchGroupChatThreadSeen(groupId)
+      .then((held) => { if (live) setThreadSeen((early) => early.reduce(withThreadSeen, held)); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [groupId, threadReceipts]);
   const [notes, setNotes] = useState<{ id: number; text: string }[]>([]);
   /**
    * Agents named by an agent and not woken, the allowance spent. Kept, not a note that fades: a mention drawn as
@@ -1049,6 +1074,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setQueued([]);
     setReads([]);
     setThreadReads(null);
+    setThreadSeen([]);
     setFailures([]);
     setHeld([]);
     setError(null);
@@ -1184,6 +1210,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                 void fetchGroupChatThreadReads(groupId).then((held) => {
                   if (!stop.signal.aborted) setThreadReads(held);
                 });
+                void fetchGroupChatThreadSeen(groupId).then((held) => {
+                  if (!stop.signal.aborted) setThreadSeen((early) => early.reduce(withThreadSeen, held));
+                }).catch(() => undefined);
                 void loadGroup().catch(() => undefined);
               })
               .catch(() => {
@@ -1234,6 +1263,7 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
               onReading: setReading,
               onQueued: setQueued,
               onRead: (one) => setReads((held) => withRead(held, one)),
+              onThreadSeen: (one) => setThreadSeen((held) => withThreadSeen(held, one)),
               onThreadRead: (root, index) => setThreadReads((held) => withThreadRead(held, root, index)),
               onReaction: (change) => {
                 if (pendingCatchupRef.current) reactionsDuringCatchup.push(change);
@@ -2236,6 +2266,10 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
   const channelMessages = messages.filter((one) => one.parentIndex === null);
   const undrawn = channelMessages.filter((one) => one.index < drawnFrom).length;
   const seen = seenAt(reads, channelMessages, me);
+  // Under the replies of the open thread and not under the message it is about, which has the channel's.
+  const seenInThread = threadReceipts && thread !== null
+    ? seenAt(threadSeen.filter((one) => one.parentIndex === thread), messages.filter((one) => one.parentIndex === thread), me)
+    : null;
   /*
    * What the viewer steps through: the pictures of what is being written when one of those is open, and
    * otherwise the pictures of the whole channel - arrowing out of one row into the other would be a surprise.
@@ -3438,6 +3472,9 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
                     )}
                   </>
                 )}
+                {seenInThread?.has(one.index) === true && (
+                  <div className={styles.threadSeen}><SeenBy reads={seenInThread.get(one.index) ?? []} mine={false} me={me} /></div>
+                )}
               </div>
             );
           })}
@@ -3631,6 +3668,17 @@ function MembersPanel({ group, me, onChanged, onRename, onLeave, onDelete }: Mem
             onChange={(event) => void act(() => setGroupChatRepliesWakeAgents(group.id, event.target.checked))}
           />
           <span>{t("Replying to an agent's message asks it to answer")}</span>
+        </label>
+      )}
+      {!group.direct && (
+        <label className={styles.settingRow} title={t('With this on, everybody in the channel sees who has read the replies in its threads, those read before included')}>
+          <input
+            type="checkbox"
+            checked={group.threadReceipts === true}
+            data-testid="group-chat-thread-receipts"
+            onChange={(event) => void act(() => setGroupChatThreadReceipts(group.id, event.target.checked))}
+          />
+          <span>{t('Show who has seen the replies in threads')}</span>
         </label>
       )}
       {/* One field for both: what is typed narrows the workspace's people and agents who are not in it yet, and a click adds one. */}

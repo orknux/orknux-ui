@@ -4627,6 +4627,12 @@ export const TESTS = [
     /* Makes its own channel and second person; the channel is deleted. No model. */
   },
   {
+    name: 'group-chat-thread-seen-check',
+    what: "who has seen the replies in a channel's threads (issue #160): nothing until it is switched on among the channel's members, then an eye under the newest reply each has read, without a reload; it moves on as they read and never back, its list is whole and uncovered at 1440 and 390 px, a reload keeps it and a thread nobody opened has none",
+    needs: ['workspace'],
+    /* Makes its own channel and second person; the channel is deleted. No model. */
+  },
+  {
     name: 'group-chat-thread-quote-check',
     what: "quoting a message in a thread panel (issue #102): Quote on the root and on a live reply - a deleted message has none - shows the quoted message above the thread's box with the channel's own quote bar untouched, Escape puts the quote away first and the thread second, the cross puts it away without closing anything, the sent reply carries the card in the panel and keeps it over a reload, and clicking the card scrolls the quoted reply into view and flashes it",
     needs: ['workspace'],

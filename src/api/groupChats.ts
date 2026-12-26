@@ -48,6 +48,8 @@ export interface GroupChat {
   groupMentionsAskAgents?: boolean;
   /** Whether a reply to an agent's message asks it to answer, as an @mention does; on unless the channel says otherwise. */
   repliesWakeAgents?: boolean;
+  /** Whether its threads show who has seen their replies. */
+  threadReceipts?: boolean;
   /** What @all and @online reach in it now, the caller not counted; empty for a direct conversation, absent from a server before group mentions. */
   groupMentions?: GroupChatGroupMention[];
   /** Whether the tracker posts a line here for a claim, a filing and a status change; absent from a server before it. */
@@ -162,7 +164,7 @@ export interface GroupChatCandidates {
 }
 
 const GROUP_FIELDS =
-  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete mayModerate direct trackerLinked members { id kind username agentId name replies mention providerType icon } groupMentionsAskAgents repliesWakeAgents groupMentions { mention people agents }';
+  'id workspaceId title createdBy createdAt lastMessageAt unreadCount mayDelete mayModerate direct trackerLinked members { id kind username agentId name replies mention providerType icon } groupMentionsAskAgents repliesWakeAgents threadReceipts groupMentions { mention people agents }';
 const REACTION_FIELDS = 'emoji kind username agentId name at';
 const QUOTE_FIELDS = 'index username agentId authorName text at deleted';
 const ATTACHMENT_FIELDS = 'id filename contentType sizeBytes';
@@ -332,6 +334,19 @@ export async function fetchGroupChatThreadReads(id: string): Promise<GroupThread
   }
 }
 
+/** How far one member - a person or an agent - has read one thread of a channel. */
+export interface GroupThreadSeen extends GroupChatRead {
+  parentIndex: number;
+}
+
+/** Who has read a channel's threads, and how far; none where the channel does not show it. */
+export async function fetchGroupChatThreadSeen(id: string): Promise<GroupThreadSeen[]> {
+  return (await graphql<{ groupChatThreadSeen: GroupThreadSeen[] }>(
+    `query GroupChatThreadSeen($id: ID!) { groupChatThreadSeen(id: $id) { parentIndex memberId kind username agentId name index at } }`,
+    { id },
+  )).groupChatThreadSeen;
+}
+
 /** The thread of the message at [parentIndex] read, up to the message at [through]. */
 export async function markGroupChatThreadRead(id: string, parentIndex: number, through: number): Promise<void> {
   await graphql(
@@ -397,6 +412,15 @@ export async function setGroupChatRepliesWakeAgents(id: string, on: boolean): Pr
     { id, on },
   );
   return data.setGroupChatRepliesWakeAgents;
+}
+
+/** Sets whether the channel's threads show who has seen their replies. Any member may change it. */
+export async function setGroupChatThreadReceipts(id: string, on: boolean): Promise<GroupChat> {
+  const data = await graphql<{ setGroupChatThreadReceipts: GroupChat }>(
+    `mutation SetGroupChatThreadReceipts($id: ID!, $on: Boolean!) { setGroupChatThreadReceipts(id: $id, on: $on) { ${GROUP_FIELDS} } }`,
+    { id, on },
+  );
+  return data.setGroupChatThreadReceipts;
 }
 
 /** Links the channel to the tracker, or takes the link away; every member may. */
@@ -579,6 +603,8 @@ export interface GroupChatStreamHandlers {
   onRead?: (read: GroupChatRead) => void;
   /** The reader read a thread further, here or in another window of theirs. */
   onThreadRead?: (parentIndex: number, index: number) => void;
+  /** Somebody read a thread of a channel that shows it. */
+  onThreadSeen?: (seen: GroupThreadSeen) => void;
   /** Somebody put an emoji on a message, or took one back. */
   onReaction?: (change: GroupChatReactionChange) => void;
   /** It was deleted, or the reader was taken out of it. */
@@ -622,6 +648,9 @@ export async function followGroupChat(id: string, handlers: GroupChatStreamHandl
         break;
       case 'thread_read':
         if (typeof payload.parentIndex === 'number' && typeof payload.index === 'number') handlers.onThreadRead?.(payload.parentIndex, payload.index);
+        break;
+      case 'thread_seen':
+        handlers.onThreadSeen?.(payload as unknown as GroupThreadSeen);
         break;
       case 'message':
         handlers.onMessage(withReactions(payload as unknown as GroupChatMessage));

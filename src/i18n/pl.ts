@@ -229,6 +229,8 @@ export const PL: Record<string, string> = {
   "Stop {name}": "Zatrzymaj: {name}",
   "{name} is reading…": "{name} czyta…",
   "{name} is waiting to answer": "{name} czeka na swoją kolej",
+  "Show who has seen the replies in threads": "Pokazuj, kto przeczytał odpowiedzi w wątkach",
+  "With this on, everybody in the channel sees who has read the replies in its threads, those read before included": "Po włączeniu wszyscy na kanale widzą, kto przeczytał odpowiedzi w jego wątkach, także te przeczytane wcześniej",
   "Seen by": "Przeczytali",
   "Seen by {count}": "Przeczytali: {count}",
   "Add a reaction": "Dodaj reakcję",
