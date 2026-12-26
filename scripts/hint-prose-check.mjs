@@ -158,24 +158,12 @@ const NOT_A_FIELD_NOTE = [
  * this file, and `why` says which of the reader's questions it answers.
  */
 const IN_THE_OPEN = [
-  // ---- Where new issues go, and an agent's advisors ------------------------
+  // ---- Where new issues go ------------------------
   {
     file: 'src/pages/workspace/ProjectForm.tsx',
     says: 'This project has no open sprint.',
     because: 'status',
     why: 'why there is no sprint to choose in the place the list of them is drawn',
-  },
-  {
-    file: 'src/components/AdvisorsField.tsx',
-    says: 'The conversation goes to its model with the question.',
-    because: 'status',
-    why: 'what the switch beside it, as it now stands, sends and where',
-  },
-  {
-    file: 'src/components/AdvisorsField.tsx',
-    says: 'No other agents in this workspace yet.',
-    because: 'status',
-    why: 'the list just opened, with nothing in it',
   },
   // ---- What a workspace copy could not bring --------------------------------
   //
