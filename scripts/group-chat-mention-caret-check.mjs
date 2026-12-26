@@ -26,7 +26,8 @@ import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs
 const stamp = Date.now();
 const TITLE = `zzMentionCaret ${stamp}`;
 const MATE = `zzmentioncaretmate${stamp}`;
-const MATE_NAME = `Mention Caret Mate ${stamp}`;
+// Short: the person stays on the users page, where language-check measures that no name is cut off.
+const MATE_NAME = `Caret Mate ${String(stamp).slice(-4)}`;
 const MATE_PASSWORD = `zz-${crypto.randomUUID()}`;
 
 const { browser, page, graphql } = await open({ viewport: { width: 1440, height: 900 } });
