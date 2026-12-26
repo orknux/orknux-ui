@@ -311,6 +311,7 @@ const PL: Record<string, string> = {
   ChatMessageEmpty: 'Nie ma czego wysłać',
   ChatAnswering: 'Ten czat już odpowiada; spróbuj, gdy skończy.',
   ChatCannotBeToldMidTurn: 'Model tego czatu odpowiada jednym wywołaniem i nie przeczyta niczego w trakcie; wyślij, gdy odpowiedź będzie gotowa.',
+  ChatCodexNotConnected: 'Twój Codex nie jest połączony, więc to nie zostało wysłane.',
   ChatClaudeCodeNotConnected: 'Twój Claude Code nie jest połączony, więc to nie zostało wysłane.',
   ChatModelNotChosen: 'Ten czat nie ma modelu, który mógłby odpowiedzieć; wybierz najpierw jeden',
   ChatPictureModelNotChosen:

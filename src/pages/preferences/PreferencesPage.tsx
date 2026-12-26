@@ -10,6 +10,8 @@ import { AccessTokens } from '../../components/AccessTokens';
 import { ChangePassword, usePasswordDraft } from './ChangePassword';
 import { SlackLinks } from './SlackLinks';
 import { ConnectedClients } from '../../components/ClientPairing';
+import { MyGptSettings } from '../../components/MyGptSettings';
+import { myGpt } from '../../session/myGpt';
 import { AppShell } from '../../components/AppShell';
 import { DiscardButton, SaveBar } from '../../components/SaveBar';
 import { FieldHint } from '../../components/FieldHint';
@@ -887,12 +889,20 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
               <span className={styles.labelWithHint}>
                 <span className={styles.settingLabel}>{t('Your clients')}</span>
                 <FieldHint label={t('Connected clients')}>
-                  {t('The Chrome extension, Orknux for Windows and the Claude Code plugin connect with a one-time code instead of a token. What a code is traded for reaches only what those clients use, and works for every account, a directory one too.')}
+                  {t('The Chrome extension, Orknux for Windows, the Claude Code plugin and My GPT connect with a one-time code instead of a token. What a code is traded for reaches only what those clients use, and works for every account, a directory one too.')}
                 </FieldHint>
               </span>
               <ConnectedClients buttonClassName={styles.save} />
             </div>
           </section>
+
+          {/* The person's own Codex on this computer, which only the desktop app can start: not drawn in a browser. */}
+          {myGpt() !== null && (
+            <section className={styles.card} data-testid="preferences-my-gpt">
+              <h2 className={styles.sectionTitle} id="my-gpt">{t('My GPT')}</h2>
+              <MyGptSettings />
+            </section>
+          )}
 
           {/*
             Slack accounts linked to this one, so an agent answering a Slack

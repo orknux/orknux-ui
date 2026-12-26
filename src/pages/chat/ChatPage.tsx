@@ -11,7 +11,9 @@ import {
   chooseChatAgent,
   chooseChatModel,
   chooseChatClaudeCode,
+  chooseChatCodex,
   fetchClaudeCodeChat,
+  fetchCodexChat,
   deleteChat,
   fetchChatMessages,
   fetchChatCompletion,
@@ -78,7 +80,9 @@ import { ProviderLogo } from '../../components/ProviderLogo';
 import { AttachmentSound } from '../../components/AttachmentSound';
 import { AttachmentViewer } from '../../components/AttachmentViewer';
 import { CallLine } from '../../components/CallLine';
+import { OWN_ASSISTANTS, ownAssistant, ownAssistantName } from '../../session/ownAssistants';
 import { ClaudeCodeGuide, ClaudeCodeSteps } from '../../components/ClaudeCodeGuide';
+import { CodexGuide, CodexSteps } from '../../components/CodexGuide';
 import { ASK_EVERY_MS } from '../../components/NotificationBell';
 import { InteractionCard, PLAN_KIND, placeRequests } from '../../components/InteractionCard';
 import { keepComposerFocus } from '../../components/keepComposerFocus';
@@ -105,7 +109,6 @@ import type { SessionUser } from '../../api/session';
 import { fetchWorkspaces } from '../../api/workspaces';
 import audioLinesIcon from '../../assets/audio-lines.svg';
 import chevronDown12Icon from '../../assets/chevron-down-12.svg';
-import claudeCodeMark from '../../assets/claude-code-mark.svg';
 import copyIcon from '../../assets/copy.svg';
 import cpuIcon from '../../assets/cpu.svg';
 import penIcon from '../../assets/pen.svg';
@@ -249,14 +252,14 @@ function progressLevelName(level: ProgressCommand['level']): string {
   }
 }
 
-/** What the picker offers: an agent, the person's own Claude Code, a model to talk to directly, or a person. */
+/** What the picker offers: an agent, the person's own Claude Code or Codex, a model to talk to directly, or a person. */
 interface PickerEntry {
   id: string;
   label: string;
   /** A person's username, which a search finds them by as well as by their name. */
   hint?: string;
   enabled: boolean;
-  kind: 'agent' | 'claude' | 'model' | 'person';
+  kind: 'agent' | 'own' | 'model' | 'person';
   /** An agent's or a model's face, drawn before its name. */
   face?: AgentFace;
   /** Pinned by this person: listed first, under its own heading, whatever it is. */
@@ -264,7 +267,7 @@ interface PickerEntry {
 }
 
 /**
- * Which heading a picker entry falls under; Claude Code sits with the agents, as something that answers.
+ * Which heading a picker entry falls under; the person's own Claude Code and Codex sit with the agents, as something that answers.
  * Whatever the person pinned sits above them all, agent or model alike: that is what pinning is for.
  */
 function pickerGroup(entry: PickerEntry): 'pinned' | 'agents' | 'models' | 'people' {
@@ -284,8 +287,15 @@ const PICKER_HEADINGS_FROM = 8;
 /** How wide the picker is drawn where there is room; `.picker` in the stylesheet. */
 const PICKER_WIDTH = 560;
 
-/** The picker's entry for "My Claude Code"; never an agent's id, which are numbers. */
-const CLAUDE_CODE_ENTRY = 'claude-code';
+/** Whether one of the person's own assistants is offered, connected now, and takes files. */
+interface OwnStatus {
+  available: boolean;
+  connected: boolean;
+  files?: boolean;
+}
+
+/** The person's own assistant behind a picker entry. */
+const ownByEntry = (entry: string) => OWN_ASSISTANTS.find((one) => one.entry === entry);
 
 /** An error that says only that the server could not be reached, which passes by itself. */
 const UNREACHABLE = /status 50[234]\b|Failed to fetch|NetworkError|Load failed|network error/i;
@@ -303,8 +313,6 @@ function unreachable(error: string): boolean {
 const UNREACHABLE_LOOK_MS = 4000;
 
 
-/** The first sentence of the server's answer when the person's Claude Code is not connected (ClaudeCodeChats.NOT_CONNECTED). */
-const CLAUDE_CODE_NOT_CONNECTED = "Your Claude Code isn't connected";
 
 /** Whether the Notifications tab was last showing only the unread; a private window forgets it. */
 const UNREAD_ONLY_KEY = 'orknux.chat.notifications.unreadOnly';
@@ -529,7 +537,9 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    * Orknux channel plugin. Offered only in the local editions; null until the
    * server has said, and treated as not offered while it has not.
    */
-  const [claudeCode, setClaudeCode] = useState<{ available: boolean; connected: boolean; files?: boolean } | null>(null);
+  const [claudeCode, setClaudeCode] = useState<OwnStatus | null>(null);
+  /** The same of "My GPT", the person's own Codex. */
+  const [codex, setCodex] = useState<OwnStatus | null>(null);
   /*
    * Asked again every half minute, as the corner does elsewhere: the chat page
    * has no corner (it is the composer's), so the header says whether the
@@ -537,7 +547,10 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    */
   useEffect(() => {
     let live = true;
-    const read = () => fetchClaudeCodeChat().then((now) => live && setClaudeCode(now), () => live && setClaudeCode(null));
+    const read = () => {
+      fetchClaudeCodeChat().then((now) => live && setClaudeCode(now), () => live && setClaudeCode(null));
+      fetchCodexChat().then((now) => live && setCodex(now), () => live && setCodex(null));
+    };
     read();
     const timer = window.setInterval(read, 30_000);
     return () => {
@@ -545,10 +558,11 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       window.clearInterval(timer);
     };
   }, []);
-  const [claudeGuide, setClaudeGuide] = useState(false);
+  const [ownGuide, setOwnGuide] = useState(false);
   const claudeCodeOffered = claudeCode?.available === true;
-  /** Whether their Claude Code is there to answer now: only then can a workspace with no agent chat at all. */
-  const claudeCodeConnected = claudeCodeOffered && claudeCode?.connected === true;
+  const codexOffered = codex?.available === true;
+  /** Whether one of the person's own is there to answer now: only then can a workspace with no agent chat at all. */
+  const ownConnected = (claudeCodeOffered && claudeCode?.connected === true) || (codexOffered && codex?.connected === true);
   /** Which agent the arrow keys are on, by id; null until one is pressed. */
   const [pickerFocus, setPickerFocus] = useState<string | null>(null);
 
@@ -675,7 +689,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   /** Whether a turn was running when the effect that puts a turn away last ran: a chat merely opened is not a turn ending. */
   const turnWasOn = useRef(false);
   /** My Claude Code has not picked up what was sent yet: busy elsewhere, or not listening. Cleared once it has. */
-  const [claudeUnread, setClaudeUnread] = useState(false);
+  const [ownUnread, setOwnUnread] = useState(false);
   /** A message written as the turn ended, too late for it: sent as a turn of its own once the page is free. */
   const sendAfterTurn = useRef<{ text: string; files: typeof attached } | null>(null);
   /**
@@ -721,8 +735,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     // Nothing is waiting for a step once there is no turn to take it.
     queued.current = [];
     sendJoined.current = false;
-    setClaudeUnread(false);
-    const claudeCodeChat = current?.answeredBy === 'CLAUDE_CODE';
+    setOwnUnread(false);
+    const ownChat = ownAssistant(current?.answeredBy) !== null;
     let settled: Promise<unknown> = stopping.current;
     if (wroteDuringTurn.current && currentId !== null) {
       wroteDuringTurn.current = false;
@@ -734,10 +748,10 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
            * My Claude Code's history holds what was said and nothing it did, so only the person's lines leave the
            * working - they are in the thread now - and the tools it ran stay under the answer, as an agent's do.
            */
-          setWorking((was) => (claudeCodeChat ? { ...was, calls: was.calls.filter((call) => call.person === undefined) } : NOTHING_YET));
+          setWorking((was) => (ownChat ? { ...was, calls: was.calls.filter((call) => call.person === undefined) } : NOTHING_YET));
         })
         .catch(() => undefined);
-    } else if (turnEnded && claudeCodeChat && currentId !== null) {
+    } else if (turnEnded && ownChat && currentId !== null) {
       /*
        * My Claude Code can answer twice: the first reply ends the turn, and one that lands while the turn is still
        * being put away is written into the thread but not followed here - the server will not draw a second turn
@@ -1880,9 +1894,12 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   /** Each agent's own icon, for the chat list's faces; most have none. */
   const agentIcons = useMemo(() => new Map(agents.filter((one) => one.icon).map((one) => [one.id, one.icon as string])), [agents]);
   const answererAgent = current?.agentId == null ? undefined : agents.find((one) => one.id === current.agentId);
+  /** The person's own assistant, where it is one that answers this chat, and whether it is there now. */
+  const own = ownAssistant(current?.answeredBy);
+  const ownStatus = own === null ? null : own.key === 'CODEX' ? codex : claudeCode;
   const answererFace: AgentFace =
-    current?.answeredBy === 'CLAUDE_CODE'
-      ? { claudeCode: true }
+    own !== null
+      ? { own: own.key }
       : { icon: answererAgent?.icon ?? null, providerType: current?.providerType ?? answererAgent?.providerType ?? null };
   /*
    * A review is offered only once there is something to review: the server
@@ -2083,7 +2100,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     return (
       (answer === undefined ? null : messages[answer].actor) ??
       messages[head].actor ??
-      (current?.answeredBy === 'CLAUDE_CODE' ? t('My Claude Code') : null) ??
+      (own !== null ? ownAssistantName(own) : null) ??
       current?.agentName ??
       current?.modelName ??
       'assistant'
@@ -2156,8 +2173,8 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
    * answer, or a second card after a first, carries no second header.
    */
   const askerOf = (request: InteractionRequest) =>
-    current?.answeredBy === 'CLAUDE_CODE'
-      ? t('My Claude Code')
+    own !== null
+      ? ownAssistantName(own)
       : (request.askedBy ?? current?.agentName ?? current?.modelName ?? 'assistant');
   const cardHeaded = new Set<string>();
   {
@@ -2550,8 +2567,9 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
         providerType: agent.providerType ?? goalModels.find((model) => model.id === agent.modelId)?.providerType ?? null,
       },
     }));
-    // First, where it is offered: the person's own Claude Code is not one of the workspace's agents.
-    if (claudeCodeOffered) entries.unshift({ id: CLAUDE_CODE_ENTRY, label: t('My Claude Code'), enabled: true, kind: 'claude' });
+    // First, where they are offered: the person's own Claude Code and Codex are not the workspace's agents.
+    const offered = OWN_ASSISTANTS.filter((one) => (one.key === 'CODEX' ? codexOffered : claudeCodeOffered));
+    entries.unshift(...offered.map((one): PickerEntry => ({ id: one.entry, label: ownAssistantName(one), enabled: true, kind: 'own' })));
     /*
      * Then the workspace's chat models, to talk to directly: the chat answers
      * on the model alone, with no agent, no tools and no instructions.
@@ -2593,12 +2611,13 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       .map((entry) => ({ ...entry, pinned: true }))
       .sort((a, b) => pins.indexOf(a.id) - pins.indexOf(b.id));
     return [...pinnedFirst, ...found.filter((entry) => entry.kind === 'person' || !pins.includes(entry.id))];
-  }, [agents, chatModels, goalModels, pickerSearch, claudeCodeOffered, people, pins]);
+  }, [agents, chatModels, goalModels, pickerSearch, claudeCodeOffered, codexOffered, people, pins]);
 
   /** The picker's entry for whoever answers this chat: a chat on a model is marked on its model. */
   const currentPickerEntry = useMemo(() => {
     if (current === null) return null;
-    if (current.answeredBy === 'CLAUDE_CODE') return CLAUDE_CODE_ENTRY;
+    const answering = ownAssistant(current.answeredBy);
+    if (answering !== null) return answering.entry;
     return current.agentId === null && current.modelId !== null ? `${MODEL_ENTRY}${current.modelId}` : current.agentId;
   }, [current]);
 
@@ -2634,12 +2653,12 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
        * workspace nobody has chatted in would find nobody to open it on.
        */
       const fromModel =
-        current !== null && current.agentId === null && current.answeredBy !== 'CLAUDE_CODE' && current.modelId !== null
+        current !== null && current.agentId === null && ownAssistant(current.answeredBy) === null && current.modelId !== null
           ? chatModels.find((one) => one.id === current.modelId)?.id
           : undefined;
       const onModel =
         fromModel ??
-        (!claudeCodeConnected && !agents.some((one) => one.enabled && one.modelId !== null) && chatModels.length > 0
+        (!ownConnected && !agents.some((one) => one.enabled && one.modelId !== null) && chatModels.length > 0
           ? chatModels[0].id
           : undefined);
       const created = await startChat(workspaceId, t('New chat'), undefined, undefined, onModel);
@@ -2711,7 +2730,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
   const noAgents =
     counted &&
     agentCatalogue.failure === null &&
-    !claudeCodeConnected &&
+    !ownConnected &&
     !agents.some((one) => one.enabled && one.modelId !== null) &&
     // A chat model is something to chat to as well: "+ New" opens on its plain agent.
     chatModels.length === 0;
@@ -2747,7 +2766,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     // A group chat open is a conversation already, and a chat made under it would take the page from it.
     if (groupId !== null) return;
     if (agentCatalogue.loading || agentCatalogue.failure !== null || noAgents) return;
-    if (!claudeCodeConnected && !agents.some((one) => one.enabled && one.modelId !== null)) return;
+    if (!ownConnected && !agents.some((one) => one.enabled && one.modelId !== null)) return;
     if (autoStarted.current.has(workspaceId)) return;
     autoStarted.current.add(workspaceId);
     void handleNew();
@@ -3255,7 +3274,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
       },
       onWriting: (writing) => setWorking((held) => ({ ...held, writing })),
       /* My Claude Code has not taken the message yet, and then has: said under the turn until it is. */
-      onClaudeCodeUnread: (unread) => setClaudeUnread(unread),
+      onClaudeCodeUnread: (unread) => setOwnUnread(unread),
       /* My Claude Code asked something: its card, drawn as an agent's question is, without waiting for a reload. */
       onRequested: () => latestLoadRequests.current(),
       onWaiting: (waiting) =>
@@ -3504,7 +3523,7 @@ export function ChatPage({ session, onSignOut }: ChatPageProps) {
     const savedParts = chosen === undefined ? codeBoxes.parts : [];
     const userMessagesBeforeSend = messages.filter((one) => one.role === 'user').length;
     // Going now, whichever way below - except where nothing can take it while a turn runs, and it stays as written.
-    if (chosen === undefined && (!sending || voice || current?.agentId != null || current?.modelId != null || current?.answeredBy === 'CLAUDE_CODE')) codeBoxes.clear();
+    if (chosen === undefined && (!sending || voice || current?.agentId != null || current?.modelId != null || own !== null)) codeBoxes.clear();
     const going = attached;
     /*
      * What was attached goes with the message rather than into it.
@@ -3548,12 +3567,12 @@ ${named}`;
      * stopped. Drawn at once among what the turn is doing, where it was said - in
      * a chat on a model too, which answers through the same rounds as an agent.
      * A chat with neither has no round to read it in, so there it waits as
-     * before. My Claude Code is the exception: it queues what
+     * before. The person's own assistant is the exception: it queues what
      * it is sent while busy and reads it in order, so a message goes to it at
      * once, and no second turn is opened.
      */
-    const toClaudeCode = current?.answeredBy === 'CLAUDE_CODE';
-    if (sending && (current?.agentId != null || current?.modelId != null || toClaudeCode)) {
+    const toOwn = own !== null;
+    if (sending && (current?.agentId != null || current?.modelId != null || toOwn)) {
       const text = said;
       // Pictures and files go with it: the agent is told where they are kept, and a picture how to look at it.
       const files = going;
@@ -3577,7 +3596,7 @@ ${named}`;
        * Refused - Claude Code not connected, or files a plugin that size cannot take: it was not sent and the
        * server wrote nothing, so it is not drawn as said, and what was typed comes back to be sent again.
        */
-      if (taken === null && toClaudeCode) {
+      if (taken === null && toOwn) {
         setWorking((held) => {
           const at = held.calls.map((call) => call.person === shown && call.personRead !== true).lastIndexOf(true);
           return at < 0 ? held : { ...held, calls: held.calls.filter((_, index) => index !== at) };
@@ -3587,7 +3606,7 @@ ${named}`;
         return;
       }
       // Waiting for the agent's next step, where Send now can still take it back; Claude Code's has no step to wait for.
-      if (taken === true && !toClaudeCode) queued.current = [...queued.current, { shown, typed, files }];
+      if (taken === true && !toOwn) queued.current = [...queued.current, { shown, typed, files }];
       // The turn ended before it arrived: it goes as a turn of its own, once this one is put away.
       if (taken === false) sendAfterTurn.current = { text: typed, files };
       return;
@@ -4461,7 +4480,8 @@ ${named}`;
     }
     await guard(async () => {
       if (id.startsWith(MODEL_ENTRY)) await chooseChatModel(currentId, id.slice(MODEL_ENTRY.length));
-      else if (id === CLAUDE_CODE_ENTRY) await chooseChatClaudeCode(currentId);
+      else if (id === 'claude-code') await chooseChatClaudeCode(currentId);
+      else if (id === 'codex') await chooseChatCodex(currentId);
       else await chooseChatAgent(currentId, id);
       await loadSessions(currentId);
     });
@@ -4566,7 +4586,7 @@ ${named}`;
     // A file alone is something to send too: dropped mid-turn, the button went on saying Waiting… until a word was typed.
     voice ||
     !sending ||
-    ((current?.agentId != null || current?.modelId != null || current?.answeredBy === 'CLAUDE_CODE') && (draft.trim() !== '' || codeBoxes.filled || attached.length > 0))
+    ((current?.agentId != null || current?.modelId != null || own !== null) && (draft.trim() !== '' || codeBoxes.filled || attached.length > 0))
       ? 'Send'
       : answering
         ? t('Answering…')
@@ -5134,7 +5154,7 @@ ${named}`;
   const waitingNow = sending && messages[messages.length - 1]?.content === '' && !anyWorking(working);
   const waitingLine = (
     <p className={styles.waiting} data-waiting="">
-      {tf('Waiting for {name}…', { name: current?.answeredBy === 'CLAUDE_CODE' ? t('My Claude Code') : (current?.agentName ?? current?.modelName ?? t('the model')) })}
+      {tf('Waiting for {name}…', { name: own !== null ? ownAssistantName(own) : (current?.agentName ?? current?.modelName ?? t('the model')) })}
     </p>
   );
   /*
@@ -5144,14 +5164,14 @@ ${named}`;
    * this is the one line that says what is happening at this moment.
    */
   const runningTool = [...working.calls].reverse().find((call) => call.tool !== '' && call.result === null);
-  const claudeLine =
-    !sending || current?.answeredBy !== 'CLAUDE_CODE' ? null : claudeUnread ? (
-      <p className={styles.waiting} data-claude-unread="">
-        {t("Claude Code hasn't picked this up yet. It may be busy with something else, or not listening.")}
+  const ownLine =
+    !sending || own === null ? null : ownUnread ? (
+      <p className={styles.waiting} data-own-unread="">
+        {tf("{name} hasn't picked this up yet. It may be busy with something else, or not listening.", { name: own.program })}
       </p>
     ) : runningTool !== undefined ? (
-      <p className={styles.waiting} data-claude-activity="">
-        {tf('Claude Code is running {tool}…', { tool: runningTool.tool.replace(/^mcp__.*__/, '') })}
+      <p className={styles.waiting} data-own-activity="">
+        {tf('{name} is running {tool}…', { name: own.program, tool: runningTool.tool.replace(/^mcp__.*__/, '') })}
       </p>
     ) : null;
   return (
@@ -5293,41 +5313,46 @@ ${named}`;
                 aria-expanded={pickerOpen}
                 data-testid="chat-picker"
               >
-                {/* Our mark for Claude Code: this chat is answered by the person's Claude Code, not by one of the workspace's agents. */}
-                {current.answeredBy === 'CLAUDE_CODE' && (
-                  <img src={claudeCodeMark} alt="" width={16} height={16} className={styles.claudeMark} data-testid="chat-claude-mark" />
+                {/* Our mark for it: this chat is answered by the person's own Claude Code or Codex, not by one of the workspace's agents. */}
+                {own !== null && (
+                  <img src={own.mark} alt="" width={16} height={16} className={styles.claudeMark} data-testid="chat-own-mark" data-own={own.key} />
                 )}
                 {/* A chat on a model, with no agent: the mark of the provider it is on, beside its name. */}
-                {current.answeredBy !== 'CLAUDE_CODE' && current.agentId === null && current.providerType && (
+                {own === null && current.agentId === null && current.providerType && (
                   <span className={styles.claudeMark} data-testid="chat-model-mark">
                     <ProviderLogo type={current.providerType} size={16} />
                   </span>
                 )}
-                <span className={current.modelName === null && current.answeredBy !== 'CLAUDE_CODE' ? styles.modelUnset : styles.modelName}>
-                  {current.answeredBy === 'CLAUDE_CODE' ? t('My Claude Code') : (current.agentName ?? current.modelName ?? t('Choose a model'))}
+                <span className={current.modelName === null && own === null ? styles.modelUnset : styles.modelName}>
+                  {own !== null ? ownAssistantName(own) : (current.agentName ?? current.modelName ?? t('Choose a model'))}
                 </span>
                 <img src={chevronDown12Icon} alt="" width={12} height={12} />
               </button>
 
-              {current.answeredBy === 'CLAUDE_CODE' && claudeCode !== null && (
+              {own !== null && ownStatus !== null && (
                 <button
                   type="button"
                   className={styles.claudeStatus}
-                  onClick={() => setClaudeGuide(true)}
-                  title={claudeCode.connected ? t('Your Claude Code session is connected.') : t('How to connect your Claude Code to Orknux, step by step.')}
-                  data-testid="chat-claude-status"
-                  data-connected={claudeCode.connected ? 'true' : 'false'}
+                  onClick={() => setOwnGuide(true)}
+                  title={
+                    own.key === 'CODEX'
+                      ? ownStatus.connected ? t('Your Codex is connected.') : t('How to connect My GPT to Orknux.')
+                      : ownStatus.connected ? t('Your Claude Code session is connected.') : t('How to connect your Claude Code to Orknux, step by step.')
+                  }
+                  data-testid="chat-own-status"
+                  data-connected={ownStatus.connected ? 'true' : 'false'}
                 >
-                  <span className={claudeCode.connected ? styles.claudeDotOn : styles.claudeDotOff} aria-hidden="true" />
-                  {claudeCode.connected ? t('connected') : t('not connected')}
+                  <span className={ownStatus.connected ? styles.claudeDotOn : styles.claudeDotOff} aria-hidden="true" />
+                  {ownStatus.connected ? t('connected') : t('not connected')}
                 </button>
               )}
               <ClaudeCodeGuide
-                open={claudeGuide}
-                onClose={() => setClaudeGuide(false)}
+                open={ownGuide && own?.key === 'CLAUDE_CODE'}
+                onClose={() => setOwnGuide(false)}
                 connected={claudeCode?.connected === true}
                 admin={session.admin}
               />
+              <CodexGuide open={ownGuide && own?.key === 'CODEX'} onClose={() => setOwnGuide(false)} connected={codex?.connected === true} />
 
               {/*
                 One list, and it is agents.
@@ -5438,7 +5463,7 @@ ${named}`;
                         title={entry.enabled ? undefined : t('Not active')}
                         onClick={() => void handleChoose(entry.id)}
                       >
-                        {entry.id === CLAUDE_CODE_ENTRY && <img src={claudeCodeMark} alt="" width={14} height={14} className={styles.claudeMark} />}
+                        {entry.kind === 'own' && <img src={ownByEntry(entry.id)?.mark} alt="" width={14} height={14} className={styles.claudeMark} />}
                         {entry.face !== undefined && <AgentAvatar size={22} {...entry.face} />}
                         {entry.label}
                         {entry.kind === 'person' && entry.hint !== undefined && entry.hint !== entry.label && (
@@ -5450,10 +5475,10 @@ ${named}`;
                         {!entry.enabled && <span className={styles.pickerNote}>{t('inactive')}</span>}
                         {/* Which it is, at a glance: an agent answers this chat, a person opens a conversation with them. */}
                         <span className={styles.pickerKind} data-testid="chat-picker-kind">
-                          {entry.kind === 'claude' ? (
-                            <span className={styles.pickerClaudeTag} data-kind-tag="CLAUDE_CODE">
-                              <img src={claudeCodeMark} alt="" width={12} height={12} />
-                              Claude Code
+                          {entry.kind === 'own' ? (
+                            <span className={styles.pickerClaudeTag} data-kind-tag={ownByEntry(entry.id)?.key}>
+                              <img src={ownByEntry(entry.id)?.mark} alt="" width={12} height={12} />
+                              {ownByEntry(entry.id)?.program}
                             </span>
                           ) : entry.kind === 'model' ? (
                             <span className={styles.pickerClaudeTag} data-kind-tag="MODEL" title={t('The model on its own: no tools, no skills, no instructions.')}>
@@ -5501,7 +5526,7 @@ ${named}`;
                 a link that went somewhere other than the name it sits next to
                 would be a worse answer than none.
               */}
-              {workspaceId !== null && current.answeredBy !== 'CLAUDE_CODE' && (current.agentId !== null || current.modelId !== null) && (
+              {workspaceId !== null && own === null && (current.agentId !== null || current.modelId !== null) && (
                 <Link
                   className={styles.definitionJump}
                   to={
@@ -5849,9 +5874,9 @@ ${named}`;
                       {!sending &&
                         (index === messages.length - 1 ||
                           (index === messages.length - 2 &&
-                            current?.answeredBy === 'CLAUDE_CODE' &&
+                            own !== null &&
                             messages[messages.length - 1]?.role === 'assistant' &&
-                            messages[messages.length - 1].content.startsWith(CLAUDE_CODE_NOT_CONNECTED))) && (
+                            messages[messages.length - 1].content.startsWith(own.notConnected))) && (
                         <button
                           type="button"
                           className={styles.rowAction}
@@ -5895,7 +5920,7 @@ ${named}`;
                     )}
                     {/* The answer not begun yet: said here, under its name, rather than as a second message with the same icon. */}
                     {waitingNow && index === messages.length - 1 && waitingLine}
-                    {index === messages.length - 1 && claudeLine}
+                    {index === messages.length - 1 && ownLine}
                     {/* Only the answer just given has a time behind it. */}
                     {/* The time of the turn that wrote this answer, on that answer: a new turn's answer shows none until its own. */}
                     {message.spend !== undefined && index === messages.length - 1 && (
@@ -6047,15 +6072,15 @@ ${named}`;
                                 {/* Queued until the agent's next step takes it in: a model reading a long prompt can take minutes to get there. */}
                                 <span className={styles.personInTurnNote} data-person-read={call.personRead === true ? 'true' : 'false'}>
                                   {/* My Claude Code queues it itself and reads it in order; "taken" is the plugin having it. */}
-                                  {current?.answeredBy === 'CLAUDE_CODE'
+                                  {own !== null
                                     ? call.personRead === true
-                                      ? t('Delivered to Claude Code')
-                                      : t('Sent to Claude Code - it reads it when it is free')
+                                      ? tf('Delivered to {name}', { name: own.program })
+                                      : tf('Sent to {name} - it reads it when it is free', { name: own.program })
                                     : call.personRead === true
                                       ? t('Read by the agent')
                                       : t('Queued - the agent reads it at its next step')}
                                   {/* Or now, as a turn of its own: the agent's answer stops, keeping what it did. Claude Code has it already. */}
-                                  {call.personRead !== true && sending && current?.answeredBy !== 'CLAUDE_CODE' && (
+                                  {call.personRead !== true && sending && own === null && (
                                     <button
                                       type="button"
                                       className={styles.sendNow}
@@ -6158,12 +6183,12 @@ ${named}`;
                       session connects, and is drawn only under the last answer.
                     */}
                     {index === messages.length - 1 &&
-                      current?.answeredBy === 'CLAUDE_CODE' &&
-                      claudeCode?.connected === false &&
-                      message.content.startsWith(CLAUDE_CODE_NOT_CONNECTED) && (
-                        <div className={styles.claudeSetup} data-testid="chat-claude-setup">
-                          <p className={styles.claudeSetupLead}>{t('Connect your Claude Code')}</p>
-                          <ClaudeCodeSteps />
+                      own !== null &&
+                      ownStatus?.connected === false &&
+                      message.content.startsWith(own.notConnected) && (
+                        <div className={styles.claudeSetup} data-testid="chat-own-setup">
+                          <p className={styles.claudeSetupLead}>{own.key === 'CODEX' ? t('Connect My GPT') : t('Connect your Claude Code')}</p>
+                          {own.key === 'CODEX' ? <CodexSteps /> : <ClaudeCodeSteps />}
                         </div>
                       )}
                     {index === messages.length - 1 && replyChips !== null && (
@@ -6363,11 +6388,11 @@ ${named}`;
               wait has visibly stopped being a wait.
             */}
             {/* A row of its own only where the empty answer draws none; otherwise the wait is said inside that answer's row. */}
-            {(waitingNow || claudeLine !== null) && carried.has(messages.length - 1) && (
+            {(waitingNow || ownLine !== null) && carried.has(messages.length - 1) && (
               <div className={styles.assistantRow}>
                 <AgentAvatar className={styles.assistantAvatar} {...answererFace} />
                 {waitingNow && waitingLine}
-                {claudeLine}
+                {ownLine}
               </div>
             )}
             {/* A question still waiting for an answer is the last thing in the chat, so it cannot be scrolled past. */}
@@ -6993,7 +7018,7 @@ ${named}`;
               <button
                 type="submit"
                 className={styles.sendButton}
-                disabled={(draft.trim() === '' && !codeBoxes.filled && attached.length === 0) || (sending && !voice && current.agentId === null && current.modelId === null && current.answeredBy !== 'CLAUDE_CODE')}
+                disabled={(draft.trim() === '' && !codeBoxes.filled && attached.length === 0) || (sending && !voice && current.agentId === null && current.modelId === null && own === null)}
               >
                 {sendLabel}
               </button>
@@ -7136,7 +7161,8 @@ function SessionRow({
     const timer = window.setTimeout(() => setPopping(false), UNREAD_POP_MS);
     return () => window.clearTimeout(timer);
   }, [unread]);
-  const answererName = entry.answeredBy === 'CLAUDE_CODE' ? t('My Claude Code') : (entry.agentName ?? entry.modelName ?? t('Model'));
+  const own = ownAssistant(entry.answeredBy);
+  const answererName = own !== null ? ownAssistantName(own) : (entry.agentName ?? entry.modelName ?? t('Model'));
   /* What the row is doing, in one word for a check or a style, and in a sentence for whoever hovers it. */
   const status = answering ? 'answering' : naming ? 'naming' : unread > 0 ? 'unread' : 'idle';
   const statusTitle =
@@ -7165,8 +7191,8 @@ function SessionRow({
         <span className={answering ? `${styles.rowFaces} ${styles.rowFacesAnswering}` : styles.rowFaces} data-chat-answering={answering ? '' : undefined}>
           <Faces
             faces={[
-              entry.answeredBy === 'CLAUDE_CODE'
-                ? { agent: true, name: t('My Claude Code'), face: { claudeCode: true } }
+              own !== null
+                ? { agent: true, name: ownAssistantName(own), face: { own: own.key } }
                 : { agent: true, name: entry.agentName ?? entry.modelName ?? t('Model'), face: { icon: agentIcon, providerType: entry.providerType ?? null } },
             ]}
           />

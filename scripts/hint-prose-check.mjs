@@ -158,6 +158,37 @@ const NOT_A_FIELD_NOTE = [
  * this file, and `why` says which of the reader's questions it answers.
  */
 const IN_THE_OPEN = [
+  // ---- My GPT ------------------------------------
+  {
+    file: 'src/components/MyGptSettings.tsx',
+    says: 'Not used while Automatic review approves.',
+    because: 'status',
+    why: "the state the rules under it are in, drawn only while they do nothing",
+  },
+  {
+    file: 'src/components/CodexGuide.tsx',
+    says: 'This app can connect it: choose the folder',
+    because: 'label',
+    why: "a step of the connecting guide, as in Claude Code's: the instructions are what was opened",
+  },
+  {
+    file: 'src/components/CodexGuide.tsx',
+    says: 'A newer version of this app connects My GPT by itself.',
+    because: 'label',
+    why: "a step of the connecting guide, as in Claude Code's: the instructions are what was opened",
+  },
+  {
+    file: 'src/components/CodexGuide.tsx',
+    says: 'On the computer it should work on, with Node.js installed.',
+    because: 'label',
+    why: "a step of the connecting guide, as in Claude Code's: the instructions are what was opened",
+  },
+  {
+    file: 'src/components/CodexGuide.tsx',
+    says: 'Run this in the folder Codex should work in.',
+    because: 'label',
+    why: "a step of the connecting guide, as in Claude Code's: the instructions are what was opened",
+  },
   // ---- Where new issues go ------------------------
   {
     file: 'src/pages/workspace/ProjectForm.tsx',

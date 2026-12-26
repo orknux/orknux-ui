@@ -2,8 +2,8 @@
 
 An agent can do the steps on a website, or on your own desktop, that you
 would otherwise do by hand — while you watch, signed in as you, on the
-computer in front of you. Four clients lend it those: the Orknux extension
-for Chrome, Orknux for Windows, Orknux for Linux, and My Claude Code. Each is
+computer in front of you. Five clients connect your computer: the Orknux extension
+for Chrome, Orknux for Windows, Orknux for Linux, My Claude Code and My GPT. Each is
 installed on your computer, connects to your Orknux with a pairing code, and
 is yours alone: only your own conversations reach it — your chats, the tasks
 you started and the agents those asked — and nobody else on the server sees
@@ -140,3 +140,42 @@ plugin checks that its session hears it before it takes anything — so with
 several Claude Code windows open, messages go to the one that was.
 
 ![The Claude Code guide, from the pill in the corner](/screens/claude-code-guide.png)
+
+## My GPT
+
+My GPT is your own Codex answering from Orknux, on your computer, signed in with
+your own ChatGPT account. Pick it in a chat's agent picker. As with My Claude
+Code, Orknux never holds or uses that sign-in, it is a conversation and never a
+model an agent or a workflow runs on, and only you reach it. Each chat is one
+Codex thread, and goes on where it was after a restart; hand it a chat that
+already has messages and it reads those first.
+
+**Connecting it in the desktop app.** **Preferences › My GPT** has everything:
+**Connect** asks for the folder Codex works in, and **Sign in with ChatGPT**
+opens OpenAI's page if Codex is not signed in yet. The app goes on answering
+while it runs, and after its next start. Codex itself has to be installed.
+
+**Connecting it anywhere else.** Send My GPT a message and press **Make the
+command** under the answer. Run the command on the computer Codex is on, in the
+folder it should work in; it answers while the command runs.
+
+**What it may do.** Codex reads files, and asks in the chat before anything
+else: a card with the command as it would run, and **Allow**, **Allow in this
+chat**, **Always allow commands like this** and **Refuse**. Nothing runs while
+the card waits, and **Stop** ends the turn. *Without asking* on Preferences can
+also let it change files in its folder.
+
+**Rules.** *Always allow* shows the rule it would keep, a regular expression,
+for you to change first. A rule has to match the whole command, and in a command
+joined with `&&`, `|` or `;` each part needs one: allowing `git status` says
+nothing about `git status && rm notes.txt`. A command whose parts cannot be read
+for certain, such as one with `$(…)` or a redirection, is always asked about.
+Preferences lists the rules; **Always ask me** wins over **Allow**. They are
+kept on your computer.
+
+**Who approves.** *Ask me* is how it starts. *Automatic review* has a second
+OpenAI model decide instead, and the chat shows what it decided and why. Your
+rules are not used then: Codex does not ask Orknux at all.
+
+**Files** you attach are downloaded onto that computer for Codex to read, and
+removed a week later.

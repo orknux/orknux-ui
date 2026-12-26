@@ -1888,6 +1888,11 @@ export const TESTS = [
     needs: ['workspace'],
   },
   {
+    name: 'my-gpt-check',
+    what: "a chat handed to My GPT gives the command to connect it, and once a bridge is there takes the message, shows what Codex runs, asks an approval as a card with the command whole and an editable rule, and draws the reply; the desktop app's Preferences section connects, signs in and keeps rules",
+    needs: ['workspace'],
+  },
+  {
     name: 'claude-code-connect-check',
     what: "a message to My Claude Code with no session connected answers with the start command to copy, and the setup per operating system under it",
     needs: ['workspace'],
