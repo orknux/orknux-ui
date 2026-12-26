@@ -53,6 +53,7 @@ import {
   usePasteShortcut,
   DEFAULT_PUBLISH_SHORTCUT,
   DEFAULT_VOICE_MUTE_SHORTCUT,
+  DEFAULT_MICROPHONE_SHORTCUT,
   DEFAULT_SEND_NOW_SHORTCUT,
   DEFAULT_RECENT_SHORTCUT,
   DEFAULT_SAVE_SHORTCUT,
@@ -74,6 +75,7 @@ import {
   setDuplicateShortcut,
   setPublishShortcut,
   setVoiceMuteShortcut,
+  setMicrophoneShortcut,
   setSendNowShortcut,
   setPaletteShortcut,
   setRecentShortcut,
@@ -97,6 +99,7 @@ import {
   useDuplicateShortcut,
   usePublishShortcut,
   useVoiceMuteShortcut,
+  useMicrophoneShortcut,
   useSendNowShortcut,
   usePaletteShortcut,
   useRecentShortcut,
@@ -131,6 +134,7 @@ import {
   duplicateShortcut,
   publishShortcut,
   voiceMuteShortcut,
+  microphoneShortcut,
   sendNowShortcut,
   DEFAULT_NEXT_TAB_SHORTCUT,
   DEFAULT_PREVIOUS_TAB_SHORTCUT,
@@ -189,6 +193,7 @@ type ShortcutKey =
   | 'cut'
   | 'paste'
   | 'voiceMute'
+  | 'microphone'
   | 'sendNow'
   | 'zoomIn'
   | 'zoomOut'
@@ -277,6 +282,7 @@ const SHORTCUTS: { key: ShortcutKey; stored: () => string; store: (next: string)
   { key: 'cut', stored: cutShortcut, store: setCutShortcut },
   { key: 'paste', stored: pasteShortcut, store: setPasteShortcut },
   { key: 'voiceMute', stored: voiceMuteShortcut, store: setVoiceMuteShortcut },
+  { key: 'microphone', stored: microphoneShortcut, store: setMicrophoneShortcut },
   { key: 'sendNow', stored: sendNowShortcut, store: setSendNowShortcut },
   { key: 'zoomIn', stored: zoomInShortcut, store: setZoomInShortcut },
   { key: 'zoomOut', stored: zoomOutShortcut, store: setZoomOutShortcut },
@@ -393,6 +399,8 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
   const publish = shortcutDrafts.publish ?? storedPublish;
   const storedVoiceMute = useVoiceMuteShortcut();
   const voiceMute = shortcutDrafts.voiceMute ?? storedVoiceMute;
+  const storedMicrophone = useMicrophoneShortcut();
+  const microphone = shortcutDrafts.microphone ?? storedMicrophone;
   const storedSendNow = useSendNowShortcut();
   const sendNow = shortcutDrafts.sendNow ?? storedSendNow;
   /**
@@ -417,6 +425,7 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
     | 'cut'
     | 'paste'
     | 'voiceMute'
+    | 'microphone'
   | 'sendNow'
     | 'zoomIn'
     | 'zoomOut'
@@ -488,6 +497,7 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
       else if (recording === 'cut') draftShortcut('cut', said);
       else if (recording === 'paste') draftShortcut('paste', said);
       else if (recording === 'voiceMute') draftShortcut('voiceMute', said);
+      else if (recording === 'microphone') draftShortcut('microphone', said);
       else if (recording === 'sendNow') draftShortcut('sendNow', said);
       else if (recording === 'zoomIn') draftShortcut('zoomIn', said);
       else if (recording === 'zoomOut') draftShortcut('zoomOut', said);
@@ -2294,6 +2304,43 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
                 )}
               </div>
               {recording === 'voiceMute' && (
+                <p className={styles.settingNote}>
+                  {t('Press the combination you want. Escape leaves it as it is.')}
+                </p>
+              )}
+            </div>
+
+            <div className={styles.setting} data-microphone-setting="">
+              <span className={styles.labelWithHint}>
+                <span className={styles.settingLabel} id="microphone-shortcut">
+                  {t('Microphone Shortcut')}
+                </span>
+                <FieldHint label={t('Microphone Shortcut')}>
+                  {t('Starts and stops the microphone of the message box you are typing in, or the last one you used: in a channel, a thread or a chat. What you say is written into the box, and you still press Send.')}
+                </FieldHint>
+              </span>
+              <div className={styles.options}>
+                <button
+                  type="button"
+                  className={recording === 'microphone' ? styles.optionCurrent : styles.option}
+                  aria-labelledby="microphone-shortcut"
+                  data-microphone-record=""
+                  onClick={() => {
+                    setRefused(null);
+                    setRecording((held) => (held === 'microphone' ? null : 'microphone'));
+                  }}
+                >
+                  {recording === 'microphone' ? t('Press any keys…') : microphone}
+                </button>
+                {microphone !== DEFAULT_MICROPHONE_SHORTCUT && recording !== 'microphone' && (
+                  <button
+                    type="button"
+                    className={styles.option}
+                    onClick={() => draftShortcut('microphone', DEFAULT_MICROPHONE_SHORTCUT)}
+                  >{t('Reset')}</button>
+                )}
+              </div>
+              {recording === 'microphone' && (
                 <p className={styles.settingNote}>
                   {t('Press the combination you want. Escape leaves it as it is.')}
                 </p>

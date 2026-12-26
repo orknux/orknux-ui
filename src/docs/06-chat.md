@@ -340,6 +340,10 @@ you press it again. Nothing is sent by itself - read it, mend a word, then press
 Send, which also closes the microphone. The same microphone is in a channel's
 message box and in a thread's.
 
+Your **Microphone Shortcut**, `Alt`+`R` unless you choose another under
+**Preferences → Appearance**, starts and stops the microphone of the box you are
+typing in, or the last one you used, in a chat, a channel or a thread.
+
 The microphone appears only once the workspace has a transcription model. A
 browser opens it only on an https address or on the computer Orknux runs on; the
 desktop app has no such limit.

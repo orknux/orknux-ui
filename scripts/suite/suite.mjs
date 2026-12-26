@@ -4597,6 +4597,12 @@ export const TESTS = [
     /* Makes its own channel and second person, as group-chat-reactions-check does. No model. */
   },
   {
+    name: 'microphone-shortcut-check',
+    what: "the microphone's shortcut (#159): it opens and closes the microphone of the box somebody is at, in a chat, a channel and a thread, never two at once, and Preferences changes it",
+    needs: ['workspace'],
+    /* Makes one chat and one channel, deleted in finally. The microphone is a silent stream made in the page: no model. */
+  },
+  {
     name: 'message-dictation-check',
     what: "the microphone in a message box (issue #92), in a chat, a channel and a thread: the words appear in the box while they are being said and are not sent, a pause settles a sentence and the next goes on after it, what the person puts right stays, Send works with the microphone open and closes it, leaving the conversation closes it too, a failed transcription says why once, and without a transcription model there is none",
     needs: ['workspace'],

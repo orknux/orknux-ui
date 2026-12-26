@@ -3761,6 +3761,8 @@ export const PL: Record<string, string> = {
   "Due in {time} · rang once": "Za {time} · zadzwonił raz",
   "Due in {time} · rang {count} times": "Za {time} · zadzwonił {count} razy",
   "Rang {when}": "Zadzwonił {when}",
+  "Microphone Shortcut": "Skrót mikrofonu",
+  "Starts and stops the microphone of the message box you are typing in, or the last one you used: in a channel, a thread or a chat. What you say is written into the box, and you still press Send.": "Włącza i wyłącza mikrofon pola wiadomości, w którym piszesz, albo ostatnio używanego: na kanale, w wątku lub w czacie. To, co mówisz, jest wpisywane do pola, a Wyślij naciskasz jak zwykle.",
   "Voice Mute Shortcut": "Skrót wyciszenia w trybie głosowym",
   "Mutes and unmutes your microphone while voice mode is open. Muted, nothing you say is heard or sent, and the answer being read aloud goes on.": "Wycisza i włącza mikrofon, gdy tryb głosowy jest otwarty. Po wyciszeniu nic, co mówisz, nie jest słyszane ani wysyłane, a czytana odpowiedź trwa dalej.",
   "Mute": "Wycisz",
