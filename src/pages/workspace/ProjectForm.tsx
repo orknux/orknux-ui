@@ -7,10 +7,14 @@ import {
   updateIssueProject,
 } from '../../api/projects';
 import type { IssueProject } from '../../api/projects';
+import { fetchIssueSprints } from '../../api/sprints';
+import type { IssueSprint } from '../../api/sprints';
 import { FieldHint } from '../../components/FieldHint';
+import { Select } from '../../components/Select';
 import { t, tf } from '../../i18n';
 import { PROJECT_COLORS, PROJECT_ICONS, projectIcon } from './projectIcons';
 import styles from './ProjectForm.module.css';
+import sprintStyles from './ProjectSprints.module.css';
 
 export interface ProjectFormProps {
   workspaceId: string;
@@ -36,6 +40,9 @@ export function ProjectForm({ workspaceId, project, onSaved, onDeleted, onCancel
   const [description, setDescription] = useState(project?.description ?? '');
   const [color, setColor] = useState(project?.color ?? '');
   const [icon, setIcon] = useState(project?.icon ?? '');
+  /** Where a new issue lands: a sprint's id, or '' for the backlog. */
+  const [landsIn, setLandsIn] = useState(project?.newIssuesSprintId ?? '');
+  const [sprints, setSprints] = useState<IssueSprint[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -47,9 +54,18 @@ export function ProjectForm({ workspaceId, project, onSaved, onDeleted, onCancel
     setDescription(project?.description ?? '');
     setColor(project?.color ?? '');
     setIcon(project?.icon ?? '');
+    setLandsIn(project?.newIssuesSprintId ?? '');
     setError(null);
     setSaved(false);
   }, [project]);
+
+  const projectId = project?.id;
+  useEffect(() => {
+    if (projectId === undefined) return;
+    fetchIssueSprints(projectId)
+      .then((held) => setSprints(held.filter((one) => one.state !== 'CLOSED')))
+      .catch(() => setSprints([]));
+  }, [projectId]);
 
   async function run(work: () => Promise<void>, failed: string) {
     setBusy(true);
@@ -69,7 +85,7 @@ export function ProjectForm({ workspaceId, project, onSaved, onDeleted, onCancel
       const input = { name: name.trim(), key: key === '' ? undefined : key, description, color, icon };
       const made = project === null
         ? await createIssueProject(workspaceId, input)
-        : await updateIssueProject(project.id, input);
+        : await updateIssueProject(project.id, { ...input, newIssuesSprintId: landsIn });
       setSaved(true);
       onSaved(made);
     }, t('The project could not be saved.'));
@@ -146,6 +162,38 @@ export function ProjectForm({ workspaceId, project, onSaved, onDeleted, onCancel
           ))}
         </div>
       </div>
+
+      {project !== null && (
+        <div className={styles.field}>
+          <span className={styles.labelWithHint}>
+            <span className={styles.label}>{t('New issues go to')}</span>
+            <FieldHint label={t('New issues go to')}>
+              {t('Where an issue lands when nobody names a sprint for it, filed by a person, an agent or an automation. When the chosen sprint is closed, new issues go where its unfinished ones went, or to the Backlog.')}
+            </FieldHint>
+          </span>
+          <div className={sprintStyles.choices} role="radiogroup" aria-label={t('New issues go to')}>
+            <label className={sprintStyles.choice}>
+              <input type="radio" name="lands-in" checked={landsIn === ''} disabled={busy} onChange={() => setLandsIn('')} data-testid="project-lands-backlog" />
+              {t('Backlog')}
+            </label>
+            <div className={sprintStyles.choiceRow}>
+              <label className={sprintStyles.choice}>
+                <input type="radio" name="lands-in" checked={landsIn !== ''} disabled={busy || sprints.length === 0}
+                  onChange={() => setLandsIn(sprints[0]?.id ?? '')} data-testid="project-lands-sprint" />
+                {t('This sprint')}
+              </label>
+              {sprints.length === 0 ? (
+                <span className={styles.state}>{t('This project has no open sprint.')}</span>
+              ) : (
+                <Select className={sprintStyles.pick} aria-label={t('Sprint new issues go to')} value={landsIn === '' ? sprints[0].id : landsIn} disabled={busy}
+                  onChange={setLandsIn} data-testid="project-lands-pick">
+                  {sprints.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+                </Select>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {error !== null && <p className={styles.error} role="alert" data-testid="project-error">{error}</p>}
       {saved && error === null && <p className={styles.saved} role="status">{t('Saved.')}</p>}

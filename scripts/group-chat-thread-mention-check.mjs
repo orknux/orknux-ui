@@ -91,6 +91,10 @@ try {
     await page.waitForTimeout(200);
     const after = await box.evaluate((el) => ({ value: el.value, caret: el.selectionStart }));
     record(after.value === '@zzthreadnamer ' && after.caret === after.value.length, `at ${width} px Enter puts the name in, caret after it (${JSON.stringify(after)})`);
+    await page.keyboard.press('Control+z');
+    const undone = await page.locator(INPUT).inputValue();
+    await page.keyboard.press('Control+Shift+z');
+    record(undone === '@zzthreadn' && (await page.locator(INPUT).inputValue()) === '@zzthreadnamer ', `at ${width} px Ctrl+Z takes the pick back and redo returns it (${JSON.stringify(undone)})`);
     record((await page.locator(MENU).count()) === 0, `at ${width} px and the menu shuts`);
     record((await page.locator('[data-testid="group-chat-thread"]').count()) === 1, `at ${width} px and the thread stays open (Enter did not send)`);
 

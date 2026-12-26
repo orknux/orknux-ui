@@ -311,6 +311,7 @@ const PL: Record<string, string> = {
   ChatMessageEmpty: 'Nie ma czego wysłać',
   ChatAnswering: 'Ten czat już odpowiada; spróbuj, gdy skończy.',
   ChatCannotBeToldMidTurn: 'Model tego czatu odpowiada jednym wywołaniem i nie przeczyta niczego w trakcie; wyślij, gdy odpowiedź będzie gotowa.',
+  ChatCodexNotConnected: 'Twój Codex nie jest połączony, więc to nie zostało wysłane.',
   ChatClaudeCodeNotConnected: 'Twój Claude Code nie jest połączony, więc to nie zostało wysłane.',
   ChatModelNotChosen: 'Ten czat nie ma modelu, który mógłby odpowiedzieć; wybierz najpierw jeden',
   ChatPictureModelNotChosen:
@@ -398,6 +399,8 @@ const PL: Record<string, string> = {
   AgentRecipeVariableUnknown: 'Zmienna przepisu {parameter}: ta przestrzeń robocza nie ma zmiennej {variable} w katalogu {catalog}.',
   AgentRecipeVariableTwice: 'Zmienna przepisu {parameter} jest ustawiona dwa razy.',
   AgentCatalogNotLent: '{grant} nie jest katalogiem udostępnionym tej przestrzeni przez inną.',
+  AgentAdvisorSentenceTooLong: '„Kiedy pytać” doradcę może mieć najwyżej {most} znaków.',
+  AgentAdvisorQuestionsInvalid: 'Liczba pytań do doradców w jednej turze musi być od 1 do {most}.',
   NoteCountOutOfRange: '{count} to nie jest liczba notatek dla siebie, którą może zachować rozmowa. Wybierz od 1 do 1000.',
   NoteLengthOutOfRange: '{characters} to nie jest długość, do której można ograniczyć notatkę dla siebie. Wybierz od 100 do 10000.',
   RateLimitBackoffOutOfRange: '{seconds} to nie jest liczba sekund pierwszego oczekiwania po limicie zapytań bez podanego czasu. Wybierz od 1 do 60.',
@@ -657,6 +660,13 @@ const PL: Record<string, string> = {
   IssueProjectIconInvalid: 'Ikona projektu to nazwa, na przykład folder albo rocket',
   IssueProjectArchived: 'Projekt {key} jest zarchiwizowany, więc nic się w nim nie zgłasza. Przywróć go albo wybierz inny projekt',
   IssueProjectLast: 'Projekt {key} jest jedynym otwartym na zgłoszenia, a przestrzeń robocza potrzebuje jednego. Najpierw utwórz lub przywróć inny',
+  IssueSprintNotFound: 'W tym projekcie nie ma sprintu o identyfikatorze {id}',
+  IssueSprintNameInvalid: 'Sprint potrzebuje nazwy, najwyżej 120 znaków',
+  IssueSprintNameTaken: 'Ten projekt ma już otwarty sprint o nazwie {name}',
+  IssueSprintDates: 'Sprint nie może skończyć się przed początkiem',
+  IssueSprintDateInvalid: '„{date}” to nie data; napisz 2026-12-31',
+  IssueSprintClosed: 'Sprint {name} jest zamknięty, więc nic się do niego nie dodaje. Otwórz go ponownie albo wybierz inny',
+  IssueSprintMoveToMissing: 'Wybierz inny otwarty sprint tego projektu, do którego trafią niezakończone zgłoszenia',
   IssueProjectInUse: 'Projekt {key} ma zgłoszenia: {issues}, tablice: {boards}, więc nie można go usunąć. Przenieś je do innego projektu albo zarchiwizuj ten',
 };
 

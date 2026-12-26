@@ -24,6 +24,8 @@ export interface IssueProject extends IssueProjectRef {
   description: string | null;
   issues: number;
   boards: number;
+  /** The sprint a new issue lands in when nobody names one, or null for the backlog. */
+  newIssuesSprintId: string | null;
   createdBy: string;
   createdAt: string;
 }
@@ -35,11 +37,13 @@ export interface IssueProjectInput {
   description?: string;
   color?: string;
   icon?: string;
+  /** Empty is the backlog; absent leaves it alone. */
+  newIssuesSprintId?: string;
 }
 
 /** The fields of a project as a list, a page and a form read it. */
 export const PROJECT_REF_FIELDS = 'id key name color icon archived';
-const PROJECT = `${PROJECT_REF_FIELDS} workspaceId description issues boards createdBy createdAt`;
+const PROJECT = `${PROJECT_REF_FIELDS} workspaceId description issues boards newIssuesSprintId createdBy createdAt`;
 
 /** The workspace's projects by name, archived ones too unless asked not to. */
 export async function fetchIssueProjects(workspaceId: string, includeArchived = true): Promise<IssueProject[]> {

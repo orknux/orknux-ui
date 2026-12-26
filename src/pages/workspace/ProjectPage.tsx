@@ -38,6 +38,7 @@ export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
   const navigate = useNavigate();
   const [projects, setProjects] = useState<IssueProject[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [creatingSprint, setCreatingSprint] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
 
@@ -107,6 +108,12 @@ export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
                   {project.archived && <span className={styles.archivedTag}>{t('Archived')}</span>}
                 </h1>
                 {tab === 'issues' && (
+                  <div className={styles.titleActions}>
+                  {!project.archived && (
+                    <button type="button" className={styles.createSprint} onClick={() => setCreatingSprint(true)} data-testid="sprint-new">
+                      {t('New sprint')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={styles.create}
@@ -116,6 +123,7 @@ export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
                     <img src={plusIcon} alt="" width={14} height={14} />
                     {t('New Issue')}
                   </button>
+                  </div>
                 )}
               </div>
               <div className={styles.tabs} role="tablist" aria-label={project.name}>
@@ -127,7 +135,10 @@ export function ProjectPage({ session, onSignOut }: ProjectPageProps) {
               </div>
             </header>
 
-            {tab === 'issues' && <IssuesList workspaceId={workspaceId} project={project} />}
+            {tab === 'issues' && (
+              <IssuesList workspaceId={workspaceId} project={project} creatingSprint={creatingSprint}
+                onCreatingSprintDone={() => setCreatingSprint(false)} onProjectChanged={() => void reload()} />
+            )}
             {tab === 'automation' && <ProjectAutomation workspaceId={workspaceId} project={project} />}
             {tab === 'settings' && (
               <ProjectForm workspaceId={workspaceId} project={project}

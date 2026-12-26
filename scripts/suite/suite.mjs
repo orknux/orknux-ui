@@ -1668,6 +1668,12 @@ export const TESTS = [
     /* A card and a board are made for the check and removed at the end. */
   },
   {
+    name: 'issue-sprints-check',
+    what: "sprints (#100): a project's Issues tab lists issues under their sprint and the rest under Backlog, an issue is dragged between them, a sprint is made, started and closed with its unfinished issues moved, the project's settings send new issues to a sprint, the issue page changes it, and nothing runs off a phone",
+    needs: ['workspace'],
+    /* Makes its own project, sprints and issues; the issues are deleted and then the project. No model. */
+  },
+  {
     name: 'issue-projects-check',
     what: 'the tracker menu is All issues and the projects (no boards), a project has Issues / Board / Automation / Settings tabs, an issue is filed in a project and shows ORK #n, the list filters by project, a move keeps the number, a board shows only its project and its old address goes on to it, and Quick actions finds a project',
     needs: ['workspace'],
@@ -1879,6 +1885,11 @@ export const TESTS = [
   {
     name: 'memory-import-check',
     what: "the Memory page imports a .csv into the open catalog by title, and its own exported .zip as a new catalog; Import from Claude is drawn as the other dialogs are - the app's own Choose files button, a dark paste box, each memory a card with no bullet and its source on one line under the title, at 1400 and 390 px",
+    needs: ['workspace'],
+  },
+  {
+    name: 'my-gpt-check',
+    what: "a chat handed to My GPT gives the command to connect it, and once a bridge is there takes the message, shows what Codex runs, asks an approval as a card with the command whole and an editable rule, and draws the reply; the desktop app's Preferences section connects, signs in and keeps rules",
     needs: ['workspace'],
   },
   {
@@ -4591,6 +4602,12 @@ export const TESTS = [
     /* Makes its own channel and second person, as group-chat-reactions-check does. No model. */
   },
   {
+    name: 'microphone-shortcut-check',
+    what: "the microphone's shortcut (#159): it opens and closes the microphone of the box somebody is at, in a chat, a channel and a thread, never two at once, and Preferences changes it",
+    needs: ['workspace'],
+    /* Makes one chat and one channel, deleted in finally. The microphone is a silent stream made in the page: no model. */
+  },
+  {
     name: 'message-dictation-check',
     what: "the microphone in a message box (issue #92), in a chat, a channel and a thread: the words appear in the box while they are being said and are not sent, a pause settles a sentence and the next goes on after it, what the person puts right stays, Send works with the microphone open and closes it, leaving the conversation closes it too, a failed transcription says why once, and without a transcription model there is none",
     needs: ['workspace'],
@@ -4611,6 +4628,12 @@ export const TESTS = [
   {
     name: 'group-chat-thread-new-check',
     what: "how many replies in a channel's thread are new, beside \"5 replies\" (issue #148): only other people's count, looking at the channel does not read them and opening the thread does, here and in another window; a reply to a closed thread raises the number without a reload and one to an open thread does not; it is kept over a reload, and drawn as a pill in the theme's colour level with the words at 1440 and 390 px, moving nothing when it goes",
+    needs: ['workspace'],
+    /* Makes its own channel and second person; the channel is deleted. No model. */
+  },
+  {
+    name: 'group-chat-thread-seen-check',
+    what: "who has seen the replies in a channel's threads (issue #160): an eye under the newest reply each has read, until it is switched off among the channel's members; it moves on as they read and never back, its list is whole and uncovered at 1440 and 390 px, a reload keeps it and a thread nobody opened has none",
     needs: ['workspace'],
     /* Makes its own channel and second person; the channel is deleted. No model. */
   },
@@ -4641,6 +4664,12 @@ export const TESTS = [
      * nothing calls. The completion half is skipped where the workspace has
      * no Completion model.
      */
+  },
+  {
+    name: 'composer-undo-check',
+    what: "Ctrl+Z takes back what was picked from a composer's menu and what was typed before it (#157): a mention and @all in a channel, a command, and a mention in an issue; and redo puts a mention back",
+    needs: ['workspace'],
+    /* Makes its own channel and issue and deletes both. No model: nothing is sent. */
   },
   {
     name: 'group-chat-mention-caret-check',
@@ -5618,6 +5647,11 @@ export const TESTS = [
      *
      * Where the stub is, as the server reaches it, goes in ORKNUX_GOAL_STUB.
      */
+  },
+  {
+    name: 'agent-advisors-check',
+    what: "an agent's advisors: added from a searched list, each with when to ask it, when it must, and whether it sees the conversation; saved, removed, and a question to one read in a session as words",
+    needs: ['workspace'],
   },
   {
     name: 'agent-ask-agent-check',

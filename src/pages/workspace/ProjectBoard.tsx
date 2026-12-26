@@ -1173,7 +1173,7 @@ export function ProjectBoard({ session, workspaceId, project, projects, standalo
             <span className={styles.labelWithHint}>
               <span className={styles.label}>{t('Query')}</span>
               <FieldHint label={t('Query')}>
-                {t('Written the way Jira’s JQL is. Fields: status, type, labels, assignee, reporter, text, title, number, created, updated, commented. Operators: = != ~ in, not in, is EMPTY, < <= > >=. Optional leading WHERE; combine with AND, OR, NOT and brackets; ORDER BY sorts. Dates: 2026-12-01, -7d, startOfWeek(). Examples: status in (Open, "In progress") AND assignee = currentUser() · labels = p1 ORDER BY updated DESC · text ~ login AND created >= -14d')}
+                {t('Written the way Jira’s JQL is. Fields: status, type, sprint, labels, assignee, reporter, text, title, number, created, updated, commented. Operators: = != ~ in, not in, is EMPTY, < <= > >=. Optional leading WHERE; combine with AND, OR, NOT and brackets; ORDER BY sorts. Dates: 2026-12-01, -7d, startOfWeek(). Sprints: a name, activeSprints(), or sprint is EMPTY for the backlog. Examples: status in (Open, "In progress") AND assignee = currentUser() · labels = p1 ORDER BY updated DESC · text ~ login AND created >= -14d')}
               </FieldHint>
             </span>
             <IssueQueryEditor key={editing.id} initial={editing.query} vocabulary={vocabulary}

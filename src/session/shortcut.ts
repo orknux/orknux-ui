@@ -16,6 +16,7 @@ const SELECT_KEY = 'orknux.selectShortcut';
 const JOINT_KEY = 'orknux.jointShortcut';
 const PUBLISH_KEY = 'orknux.publishShortcut';
 const VOICE_MUTE_KEY = 'orknux.voiceMuteShortcut';
+const MICROPHONE_KEY = 'orknux.microphoneShortcut';
 const SEND_NOW_KEY = 'orknux.sendNowShortcut';
 const ZOOM_IN_KEY = 'orknux.zoomInShortcut';
 const ZOOM_OUT_KEY = 'orknux.zoomOutShortcut';
@@ -178,6 +179,15 @@ export const DEFAULT_PUBLISH_SHORTCUT = 'Ctrl+Enter';
  * profile menu. Nothing else here claims it.
  */
 export const DEFAULT_VOICE_MUTE_SHORTCUT = 'Alt+M';
+
+/**
+ * What starts and stops the microphone of a message box when nothing has been
+ * chosen: in a channel, a thread and a chat alike (#159).
+ *
+ * Alt+R, R for record, with a modifier because the caret is usually in the box
+ * it speaks into. Not Alt+D, which a browser takes for its address bar.
+ */
+export const DEFAULT_MICROPHONE_SHORTCUT = 'Alt+R';
 
 /**
  * What sends a message now while an agent is still answering, when nothing has
@@ -367,6 +377,7 @@ const selecting = remembered(SELECT_KEY, DEFAULT_SELECT_SHORTCUT);
 const jointing = remembered(JOINT_KEY, DEFAULT_JOINT_SHORTCUT);
 const publishing = remembered(PUBLISH_KEY, DEFAULT_PUBLISH_SHORTCUT);
 const voiceMuting = remembered(VOICE_MUTE_KEY, DEFAULT_VOICE_MUTE_SHORTCUT);
+const speaking = remembered(MICROPHONE_KEY, DEFAULT_MICROPHONE_SHORTCUT);
 const sendingNow = remembered(SEND_NOW_KEY, DEFAULT_SEND_NOW_SHORTCUT);
 const zoomingIn = remembered(ZOOM_IN_KEY, DEFAULT_ZOOM_IN_SHORTCUT);
 const zoomingOut = remembered(ZOOM_OUT_KEY, DEFAULT_ZOOM_OUT_SHORTCUT);
@@ -572,6 +583,18 @@ export function setVoiceMuteShortcut(next: Shortcut): void {
 
 export function useVoiceMuteShortcut(): Shortcut {
   return voiceMuting.use();
+}
+
+export function microphoneShortcut(): Shortcut {
+  return speaking.get();
+}
+
+export function setMicrophoneShortcut(next: Shortcut): void {
+  speaking.set(next);
+}
+
+export function useMicrophoneShortcut(): Shortcut {
+  return speaking.use();
 }
 
 export function sendNowShortcut(): Shortcut {

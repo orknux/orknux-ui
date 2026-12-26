@@ -25,12 +25,13 @@ export interface IssueQueryEditorProps {
 const LANGUAGE = 'orknux-issue-query';
 
 /** The grammar, as `IssueQuery` on the server reads it. */
-const FIELDS = ['status', 'type', 'labels', 'assignee', 'reporter', 'text', 'title', 'description', 'number', 'created', 'updated', 'commented'];
+const FIELDS = ['status', 'type', 'sprint', 'labels', 'assignee', 'reporter', 'text', 'title', 'description', 'number', 'created', 'updated', 'commented'];
 const SORTABLE = ['number', 'title', 'created', 'updated', 'commented', 'status', 'type'];
 const DATED = new Set(['created', 'updated', 'commented']);
 const OPERATORS: Record<string, string[]> = {
   status: ['=', '!=', 'in', 'not in'],
   type: ['=', '!=', 'in', 'not in', 'is EMPTY', 'is not EMPTY'],
+  sprint: ['=', '!=', 'in', 'not in', 'is EMPTY', 'is not EMPTY'],
   labels: ['=', '!=', 'in', 'not in', '~', '!~', 'is EMPTY', 'is not EMPTY'],
   assignee: ['=', '!=', 'in', 'not in', 'is EMPTY', 'is not EMPTY'],
   reporter: ['=', '!=', 'in', 'not in'],
@@ -99,6 +100,7 @@ function register(): void {
         switch (field) {
           case 'status': return words.statuses.map((one) => item(one, Kind.EnumMember, t('status'), quoted(one)));
           case 'type': return words.types.map((one) => item(one, Kind.EnumMember, t('type'), quoted(one)));
+          case 'sprint': return [item('activeSprints()', Kind.Function, t('sprint'))];
           case 'labels': return words.labels.map((one) => item(one, Kind.Constant, t('label'), quoted(one)));
           case 'assignee':
           case 'reporter':

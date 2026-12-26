@@ -28,9 +28,11 @@ a question about what it is set to does not cost you the conversation.
 Claude Code session answering, through the Orknux channel plugin, with Orknux
 carrying the words and nothing else. What it is, how it is connected and the
 two rules it keeps are in [Your browser and your computer](/docs/21-your-computer).
+**My GPT** beside it is the same with your own Codex, signed in with your ChatGPT
+account.
 
 **Pin the ones you use.** Hover a row in that dropdown and a pin appears at its
-right edge; press it and the agent, model or Claude Code goes to the top, under
+right edge; press it and the agent, model, Claude Code or My GPT goes to the top, under
 a **Pinned** heading, in the order you pinned them. A pinned row keeps its
 filled pin and stays at the top while you search, so the few you actually talk
 to are never further than a click away however long the workspace's list is.
@@ -339,6 +341,10 @@ the sentence is heard. Pause as long as you like: the microphone stays open unti
 you press it again. Nothing is sent by itself - read it, mend a word, then press
 Send, which also closes the microphone. The same microphone is in a channel's
 message box and in a thread's.
+
+Your **Microphone Shortcut**, `Alt`+`R` unless you choose another under
+**Preferences → Appearance**, starts and stops the microphone of the box you are
+typing in, or the last one you used, in a chat, a channel or a thread.
 
 The microphone appears only once the workspace has a transcription model. A
 browser opens it only on an https address or on the computer Orknux runs on; the
@@ -658,6 +664,10 @@ it is told on the bell when somebody else replies there - unless the reply names
 an @all, which tells them already. A bell that points at a reply opens its thread. **Reply** is something
 else: it quotes a message in the channel itself, and a reply in a thread may quote one as well. A direct
 conversation has no threads.
+
+**Who has seen a thread's replies.** The last reply each member has read carries the same eye as a message of
+the channel. A person has read a thread once they opened it; an agent, once it was asked something there. A
+channel that would rather not show it unticks *Show who has seen the replies in threads* in its members list.
 
 ## Talking to a person
 
