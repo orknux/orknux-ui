@@ -1055,8 +1055,12 @@ export function GroupChatView({ groupId, me, onChanged, onGone }: GroupChatViewP
     setPreviewId(null);
   }, [groupId]);
 
+  // Two changes in a row read the channel twice, and the first answer coming last put back what the second had changed.
+  const loadsRef = useRef(0);
   const loadGroup = useCallback(async () => {
+    const mine = ++loadsRef.current;
     const held = await fetchGroupChat(groupId);
+    if (mine !== loadsRef.current) return;
     if (held === null) {
       onGoneRef.current();
       return;
