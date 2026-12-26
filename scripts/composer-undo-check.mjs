@@ -96,7 +96,8 @@ try {
   await page.waitForTimeout(800);
   await page.locator(box).first().click();
   await page.keyboard.type(`ask @${me.slice(0, 3)}`);
-  await page.waitForTimeout(900);
+  // The list comes from the server, and Enter before it is there is a new line.
+  await page.waitForSelector('[role="option"]', { timeout: 15_000 });
   await page.keyboard.press('Enter');
   const named = await value(box);
   await page.keyboard.press('Control+z');

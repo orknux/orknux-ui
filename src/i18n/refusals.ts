@@ -398,6 +398,8 @@ const PL: Record<string, string> = {
   AgentRecipeVariableUnknown: 'Zmienna przepisu {parameter}: ta przestrzeń robocza nie ma zmiennej {variable} w katalogu {catalog}.',
   AgentRecipeVariableTwice: 'Zmienna przepisu {parameter} jest ustawiona dwa razy.',
   AgentCatalogNotLent: '{grant} nie jest katalogiem udostępnionym tej przestrzeni przez inną.',
+  AgentAdvisorSentenceTooLong: '„Kiedy pytać” doradcę może mieć najwyżej {most} znaków.',
+  AgentAdvisorQuestionsInvalid: 'Liczba pytań do doradców w jednej turze musi być od 1 do {most}.',
   NoteCountOutOfRange: '{count} to nie jest liczba notatek dla siebie, którą może zachować rozmowa. Wybierz od 1 do 1000.',
   NoteLengthOutOfRange: '{characters} to nie jest długość, do której można ograniczyć notatkę dla siebie. Wybierz od 100 do 10000.',
   RateLimitBackoffOutOfRange: '{seconds} to nie jest liczba sekund pierwszego oczekiwania po limicie zapytań bez podanego czasu. Wybierz od 1 do 60.',

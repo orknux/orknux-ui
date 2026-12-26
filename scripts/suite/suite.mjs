@@ -5644,6 +5644,11 @@ export const TESTS = [
      */
   },
   {
+    name: 'agent-advisors-check',
+    what: "an agent's advisors: added from a searched list, each with when to ask it, when it must, and whether it sees the conversation; saved, removed, and a question to one read in a session as words",
+    needs: ['workspace'],
+  },
+  {
     name: 'agent-ask-agent-check',
     what: 'an agent is given other agents to put a question to',
     needs: ['workspace'],

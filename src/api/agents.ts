@@ -11,6 +11,17 @@ export type Chattiness = 'NONE' | 'LOW' | 'MEDIUM' | 'HIGH';
 /** How far an agent goes on its own before it hands back to the person; DEFAULT says nothing to the model. */
 export type Initiative = 'DEFAULT' | 'PASSIVE' | 'ACTIVE';
 
+/** When an agent has to ask an advisor, whatever it thinks; the server refuses that step until it has. */
+export type AdvisorMoment = 'WHEN_IT_DECIDES' | 'BEFORE_FINISHING' | 'BEFORE_PULL_REQUEST';
+
+/** One agent another may ask for advice, and on what terms. Issue #87. */
+export interface AgentAdvisor {
+  agentId: string;
+  whenToAsk: string | null;
+  seesConversation: boolean;
+  mustAsk: AdvisorMoment;
+}
+
 export interface Agent {
   id: string;
   workspaceId: string;
@@ -80,6 +91,9 @@ export interface Agent {
    * however many its row names.
    */
   agentIds: string[];
+  /** The agents it may ask for advice while it works, with ask_advisor. */
+  advisors: AgentAdvisor[];
+  maxAdvisorQuestions: number;
   /**
    * How many tools this agent carries at once; null is the provider's ceiling.
    *
@@ -186,7 +200,7 @@ export interface SessionMemoryBudget {
 }
 
 const AGENT_FIELDS =
-  'id workspaceId name type description systemPrompt enabled modelId modelName providerType mcpServers orknuxAccess mayAskForTools memoryCatalogs secretCatalogs variableCatalogs recipeVariables { parameter catalog variable kind variableId literal boxRef } skillCatalogs hiddenSkills requiredSkills embeddedSkills tools connectionIds agentIds boxLabels maxTools requiredTools delegatedTools blockedTools creatableModelIds icon memoryShare maxRounds maxSubagentsAtOnce reasoningEffort chattiness initiative';
+  'id workspaceId name type description systemPrompt enabled modelId modelName providerType mcpServers orknuxAccess mayAskForTools memoryCatalogs secretCatalogs variableCatalogs recipeVariables { parameter catalog variable kind variableId literal boxRef } skillCatalogs hiddenSkills requiredSkills embeddedSkills tools connectionIds agentIds advisors { agentId whenToAsk seesConversation mustAsk } maxAdvisorQuestions boxLabels maxTools requiredTools delegatedTools blockedTools creatableModelIds icon memoryShare maxRounds maxSubagentsAtOnce reasoningEffort chattiness initiative';
 
 /**
  * What switches one of the server's own tools on an agent. Issue #444.
@@ -210,6 +224,8 @@ export type BuiltInToolGovernance =
   | 'MAY_ASK_FOR_TOOLS'
   /** Any model the agent may create agents with: agent_create and agent_dismiss. */
   | 'CREATABLE_MODELS'
+  /** Any advisor it may ask: ask_advisor. */
+  | 'ADVISORS'
   /** Any email inbox (IMAP) connection granted: the mail_* tools that read it. */
   | 'MAIL_CONNECTIONS'
   | 'SMS_CONNECTIONS'
@@ -414,6 +430,9 @@ export async function updateAgent(
     /** Which of the workspace's connections it may name; left out, the grant is unchanged. */
     connectionIds?: string[];
     agentIds?: string[];
+    /** The whole list; left out, unchanged. */
+    advisors?: AgentAdvisor[];
+    maxAdvisorQuestions?: number;
     /** Which box labels it may open a session under; left out, the grant is unchanged. */
     boxLabels?: string[];
     maxTools?: number | null;
