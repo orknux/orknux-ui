@@ -970,7 +970,7 @@ function PreferencesView({ session, onSignOut, onDiscard }: PreferencesPageProps
               <span className={styles.labelWithHint}>
                 <span className={styles.settingLabel} id="notification-badge-prefs">{t('Count in unread badge')}</span>
                 <FieldHint label={t('Count in unread badge')}>
-                  {t('Choose which unread items are counted in the top-bar bell and the Chat Notifications tab badge.')}
+                  {t('Choose which unread items are counted in the top-bar bell. The Notifications tab beside Chats counts only the chat ones.')}
                 </FieldHint>
               </span>
               <div className={styles.options} role="group" aria-labelledby="notification-badge-prefs">

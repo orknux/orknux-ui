@@ -68,7 +68,7 @@ interface Command {
   snippet?: string;
   /** Done here rather than gone to: a row about the page open now, such as pinning it. `to` is then only its key. */
   run?: () => void;
-  /** A model provider's row: drawn with the vendor's mark, the one its own pages carry, instead of `icon`. */
+  /** A model provider's row: drawn with the provider's badge, the one its own pages carry, instead of `icon`. */
   logo?: ProviderType;
 }
 
@@ -90,7 +90,7 @@ const KIND_ICON: Record<EntityKind, string> = {
   Variable: lockKeyholeIcon,
   Memory: memoryIcon,
   Model: databaseIcon,
-  // Only what a provider would be drawn as without its type; its row carries the vendor's mark.
+  // Only what a provider would be drawn as without its type; its row carries the provider's badge.
   Provider: databaseIcon,
   Skill: bookIcon,
   Tool: toolIcon,

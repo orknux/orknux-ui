@@ -7,7 +7,7 @@
  * nothing saying why. Now:
  *
  *   - a new provider starts on OpenAI holding OpenAI's address as its value;
- *   - choosing Anthropic puts Anthropic's in, and the type box shows its logo;
+ *   - choosing Anthropic puts Anthropic's in, and the type box shows its badge;
  *   - choosing Google Gemini puts Google's OpenAI-compatible address in, and
  *     the type box shows Gemini's mark rather than a badge of initials;
  *   - choosing a type whose address is somebody's own (Ollama) empties the box
@@ -35,15 +35,15 @@ record((await endpoint.inputValue()) === 'https://api.openai.com/v1', `a new pro
 await typeBox.click();
 const listed = await page.evaluate(() => {
   const rows = [...document.querySelectorAll('[role="option"]')];
-  return { rows: rows.length, marked: rows.filter((row) => row.querySelector('[data-provider-logo]')).length, anthropic: rows.some((row) => row.querySelector('[data-provider-logo="ANTHROPIC"] svg path')) };
+  return { rows: rows.length, marked: rows.filter((row) => row.querySelector('[data-provider-logo]')).length, anthropic: rows.some((row) => row.querySelector('[data-provider-logo="ANTHROPIC"]')) };
 });
-record(listed.rows > 3 && listed.marked === listed.rows && listed.anthropic, `every type in the open list has its logo (${JSON.stringify(listed)})`);
+record(listed.rows > 3 && listed.marked === listed.rows && listed.anthropic, `every type in the open list has its badge (${JSON.stringify(listed)})`);
 await page.keyboard.press('Escape');
 
 await chooseOption(page, typeBox, 'ANTHROPIC');
 record((await endpoint.inputValue()) === 'https://api.anthropic.com/v1', `Anthropic puts in Anthropic's address (${await endpoint.inputValue()})`);
 record((await name.inputValue()) === 'Anthropic', `and names the provider after it (${await name.inputValue()})`);
-record((await typeBox.locator('[data-provider-logo="ANTHROPIC"]').count()) === 1, "the type box shows Anthropic's logo");
+record((await typeBox.locator('[data-provider-logo="ANTHROPIC"]').count()) === 1, "the type box shows Anthropic's badge");
 
 await chooseOption(page, typeBox, 'GEMINI');
 record(
@@ -51,9 +51,9 @@ record(
   `Gemini puts in Google's OpenAI-compatible address (${await endpoint.inputValue()})`,
 );
 const gemini = typeBox.locator('[data-provider-logo="GEMINI"]');
-record((await gemini.count()) === 1, "the type box shows Gemini's logo");
-// The mark is the vendor's SVG drawn in the page; the initials badge would be text alone.
-record((await gemini.locator('svg path').count()) > 0, "and it is Gemini's mark, not a badge of initials");
+record((await gemini.count()) === 1, "the type box shows Gemini's badge");
+// Google, like OpenAI and Anthropic, asks for permission before its logo is shown (#117): a letter of ours instead.
+record((await gemini.locator('svg').count()) === 0 && (await gemini.innerText()).trim() === 'G', 'and it is a letter, not Google\'s logo');
 
 await chooseOption(page, typeBox, 'OLLAMA');
 record((await endpoint.inputValue()) === '', `Ollama, whose address is your own, empties the box (${JSON.stringify(await endpoint.inputValue())})`);

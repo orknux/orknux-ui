@@ -2,7 +2,8 @@ import type { NotificationCounts } from '../api/notifications';
 
 /**
  * User-configurable preferences for what counts toward the unread badge in the
- * top-bar NotificationBell and the Chat/Channels Notifications tab (#96).
+ * top-bar NotificationBell and, of the two about chats, the Chat/Channels
+ * Notifications tab (#96, #155).
  *
  * Stored per user in localStorage (mirroring desktopNews.ts).
  */
@@ -53,25 +54,20 @@ export function saveBadgePrefs(username: string, prefs: NotificationBadgePrefs):
 }
 
 /**
- * Computes the unified unread badge count used by BOTH the top-bar NotificationBell
- * and the Chat/Channels Notifications tab (#96).
+ * What is unread in chats and channels: the number on the chat page's Notifications tab, which is about nothing
+ * else (#155), and the chat part of the bell's.
  *
  * Uses the server's authoritative cross-workspace distinct union `chatMessagesOrMentions`
  * only when BOTH `anyMessage` and `mentions` are enabled; uses standalone `chatMessages`
  * when only `anyMessage` is enabled, and `chatMentions` when only `mentions` is enabled.
  */
-export function countBadgeNotifications(
-  counts: NotificationCounts,
-  prefs: NotificationBadgePrefs,
-): number {
-  const chatPart =
-    prefs.anyMessage && prefs.mentions
-      ? Math.max(0, counts.chatMessagesOrMentions)
-      : prefs.anyMessage
-        ? Math.max(0, counts.chatMessages)
-        : prefs.mentions
-          ? Math.max(0, counts.chatMentions)
-          : 0;
+export function countChatNotifications(counts: NotificationCounts, prefs: NotificationBadgePrefs): number {
+  if (prefs.anyMessage) return Math.max(0, prefs.mentions ? counts.chatMessagesOrMentions : counts.chatMessages);
+  return prefs.mentions ? Math.max(0, counts.chatMentions) : 0;
+}
+
+/** What the top-bar bell shows: the chats' number, and the issues and tasks. */
+export function countBadgeNotifications(counts: NotificationCounts, prefs: NotificationBadgePrefs): number {
   const issuesPart = prefs.issuesAndTasks ? Math.max(0, counts.issuesAndTasks) : 0;
-  return chatPart + issuesPart;
+  return countChatNotifications(counts, prefs) + issuesPart;
 }

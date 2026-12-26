@@ -1,5 +1,5 @@
 import type { ProviderType } from '../api/models';
-import claudeLogo from '../assets/claude-logo.svg';
+import claudeCodeMark from '../assets/claude-code-mark.svg';
 import cpuIcon from '../assets/cpu.svg';
 import { nodeIconUrl } from './nodeIcons';
 import { ProviderLogo } from './ProviderLogo';
@@ -13,7 +13,7 @@ export interface AgentFace {
    * provider is known.
    */
   icon?: string | null;
-  /** The kind of provider its model is on, drawn as the vendor's mark - which wins wherever it is known. */
+  /** The kind of provider its model is on, drawn as that provider's badge - which wins wherever it is known. */
   providerType?: ProviderType | null;
   /** The person's own Claude Code, which keeps its own mark whatever model is behind it. */
   claudeCode?: boolean;
@@ -23,7 +23,7 @@ export interface AgentFace {
 function faceOf({ icon, providerType, claudeCode }: AgentFace): 'claude' | 'icon' | 'provider' | 'chip' {
   if (claudeCode) return 'claude';
   // The provider first: the node icon is the robot on most agents, and an agent on Anthropic drawn as
-  // the robot beside a model of the same provider drawn as Anthropic's mark read as two different things.
+  // the robot beside a model of the same provider drawn as Anthropic's badge read as two different things.
   if (providerType) return 'provider';
   if (icon !== null && icon !== undefined && icon !== '' && nodeIconUrl(icon) !== '') return 'icon';
   return 'chip';
@@ -33,7 +33,7 @@ function faceOf({ icon, providerType, claudeCode }: AgentFace): 'claude' | 'icon
  * An agent, a model talked to directly or an asked agent, drawn as who it is:
  * the mark of the provider its model is on wherever that is known, otherwise
  * its node icon, otherwise the chip every agent used to be. The person's own
- * Claude Code keeps Claude's mark whatever model is behind it. One component for every
+ * Claude Code keeps its own mark whatever model is behind it. One component for every
  * place an agent has a face, so a chat, a channel and the side panel cannot
  * draw the same agent three ways. People keep their initials; this is not for them.
  *
@@ -65,7 +65,7 @@ export function AgentAvatar({
 export function AgentMark({ size, ...face }: AgentFace & { size: number }) {
   const kind = faceOf(face);
   return kind === 'claude' ? (
-    <img src={claudeLogo} alt="" width={size} height={size} />
+    <img src={claudeCodeMark} alt="" width={size} height={size} />
   ) : kind === 'icon' ? (
     <img src={nodeIconUrl(face.icon ?? '')} alt="" width={size} height={size} />
   ) : kind === 'provider' ? (

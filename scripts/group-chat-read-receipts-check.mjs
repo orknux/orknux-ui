@@ -155,7 +155,7 @@ async function hoverList(on, text) {
           self: one.getAttribute('data-self') === 'true',
           face: one.querySelector('[data-testid="group-chat-seen-face"]') !== null,
           // An agent's face is its model's provider - the stand-in's, an OpenAI-shaped one - never the bare chip.
-          mark: one.querySelector('[data-testid="group-chat-seen-face"] [data-provider-logo] svg path') !== null,
+          mark: one.querySelector('[data-testid="group-chat-seen-face"] [data-provider-logo]') !== null,
           height: Math.round(r.height),
           width: Math.round(r.width),
         };

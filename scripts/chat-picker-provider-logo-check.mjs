@@ -1,16 +1,14 @@
 /**
- * The chat picker draws an agent as its model's provider, and Gemini's mark in its own colours.
+ * The chat picker draws an agent as its model's provider, with letters of our own and never the vendor's logo.
  *
  * An agent's `icon` is its workflow node icon - the picture a node drawn from it
  * starts with - and nearly every agent has one, the robot by default. It used to
  * win over the provider, so an agent on Anthropic was the robot in the same list
- * where the Anthropic model below it wore Anthropic's mark. The provider wins now
+ * where the Anthropic model below it was drawn as Anthropic. The provider wins now
  * wherever it is known; the node icon is drawn only where it is not.
  *
- * And Gemini's mark is its four-pointed star filled with Gemini's colours, not a
- * sparkle in the text's colour: the drawn path is filled from a gradient in the
- * same SVG, and with two Gemini marks on the page each one's gradient ids are its
- * own - a shared id resolves every `url(#…)` to the first copy.
+ * OpenAI, Anthropic and Google show their logos only with their permission (#117), so
+ * each is a letter: legible at the size it is drawn, and in a colour that tells them apart.
  *
  * Three scratch agents on the workspace's chat model, made and deleted here. Which
  * provider each is on, and the robot icon on all three, are answered in the
@@ -41,9 +39,9 @@ async function agent(name) {
 }
 
 const anthropic = await agent(`${STAMP} alpha`);
-const geminiOne = await agent(`${STAMP} beta`);
-const geminiTwo = await agent(`${STAMP} gamma`);
-const PROVIDER = { [anthropic]: 'ANTHROPIC', [geminiOne]: 'GEMINI', [geminiTwo]: 'GEMINI' };
+const gemini = await agent(`${STAMP} beta`);
+const openai = await agent(`${STAMP} gamma`);
+const PROVIDER = { [anthropic]: 'ANTHROPIC', [gemini]: 'GEMINI', [openai]: 'OPENAI' };
 
 await page.route('**/graphql', async (route) => {
   const body = route.request().postData() ?? '';
@@ -73,68 +71,37 @@ try {
   const search = page.getByLabel('Search models');
   await search.waitFor({ timeout: 10_000 });
   await search.fill(STAMP);
-  await page.locator(`[data-picker-entry="${geminiTwo}"]`).waitFor({ timeout: 10_000 });
+  await page.locator(`[data-picker-entry="${openai}"]`).waitFor({ timeout: 10_000 });
 
-  /* ---- an agent on Anthropic, with the robot node icon, wears Anthropic's mark ---- */
-  const row = page.locator(`[data-picker-entry="${anthropic}"]`);
-  const face = await row.evaluate((one) => ({
-    kind: one.querySelector('[data-agent-avatar]')?.getAttribute('data-agent-avatar') ?? null,
-    paths: one.querySelectorAll('[data-agent-avatar] [data-provider-logo="ANTHROPIC"] svg path').length,
-    robot: one.querySelector('[data-agent-avatar] img') !== null,
-  }));
-  record(
-    face.kind === 'provider' && face.paths > 0 && !face.robot,
-    `an agent on Anthropic is drawn with Anthropic's mark in the picker, not its robot node icon (${JSON.stringify(face)})`,
-  );
-
-  /* ---- Gemini's mark: filled from a gradient of its own, its ids unique on the page ---- */
-  const marks = await page.evaluate((ids) =>
-    ids.map((id) => {
-      const svg = document.querySelector(`[data-picker-entry="${id}"] [data-provider-logo="GEMINI"] svg`);
-      if (svg === null) return { id, drawn: false };
-      const refs = [...svg.querySelectorAll('path')]
-        .map((path) => (path.getAttribute('fill') ?? '').match(/^url\(#(.+)\)$/)?.[1])
-        .filter((ref) => ref !== undefined);
-      const gradients = refs.map((ref) => {
-        const found = document.querySelectorAll(`[id="${ref}"]`);
-        const element = found[0];
-        return {
-          ref,
-          count: found.length,
-          kind: element?.tagName.toLowerCase() ?? null,
-          inside: element !== undefined && svg.contains(element),
-          stops: element?.querySelectorAll('stop').length ?? 0,
-        };
-      });
-      const firstPath = svg.querySelector('path');
-      return {
-        id,
-        drawn: true,
-        refs: refs.length,
-        gradients,
-        computed: firstPath === null ? '' : getComputedStyle(firstPath).fill,
-      };
-    }),
-  [geminiOne, geminiTwo]);
-  record(
-    marks.every((one) => one.drawn && one.refs > 0),
-    `both Gemini agents draw Gemini's mark, its paths filled from url(#…) references (${JSON.stringify(marks.map((one) => ({ id: one.id, drawn: one.drawn, refs: one.refs })))})`,
-  );
-  record(
-    marks.every((one) => one.drawn && one.computed.startsWith('url(') && one.gradients.every((g) => (g.kind === 'lineargradient' || g.kind === 'radialgradient') && g.inside && g.stops >= 2)),
-    `and each reference is a linear or radial gradient inside that mark, not the text's colour (${JSON.stringify(marks.map((one) => ({ computed: one.computed, gradients: one.gradients })))})`,
-  );
-  const allRefs = marks.flatMap((one) => (one.gradients ?? []).map((g) => g.ref));
-  const unique = marks.every((one) => (one.gradients ?? []).every((g) => g.count === 1));
-  const disjoint = (marks[0].gradients ?? []).every((g) => !(marks[1].gradients ?? []).some((h) => h.ref === g.ref));
-  record(
-    allRefs.length > 0 && unique && disjoint,
-    `and with two on the page, no gradient id is shared between them or repeated anywhere (${allRefs.join(', ')})`,
-  );
+  const faces = await page.evaluate((wanted) => wanted.map(([id, type]) => {
+    const row = document.querySelector(`[data-picker-entry="${id}"]`);
+    const face = row?.querySelector('[data-agent-avatar]');
+    const badge = face?.querySelector(`[data-provider-logo="${type}"]`);
+    if (!badge) return { type, drawn: false };
+    const outer = face.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(badge);
+    const text = range.getBoundingClientRect();
+    return {
+      type,
+      drawn: true,
+      kind: face.getAttribute('data-agent-avatar'),
+      letters: badge.textContent,
+      pictures: face.querySelectorAll('svg, img').length,
+      colour: getComputedStyle(badge).color,
+      size: parseFloat(getComputedStyle(badge).fontSize),
+      inside: text.left >= outer.left && text.right <= outer.right && text.top >= outer.top - 1 && text.bottom <= outer.bottom + 1,
+    };
+  }), [[anthropic, 'ANTHROPIC'], [gemini, 'GEMINI'], [openai, 'OPENAI']]);
+  const said = JSON.stringify(faces);
+  record(faces.every((one) => one.drawn && one.kind === 'provider'), `each agent is drawn as its model's provider, not its robot node icon (${said})`);
+  record(faces.every((one) => one.pictures === 0), 'with no logo in it: these three ask for permission first');
+  record(faces.map((one) => one.letters).join(' ') === 'A G O' && faces.every((one) => one.inside && one.size >= 8), 'but its letter, inside the face and large enough to read');
+  record(new Set(faces.map((one) => one.colour)).size === 3, 'and each in a colour of its own');
   await page.screenshot({ path: shot('chat-picker-provider-logo.png') }).catch(() => {});
 } finally {
   await graphql(`mutation ($id: ID!) { deleteChat(id: $id) }`, { id: startChat.id }).catch(() => undefined);
-  for (const id of [anthropic, geminiOne, geminiTwo]) {
+  for (const id of [anthropic, gemini, openai]) {
     await graphql(`mutation ($id: ID!) { deleteAgent(id: $id) }`, { id }).catch(() => undefined);
   }
 }
