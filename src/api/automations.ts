@@ -6,7 +6,7 @@ export type AutomationTriggerKind = 'issue_created' | 'status_changed' | 'commen
 /** Whose comment a comment rule wants. */
 export type AutomationBy = 'any' | 'person' | 'agent';
 
-export type AutomationActionKind = 'run_workflow' | 'run_action' | 'send_http';
+export type AutomationActionKind = 'run_workflow' | 'run_action' | 'plugin_action' | 'send_http';
 
 export interface AutomationTrigger {
   kind: AutomationTriggerKind;
@@ -23,7 +23,13 @@ export interface AutomationAction {
   /** run_action: one of the workspace's own actions. */
   actionId: string | null;
   actionName: string | null;
-  /** run_workflow: a JSON object of extra input; run_action: what the action's parameters are given. String values are templates. */
+  /** plugin_action: the plugin key and declared action name it runs, plus optional workspace-object overrides. */
+  pluginKey: string | null;
+  pluginName: string | null;
+  pluginAction: string | null;
+  pluginActionLabel: string | null;
+  pluginSettings: string | null;
+  /** run_workflow: a JSON object of extra input; run_action/plugin_action: what the action's parameters are given. String values are templates. */
   inputMapping: string | null;
   connectionId: string | null;
   connectionName: string | null;
@@ -90,6 +96,9 @@ export interface AutomationPlanned {
   summary: string;
   workflowName: string | null;
   actionName: string | null;
+  pluginKey: string | null;
+  pluginAction: string | null;
+  pluginActionLabel: string | null;
   input: string | null;
   method: string | null;
   url: string | null;
@@ -126,6 +135,9 @@ export interface AutomationActionInput {
   kind: AutomationActionKind;
   workflow?: string | null;
   action?: string | null;
+  pluginKey?: string | null;
+  pluginAction?: string | null;
+  pluginSettings?: string | null;
   inputMapping?: string | null;
   connection?: string | null;
   method?: string | null;
@@ -156,7 +168,7 @@ const GROUP = groupFields(CONDITION_DEPTH + 1);
 const FIRING = 'id automationId issueNumber event from to by outcome detail executionId httpStatus at';
 const RULE =
   `id projectId name enabled trigger { kind from to by } conditions conditionGroups { ${GROUP} } ` +
-  'actions { kind workflowId workflowName actionId actionName inputMapping connectionId connectionName method url path headers body } ' +
+  'actions { kind workflowId workflowName actionId actionName pluginKey pluginName pluginAction pluginActionLabel pluginSettings inputMapping connectionId connectionName method url path headers body } ' +
   `lastFiring { ${FIRING} } createdBy createdAt updatedAt`;
 
 export async function fetchAutomations(projectId: string): Promise<IssueAutomation[]> {
@@ -204,7 +216,7 @@ export async function testAutomation(id: string, issueNumber: number): Promise<A
   return (await graphql<{ testIssueAutomation: AutomationTestResult }>(
     `query ($id: ID!, $n: Int!) { testIssueAutomation(id: $id, issueNumber: $n) {
       triggerMatched conditionsHeld skippedBecause
-      actions { kind summary workflowName actionName input method url headers connectionHeaders body problem }
+      actions { kind summary workflowName actionName pluginKey pluginAction pluginActionLabel input method url headers connectionHeaders body problem }
     } }`,
     { id, n: issueNumber },
   )).testIssueAutomation;

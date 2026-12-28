@@ -12,6 +12,12 @@ import type { IssueStatusDefinition } from '../../api/issues';
 import { t, tf } from '../../i18n';
 import type { HeaderRow } from '../../components/HeaderRowsEditor';
 
+/** One plugin parameter override pointing at a workspace object (never a raw credential). */
+export interface PluginSettingRef {
+  connectionId?: string;
+  variableId?: string;
+}
+
 /** One action as the form holds it: every field as typed, whichever kind it is. */
 export interface ActionDraft {
   kind: AutomationActionKind;
@@ -19,6 +25,10 @@ export interface ActionDraft {
   workflow: string;
   /** run_action: one of the workspace's actions, by id, and what each of its parameters is given. */
   action: string;
+  /** plugin_action: the plugin key, declared action name, and optional workspace-object setting overrides. */
+  pluginKey: string;
+  pluginAction: string;
+  pluginSettings: Record<string, PluginSettingRef>;
   given: Record<string, string>;
   /** run_workflow: extra input as JSON text. */
   inputMapping: string;
@@ -34,7 +44,22 @@ export interface ActionDraft {
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 export function blankAction(kind: AutomationActionKind = 'send_http'): ActionDraft {
-  return { kind, workflow: '', action: '', given: {}, inputMapping: '', connection: '', method: 'POST', path: '', url: '', headers: [], body: '' };
+  return {
+    kind,
+    workflow: '',
+    action: '',
+    pluginKey: '',
+    pluginAction: '',
+    pluginSettings: {},
+    given: {},
+    inputMapping: '',
+    connection: '',
+    method: 'POST',
+    path: '',
+    url: '',
+    headers: [],
+    body: '',
+  };
 }
 
 function pretty(json: string | null): string {
@@ -56,18 +81,45 @@ function headerRows(json: string | null): HeaderRow[] {
   }
 }
 
-/** What a run_action step gives the action, read back from the JSON it is kept as. */
+/** What a run_action or plugin_action step gives the action, read back from the JSON it is kept as. */
 function givenOf(json: string | null): Record<string, string> {
   return Object.fromEntries(headerRows(json).map((row) => [row.name, row.value]));
 }
 
+function pluginSettingsOf(json: string | null): Record<string, PluginSettingRef> {
+  if (json === null || json.trim() === '') return {};
+  try {
+    const parsed = JSON.parse(json) as Record<string, { connectionId?: unknown; variableId?: unknown }>;
+    const out: Record<string, PluginSettingRef> = {};
+    for (const [name, ref] of Object.entries(parsed)) {
+      if (ref !== null && typeof ref === 'object') {
+        const entry: PluginSettingRef = {};
+        if (ref.connectionId !== undefined && ref.connectionId !== null && String(ref.connectionId) !== '') {
+          entry.connectionId = String(ref.connectionId);
+        }
+        if (ref.variableId !== undefined && ref.variableId !== null && String(ref.variableId) !== '') {
+          entry.variableId = String(ref.variableId);
+        }
+        if (entry.connectionId !== undefined || entry.variableId !== undefined) out[name] = entry;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 export function actionDraft(action: AutomationAction): ActionDraft {
+  const isParamAction = action.kind === 'run_action' || action.kind === 'plugin_action';
   return {
     kind: action.kind,
     workflow: action.workflowId ?? '',
     action: action.actionId ?? '',
-    given: action.kind === 'run_action' ? givenOf(action.inputMapping) : {},
-    inputMapping: action.kind === 'run_action' ? '' : pretty(action.inputMapping),
+    pluginKey: action.pluginKey ?? '',
+    pluginAction: action.pluginAction ?? '',
+    pluginSettings: action.kind === 'plugin_action' ? pluginSettingsOf(action.pluginSettings) : {},
+    given: isParamAction ? givenOf(action.inputMapping) : {},
+    inputMapping: isParamAction ? '' : pretty(action.inputMapping),
     connection: action.connectionId ?? '',
     method: action.method ?? 'POST',
     path: action.path ?? '',
@@ -85,6 +137,19 @@ export function actionInput(draft: ActionDraft): AutomationActionInput {
   if (draft.kind === 'run_action') {
     const given = Object.entries(draft.given).filter(([, value]) => value.trim() !== '');
     return { kind: 'run_action', action: draft.action, inputMapping: given.length === 0 ? null : JSON.stringify(Object.fromEntries(given)) };
+  }
+  if (draft.kind === 'plugin_action') {
+    const given = Object.entries(draft.given).filter(([, value]) => value.trim() !== '');
+    const overrides = Object.entries(draft.pluginSettings).filter(
+      ([, ref]) => (ref.connectionId !== undefined && ref.connectionId !== '') || (ref.variableId !== undefined && ref.variableId !== ''),
+    );
+    return {
+      kind: 'plugin_action',
+      pluginKey: draft.pluginKey,
+      pluginAction: draft.pluginAction,
+      inputMapping: given.length === 0 ? null : JSON.stringify(Object.fromEntries(given)),
+      pluginSettings: overrides.length === 0 ? null : JSON.stringify(Object.fromEntries(overrides)),
+    };
   }
   const named = draft.headers.filter((row) => row.name.trim() !== '');
   return {
