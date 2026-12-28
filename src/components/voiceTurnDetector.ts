@@ -160,20 +160,15 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
        * - Quieter frames pull `floor` down immediately.
        * - Non-voice frames let `floor` drift up slowly.
        * - A flat, unmodulated signal below `SPEECH_LEVEL` that persists for
-       *   `steadyWindowMs` raises `floor` to match the new ambient level.
-       *   Only shorten `steadyWindowMs` under `bargeMs` while `interruptible`
-       *   is true (so playback cannot be interrupted by a fan even at the
-       *   250 ms minimum); during normal listening keep the full 600 ms window
-       *   so short soft syllables are never misclassified as steady noise.
-       * - If no genuine (loud or modulated) speech preceded that steady noise,
-       *   the tentative `spokeAt` is cleared so noise alone is never sent to
-       *   transcription.
+       *   `STEADY_NOISE_MS` (600 ms) raises `floor` to match the new ambient
+       *   level. Because `bargeIn` is gated on `confirmedSpeech`, unconfirmed
+       *   steady noise cannot interrupt playback even at `bargeMs=250`, and
+       *   keeping the full 600 ms window preserves single soft syllables during
+       *   playback.
+       * - If no genuine (sustained loud or modulated) speech preceded that
+       *   steady noise, the tentative `spokeAt` is cleared so noise alone is
+       *   never sent to transcription.
        */
-      const steadyWindowMs =
-        !confirmedSpeech && interruptible && bargeMs > 0
-          ? Math.min(STEADY_NOISE_MS, Math.max(120, Math.floor(bargeMs * 0.75)))
-          : STEADY_NOISE_MS;
-
       if (loudness < floor) {
         floor = loudness;
         steadySince = null;
@@ -194,7 +189,7 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
           if (nextMax <= nextMin * STEADY_NOISE_RATIO) {
             steadyMin = nextMin;
             steadyMax = nextMax;
-            if (now - steadySince >= steadyWindowMs) {
+            if (now - steadySince >= STEADY_NOISE_MS) {
               floor = Math.max(floor, steadyMin);
               steadySince = null;
               if (!confirmedSpeech) {
