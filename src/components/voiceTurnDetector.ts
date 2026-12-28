@@ -196,7 +196,13 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
                 firstSpokeAt = null;
                 spokeAt = null;
                 hasQualifiedUtterance = false;
+                voiceRunMs = 0;
+                syllableQualified = false;
+                lastVoiceAt = null;
+                lastVoiceLoudness = 0;
+                modulatedDipAt = null;
                 overAnswerSince = null;
+                overAnswerLast = 0;
               }
             }
           } else {

@@ -110,6 +110,37 @@ for (const bargeMs of [1_000, 250]) {
     assert.equal(after.aVoice, false, 'settled steady noise must not count as voice');
     assert.equal(after.bargeIn, false);
   });
+
+  check(`steady noise (620 ms) + 20 ms quiet dip + steady noise (bargeMs=${bargeMs}) neither triggers bargeIn nor transcribes`, () => {
+    const settings = { ...DEFAULTS, bargeMs };
+    const det = createVoiceTurnDetector(0);
+    let now = 0;
+
+    for (let i = 0; i < 50; i += 1) {
+      now += FRAME_MS;
+      det.step({ now, loudness: 0.003, muted: false, interruptible: true, settings });
+    }
+
+    // 620 ms of steady noise at 0.015 (triggers recovery).
+    for (let i = 0; i < 31; i += 1) {
+      now += FRAME_MS;
+      const res = det.step({ now, loudness: 0.015, muted: false, interruptible: true, settings });
+      assert.equal(res.bargeIn, false);
+    }
+
+    // One 20 ms quiet frame at 0.003.
+    now += FRAME_MS;
+    det.step({ now, loudness: 0.003, muted: false, interruptible: true, settings });
+
+    // Followed by ongoing steady noise at 0.015.
+    for (let i = 0; i < 100; i += 1) {
+      now += FRAME_MS;
+      const res = det.step({ now, loudness: 0.015, muted: false, interruptible: true, settings });
+      assert.equal(res.bargeIn, false, `post-recovery noise dip triggered bargeIn at ${now}ms`);
+    }
+
+    assert.equal(det.anythingSaid(), false, 'post-recovery noise dip must not produce a transcription');
+  });
 }
 
 /**
