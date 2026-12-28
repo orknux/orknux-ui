@@ -17,7 +17,8 @@ await rows.first().waitFor({ timeout: 15_000 });
 const heading = page.getByRole('button', { name: /Last Signed In/ });
 record((await heading.count()) === 1, 'the list has a Last Signed In heading');
 
-const mine = rows.filter({ hasText: USER }).first();
+// By the name itself: every row this user changed also says "by <them>".
+const mine = rows.filter({ has: page.getByText(USER, { exact: true }) }).first();
 const said = (await mine.getByTestId('user-signed-in').innerText()).trim();
 record(said !== '—' && said !== '', `the signed-in user's row says when (${said})`);
 
