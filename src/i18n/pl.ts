@@ -6475,4 +6475,9 @@ export const PL: Record<string, string> = {
   "{asked} of {most}": "{asked} z {most}",
   "{seconds} s": "{seconds} s",
   "{tokens} tokens": "{tokens} tokenów",
+  "Plugin: {plugin} — {action}": "Wtyczka: {plugin} — {action}",
+  "That plugin action is no longer available. Enable the plugin, remove this step, or choose another.": "Ta akcja wtyczki nie jest już dostępna. Włącz wtyczkę, usuń ten krok albo wybierz inny.",
+  "Workspace objects (optional overrides)": "Obiekty przestrzeni (opcjonalne nadpisania)",
+  "Use workspace default": "Użyj ustawienia przestrzeni",
+  "Runs a plugin action directly when the rule fires. Parameters may hold {{issue.title}}-style placeholders. Workspace objects (connections, variables and secrets) can override the plugin's defaults without typing credentials into the rule.": "Uruchamia akcję wtyczki bezpośrednio przy zadziałaniu reguły. Parametry mogą zawierać symbole w stylu {{issue.title}}. Obiekty przestrzeni (połączenia, zmienne i sekrety) mogą nadpisać domyślne ustawienia wtyczki bez wpisywania poświadczeń w regule.",
 };

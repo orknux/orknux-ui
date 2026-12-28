@@ -23,10 +23,15 @@ import type {
   ConditionGroup,
   IssueAutomation,
 } from '../../api/automations';
-import { fetchWorkspaceActions } from '../../api/actions';
-import type { Action } from '../../api/actions';
+import { fetchPluginActions, fetchWorkspaceActions } from '../../api/actions';
+import type { Action, PluginAction } from '../../api/actions';
 import { fetchWorkspaceConnections } from '../../api/integrations';
 import type { WorkspaceConnection } from '../../api/integrations';
+import { fetchWorkspacePlugins } from '../../api/plugins';
+import type { WorkspacePlugin } from '../../api/plugins';
+import { fetchSharedConnections } from '../../api/sharing';
+import { fetchLentVariables, fetchVariables } from '../../api/variables';
+import type { Variable } from '../../api/variables';
 import { fetchAssignees, fetchIssueLabels, fetchIssueStatuses, fetchIssueTypes } from '../../api/issues';
 import type { IssueStatusDefinition } from '../../api/issues';
 import { fetchIssueProjects } from '../../api/projects';
@@ -73,7 +78,16 @@ interface Context {
   workflows: WorkspaceWorkflow[];
   /** The workspace's actions a rule can run: those that perform something. One that waits or speaks needs a run. */
   actions: Action[];
+  /** Enabled plugin actions that can be invoked directly in "Then…". */
+  pluginActions: PluginAction[];
+  /** Workspace plugin settings metadata (for per-step workspace-object overrides). */
+  workspacePlugins: WorkspacePlugin[];
+  /** HTTP connections for send_http. */
   connections: WorkspaceConnection[];
+  /** All workspace connections (including plugin-declared types) for plugin_action overrides. */
+  allConnections: WorkspaceConnection[];
+  /** Workspace variables & secrets (own + lent) for plugin_action overrides. */
+  variables: Variable[];
   vocabulary: AutomationVocabulary;
   words: ConditionWords;
   queryWords: IssueQueryVocabulary;
@@ -81,12 +95,145 @@ interface Context {
 
 /** Before an action's id in the "Then…" list, whose other values are kinds of step. */
 const RUN_ACTION = 'action:';
+/** Before a plugin action's `pluginKey/name` in the "Then…" list. */
+const PLUGIN_ACTION = 'plugin:';
 
 /** What a step is called: the kind, or for one of the workspace's actions its own name. */
-function stepTitle(action: ActionDraft, actions: Action[]): string {
+function stepTitle(action: ActionDraft, actions: Action[], pluginActions: PluginAction[]): string {
   if (action.kind === 'run_workflow') return t('Run workflow');
   if (action.kind === 'send_http') return t('Send HTTP request');
+  if (action.kind === 'plugin_action') {
+    const found = pluginActions.find((one) => one.pluginKey === action.pluginKey && one.name === action.pluginAction);
+    if (found !== undefined) return tf('Plugin: {plugin} — {action}', { plugin: found.pluginName, action: found.label });
+    return tf('Plugin: {plugin} — {action}', { plugin: action.pluginKey || '?', action: action.pluginAction || '?' });
+  }
   return tf('Action: {name}', { name: actions.find((one) => one.id === action.action)?.name ?? `#${action.action}` });
+}
+
+function connectionMatchesParam(
+  pluginKey: string,
+  wantedType: string | null,
+  connection: WorkspaceConnection,
+): boolean {
+  if (wantedType === null || wantedType === '') return true;
+  if (connection.type === wantedType) return true;
+  if (connection.pluginType === null || connection.pluginType === undefined) return false;
+  return connection.pluginType === `${pluginKey}/${wantedType}` || connection.pluginType === wantedType;
+}
+
+interface PluginActionFieldsProps {
+  at: number;
+  action: ActionDraft;
+  pluginActions: PluginAction[];
+  workspacePlugins: WorkspacePlugin[];
+  allConnections: WorkspaceConnection[];
+  variables: Variable[];
+  placeholders: FieldOption[];
+  onChange: (next: ActionDraft) => void;
+}
+
+/** What a plugin_action step gives the plugin: its declared input parameters plus optional workspace-object overrides. */
+function PluginActionFields({
+  at,
+  action,
+  pluginActions,
+  workspacePlugins,
+  allConnections,
+  variables,
+  placeholders,
+  onChange,
+}: PluginActionFieldsProps) {
+  const declared = pluginActions.find((one) => one.pluginKey === action.pluginKey && one.name === action.pluginAction);
+  if (declared === undefined) {
+    return <p className={styles.error} role="alert">{t('That plugin action is no longer available. Enable the plugin, remove this step, or choose another.')}</p>;
+  }
+  const wp = workspacePlugins.find((one) => one.plugin.key === action.pluginKey);
+  const pluginParams = wp?.parameters ?? [];
+
+  function setOverride(paramName: string, ref: { connectionId?: string; variableId?: string } | null) {
+    const nextSettings = { ...action.pluginSettings };
+    if (ref === null) {
+      delete nextSettings[paramName];
+    } else {
+      nextSettings[paramName] = ref;
+    }
+    onChange({ ...action, pluginSettings: nextSettings });
+  }
+
+  return (
+    <>
+      {declared.parameters.length === 0 ? (
+        <p className={styles.fieldLabel}>{t('It takes nothing.')}</p>
+      ) : (
+        declared.parameters.map((param) => (
+          <div key={param.name} data-automation-param={param.name}>
+            <label className={styles.fieldLabel} htmlFor={`plugin-param-${at}-${param.name}`}>
+              {param.name} ({param.type.toLowerCase()}){param.required ? ' *' : ''}
+            </label>
+            <PlaceholderField
+              id={`plugin-param-${at}-${param.name}`}
+              value={action.given[param.name] ?? ''}
+              options={placeholders}
+              placeholder={param.description ?? '{{issue.title}}'}
+              onChange={(next) => onChange({ ...action, given: { ...action.given, [param.name]: next } })}
+            />
+          </div>
+        ))
+      )}
+      {pluginParams.length > 0 && (
+        <div data-automation-plugin-settings={at}>
+          <span className={styles.fieldLabel}>{t('Workspace objects (optional overrides)')}</span>
+          {pluginParams.map((param) => {
+            const isConn = param.type.toLowerCase() === 'connection';
+            const current = action.pluginSettings[param.name];
+            if (isConn) {
+              const matching = allConnections.filter((conn) => connectionMatchesParam(action.pluginKey, param.connectionType, conn));
+              return (
+                <div key={param.name} data-automation-plugin-setting={param.name}>
+                  <label className={styles.fieldLabel} htmlFor={`plugin-setting-${at}-${param.name}`}>
+                    {param.name}{param.required ? ' *' : ''}
+                  </label>
+                  <Select
+                    value={current?.connectionId ?? ''}
+                    className={styles.wide}
+                    aria-label={param.name}
+                    data-testid={`automation-plugin-setting-${param.name}`}
+                    onChange={(picked) => setOverride(param.name, picked === '' ? null : { connectionId: picked })}
+                  >
+                    <option value="">{t('Use workspace default')}</option>
+                    {matching.map((conn) => (
+                      <option key={conn.id} value={conn.id}>{conn.name}</option>
+                    ))}
+                  </Select>
+                </div>
+              );
+            }
+            return (
+              <div key={param.name} data-automation-plugin-setting={param.name}>
+                <label className={styles.fieldLabel} htmlFor={`plugin-setting-${at}-${param.name}`}>
+                  {param.name}{param.secret ? ` (${t('secret')})` : ''}{param.required ? ' *' : ''}
+                </label>
+                <Select
+                  value={current?.variableId ?? ''}
+                  className={styles.wide}
+                  aria-label={param.name}
+                  data-testid={`automation-plugin-setting-${param.name}`}
+                  onChange={(picked) => setOverride(param.name, picked === '' ? null : { variableId: picked })}
+                >
+                  <option value="">{t('Use workspace default')}</option>
+                  {variables.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.catalogName ? `${v.catalogName} / ${v.name}` : v.name}{v.kind === 'SECRET' ? ` (${t('secret')})` : ''}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
 }
 
 interface RunActionFieldsProps {
@@ -125,6 +272,21 @@ const NO_VOCABULARY: AutomationVocabulary = { triggers: [], fields: [], operator
  * Everything here goes through the same service the `orknux_*` tools do, so a
  * rule made on this page and one made by an agent are the same kind of thing.
  */
+async function fetchAllWorkspaceVariables(workspaceId: string): Promise<Variable[]> {
+  const pageSize = 500;
+  const first = await fetchVariables(workspaceId, { page: 0, size: pageSize });
+  const pages: Variable[][] = [first.content];
+  if (first.totalPages > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: first.totalPages - 1 }, (_, i) =>
+        fetchVariables(workspaceId, { page: i + 1, size: pageSize }).then((p) => p.content),
+      ),
+    );
+    pages.push(...rest);
+  }
+  return pages.flat();
+}
+
 export function ProjectAutomation({ workspaceId, project }: ProjectAutomationProps) {
   const [params, setParams] = useSearchParams();
   const [rules, setRules] = useState<IssueAutomation[] | null>(null);
@@ -158,18 +320,39 @@ export function ProjectAutomation({ workspaceId, project }: ProjectAutomationPro
       fetchIssueProjects(workspaceId, false).catch(() => []),
       fetchWorkspaceWorkflows(workspaceId, 0, 500).then((page) => page.content).catch(() => []),
       fetchWorkspaceConnections(workspaceId).catch(() => []),
+      fetchSharedConnections(workspaceId).catch(() => []),
       fetchAutomationVocabulary().catch(() => NO_VOCABULARY),
       fetchWorkspaceActions(workspaceId, 0, 500).then((page) => page.content).catch(() => []),
-    ]).then(([statuses, types, labels, people, projects, workflows, connections, vocabulary, actions]) => {
+      fetchPluginActions(workspaceId).catch(() => []),
+      fetchWorkspacePlugins(workspaceId).catch(() => []),
+      fetchAllWorkspaceVariables(workspaceId).catch(() => []),
+      fetchLentVariables(workspaceId).catch(() => []),
+    ]).then(([statuses, types, labels, people, projects, workflows, connections, sharedConnections, vocabulary, actions, pluginActions, workspacePlugins, ownVariables, lentVariables]) => {
       if (!current) return;
       const names = [...new Set(people.map((one) => one.name))];
+      const seenConns = new Set<string>();
+      const allConnections = [...connections, ...sharedConnections].filter((c) => {
+        if (seenConns.has(c.id)) return false;
+        seenConns.add(c.id);
+        return true;
+      });
+      const seenVars = new Set<string>();
+      const allVariables = [...ownVariables, ...lentVariables].filter((v) => {
+        if (seenVars.has(v.id)) return false;
+        seenVars.add(v.id);
+        return true;
+      });
       setContext({
         workspaceId,
         project,
         statuses,
         workflows: workflows.filter((one) => !one.hidden),
         actions: actions.filter((one) => one.type === 'EXECUTE' && one.subtype !== 'SPEAK'),
+        pluginActions,
+        workspacePlugins,
         connections: connections.filter((one) => one.type === 'HTTP'),
+        allConnections,
+        variables: allVariables,
         vocabulary,
         words: {
           statuses: statuses.map((one) => one.label),
@@ -468,10 +651,12 @@ function RuleEditor({ rule, context, startSaved, onSaved, onDeleted, onFired }: 
           // eslint-disable-next-line react/no-array-index-key
           <div key={at} className={styles.action} data-automation-action={at} data-kind={action.kind}>
             <div className={styles.actionHead}>
-              <span className={styles.actionTitle}>{at + 1}&nbsp;&nbsp;{stepTitle(action, context.actions)}</span>
-              <FieldHint label={stepTitle(action, context.actions)}>
+              <span className={styles.actionTitle}>{at + 1}&nbsp;&nbsp;{stepTitle(action, context.actions, context.pluginActions)}</span>
+              <FieldHint label={stepTitle(action, context.actions, context.pluginActions)}>
                 {action.kind === 'run_action'
                   ? t('One of the workspace\'s actions, run by itself as a workflow would run it. What it takes may hold {{issue.title}}-style placeholders; what is left empty is what the action itself says.')
+                  : action.kind === 'plugin_action'
+                  ? t('Runs a plugin action directly when the rule fires. Parameters may hold {{issue.title}}-style placeholders. Workspace objects (connections, variables and secrets) can override the plugin\'s defaults without typing credentials into the rule.')
                   : action.kind === 'run_workflow'
                   ? t('The workflow runs with an input object: { issue: { number, title, status, type, labels, assignee, url, ... }, event: { kind, from, to, comment, by } }. Extra input is a JSON object whose text values may hold {{issue.title}}-style placeholders.')
                   : t('The call goes out like any other: through a workspace connection, so its address and credential come from the connection and are never typed into a rule, or to a full address with no credential. Headers and the body may hold {{issue.title}}-style placeholders; a placeholder in the body is escaped as JSON text.')}
@@ -484,6 +669,17 @@ function RuleEditor({ rule, context, startSaved, onSaved, onDeleted, onFired }: 
             </div>
             {action.kind === 'run_action' ? (
               <RunActionFields at={at} action={action} actions={context.actions} placeholders={placeholders} onChange={(next) => setAction(at, next)} />
+            ) : action.kind === 'plugin_action' ? (
+              <PluginActionFields
+                at={at}
+                action={action}
+                pluginActions={context.pluginActions}
+                workspacePlugins={context.workspacePlugins}
+                allConnections={context.allConnections}
+                variables={context.variables}
+                placeholders={placeholders}
+                onChange={(next) => setAction(at, next)}
+              />
             ) : action.kind === 'run_workflow' ? (
               <>
                 <Select value={action.workflow} className={styles.wide} aria-label={t('Workflow')} onChange={(picked) => setAction(at, { ...action, workflow: picked })} data-testid="automation-workflow">
@@ -533,8 +729,18 @@ function RuleEditor({ rule, context, startSaved, onSaved, onDeleted, onFired }: 
             data-testid="automation-then"
             onChange={(picked) => {
               if (picked === '') return;
-              const named = picked.startsWith(RUN_ACTION) ? picked.slice(RUN_ACTION.length) : null;
-              setActions((was) => [...was, named === null ? blankAction(picked as AutomationActionKind) : { ...blankAction('run_action'), action: named }]);
+              if (picked.startsWith(RUN_ACTION)) {
+                const named = picked.slice(RUN_ACTION.length);
+                setActions((was) => [...was, { ...blankAction('run_action'), action: named }]);
+              } else if (picked.startsWith(PLUGIN_ACTION)) {
+                const rest = picked.slice(PLUGIN_ACTION.length);
+                const slash = rest.indexOf('/');
+                const pluginKey = slash === -1 ? rest : rest.slice(0, slash);
+                const pluginAction = slash === -1 ? '' : rest.slice(slash + 1);
+                setActions((was) => [...was, { ...blankAction('plugin_action'), pluginKey, pluginAction }]);
+              } else {
+                setActions((was) => [...was, blankAction(picked as AutomationActionKind)]);
+              }
               setSaved(false);
             }}
           >
@@ -543,6 +749,12 @@ function RuleEditor({ rule, context, startSaved, onSaved, onDeleted, onFired }: 
             <option value="send_http">{t('Send HTTP request')}</option>
             {/* The workspace's own actions, each by its name (alice #977). */}
             {context.actions.map((one) => <option key={one.id} value={`${RUN_ACTION}${one.id}`}>{tf('Action: {name}', { name: one.name })}</option>)}
+            {/* Enabled plugin actions (#93). */}
+            {context.pluginActions.map((one) => (
+              <option key={`${one.pluginKey}/${one.name}`} value={`${PLUGIN_ACTION}${one.pluginKey}/${one.name}`}>
+                {tf('Plugin: {plugin} — {action}', { plugin: one.pluginName, action: one.label })}
+              </option>
+            ))}
           </Select>
         </div>
       </div>
