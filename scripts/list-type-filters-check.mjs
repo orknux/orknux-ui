@@ -46,12 +46,15 @@ await sieve('models by provider', 'model-provider-filter', 'data-model-provider'
 // Each provider row and each model's provider wears its vendor's mark, or its initials where there is none.
 const logos = await page.locator('section').first().locator('[class*="rowOpens"] [data-provider-logo]').count();
 record(logos > 0 && logos === drawnRows, `every provider row has its logo (${logos} of ${drawnRows} rows)`);
-// And a vendor's mark is drawn, not a filled square: the mask it used to be failed to load and left
-// only the box's own fill. Now it is an SVG on a transparent box.
-const marks = await page.locator('section').first().locator('[data-provider-logo="OPENAI"], [data-provider-logo="ANTHROPIC"], [data-provider-logo="OLLAMA"], [data-provider-logo="GEMINI"]').evaluateAll((all) =>
+// Ollama keeps its SVG mark on a transparent box; OpenAI, Anthropic and Google use coloured letter badges (#117).
+const svgMarks = await page.locator('section').first().locator('[data-provider-logo="OLLAMA"]').evaluateAll((all) =>
   all.map((one) => ({ svg: one.querySelector('svg path') !== null, background: getComputedStyle(one).backgroundColor })));
-record(marks.length === 0 || marks.every((one) => one.svg && (one.background === 'rgba(0, 0, 0, 0)' || one.background === 'transparent')),
-  `every vendor mark is drawn as its shape, not a filled square (${JSON.stringify(marks.slice(0, 3))})`);
+record(svgMarks.length === 0 || svgMarks.every((one) => one.svg && (one.background === 'rgba(0, 0, 0, 0)' || one.background === 'transparent')),
+  `Ollama vendor mark is drawn as its shape, not a filled square (${JSON.stringify(svgMarks.slice(0, 3))})`);
+const letterMarks = await page.locator('section').first().locator('[data-provider-logo="OPENAI"], [data-provider-logo="ANTHROPIC"], [data-provider-logo="GEMINI"]').evaluateAll((all) =>
+  all.map((one) => one.textContent?.trim() ?? ''));
+record(letterMarks.length === 0 || letterMarks.every((one) => one.length > 0),
+  `letter-badge vendor marks draw their initial (${JSON.stringify(letterMarks.slice(0, 3))})`);
 const modelRows = await page.locator('[data-model-provider]').count();
 record(modelRows === (await page.locator('[data-model-kind]').count()), `every model row names its provider (${modelRows})`);
 const modelLogos = await page.locator('[data-model-provider] [data-provider-logo]').count();

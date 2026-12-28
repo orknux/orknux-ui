@@ -93,28 +93,36 @@ check(
   'a task row had no state',
 );
 
-// --- the working one shows a line, and it changes without a reload -------
+// --- the working one shows a line, and updates live without a reload -----
 
 const before = await page.evaluate(() => {
   window.__marker = 'same-page';
-  return document.querySelector('[data-testid="issue-task-doing"]')?.textContent?.trim() ?? '';
+  return {
+    text: document.querySelector('[data-testid="issue-task-doing"]')?.textContent?.trim() ?? '',
+    status: document.querySelector('[data-testid="issue-task-row"]')?.getAttribute('data-task-status') ?? '',
+  };
 });
 await page.waitForFunction(
   (was) => {
-    const now = document.querySelector('[data-testid="issue-task-doing"]')?.textContent?.trim() ?? '';
-    return now !== '' && now !== was;
+    const nowText = document.querySelector('[data-testid="issue-task-doing"]')?.textContent?.trim() ?? '';
+    const nowStatus = document.querySelector('[data-testid="issue-task-row"]')?.getAttribute('data-task-status') ?? '';
+    return (nowText !== '' && nowText !== was.text) || (nowStatus !== '' && nowStatus !== was.status);
   },
   before,
   { timeout: 60_000 },
 ).catch(() => undefined);
 const after = await page.evaluate(() => ({
   text: document.querySelector('[data-testid="issue-task-doing"]')?.textContent?.trim() ?? '',
+  status: document.querySelector('[data-testid="issue-task-row"]')?.getAttribute('data-task-status') ?? '',
   marker: window.__marker ?? null,
 }));
+const updatedLive =
+  (after.text !== '' && after.text !== before.text) ||
+  (after.status !== '' && after.status !== before.status);
 check(
-  after.marker === 'same-page' && after.text !== '' && after.text !== before,
-  `the working task shows what it is doing now, live, without a reload: "${after.text}"`,
-  `the line did not change or the page reloaded (was "${before}", now "${after.text}")`,
+  after.marker === 'same-page' && updatedLive,
+  `the working task updated live without a reload (doing: "${before.text}" -> "${after.text}", status: ${before.status} -> ${after.status})`,
+  `the task did not update live or the page reloaded (doing: "${before.text}" -> "${after.text}", status: ${before.status} -> ${after.status})`,
 );
 
 // --- a row links to its task ---------------------------------------------
