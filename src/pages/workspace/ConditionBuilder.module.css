@@ -133,3 +133,28 @@
   opacity: 0.5;
   cursor: default;
 }
+
+@media (max-width: 900px) {
+  .groupHead,
+  .row,
+  .adders {
+    flex-wrap: wrap;
+  }
+
+  .innerGroup {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .fieldSelect,
+  .opSelect {
+    min-width: 0;
+    flex: 1 1 120px;
+  }
+
+  .value,
+  .valueNone {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}

@@ -250,6 +250,36 @@ try {
   );
   answer = 200;
 
+  // ---- narrow phone screen (390 px): rule stacks under list with nothing past the edge (#162) ----
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  const mobile = await page.evaluate(() => {
+    const rulesEl = document.querySelector('[data-testid="automation-rules"]');
+    const editorEl = document.querySelector('[data-testid="automation-editor"]');
+    const r = rulesEl?.getBoundingClientRect();
+    const e = editorEl?.getBoundingClientRect();
+    return {
+      vw: window.innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      rules: r ? { left: r.left, right: r.right, bottom: r.bottom, width: r.width } : null,
+      editor: e ? { left: e.left, right: e.right, top: e.top, width: e.width } : null,
+    };
+  });
+  record(
+    mobile.rules !== null &&
+      mobile.editor !== null &&
+      mobile.editor.top >= mobile.rules.bottom - 1 &&
+      mobile.editor.width >= 300,
+    `mobile: on 390 px the rule editor stacks under the list with full width (${JSON.stringify(mobile)})`,
+  );
+  record(
+    mobile.scrollWidth <= mobile.vw + 1 &&
+      (mobile.rules?.right ?? 0) <= mobile.vw + 1 &&
+      (mobile.editor?.right ?? 0) <= mobile.vw + 1,
+    `mobile: nothing overflows past the 390 px edge (scrollWidth=${mobile.scrollWidth}, vw=${mobile.vw}, editorRight=${mobile.editor?.right})`,
+  );
+  await page.setViewportSize({ width: 1600, height: 1200 });
+
   // ---- disable, delete ------------------------------------------------------
   await page.locator(`[data-automation-rule="${rule.id}"] [data-testid="automation-toggle"]`).click();
   await waitFor('disabled', async () => (await graphql('query($id: ID!) { issueAutomation(id: $id) { enabled } }', { id: rule.id })).issueAutomation.enabled === false);
