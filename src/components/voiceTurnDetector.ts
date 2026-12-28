@@ -116,7 +116,7 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
       const frameMs = Math.max(0, Math.min(now - prevNow, 50));
       prevNow = now;
 
-      const aVoice =
+      let aVoice =
         !muted &&
         (loudness > Math.max(floor * overRoom, VISIBLE_LEVEL) || loudness > SPEECH_LEVEL);
 
@@ -192,6 +192,7 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
             if (now - steadySince >= STEADY_NOISE_MS) {
               floor = Math.max(floor, steadyMin);
               steadySince = null;
+              aVoice = false;
               if (!confirmedSpeech) {
                 firstSpokeAt = null;
                 spokeAt = null;

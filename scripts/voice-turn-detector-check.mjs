@@ -143,6 +143,50 @@ for (const bargeMs of [1_000, 250]) {
   });
 }
 
+check('steady noise (620 ms) + 100 ms silence + 160 ms loud speech does not barge in early at bargeMs=250', () => {
+  const settings = { ...DEFAULTS, bargeMs: 250 };
+  const det = createVoiceTurnDetector(0);
+  let now = 0;
+
+  for (let i = 0; i < 50; i += 1) {
+    now += FRAME_MS;
+    det.step({ now, loudness: 0.003, muted: false, interruptible: true, settings });
+  }
+
+  // 620 ms of steady noise at 0.015 (triggers recovery on frame 31).
+  for (let i = 0; i < 31; i += 1) {
+    now += FRAME_MS;
+    const res = det.step({ now, loudness: 0.015, muted: false, interruptible: true, settings });
+    assert.equal(res.bargeIn, false);
+  }
+
+  // 100 ms of silence (within bargeMs / 2 = 125 ms bridge if recovery frame had armed overAnswerSince).
+  for (let i = 0; i < 5; i += 1) {
+    now += FRAME_MS;
+    const res = det.step({ now, loudness: 0.003, muted: false, interruptible: true, settings });
+    assert.equal(res.bargeIn, false);
+  }
+
+  // 160 ms (8 frames) of loud speech at 0.05 — still under bargeMs=250, must NOT barge in yet.
+  for (let i = 0; i < 8; i += 1) {
+    now += FRAME_MS;
+    const res = det.step({ now, loudness: 0.05, muted: false, interruptible: true, settings });
+    assert.equal(res.bargeIn, false, `loud speech barged in early at ${(i + 1) * FRAME_MS}ms`);
+  }
+
+  // Continuing loud speech past 250 ms DOES trigger bargeIn.
+  let barged = false;
+  for (let i = 0; i < 8; i += 1) {
+    now += FRAME_MS;
+    const res = det.step({ now, loudness: 0.05, muted: false, interruptible: true, settings });
+    if (res.bargeIn) {
+      barged = true;
+      break;
+    }
+  }
+  assert.equal(barged, true, 'loud speech should trigger bargeIn once it satisfies bargeMs=250');
+});
+
 /**
  * 2b. A brief transient (20 ms or 80 ms at 0.04, under LOUD_SPEECH_MS) followed
  *     by steady background noise (0.015) — immediately or after a 20 ms quiet
