@@ -56,6 +56,9 @@ const SUITE_PATH = 'scripts/suite/suite.mjs';
  *    list rather than something only `git log` knows.
  *  - `ci-guard-check` is this file's own regression test: self-contained,
  *    run on its own, and not a check of the product at all.
+ *  - `suite-skipped-report-check` is a self-contained unit test for
+ *    `scripts/suite/last-passed.mjs` (needs no server or browser; run on its
+ *    own via `node scripts/suite-skipped-report-check.mjs`).
  */
 export const STANDALONE_CHECKS = [
   'screenshots-atomic-check',
@@ -65,6 +68,7 @@ export const STANDALONE_CHECKS = [
   'thread-composer-expand-check',
   'ci-guard-check',
   'suite-plan-check',
+  'suite-skipped-report-check',
 ];
 
 /**
