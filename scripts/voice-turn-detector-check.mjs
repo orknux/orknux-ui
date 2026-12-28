@@ -113,6 +113,40 @@ for (const bargeMs of [1_000, 250]) {
 }
 
 /**
+ * 2b. A brief 20 ms click (0.04) followed immediately by steady background noise
+ *     (0.015) must neither interrupt playback (even at bargeMs=250) nor submit
+ *     the noise-only recording for transcription.
+ */
+for (const bargeMs of [1_000, 250]) {
+  check(`20 ms click followed by steady noise (bargeMs=${bargeMs}) neither triggers bargeIn nor transcribes`, () => {
+    const settings = { ...DEFAULTS, bargeMs };
+    const det = createVoiceTurnDetector(0);
+    let now = 0;
+
+    // Quiet room (0.003) for 1 second while AI is speaking.
+    for (let i = 0; i < 50; i += 1) {
+      now += FRAME_MS;
+      det.step({ now, loudness: 0.003, muted: false, interruptible: true, settings });
+    }
+
+    // Single 20 ms click at 0.04.
+    now += FRAME_MS;
+    const click = det.step({ now, loudness: 0.04, muted: false, interruptible: true, settings });
+    assert.equal(click.bargeIn, false);
+
+    // Followed immediately by steady 0.015 background noise.
+    for (let i = 0; i < 400; i += 1) {
+      now += FRAME_MS;
+      const loudness = 0.015 + (i % 2 === 0 ? 0.0004 : -0.0004);
+      const res = det.step({ now, loudness, muted: false, interruptible: true, settings });
+      assert.equal(res.bargeIn, false, `click + steady noise triggered bargeIn at ${now}ms`);
+    }
+
+    assert.equal(det.anythingSaid(), false, 'click + steady noise must not produce a transcription');
+  });
+}
+
+/**
  * 3. Genuine speech followed by sudden steady ambient noise (0.015) must still
  *    end the turn after pauseMs and preserve anythingSaid=true for transcription.
  */

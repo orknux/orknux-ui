@@ -46,6 +46,12 @@ const STEADY_NOISE_MS = 600;
  */
 const STEADY_NOISE_RATIO = 1.35;
 
+/**
+ * How long audio must remain at or above `SPEECH_LEVEL` to confirm genuine
+ * loud speech rather than a single-frame click (e.g. a switch turning a fan on).
+ */
+const LOUD_SPEECH_MS = 100;
+
 export interface VoiceTurnSettings {
   pauseMs: number;
   overRoom: number;
@@ -85,6 +91,7 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
   let steadySince: number | null = null;
   let steadyMin = 0;
   let steadyMax = 0;
+  let loudSince: number | null = null;
 
   let lastVoiceAt: number | null = null;
   let lastVoiceLoudness = 0;
@@ -145,10 +152,13 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
       if (loudness < floor) {
         floor = loudness;
         steadySince = null;
+        loudSince = null;
       } else if (!aVoice) {
         floor = floor * 0.999 + loudness * 0.001;
         steadySince = null;
+        loudSince = null;
       } else if (loudness < SPEECH_LEVEL) {
+        loudSince = null;
         if (steadySince === null) {
           steadySince = now;
           steadyMin = loudness;
@@ -176,8 +186,9 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
           }
         }
       } else {
-        confirmedSpeech = true;
         steadySince = null;
+        if (loudSince === null) loudSince = now;
+        else if (now - loudSince >= LOUD_SPEECH_MS) confirmedSpeech = true;
       }
 
       let bargeIn = false;
