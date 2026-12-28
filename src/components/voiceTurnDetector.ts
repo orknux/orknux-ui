@@ -196,7 +196,7 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
               }
             }
           } else {
-            confirmedSpeech = true;
+            if (syllableQualified) confirmedSpeech = true;
             steadySince = now;
             steadyMin = loudness;
             steadyMax = loudness;

@@ -158,6 +158,42 @@ for (const bargeMs of [1_000, 250]) {
 }
 
 /**
+ * 2c. A brief 20 ms below-threshold transient (0.019) followed by steady noise
+ *     (0.013) exceeds STEADY_NOISE_RATIO on frame 2, but must not confirm speech
+ *     before MIN_SYLLABLE_MS, interrupt playback, or submit audio.
+ */
+for (const bargeMs of [1_000, 250]) {
+  check(
+    `20 ms sub-threshold spike (0.019) + steady noise (0.013) (bargeMs=${bargeMs}) neither triggers bargeIn nor transcribes`,
+    () => {
+      const settings = { ...DEFAULTS, bargeMs };
+      const det = createVoiceTurnDetector(0);
+      let now = 0;
+
+      for (let i = 0; i < 50; i += 1) {
+        now += FRAME_MS;
+        det.step({ now, loudness: 0.003, muted: false, interruptible: true, settings });
+      }
+
+      // Single 20 ms frame at 0.019 (< SPEECH_LEVEL).
+      now += FRAME_MS;
+      const spike = det.step({ now, loudness: 0.019, muted: false, interruptible: true, settings });
+      assert.equal(spike.bargeIn, false);
+
+      // Followed immediately by steady 0.013 background noise (0.019 / 0.013 > 1.35).
+      for (let i = 0; i < 400; i += 1) {
+        now += FRAME_MS;
+        const loudness = 0.013 + (i % 2 === 0 ? 0.0003 : -0.0003);
+        const res = det.step({ now, loudness, muted: false, interruptible: true, settings });
+        assert.equal(res.bargeIn, false, `sub-threshold spike + steady noise triggered bargeIn at ${now}ms`);
+      }
+
+      assert.equal(det.anythingSaid(), false, 'sub-threshold spike + steady noise must not produce a transcription');
+    },
+  );
+}
+
+/**
  * 3. Genuine speech followed by sudden steady ambient noise (0.015) must still
  *    end the turn after pauseMs and preserve anythingSaid=true for transcription.
  */
