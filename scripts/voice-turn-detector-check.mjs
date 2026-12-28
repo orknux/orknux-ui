@@ -77,47 +77,76 @@ check('long monologue preserves softer phrases without floor drift', () => {
 
 /**
  * 2. Quiet room (0.003) that suddenly becomes steadily noisy (0.015 fan/AC)
- *    during AI playback must recover the floor before bargeInMs (1000 ms),
- *    never interrupt playback, and never hold a turn open indefinitely.
+ *    during AI playback must recover the floor before bargeInMs — including at
+ *    the server's 250 ms minimum — never interrupt playback, never hold a turn
+ *    open, and never submit a noise-only recording to transcription.
  */
-check('quiet room becoming steadily noisy neither triggers bargeIn nor holds a turn open', () => {
+for (const bargeMs of [1_000, 250]) {
+  check(`quiet room becoming steadily noisy (bargeMs=${bargeMs}) neither triggers bargeIn nor transcribes noise`, () => {
+    const settings = { ...DEFAULTS, bargeMs };
+    const det = createVoiceTurnDetector(0);
+    let now = 0;
+
+    // Quiet room (0.003) for 1 second while AI is speaking.
+    for (let i = 0; i < 50; i += 1) {
+      now += FRAME_MS;
+      const res = det.step({ now, loudness: 0.003, muted: false, interruptible: true, settings });
+      assert.equal(res.bargeIn, false);
+      assert.equal(res.shouldStop, false);
+    }
+
+    // Sudden steady background noise (0.015 +/- 0.0004) while AI is still speaking.
+    for (let i = 0; i < 400; i += 1) {
+      now += FRAME_MS;
+      const loudness = 0.015 + (i % 2 === 0 ? 0.0004 : -0.0004);
+      const res = det.step({ now, loudness, muted: false, interruptible: true, settings });
+      assert.equal(res.bargeIn, false, `steady ambient noise triggered bargeIn at ${now}ms`);
+    }
+
+    // After steady noise settles, nothing should be marked as spoken (no transcription),
+    // and ongoing steady noise must stay non-voice.
+    assert.equal(det.anythingSaid(), false, 'noise alone must not produce a transcription');
+    const after = det.step({ now: now + FRAME_MS, loudness: 0.015, muted: false, interruptible: true, settings });
+    assert.equal(after.aVoice, false, 'settled steady noise must not count as voice');
+    assert.equal(after.bargeIn, false);
+  });
+}
+
+/**
+ * 3. Genuine speech followed by sudden steady ambient noise (0.015) must still
+ *    end the turn after pauseMs and preserve anythingSaid=true for transcription.
+ */
+check('genuine speech followed by steady ambient noise is preserved for transcription', () => {
   const det = createVoiceTurnDetector(0);
   let now = 0;
 
-  // Quiet room (0.003) for 1 second while AI is speaking.
+  // Quiet room (0.003) for 1 second.
   for (let i = 0; i < 50; i += 1) {
     now += FRAME_MS;
-    const res = det.step({ now, loudness: 0.003, muted: false, interruptible: true, settings: DEFAULTS });
-    assert.equal(res.bargeIn, false);
+    det.step({ now, loudness: 0.003, muted: false, interruptible: false, settings: DEFAULTS });
+  }
+
+  // Genuine speech for 1 second.
+  for (let i = 0; i < 50; i += 1) {
+    now += FRAME_MS;
+    const loudness = i % 10 < 2 ? 0.004 : 0.04;
+    const res = det.step({ now, loudness, muted: false, interruptible: false, settings: DEFAULTS });
     assert.equal(res.shouldStop, false);
   }
 
-  // Sudden steady background noise (0.015 +/- 0.0005) while AI is still speaking.
-  let stoppedAt = null;
-  for (let i = 0; i < 400; i += 1) {
+  // User stops speaking just as a steady 0.015 fan turns on.
+  let stopped = false;
+  for (let i = 0; i < 300; i += 1) {
     now += FRAME_MS;
     const loudness = 0.015 + (i % 2 === 0 ? 0.0004 : -0.0004);
-    const res = det.step({ now, loudness, muted: false, interruptible: true, settings: DEFAULTS });
-    assert.equal(res.bargeIn, false, `steady ambient noise triggered bargeIn at ${now}ms`);
+    const res = det.step({ now, loudness, muted: false, interruptible: false, settings: DEFAULTS });
     if (res.shouldStop) {
-      stoppedAt = now;
+      stopped = true;
+      assert.equal(res.anythingSaid, true, 'genuine speech preceding steady noise must be transcribed');
       break;
     }
   }
-  assert.notEqual(stoppedAt, null, 'turn was held open indefinitely by steady ambient noise');
-  assert.ok(stoppedAt < 5_000, `steady ambient noise should settle quickly, stopped at ${stoppedAt}ms`);
-
-  // After the recorder restarts in the now-noisy room (floor starts at SPEECH_LEVEL=0.02,
-  // drops to 0.015), steady 0.015 noise must not open a new turn or trigger bargeIn.
-  const next = createVoiceTurnDetector(stoppedAt);
-  let t = stoppedAt;
-  for (let i = 0; i < 200; i += 1) {
-    t += FRAME_MS;
-    const loudness = 0.015 + (i % 2 === 0 ? 0.0004 : -0.0004);
-    const res = next.step({ now: t, loudness, muted: false, interruptible: true, settings: DEFAULTS });
-    assert.equal(res.aVoice, false, `steady noise in settled room should not count as voice at ${t}ms`);
-    assert.equal(res.bargeIn, false);
-  }
+  assert.equal(stopped, true, 'turn with genuine speech followed by steady noise should still end cleanly');
 });
 
 /**

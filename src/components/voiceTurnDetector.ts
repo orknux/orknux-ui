@@ -79,6 +79,7 @@ export interface VoiceTurnDetector {
 export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
   let firstSpokeAt: number | null = null;
   let spokeAt: number | null = null;
+  let confirmedSpeech = false;
   let floor = SPEECH_LEVEL;
 
   let steadySince: number | null = null;
@@ -109,10 +110,18 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
        * - Quieter frames pull `floor` down immediately.
        * - Non-voice frames let `floor` drift up slowly.
        * - A flat, unmodulated signal below `SPEECH_LEVEL` that persists for
-       *   `STEADY_NOISE_MS` without syllable modulation raises `floor` to match
-       *   the new ambient level before it can trigger barge-in or hold a turn
-       *   open.
+       *   `steadyWindowMs` (capped under `bargeMs` when barge-in is active,
+       *   down to the server's 250 ms minimum) raises `floor` to match the new
+       *   ambient level before it can trigger barge-in or hold a turn open.
+       * - If no genuine (loud or modulated) speech preceded that steady noise,
+       *   the tentative `spokeAt` is cleared so noise alone is never sent to
+       *   transcription.
        */
+      const steadyWindowMs =
+        bargeMs > 0
+          ? Math.min(STEADY_NOISE_MS, Math.max(120, Math.floor(bargeMs * 0.75)))
+          : STEADY_NOISE_MS;
+
       if (loudness < floor) {
         floor = loudness;
         steadySince = null;
@@ -130,17 +139,24 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
           if (nextMax <= nextMin * STEADY_NOISE_RATIO) {
             steadyMin = nextMin;
             steadyMax = nextMax;
-            if (now - steadySince >= STEADY_NOISE_MS) {
+            if (now - steadySince >= steadyWindowMs) {
               floor = Math.max(floor, steadyMin);
               steadySince = null;
+              if (!confirmedSpeech) {
+                firstSpokeAt = null;
+                spokeAt = null;
+                overAnswerSince = null;
+              }
             }
           } else {
+            confirmedSpeech = true;
             steadySince = now;
             steadyMin = loudness;
             steadyMax = loudness;
           }
         }
       } else {
+        confirmedSpeech = true;
         steadySince = null;
       }
 
