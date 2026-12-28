@@ -220,6 +220,16 @@ const SILENCE_MS = 2_500;
 const LONGEST_TURN_MS = 600_000;
 
 /**
+ * How long a silent recorder runs before rolling over and discarding its buffer.
+ *
+ * The microphone stays open between turns, including while the model thinks and
+ * reads its answer aloud. Without rolling silent buffers, minutes of pre-speech
+ * silence pile up in the recording — inflating the WAV sent to whisper and
+ * eating into `unattendedMs` before the person has even started speaking (#164).
+ */
+const SILENT_ROLL_MS = 60_000;
+
+/**
  * How long somebody keeps talking over the answer before it stops. Issue #342.
  *
  * A second, and it is a hold rather than a level on purpose. What has to be
@@ -723,6 +733,7 @@ export function VoiceMode({
     };
 
     const startedAt = performance.now();
+    let firstSpokeAt: number | null = null;
     let spokeAt: number | null = null;
 
     /*
@@ -762,7 +773,6 @@ export function VoiceMode({
       setLevel(loudness < VISIBLE_LEVEL ? 0 : Math.min(1, loudness * 6));
 
       const now = performance.now();
-      floor = loudness < floor ? loudness : floor * 0.999 + loudness * 0.001;
 
       // Whatever is in force this frame: the workspace's, where it has decided
       // anything, and the constants above where it has not.
@@ -780,7 +790,21 @@ export function VoiceMode({
       const aVoice =
         !mutedNow.current && (loudness > Math.max(floor * overRoom, VISIBLE_LEVEL) || loudness > SPEECH_LEVEL);
       if (aVoice) {
+        if (firstSpokeAt === null) firstSpokeAt = now;
         spokeAt = now;
+      }
+
+      /*
+       * Track the room's noise floor, not the speaker's own voice (#164).
+       *
+       * Raising `floor` during voice frames makes it climb toward speaking
+       * loudness over a multi-minute monologue until `floor * overRoom` stops
+       * matching and a softer phrase ends the turn mid-sentence.
+       */
+      if (loudness < floor) {
+        floor = loudness;
+      } else if (!aVoice) {
+        floor = floor * 0.999 + loudness * 0.001;
       }
 
       /*
@@ -840,8 +864,9 @@ export function VoiceMode({
       }
 
       const quietLongEnough = spokeAt !== null && now - spokeAt > pauseMs;
-      const goneOnTooLong = now - startedAt > unattendedMs;
-      if (quietLongEnough || goneOnTooLong) {
+      const idleRoll = spokeAt === null && now - startedAt > Math.min(SILENT_ROLL_MS, unattendedMs);
+      const goneOnTooLong = firstSpokeAt !== null && now - firstSpokeAt > unattendedMs;
+      if (quietLongEnough || idleRoll || goneOnTooLong) {
         // Nothing said at all is caught below rather than here: the recorder is
         // stopped either way, and only what it produced decides what happens
         // next.
