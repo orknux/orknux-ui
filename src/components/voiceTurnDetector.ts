@@ -92,6 +92,7 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
   let firstSpokeAt: number | null = null;
   let spokeAt: number | null = null;
   let confirmedSpeech = false;
+  let hasQualifiedUtterance = false;
   let floor = SPEECH_LEVEL;
 
   let steadySince: number | null = null;
@@ -120,11 +121,15 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
         if (firstSpokeAt === null) firstSpokeAt = now;
         spokeAt = now;
         if (voiceRunStart === null) voiceRunStart = now;
-        if (now - voiceRunStart >= MIN_SYLLABLE_MS) syllableQualified = true;
+        if (now - voiceRunStart >= MIN_SYLLABLE_MS) {
+          syllableQualified = true;
+          hasQualifiedUtterance = true;
+        }
         // Returning to voice after a recent quiet dip between syllables is
         // amplitude modulation, not steady ambient noise.
         if (modulatedDipAt !== null && now - modulatedDipAt <= 1_000) {
           confirmedSpeech = true;
+          hasQualifiedUtterance = true;
         }
         lastVoiceAt = now;
         lastVoiceLoudness = loudness;
@@ -192,6 +197,7 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
               if (!confirmedSpeech) {
                 firstSpokeAt = null;
                 spokeAt = null;
+                hasQualifiedUtterance = false;
                 overAnswerSince = null;
               }
             }
@@ -228,10 +234,10 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
         aVoice,
         bargeIn,
         shouldStop: quietLongEnough || idleRoll || goneOnTooLong,
-        anythingSaid: spokeAt !== null,
+        anythingSaid: spokeAt !== null && hasQualifiedUtterance,
         floor,
       };
     },
-    anythingSaid: () => spokeAt !== null,
+    anythingSaid: () => spokeAt !== null && hasQualifiedUtterance,
   };
 }

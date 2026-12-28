@@ -202,6 +202,68 @@ for (const bargeMs of [1_000, 250]) {
 }
 
 /**
+ * 2d. An isolated 20 ms click (0.04) followed by silence must be discarded
+ *     without submitting a recording to transcription, whereas a genuine short
+ *     soft utterance (200 ms at 0.015) followed by silence must be transcribed.
+ */
+check('isolated 20 ms click followed by silence does not transcribe', () => {
+  const det = createVoiceTurnDetector(0);
+  let now = 0;
+
+  for (let i = 0; i < 50; i += 1) {
+    now += FRAME_MS;
+    det.step({ now, loudness: 0.003, muted: false, interruptible: false, settings: DEFAULTS });
+  }
+
+  // Single 20 ms click at 0.04.
+  now += FRAME_MS;
+  det.step({ now, loudness: 0.04, muted: false, interruptible: false, settings: DEFAULTS });
+
+  // Followed by 3 seconds of silence.
+  let stopped = false;
+  for (let i = 0; i < 150; i += 1) {
+    now += FRAME_MS;
+    const res = det.step({ now, loudness: 0.003, muted: false, interruptible: false, settings: DEFAULTS });
+    if (res.shouldStop) {
+      stopped = true;
+      assert.equal(res.anythingSaid, false, 'isolated click must not be transcribed');
+      break;
+    }
+  }
+  assert.equal(stopped, true);
+  assert.equal(det.anythingSaid(), false, 'isolated click must leave anythingSaid() === false');
+});
+
+check('genuine short soft utterance (200 ms at 0.015) followed by silence is transcribed', () => {
+  const det = createVoiceTurnDetector(0);
+  let now = 0;
+
+  for (let i = 0; i < 50; i += 1) {
+    now += FRAME_MS;
+    det.step({ now, loudness: 0.003, muted: false, interruptible: false, settings: DEFAULTS });
+  }
+
+  // 200 ms soft utterance at 0.015.
+  for (let i = 0; i < 10; i += 1) {
+    now += FRAME_MS;
+    det.step({ now, loudness: 0.015, muted: false, interruptible: false, settings: DEFAULTS });
+  }
+
+  // Followed by 2.6 seconds of silence.
+  let stopped = false;
+  for (let i = 0; i < 140; i += 1) {
+    now += FRAME_MS;
+    const res = det.step({ now, loudness: 0.003, muted: false, interruptible: false, settings: DEFAULTS });
+    if (res.shouldStop) {
+      stopped = true;
+      assert.equal(res.anythingSaid, true, 'genuine short soft utterance must be transcribed');
+      break;
+    }
+  }
+  assert.equal(stopped, true);
+});
+
+/**
  * 3. Genuine speech followed by sudden steady ambient noise (0.015) must still
  *    end the turn after pauseMs and preserve anythingSaid=true for transcription.
  */
