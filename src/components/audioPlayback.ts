@@ -113,16 +113,21 @@ export function startAudioPlayback(
 
   const onPlaying = () => {
     if (settled) return;
-    started = true;
-    lastTime = element.currentTime;
-    lastProgressAt = clock.now();
+    if (!started) {
+      started = true;
+      lastTime = element.currentTime;
+      lastProgressAt = clock.now();
+    } else if (element.currentTime > lastTime) {
+      lastTime = element.currentTime;
+      lastProgressAt = clock.now();
+    }
     options.onPlaying?.();
   };
 
   const onTimeUpdate = () => {
     if (settled) return;
     const now = clock.now();
-    if (element.currentTime !== lastTime) {
+    if (element.currentTime > lastTime) {
       lastTime = element.currentTime;
       lastProgressAt = now;
     }
@@ -169,7 +174,7 @@ export function startAudioPlayback(
       return;
     }
     const now = clock.now();
-    if (element.currentTime !== lastTime) {
+    if (element.currentTime > lastTime) {
       lastTime = element.currentTime;
       lastProgressAt = now;
       started = true;

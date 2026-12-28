@@ -189,6 +189,36 @@ await check('stalled playback mid-clip resolves after stallTimeoutMs without han
   assert.equal(activeTimers(), 0);
 });
 
+await check('repeated playing events at a frozen position still resolve after stallTimeoutMs', async () => {
+  const { clock, advance, activeTimers } = fakeClock();
+  const audio = fakeAudio(10.0);
+  let resolved = false;
+
+  const { finished } = startAudioPlayback(audio, { clock });
+  void finished.then(() => { resolved = true; });
+
+  audio.emit('playing');
+  audio.currentTime = 1.5;
+  audio.emit('timeupdate');
+
+  // Re-emit playing every 1 s at the frozen position; must not defeat the 2.5 s watchdog.
+  advance(1_000);
+  audio.emit('playing');
+  await Promise.resolve();
+  assert.equal(resolved, false);
+
+  advance(1_000);
+  audio.emit('playing');
+  await Promise.resolve();
+  assert.equal(resolved, false);
+
+  advance(500);
+  await finished;
+  assert.equal(resolved, true);
+  assert.equal(activeTimers(), 0);
+  assert.equal(audio.listenerCount(), 0);
+});
+
 await check('abort and emptied events resolve immediately', async () => {
   for (const event of ['abort', 'emptied']) {
     const { clock, activeTimers } = fakeClock();
