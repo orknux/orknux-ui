@@ -93,7 +93,7 @@ const receipts = (on) =>
   on.evaluate(() =>
     [...document.querySelectorAll('[data-testid="group-chat-seen"]')].map((row) => {
       let message = row.previousElementSibling;
-      while (message && message.getAttribute('data-testid') !== 'group-chat-message') message = message.previousElementSibling;
+      while (message && message.getAttribute('data-testid') !== 'group-chat-message' && message.getAttribute('data-testid') !== 'group-chat-thread-message') message = message.previousElementSibling;
       const eye = row.querySelector('[data-testid="group-chat-seen-eye"]');
       const box = eye?.getBoundingClientRect();
       const under = message?.getBoundingClientRect();
@@ -124,7 +124,7 @@ async function hoverList(on, text) {
     document.querySelectorAll('[data-hover-target]').forEach((one) => one.removeAttribute('data-hover-target'));
     for (const row of document.querySelectorAll('[data-testid="group-chat-seen"]')) {
       let message = row.previousElementSibling;
-      while (message && message.getAttribute('data-testid') !== 'group-chat-message') message = message.previousElementSibling;
+      while (message && message.getAttribute('data-testid') !== 'group-chat-message' && message.getAttribute('data-testid') !== 'group-chat-thread-message') message = message.previousElementSibling;
       if (message?.textContent?.includes(said)) row.querySelector('[data-testid="group-chat-seen-eye"]')?.setAttribute('data-hover-target', '');
     }
   }, text);
@@ -422,7 +422,9 @@ try {
     };
     const answered = await until(async () => {
       await openAgentThread();
-      return (await page.locator(`[data-testid="group-chat-message"][data-author="agent:${agents[0].id}"]`).count()) > 0 ||
+      return (await page.locator(`[data-testid="group-chat-thread-message"][data-author="agent:${agents[0].id}"]`).count()) > 0 ||
+        (await page.locator('[data-testid="group-chat-thread-message"]').allInnerTexts()).some((one) => one.includes('Looked it up')) ||
+        (await page.locator(`[data-testid="group-chat-message"][data-author="agent:${agents[0].id}"]`).count()) > 0 ||
         (await page.locator('[data-testid="group-chat-message"]').allInnerTexts()).some((one) => one.includes('Looked it up'));
     }, 90_000);
     record(answered, 'the first agent answers in the thread');
