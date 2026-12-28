@@ -95,12 +95,13 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
   let hasQualifiedUtterance = false;
   let floor = SPEECH_LEVEL;
 
+  let prevNow = startedAt;
   let steadySince: number | null = null;
   let steadyMin = 0;
   let steadyMax = 0;
-  let loudSince: number | null = null;
+  let loudMs = 0;
 
-  let voiceRunStart: number | null = null;
+  let voiceRunMs = 0;
   let syllableQualified = false;
   let lastVoiceAt: number | null = null;
   let lastVoiceLoudness = 0;
@@ -112,6 +113,8 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
   return {
     step({ now, loudness, muted, interruptible, settings }: VoiceFrameInput): VoiceFrameResult {
       const { pauseMs, overRoom, unattendedMs, bargeMs } = settings;
+      const frameMs = Math.max(0, Math.min(now - prevNow, 50));
+      prevNow = now;
 
       const aVoice =
         !muted &&
@@ -120,8 +123,8 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
       if (aVoice) {
         if (firstSpokeAt === null) firstSpokeAt = now;
         spokeAt = now;
-        if (voiceRunStart === null) voiceRunStart = now;
-        if (now - voiceRunStart >= MIN_SYLLABLE_MS) {
+        voiceRunMs += frameMs;
+        if (voiceRunMs >= MIN_SYLLABLE_MS) {
           syllableQualified = true;
           hasQualifiedUtterance = true;
         }
@@ -134,7 +137,7 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
         lastVoiceAt = now;
         lastVoiceLoudness = loudness;
       } else {
-        voiceRunStart = null;
+        voiceRunMs = 0;
         if (
           !muted &&
           syllableQualified &&
@@ -174,13 +177,13 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
       if (loudness < floor) {
         floor = loudness;
         steadySince = null;
-        loudSince = null;
+        loudMs = 0;
       } else if (!aVoice) {
         floor = floor * 0.999 + loudness * 0.001;
         steadySince = null;
-        loudSince = null;
+        loudMs = 0;
       } else if (loudness < SPEECH_LEVEL) {
-        loudSince = null;
+        loudMs = 0;
         if (steadySince === null) {
           steadySince = now;
           steadyMin = loudness;
@@ -210,8 +213,8 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
         }
       } else {
         steadySince = null;
-        if (loudSince === null) loudSince = now;
-        else if (now - loudSince >= LOUD_SPEECH_MS) confirmedSpeech = true;
+        loudMs += frameMs;
+        if (loudMs >= LOUD_SPEECH_MS) confirmedSpeech = true;
       }
 
       let bargeIn = false;
