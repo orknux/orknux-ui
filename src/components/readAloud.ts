@@ -1,6 +1,7 @@
 import { fetchSound } from '../api/attachments';
 import { speak } from '../api/speech';
 import { speechSpeed, subscribe as onSpeechSpeed } from '../session/speechSpeed';
+import { startAudioPlayback } from './audioPlayback';
 import { spokenText } from './spokenText';
 import { t } from '../i18n';
 
@@ -286,27 +287,19 @@ export function readAloud(
 
   /** Plays one clip and resolves when it has finished, or at once if it cannot. */
   function play(clip: Blob, chars: number) {
-    return new Promise<void>((done) => {
-      if (stopped) {
-        done();
-        return;
-      }
-      const url = URL.createObjectURL(clip);
-      const element = new Audio(url);
-      // The person's reading speed, played here rather than asked of the reader (see `speak`); the pitch is kept.
-      // Followed while the clip plays too, so a speed picked mid-sentence is heard at once.
-      element.preservesPitch = true;
-      const pace = () => {
-        element.playbackRate = speechSpeed() ?? 1;
-      };
-      pace();
-      const unfollow = onSpeechSpeed(pace);
-      const finished = done;
-      done = () => {
-        unfollow();
-        finished();
-      };
-      playing = { element, url, done };
+    if (stopped) return Promise.resolve();
+    const url = URL.createObjectURL(clip);
+    const element = new Audio(url);
+    // The person's reading speed, played here rather than asked of the reader (see `speak`); the pitch is kept.
+    // Followed while the clip plays too, so a speed picked mid-sentence is heard at once.
+    element.preservesPitch = true;
+    const pace = () => {
+      element.playbackRate = speechSpeed() ?? 1;
+    };
+    pace();
+    const unfollow = onSpeechSpeed(pace);
+
+    const { finished, cancel } = startAudioPlayback(element, {
       /*
        * The panel says it is speaking when it is speaking.
        *
@@ -316,24 +309,24 @@ export function readAloud(
        * one thing and the speakers said nothing. `playing` is the browser
        * saying sound is coming out.
        */
-      element.addEventListener(
-        'playing',
-        () => {
-          if (started || stopped) return;
-          started = true;
-          listener.onStart?.();
-        },
-        { once: true },
-      );
-      element.addEventListener('timeupdate', () => {
+      onPlaying: () => {
+        if (started || stopped) return;
+        started = true;
+        listener.onStart?.();
+      },
+      onTimeUpdate: () => {
         if (stopped || !Number.isFinite(element.duration) || element.duration <= 0) return;
         progress(chars * Math.min(1, element.currentTime / element.duration));
-      });
-      element.addEventListener('ended', () => done(), { once: true });
-      // A clip that will not play must not stop the ones behind it.
-      element.addEventListener('error', () => done(), { once: true });
-      element.play().catch(() => done());
+      },
+      isStopped: () => stopped,
     });
+
+    const done = () => {
+      unfollow();
+      cancel();
+    };
+    playing = { element, url, done };
+    return finished.finally(() => unfollow());
   }
 
   async function drain() {

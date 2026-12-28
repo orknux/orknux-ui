@@ -70,6 +70,7 @@ export const STANDALONE_CHECKS = [
   'suite-plan-check',
   'suite-skipped-report-check',
   'voice-turn-detector-check',
+  'read-aloud-playback-check',
 ];
 
 /**
