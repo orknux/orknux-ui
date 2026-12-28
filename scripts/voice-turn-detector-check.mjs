@@ -113,14 +113,20 @@ for (const bargeMs of [1_000, 250]) {
 }
 
 /**
- * 2b. A brief 20 ms click (0.04) followed by steady background noise (0.015) —
- *     immediately or after a 20 ms quiet frame — must neither interrupt
- *     playback (even at bargeMs=250) nor submit the noise-only recording.
+ * 2b. A brief transient (20 ms or 80 ms at 0.04, under LOUD_SPEECH_MS) followed
+ *     by steady background noise (0.015) — immediately or after a 20 ms quiet
+ *     frame — must neither interrupt playback (even at bargeMs=250) nor submit
+ *     the noise-only recording.
  */
 for (const bargeMs of [1_000, 250]) {
-  for (const quietGap of [false, true]) {
+  for (const [clickFrames, quietGap] of [
+    [1, false],
+    [1, true],
+    [4, false],
+  ]) {
+    const clickMs = clickFrames * FRAME_MS;
     check(
-      `20 ms click${quietGap ? ' + 20 ms quiet' : ''} + steady noise (bargeMs=${bargeMs}) neither triggers bargeIn nor transcribes`,
+      `${clickMs} ms transient${quietGap ? ' + 20 ms quiet' : ''} + steady noise (bargeMs=${bargeMs}) neither triggers bargeIn nor transcribes`,
       () => {
         const settings = { ...DEFAULTS, bargeMs };
         const det = createVoiceTurnDetector(0);
@@ -132,10 +138,12 @@ for (const bargeMs of [1_000, 250]) {
           det.step({ now, loudness: 0.003, muted: false, interruptible: true, settings });
         }
 
-        // Single 20 ms click at 0.04.
-        now += FRAME_MS;
-        const click = det.step({ now, loudness: 0.04, muted: false, interruptible: true, settings });
-        assert.equal(click.bargeIn, false);
+        // Brief transient at 0.04 (< LOUD_SPEECH_MS).
+        for (let i = 0; i < clickFrames; i += 1) {
+          now += FRAME_MS;
+          const click = det.step({ now, loudness: 0.04, muted: false, interruptible: true, settings });
+          assert.equal(click.bargeIn, false);
+        }
 
         if (quietGap) {
           now += FRAME_MS;
@@ -148,10 +156,10 @@ for (const bargeMs of [1_000, 250]) {
           now += FRAME_MS;
           const loudness = 0.015 + (i % 2 === 0 ? 0.0004 : -0.0004);
           const res = det.step({ now, loudness, muted: false, interruptible: true, settings });
-          assert.equal(res.bargeIn, false, `click + steady noise triggered bargeIn at ${now}ms`);
+          assert.equal(res.bargeIn, false, `${clickMs} ms transient + steady noise triggered bargeIn at ${now}ms`);
         }
 
-        assert.equal(det.anythingSaid(), false, 'click + steady noise must not produce a transcription');
+        assert.equal(det.anythingSaid(), false, `${clickMs} ms transient + steady noise must not produce a transcription`);
       },
     );
   }

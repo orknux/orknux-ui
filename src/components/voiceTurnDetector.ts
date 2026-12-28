@@ -214,7 +214,7 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
       } else if (aVoice) {
         if (overAnswerSince === null || now - overAnswerLast > bargeMs / 2) overAnswerSince = now;
         overAnswerLast = now;
-        if (now - overAnswerSince >= bargeMs) {
+        if (confirmedSpeech && now - overAnswerSince >= bargeMs) {
           overAnswerSince = null;
           bargeIn = true;
         }
