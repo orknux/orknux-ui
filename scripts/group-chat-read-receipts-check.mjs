@@ -405,14 +405,27 @@ try {
 
     /* ------------------------------------------- an agent's line has an eye too */
 
-    // The second is let go, and the first finishes its turn - the stub thinks for half a minute - and answers.
+    // The second is let go, and the first finishes its turn - the stub thinks for half a minute - and answers in the thread.
     await graphql('mutation ($id: ID!, $a: ID!) { stopGroupChatAgent(id: $id, agentId: $a) }', { id: group.id, a: agents[1].id }).catch(() => undefined);
-    const answered = await until(
-      async () => (await page.locator(`[data-testid="group-chat-message"][data-author="agent:${agents[0].id}"]`).count()) > 0 ||
-        (await page.locator('[data-testid="group-chat-message"]').allInnerTexts()).some((one) => one.includes('Looked it up')),
-      90_000,
-    );
-    record(answered, 'the first agent answers in the channel');
+    const openAgentThread = async () => {
+      const idx = await page.evaluate((needle) => {
+        const msg = [...document.querySelectorAll('[data-testid="group-chat-message"]')].find((el) => el.innerText.includes(needle));
+        return msg?.getAttribute('data-index') ?? null;
+      }, `both of you ${stamp}`);
+      if (idx === null) return false;
+      const link = page.locator(`[data-testid="group-chat-thread-link"][data-index="${idx}"]`);
+      if ((await link.count()) === 0) return false;
+      if ((await page.locator('[data-testid="group-chat-thread"]').count()) === 0) {
+        await link.click().catch(() => undefined);
+      }
+      return true;
+    };
+    const answered = await until(async () => {
+      await openAgentThread();
+      return (await page.locator(`[data-testid="group-chat-message"][data-author="agent:${agents[0].id}"]`).count()) > 0 ||
+        (await page.locator('[data-testid="group-chat-message"]').allInnerTexts()).some((one) => one.includes('Looked it up'));
+    }, 90_000);
+    record(answered, 'the first agent answers in the thread');
     const agentEye = await until(async () => (await receipts(page)).some((one) => one.text.includes('Looked it up') && one.faces.includes(me)), 10_000);
     const onAgent = (await receipts(page)).find((one) => one.text.includes('Looked it up'));
     record(agentEye, `the agent's line has an eye, and the reader looking at it is in it (${JSON.stringify(await receipts(page))})`);
@@ -424,6 +437,7 @@ try {
       `its list says "You" (${JSON.stringify(agentLineList.rows)})`,
     );
     await page.mouse.move(5, 5);
+    await page.locator('[data-testid="group-chat-thread-close"]').click().catch(() => undefined);
     // The agent took the person's message in before it wrote: it stays under that one, not gone with its own answer.
     record(
       (await receipts(page)).some((one) => one.text.includes(`both of you ${stamp}`) && one.faces.includes(`agent:${agents[0].id}`)),
