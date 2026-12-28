@@ -16,10 +16,29 @@
  *              downloads as .csv and as .xlsx
  *
  * Reads what the installation already holds over the last 30 days; nothing is written.
+ * What it holds depends on the checks before this one: where every agent in the
+ * report has been removed since, the first row is answered here as if its agent
+ * still existed, so the link is looked at on every run.
  */
 import { BASE, open, record, finish, drawn } from './suite/harness.mjs';
 
 const { browser, page } = await open({ viewport: { width: 1440, height: 1000 } });
+
+/** How many rows the page was last given whose agent still exists. */
+let livingAgents = 0;
+await page.route('**/graphql', async (route) => {
+  if (!(route.request().postDataJSON()?.query ?? '').includes('agentWorkspaceId')) return route.fallback();
+  const response = await route.fetch();
+  const json = await response.json();
+  const rows = Object.values(json?.data ?? {})[0]?.rows ?? [];
+  const living = () => rows.filter((row) => row.agentId !== null && row.agentWorkspaceId !== null).length;
+  if (living() === 0) {
+    const row = rows.find((one) => one.agent !== null && one.workspaceId !== null);
+    if (row !== undefined) Object.assign(row, { agentId: '1', agentWorkspaceId: row.workspaceId });
+  }
+  livingAgents = living();
+  return route.fulfill({ response, json });
+});
 
 async function opened(kind) {
   await page.goto(`${BASE}/admin/reports?report=${kind}`, { waitUntil: 'domcontentloaded' });
@@ -53,7 +72,7 @@ async function opened(kind) {
   const places = await card.getByTestId('use-workspace-link').evaluateAll((all) => all.map((one) => one.getAttribute('href')));
   record(places.length > 0 && places.every((href) => /^\/workspace\/\d+$/.test(href)), `${kind}: the workspace is a link (${places.slice(0, 2).join(', ')})`);
   const agents = await card.getByTestId('use-agent-link').evaluateAll((all) => all.map((one) => one.getAttribute('href')));
-  record(agents.length > 0 && agents.every((href) => /^\/workspace\/\d+\/agents\/\d+\/settings$/.test(href)), `${kind}: an agent is a link to its settings (${agents.length}: ${agents[0]})`);
+  record(agents.length > 0 && agents.length === livingAgents && agents.every((href) => /^\/workspace\/\d+\/agents\/\d+\/settings$/.test(href)), `${kind}: an agent that still exists is a link to its settings, and no other is (${agents.length} of ${livingAgents}: ${agents[0]})`);
   // The tool's or box's name opens its sessions, so its page is an arrow beside it; an agent's or workspace's name is the link itself.
   const icons = await card.getByTestId('use-subject-link').evaluateAll((all) => all.map((one) => ({ text: (one.textContent ?? '').trim(), icon: one.querySelector('svg, img, span') !== null, tab: one.getAttribute('target') })));
   record(kind === 'tools' && icons.length === 0 ? true : icons.length > 0 && icons.every((one) => one.text === '' && one.icon && one.tab === '_blank'), `${kind}: a ${kind === 'tools' ? 'tool' : 'box'} with a page has the grants lists' arrow, opening a new tab (${icons.length})`);
