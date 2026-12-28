@@ -232,6 +232,8 @@ if (!inOrder) {
  */
 const progressKey = flag('--progress-key') ?? process.env.GITHUB_SHA ?? '';
 
+const selectedBeforePlan = chosen;
+
 const shardSpec = flag('--shard');
 if (shardSpec !== null) {
   const { index, total } = parseShard(shardSpec);
@@ -768,8 +770,8 @@ if (failed.length > 0) console.log(`Failed: ${failed.map((result) => result.test
  * what turns "not chosen today" from a worry into a fact. A check with no
  * entry says so rather than pretending to an age.
  */
-if (chosen.length < TESTS.length) {
-  const leftOut = leftOutEntries(TESTS, chosen.map((test) => test.name), lastPassed, (test) =>
+if (selectedBeforePlan.length < TESTS.length) {
+  const leftOut = leftOutEntries(TESTS, selectedBeforePlan.map((test) => test.name), lastPassed, (test) =>
     ciOnly && !inCi(test) ? 'not in CI (ci: false)' : "not asked for by this run's flags",
   );
   if (leftOut.length > 0) {
