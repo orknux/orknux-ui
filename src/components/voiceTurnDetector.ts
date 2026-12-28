@@ -86,6 +86,10 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
   let steadyMin = 0;
   let steadyMax = 0;
 
+  let lastVoiceAt: number | null = null;
+  let lastVoiceLoudness = 0;
+  let modulatedDipAt: number | null = null;
+
   let overAnswerSince: number | null = null;
   let overAnswerLast = 0;
 
@@ -100,6 +104,20 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
       if (aVoice) {
         if (firstSpokeAt === null) firstSpokeAt = now;
         spokeAt = now;
+        // Returning to voice after a recent quiet dip between syllables is
+        // amplitude modulation, not steady ambient noise.
+        if (modulatedDipAt !== null && now - modulatedDipAt <= 1_000) {
+          confirmedSpeech = true;
+        }
+        lastVoiceAt = now;
+        lastVoiceLoudness = loudness;
+      } else if (
+        !muted &&
+        lastVoiceAt !== null &&
+        now - lastVoiceAt <= 500 &&
+        loudness * STEADY_NOISE_RATIO < lastVoiceLoudness
+      ) {
+        modulatedDipAt = now;
       }
 
       /*
@@ -110,15 +128,17 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
        * - Quieter frames pull `floor` down immediately.
        * - Non-voice frames let `floor` drift up slowly.
        * - A flat, unmodulated signal below `SPEECH_LEVEL` that persists for
-       *   `steadyWindowMs` (capped under `bargeMs` when barge-in is active,
-       *   down to the server's 250 ms minimum) raises `floor` to match the new
-       *   ambient level before it can trigger barge-in or hold a turn open.
+       *   `steadyWindowMs` raises `floor` to match the new ambient level.
+       *   Only shorten `steadyWindowMs` under `bargeMs` while `interruptible`
+       *   is true (so playback cannot be interrupted by a fan even at the
+       *   250 ms minimum); during normal listening keep the full 600 ms window
+       *   so short soft syllables are never misclassified as steady noise.
        * - If no genuine (loud or modulated) speech preceded that steady noise,
        *   the tentative `spokeAt` is cleared so noise alone is never sent to
        *   transcription.
        */
       const steadyWindowMs =
-        bargeMs > 0
+        interruptible && bargeMs > 0
           ? Math.min(STEADY_NOISE_MS, Math.max(120, Math.floor(bargeMs * 0.75)))
           : STEADY_NOISE_MS;
 

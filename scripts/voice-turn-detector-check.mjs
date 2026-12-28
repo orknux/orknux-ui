@@ -150,6 +150,47 @@ check('genuine speech followed by steady ambient noise is preserved for transcri
 });
 
 /**
+ * 3b. Soft speech alone (340 ms at 0.015, 60 ms dip at 0.004, no preceding loud
+ *     speech) at the minimum bargeMs=250 must reach transcription — both while
+ *     listening (!interruptible) and when starting during playback (interruptible).
+ */
+for (const interruptible of [false, true]) {
+  check(`soft speech alone at bargeMs=250 (interruptible=${interruptible}) reaches transcription`, () => {
+    const settings = { ...DEFAULTS, bargeMs: 250 };
+    const det = createVoiceTurnDetector(0);
+    let now = 0;
+
+    // 1 second of quiet room (0.003).
+    for (let i = 0; i < 50; i += 1) {
+      now += FRAME_MS;
+      det.step({ now, loudness: 0.003, muted: false, interruptible, settings });
+    }
+
+    // 10 seconds of soft speech alone: 340 ms at 0.015 + 60 ms dip at 0.004.
+    for (let i = 0; i < 10_000 / FRAME_MS; i += 1) {
+      now += FRAME_MS;
+      const phase = i % 20;
+      const loudness = phase < 3 ? 0.004 : 0.015;
+      const res = det.step({ now, loudness, muted: false, interruptible, settings });
+      assert.equal(res.shouldStop, false, `soft speech cut off early at ${now}ms`);
+    }
+
+    // 2.6 seconds of silence ends the turn with anythingSaid=true.
+    let stopped = false;
+    for (let i = 0; i < 140; i += 1) {
+      now += FRAME_MS;
+      const res = det.step({ now, loudness: 0.003, muted: false, interruptible, settings });
+      if (res.shouldStop) {
+        stopped = true;
+        assert.equal(res.anythingSaid, true, 'soft speech alone must be transcribed');
+        break;
+      }
+    }
+    assert.equal(stopped, true, 'soft speech turn should end cleanly after pauseMs');
+  });
+}
+
+/**
  * 3. Pre-speech silence rolls over every SILENT_ROLL_MS with anythingSaid=false,
  *    and unattendedMs is measured from first speech rather than recorder start.
  */
