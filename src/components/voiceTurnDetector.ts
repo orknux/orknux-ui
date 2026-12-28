@@ -52,6 +52,12 @@ const STEADY_NOISE_RATIO = 1.35;
  */
 const LOUD_SPEECH_MS = 100;
 
+/**
+ * Minimum voiced duration before a subsequent quiet dip counts as syllable
+ * modulation rather than a single-frame click followed by silence.
+ */
+const MIN_SYLLABLE_MS = 100;
+
 export interface VoiceTurnSettings {
   pauseMs: number;
   overRoom: number;
@@ -93,6 +99,8 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
   let steadyMax = 0;
   let loudSince: number | null = null;
 
+  let voiceRunStart: number | null = null;
+  let syllableQualified = false;
   let lastVoiceAt: number | null = null;
   let lastVoiceLoudness = 0;
   let modulatedDipAt: number | null = null;
@@ -111,6 +119,8 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
       if (aVoice) {
         if (firstSpokeAt === null) firstSpokeAt = now;
         spokeAt = now;
+        if (voiceRunStart === null) voiceRunStart = now;
+        if (now - voiceRunStart >= MIN_SYLLABLE_MS) syllableQualified = true;
         // Returning to voice after a recent quiet dip between syllables is
         // amplitude modulation, not steady ambient noise.
         if (modulatedDipAt !== null && now - modulatedDipAt <= 1_000) {
@@ -118,13 +128,20 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
         }
         lastVoiceAt = now;
         lastVoiceLoudness = loudness;
-      } else if (
-        !muted &&
-        lastVoiceAt !== null &&
-        now - lastVoiceAt <= 500 &&
-        loudness * STEADY_NOISE_RATIO < lastVoiceLoudness
-      ) {
-        modulatedDipAt = now;
+      } else {
+        voiceRunStart = null;
+        if (
+          !muted &&
+          syllableQualified &&
+          lastVoiceAt !== null &&
+          now - lastVoiceAt <= 500 &&
+          loudness * STEADY_NOISE_RATIO < lastVoiceLoudness
+        ) {
+          modulatedDipAt = now;
+          syllableQualified = false;
+        } else if (lastVoiceAt !== null && now - lastVoiceAt > 500) {
+          syllableQualified = false;
+        }
       }
 
       /*
