@@ -69,6 +69,7 @@ export const STANDALONE_CHECKS = [
   'ci-guard-check',
   'suite-plan-check',
   'suite-skipped-report-check',
+  'voice-turn-detector-check',
 ];
 
 /**

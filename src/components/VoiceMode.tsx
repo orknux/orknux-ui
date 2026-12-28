@@ -3,6 +3,7 @@ import type { Ref } from 'react';
 
 import { CHUNKING_DEFAULT, readAloud } from './readAloud';
 import type { Reading, SpeechChunking } from './readAloud';
+import { VISIBLE_LEVEL, createVoiceTurnDetector } from './voiceTurnDetector';
 import { transcribe } from '../api/transcription';
 import styles from './VoiceMode.module.css';
 import { t, tf } from '../i18n';
@@ -162,17 +163,6 @@ export interface VoiceModeHandle {
 }
 
 /**
- * Loud enough to be somebody talking rather than a room being quiet.
- *
- * This was 0.045, which is a good level for the middle of a word and a poor one
- * for the end of a phrase. A voice falls away as a sentence closes, and under
- * this line the silence clock starts - so somebody pausing between clauses was
- * cut off while they were still speaking, quietly. It sits just above the level
- * the circle already treats as a room rather than a voice.
- */
-const SPEECH_LEVEL = 0.02;
-
-/**
  * How far above the room's own noise counts as a voice.
  *
  * Speech is several times the level of the room it is spoken in, whatever that
@@ -218,16 +208,6 @@ const SILENCE_MS = 2_500;
  * turn, and it should be allowed to.
  */
 const LONGEST_TURN_MS = 600_000;
-
-/**
- * How long a silent recorder runs before rolling over and discarding its buffer.
- *
- * The microphone stays open between turns, including while the model thinks and
- * reads its answer aloud. Without rolling silent buffers, minutes of pre-speech
- * silence pile up in the recording — inflating the WAV sent to whisper and
- * eating into `unattendedMs` before the person has even started speaking (#164).
- */
-const SILENT_ROLL_MS = 60_000;
 
 /**
  * How long somebody keeps talking over the answer before it stops. Issue #342.
@@ -290,9 +270,6 @@ function inForce(chosen: VoiceTurnTaking | null | undefined) {
     bargeThinking: chosen?.bargeInWhileThinking ?? VOICE_TURN_TAKING_DEFAULTS.bargeInWhileThinking,
   };
 }
-
-/** Below this, the circle is still: a room's own noise is not a voice. */
-const VISIBLE_LEVEL = 0.01;
 
 /**
  * What the microphone is asked for, and why it is asked for by name.
@@ -732,37 +709,7 @@ export function VoiceMode({
       if (event.data.size > 0) pieces.push(event.data);
     };
 
-    const startedAt = performance.now();
-    let firstSpokeAt: number | null = null;
-    let spokeAt: number | null = null;
-
-    /*
-     * What this room sounds like with nobody talking.
-     *
-     * A fixed level cannot answer "is somebody speaking": it is a question about
-     * a microphone, a room and a voice, and those differ by more than the
-     * numbers between one person's setup and another's. Held at a fixed 0.045 it
-     * cut people off in the middle of a sentence - not because they had stopped,
-     * but because their voice had dropped under a line drawn for somebody else's
-     * equipment.
-     *
-     * So the line is drawn from what is actually heard. The floor follows the
-     * quiet parts quickly and the loud parts barely at all, which makes it the
-     * room rather than the voice; speech is what stands well clear of it.
-     */
-    let floor = SPEECH_LEVEL;
-
-    /**
-     * When the run of talking-over-the-answer began, or null between them.
-     *
-     * Issue #342. A duration rather than a level, because what has to be kept
-     * out is a short noise - a cough, a door, this application's own voice
-     * getting past the echo cancellation - and all three are brief where
-     * somebody interrupting keeps going.
-     */
-    let overAnswerSince: number | null = null;
-    /** The last frame of that run that was a voice, which is what a gap is measured from. */
-    let overAnswerLast = 0;
+    const detector = createVoiceTurnDetector(performance.now());
 
     const watch = () => {
       if (!live.current || recorder.current !== held) return;
@@ -777,96 +724,28 @@ export function VoiceMode({
       // Whatever is in force this frame: the workspace's, where it has decided
       // anything, and the constants above where it has not.
       const { pauseMs, overRoom, unattendedMs, bargeMs, bargeThinking } = decided.current;
-
-      /*
-       * Clear of the room, or loud in its own right.
-       *
-       * Two ways to count, because either alone fails somewhere. A ratio alone
-       * makes a silent room absurdly sensitive - every breath is three times
-       * nothing. A fixed level alone is what was here before. Whichever is
-       * easier to satisfy wins, so a quiet voice in a quiet room passes on the
-       * ratio and a normal voice in a noisy one passes on the level.
-       */
-      const aVoice =
-        !mutedNow.current && (loudness > Math.max(floor * overRoom, VISIBLE_LEVEL) || loudness > SPEECH_LEVEL);
-      if (aVoice) {
-        if (firstSpokeAt === null) firstSpokeAt = now;
-        spokeAt = now;
-      }
-
-      /*
-       * Track the room's noise floor, not the speaker's own voice (#164).
-       *
-       * Raising `floor` during voice frames makes it climb toward speaking
-       * loudness over a multi-minute monologue until `floor * overRoom` stops
-       * matching and a softer phrase ends the turn mid-sentence.
-       */
-      if (loudness < floor) {
-        floor = loudness;
-      } else if (!aVoice) {
-        floor = floor * 0.999 + loudness * 0.001;
-      }
-
-      /*
-       * Talking over the answer, for long enough to mean it. Issue #342.
-       *
-       * The microphone was already open and what is said over an answer was
-       * already heard and queued - what was missing is the answer stopping,
-       * which is the one thing a person cannot do in a conversation: say "no,
-       * not that" and be listened to. They had to reach for the panel and
-       * press, in the one mode whose whole point is not touching anything.
-       *
-       * A run of talking, not a run of frames. This used to reset on the first
-       * frame under the bar, and a frame is twenty milliseconds: speech dips
-       * under any level between syllables several times a second, and further
-       * still while the echo cancellation is ducking a voice that overlaps the
-       * one it is cancelling. So the run never lasted half a second, nobody
-       * could talk an answer down however long they kept at it, and the check
-       * that shipped it never had a voice to find that out with.
-       *
-       * What ends a run now is a gap longer than half the hold. That bridges
-       * the space between syllables and words, and still keeps out the short
-       * noise this is for: a cough or a door is one burst followed by quiet,
-       * and the quiet after it is longer than the bridge, so it starts over.
-       * Half rather than a number of its own because it is the same judgement
-       * the hold is - a workspace that asks for a longer, more deliberate
-       * interruption gets a correspondingly patient one - and a second knob
-       * for it would be a second answer to one question. The run is measured
-       * between voiced frames, so it can only be completed by a voice.
-       *
-       * Zero is the workspace saying to leave the answer alone, which is what a
-       * room with poor echo cancellation needs - there the panel hears itself
-       * and would stop on its own voice, every time.
-       */
-      /*
-       * And talking while the model is still thinking, by the same hold, unless
-       * the workspace turned that off: somebody who starts talking before the
-       * answer has is usually changing the question, and sitting through an
-       * answer to the old one first is the slow way round.
-       */
       const interruptible = speakingNow.current || (thinkingNow.current && bargeThinking);
-      if (!interruptible || bargeMs <= 0) {
-        overAnswerSince = null;
-      } else if (aVoice) {
-        if (overAnswerSince === null || now - overAnswerLast > bargeMs / 2) overAnswerSince = now;
-        overAnswerLast = now;
-        if (now - overAnswerSince >= bargeMs) {
-          overAnswerSince = null;
-          /*
-           * Stopped and listening, which is what the circle does when it is
-           * pressed mid-answer - the same act by the same rules, reached by
-           * talking instead. What was said goes on being recorded: this turn is
-           * still running, and the words that interrupted are the next thing
-           * sent.
-           */
-          bargeIn();
-        }
+
+      const step = detector.step({
+        now,
+        loudness,
+        muted: mutedNow.current,
+        interruptible,
+        settings: { pauseMs, overRoom, unattendedMs, bargeMs },
+      });
+
+      if (step.bargeIn) {
+        /*
+         * Stopped and listening, which is what the circle does when it is
+         * pressed mid-answer - the same act by the same rules, reached by
+         * talking instead. What was said goes on being recorded: this turn is
+         * still running, and the words that interrupted are the next thing
+         * sent.
+         */
+        bargeIn();
       }
 
-      const quietLongEnough = spokeAt !== null && now - spokeAt > pauseMs;
-      const idleRoll = spokeAt === null && now - startedAt > Math.min(SILENT_ROLL_MS, unattendedMs);
-      const goneOnTooLong = firstSpokeAt !== null && now - firstSpokeAt > unattendedMs;
-      if (quietLongEnough || idleRoll || goneOnTooLong) {
+      if (step.shouldStop) {
         // Nothing said at all is caught below rather than here: the recorder is
         // stopped either way, and only what it produced decides what happens
         // next.
@@ -878,7 +757,7 @@ export function VoiceMode({
 
     held.onstop = () => {
       const heard = new Blob(pieces, { type: held.mimeType });
-      const anythingSaid = spokeAt !== null;
+      const anythingSaid = detector.anythingSaid();
       release();
       if (!live.current) return;
 
