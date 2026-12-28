@@ -138,7 +138,7 @@ export function createVoiceTurnDetector(startedAt: number): VoiceTurnDetector {
        *   transcription.
        */
       const steadyWindowMs =
-        interruptible && bargeMs > 0
+        !confirmedSpeech && interruptible && bargeMs > 0
           ? Math.min(STEADY_NOISE_MS, Math.max(120, Math.floor(bargeMs * 0.75)))
           : STEADY_NOISE_MS;
 

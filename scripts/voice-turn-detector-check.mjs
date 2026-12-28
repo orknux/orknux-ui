@@ -167,12 +167,17 @@ for (const interruptible of [false, true]) {
     }
 
     // 10 seconds of soft speech alone: 340 ms at 0.015 + 60 ms dip at 0.004.
+    let barged = false;
     for (let i = 0; i < 10_000 / FRAME_MS; i += 1) {
       now += FRAME_MS;
       const phase = i % 20;
       const loudness = phase < 3 ? 0.004 : 0.015;
       const res = det.step({ now, loudness, muted: false, interruptible, settings });
+      if (res.bargeIn) barged = true;
       assert.equal(res.shouldStop, false, `soft speech cut off early at ${now}ms`);
+    }
+    if (interruptible) {
+      assert.equal(barged, true, 'soft speech alone at bargeMs=250 must interrupt playback');
     }
 
     // 2.6 seconds of silence ends the turn with anythingSaid=true.
