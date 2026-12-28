@@ -29,6 +29,7 @@ import { fetchWorkspaceConnections } from '../../api/integrations';
 import type { WorkspaceConnection } from '../../api/integrations';
 import { fetchWorkspacePlugins } from '../../api/plugins';
 import type { WorkspacePlugin } from '../../api/plugins';
+import { fetchSharedConnections } from '../../api/sharing';
 import { fetchLentVariables, fetchVariables } from '../../api/variables';
 import type { Variable } from '../../api/variables';
 import { fetchAssignees, fetchIssueLabels, fetchIssueStatuses, fetchIssueTypes } from '../../api/issues';
@@ -271,6 +272,21 @@ const NO_VOCABULARY: AutomationVocabulary = { triggers: [], fields: [], operator
  * Everything here goes through the same service the `orknux_*` tools do, so a
  * rule made on this page and one made by an agent are the same kind of thing.
  */
+async function fetchAllWorkspaceVariables(workspaceId: string): Promise<Variable[]> {
+  const pageSize = 500;
+  const first = await fetchVariables(workspaceId, { page: 0, size: pageSize });
+  const pages: Variable[][] = [first.content];
+  if (first.totalPages > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: first.totalPages - 1 }, (_, i) =>
+        fetchVariables(workspaceId, { page: i + 1, size: pageSize }).then((p) => p.content),
+      ),
+    );
+    pages.push(...rest);
+  }
+  return pages.flat();
+}
+
 export function ProjectAutomation({ workspaceId, project }: ProjectAutomationProps) {
   const [params, setParams] = useSearchParams();
   const [rules, setRules] = useState<IssueAutomation[] | null>(null);
@@ -304,15 +320,22 @@ export function ProjectAutomation({ workspaceId, project }: ProjectAutomationPro
       fetchIssueProjects(workspaceId, false).catch(() => []),
       fetchWorkspaceWorkflows(workspaceId, 0, 500).then((page) => page.content).catch(() => []),
       fetchWorkspaceConnections(workspaceId).catch(() => []),
+      fetchSharedConnections(workspaceId).catch(() => []),
       fetchAutomationVocabulary().catch(() => NO_VOCABULARY),
       fetchWorkspaceActions(workspaceId, 0, 500).then((page) => page.content).catch(() => []),
       fetchPluginActions(workspaceId).catch(() => []),
       fetchWorkspacePlugins(workspaceId).catch(() => []),
-      fetchVariables(workspaceId, { size: 500 }).then((page) => page.content).catch(() => []),
+      fetchAllWorkspaceVariables(workspaceId).catch(() => []),
       fetchLentVariables(workspaceId).catch(() => []),
-    ]).then(([statuses, types, labels, people, projects, workflows, connections, vocabulary, actions, pluginActions, workspacePlugins, ownVariables, lentVariables]) => {
+    ]).then(([statuses, types, labels, people, projects, workflows, connections, sharedConnections, vocabulary, actions, pluginActions, workspacePlugins, ownVariables, lentVariables]) => {
       if (!current) return;
       const names = [...new Set(people.map((one) => one.name))];
+      const seenConns = new Set<string>();
+      const allConnections = [...connections, ...sharedConnections].filter((c) => {
+        if (seenConns.has(c.id)) return false;
+        seenConns.add(c.id);
+        return true;
+      });
       const seenVars = new Set<string>();
       const allVariables = [...ownVariables, ...lentVariables].filter((v) => {
         if (seenVars.has(v.id)) return false;
@@ -328,7 +351,7 @@ export function ProjectAutomation({ workspaceId, project }: ProjectAutomationPro
         pluginActions,
         workspacePlugins,
         connections: connections.filter((one) => one.type === 'HTTP'),
-        allConnections: connections,
+        allConnections,
         variables: allVariables,
         vocabulary,
         words: {
