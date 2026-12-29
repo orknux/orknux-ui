@@ -1,6 +1,8 @@
 .filter {
   display: flex;
   flex-shrink: 0;
+  /* As wide as its longest option, up to the row it is in: a long provider name ran off a phone's screen. */
+  max-width: 100%;
   align-items: center;
   gap: var(--space-8);
   padding: var(--space-8) var(--space-12);
