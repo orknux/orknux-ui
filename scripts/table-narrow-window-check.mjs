@@ -5,6 +5,7 @@
  * scrolled in a window under 900 pixels, while the page's menu takes its share of a wider one too. So every table
  * page is measured from a phone's width to a wide window: a card its cells run past must scroll, a name keeps room
  * to be read and pressed, no cell runs out of its own row, and neither the page nor the card scrolls the wrong way.
+ * The models are given a provider with a long name: a filter is as wide as its longest option, and ran out of the row.
  * On Boxes the first and the last link of a row are reached and pressed for real.
  */
 import { BASE, WORKSPACE, open, record, finish, shot } from './suite/harness.mjs';
@@ -19,6 +20,14 @@ const PAGES = [
   // The workspace's own page, which is its workflows.
   `/workspace/${WORKSPACE}`,
 ];
+
+// Answered here rather than left to what the checks before this one made.
+await page.route('**/graphql', async (route) => {
+  if (!(route.request().postDataJSON()?.query ?? '').includes('providerName')) return route.fallback();
+  const response = await route.fetch();
+  const json = JSON.parse((await response.text()).replace(/"providerName":"[^"]*"/g, '"providerName":"zz A provider with a name longer than a phone is wide"'));
+  return route.fulfill({ response, json });
+});
 
 const empty = [];
 
